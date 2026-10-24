@@ -1,0 +1,36 @@
+export type ClinicRole = "owner" | "receptionist" | "doctor";
+
+export type StaffRole = ClinicRole | "superadmin";
+
+export function isClinicRole(role: string | undefined | null): role is ClinicRole {
+  return role === "owner" || role === "receptionist" || role === "doctor";
+}
+
+export function isDeskRole(role: string | undefined | null): boolean {
+  return role === "owner" || role === "receptionist";
+}
+
+export function isOwnerRole(role: string | undefined | null): boolean {
+  return role === "owner";
+}
+
+/** Canonical route access for clinic desk pages. */
+export const ROUTE_ROLES = {
+  dashboard: ["owner", "receptionist", "doctor"] as const,
+  queue: ["owner", "receptionist", "doctor"] as const,
+  doctor: ["owner", "receptionist", "doctor"] as const,
+  messages: ["owner", "receptionist"] as const,
+  appointments: ["owner", "receptionist"] as const,
+  patients: ["owner", "receptionist"] as const,
+  doctors: ["owner"] as const,
+  settings: ["owner"] as const,
+  support: ["owner", "receptionist"] as const,
+  inbox: ["owner", "receptionist"] as const,
+} satisfies Record<string, readonly ClinicRole[]>;
+
+export function canAccessRoles(
+  role: string | undefined | null,
+  allowed: readonly ClinicRole[],
+): boolean {
+  return isClinicRole(role) && allowed.includes(role);
+}

@@ -1,0 +1,1647 @@
+"use client";
+
+import { sessionQuery } from "@/api/auth/auth.api";
+import { doctorsQuery, type Doctor } from "@/api/doctors/doctors.api";
+import {
+  appointmentsQuery,
+  bookAppointment,
+  cancelAppointment,
+  doctorAvailableDaysQuery,
+  rescheduleAppointment,
+  type AppointmentItem,
+} from "@/api/appointments/appointments.api";
+import { useRevealedPhone } from "@/api/patients/phone";
+import { Page, Panel } from "@/components/shell/page";
+import { Button } from "@/components/ui/button";
+import { ListToolbar } from "@/components/ui/list-toolbar";
+import { Modal } from "@/components/ui/modal";
+import { PaginationBar } from "@/components/ui/pagination-bar";
+import { Skeleton } from "@/components/ui/skeleton";
+import { addDays, formatDateLabel, formatTimeFromMinutes, getClinicToday } from "@/lib/dates";
+import { cn } from "@/lib/utils";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  AlertCircle,
+  Calendar,
+  CalendarDays,
+  CalendarPlus,
+  CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
+  Clock,
+  Filter,
+  Lock,
+  MessageCircle,
+  MessageSquare,
+  RefreshCw,
+  Stethoscope,
+  Users,
+  X,
+} from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+
+type StatusFilter = "all" | "booked" | "arrived" | "in_consultation" | "done" | "cancelled";
+
+const monthNames = [
+  "January",
+  "February",
+  "March",
+  "April",
+  "May",
+  "June",
+  "July",
+  "August",
+  "September",
+  "October",
+  "November",
+  "December",
+];
+
+export function AppointmentsScreen() {
+  const queryClient = useQueryClient();
+  const session = useQuery(sessionQuery);
+  const doctors = useQuery(doctorsQuery);
+
+  const clinic = session.data?.clinic;
+  const timezone = clinic?.timezone || "Asia/Kolkata";
+  const dateFormat = clinic?.dateFormat || "DD/MM/YYYY";
+  const todayStr = useMemo(() => getClinicToday(timezone), [timezone]);
+  const [selectedDate, setSelectedDate] = useState(todayStr);
+  const [viewYearMonth, setViewYearMonth] = useState<{ year: number; month: number }>(() => {
+    const [y, m] = todayStr.split("-").map(Number);
+    return { year: y || 2026, month: m || 10 };
+  });
+  const [selectedDoctorId, setSelectedDoctorId] = useState<string>("all");
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
+  const [searchQuery, setSearchQuery] = useState("");
+
+  // Month appointments for entire month calendar badges
+  const monthStart = `${viewYearMonth.year}-${String(viewYearMonth.month).padStart(2, "0")}-01`;
+  const monthEnd = `${viewYearMonth.year}-${String(viewYearMonth.month).padStart(2, "0")}-31`;
+
+  const monthAppointments = useQuery(
+    appointmentsQuery({
+      fromDate: monthStart,
+      toDate: monthEnd,
+      doctorId: selectedDoctorId,
+    }),
+  );
+
+  const monthAppointmentsList = monthAppointments.data;
+
+  const countByDate = useMemo(() => {
+    const map: Record<string, number> = {};
+    for (const appt of monthAppointmentsList ?? []) {
+      map[appt.visitDate] = (map[appt.visitDate] || 0) + 1;
+    }
+    return map;
+  }, [monthAppointmentsList]);
+
+  const appointmentsByDate = useMemo(() => {
+    const map: Record<string, NonNullable<typeof monthAppointmentsList>> = {};
+    for (const appt of monthAppointmentsList ?? []) {
+      if (!map[appt.visitDate]) map[appt.visitDate] = [];
+      map[appt.visitDate].push(appt);
+    }
+    return map;
+  }, [monthAppointmentsList]);
+
+  const handlePrevMonth = () => {
+    setViewYearMonth((curr) => {
+      if (curr.month === 1) return { year: curr.year - 1, month: 12 };
+      return { year: curr.year, month: curr.month - 1 };
+    });
+  };
+
+  const handleNextMonth = () => {
+    setViewYearMonth((curr) => {
+      if (curr.month === 12) return { year: curr.year + 1, month: 1 };
+      return { year: curr.year, month: curr.month + 1 };
+    });
+  };
+
+  const handleToday = () => {
+    setSelectedDate(todayStr);
+    const [y, m] = todayStr.split("-").map(Number);
+    setViewYearMonth({ year: y || 2026, month: m || 10 });
+  };
+
+  // Full Month Days Grid (7 columns: Sun to Sat)
+  const monthGridCells = useMemo(() => {
+    const { year, month } = viewYearMonth;
+    const firstDayWeekday = new Date(Date.UTC(year, month - 1, 1)).getUTCDay(); // 0 = Sun
+    const daysInMonth = new Date(Date.UTC(year, month, 0)).getUTCDate();
+    const daysInPrevMonth = new Date(Date.UTC(year, month - 1, 0)).getUTCDate();
+
+    const cells: Array<{ dateStr: string; dayNumber: number; isCurrentMonth: boolean }> = [];
+
+    // Trailing days from previous month
+    for (let i = firstDayWeekday - 1; i >= 0; i--) {
+      const d = daysInPrevMonth - i;
+      const prevMonth = month === 1 ? 12 : month - 1;
+      const prevYear = month === 1 ? year - 1 : year;
+      const dateStr = `${prevYear}-${String(prevMonth).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+      cells.push({ dateStr, dayNumber: d, isCurrentMonth: false });
+    }
+
+    // Days of current month
+    for (let d = 1; d <= daysInMonth; d++) {
+      const dateStr = `${year}-${String(month).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+      cells.push({ dateStr, dayNumber: d, isCurrentMonth: true });
+    }
+
+    // Leading days from next month to complete 7-day row
+    const remaining = (7 - (cells.length % 7)) % 7;
+    for (let d = 1; d <= remaining; d++) {
+      const nextMonth = month === 12 ? 1 : month + 1;
+      const nextYear = month === 12 ? year + 1 : year;
+      const dateStr = `${nextYear}-${String(nextMonth).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+      cells.push({ dateStr, dayNumber: d, isCurrentMonth: false });
+    }
+
+    return cells;
+  }, [viewYearMonth]);
+
+  // Modals
+  const [isBookModalOpen, setIsBookModalOpen] = useState(false);
+  const [rescheduleItem, setRescheduleItem] = useState<AppointmentItem | null>(null);
+  const [cancelItem, setCancelItem] = useState<AppointmentItem | null>(null);
+  const [toastMessage, setToastMessage] = useState<string | null>(null);
+
+  const showToast = (msg: string) => {
+    setToastMessage(msg);
+    setTimeout(() => setToastMessage(null), 4500);
+  };
+
+  // Fetch appointments for selected date & doctor
+  const appointments = useQuery(
+    appointmentsQuery({
+      visitDate: selectedDate,
+      doctorId: selectedDoctorId,
+    }),
+  );
+
+  const rows = useMemo(() => appointments.data ?? [], [appointments.data]);
+
+  // Client side filtering for search & status
+  const filteredAppointments = useMemo(() => {
+    let result = [...rows];
+    if (statusFilter !== "all") {
+      result = result.filter((a) => a.status === statusFilter);
+    }
+    if (searchQuery.trim()) {
+      const q = searchQuery.toLowerCase().trim();
+      result = result.filter(
+        (a) =>
+          a.patientName.toLowerCase().includes(q) ||
+          (a.patientPhoneMasked ? a.patientPhoneMasked.toLowerCase().includes(q) : false) ||
+          String(a.tokenNo).includes(q) ||
+          a.doctorName.toLowerCase().includes(q),
+      );
+    }
+    return result;
+  }, [rows, statusFilter, searchQuery]);
+
+  // KPIs for the selected date
+  const stats = useMemo(() => {
+    const total = rows.length;
+    const booked = rows.filter((r) => r.status === "booked").length;
+    const active = rows.filter((r) => r.status === "arrived" || r.status === "in_consultation").length;
+    const completed = rows.filter((r) => r.status === "done").length;
+    return { total, booked, active, completed };
+  }, [rows]);
+
+  const [viewMode, setViewMode] = useState<"calendar" | "table">("table");
+  const [currentPage, setCurrentPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
+
+  // Reset pagination on filter or date change
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [searchQuery, statusFilter, selectedDate, selectedDoctorId, pageSize]);
+
+  // Active doctors list
+  const activeDoctors = useMemo(() => (doctors.data ?? []).filter((d) => d.isActive), [doctors.data]);
+
+  // Pagination calculation
+  const totalFiltered = filteredAppointments.length;
+  const totalPages = Math.max(1, Math.ceil(totalFiltered / pageSize));
+  const startIndex = (currentPage - 1) * pageSize;
+  const endIndex = Math.min(startIndex + pageSize, totalFiltered);
+
+  const paginatedAppointments = useMemo(() => {
+    return filteredAppointments.slice(startIndex, endIndex);
+  }, [filteredAppointments, startIndex, endIndex]);
+
+  const pageNumbers = useMemo(() => {
+    const pages: number[] = [];
+    const maxButtons = 5;
+    let startPage = Math.max(1, currentPage - 2);
+    const endPage = Math.min(totalPages, startPage + maxButtons - 1);
+    if (endPage - startPage < maxButtons - 1) {
+      startPage = Math.max(1, endPage - maxButtons + 1);
+    }
+    for (let p = startPage; p <= endPage; p++) {
+      pages.push(p);
+    }
+    return pages;
+  }, [currentPage, totalPages]);
+
+  const dateNavigator = (
+    <div className="flex items-center gap-0.5 rounded-xl border border-border/70 bg-card p-0.5 text-xs shadow-2xs">
+      <button
+        type="button"
+        onClick={() => setSelectedDate(addDays(selectedDate, -1))}
+        className="grid size-7 place-items-center rounded-lg text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+        aria-label="Previous day"
+      >
+        <ChevronLeft className="size-3.5" />
+      </button>
+      <input
+        type="date"
+        value={selectedDate}
+        onChange={(e) => setSelectedDate(e.target.value)}
+        className="cursor-pointer bg-transparent px-1 text-xs font-bold text-foreground outline-none"
+        aria-label="Select date"
+      />
+      <button
+        type="button"
+        onClick={() => setSelectedDate(addDays(selectedDate, 1))}
+        className="grid size-7 place-items-center rounded-lg text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+        aria-label="Next day"
+      >
+        <ChevronRight className="size-3.5" />
+      </button>
+      {selectedDate !== todayStr && (
+        <button
+          type="button"
+          onClick={handleToday}
+          className="rounded-lg px-2 py-1 text-[11px] font-semibold text-primary transition-colors hover:bg-primary/10"
+        >
+          Today
+        </button>
+      )}
+    </div>
+  );
+
+  const switcher = (active: "table" | "calendar") => (
+    <div className="inline-flex shrink-0 items-center rounded-xl border border-border/80 bg-muted/30 p-0.5 text-xs">
+      {(
+        [
+          { mode: "table", label: "Table", icon: Users, count: filteredAppointments.length },
+          { mode: "calendar", label: "Calendar", icon: CalendarDays, count: monthAppointments.data?.length ?? 0 },
+        ] as const
+      ).map(({ mode, label, icon: Icon, count }) => (
+        <button
+          key={mode}
+          type="button"
+          onClick={() => setViewMode(mode)}
+          aria-label={`${label} view`}
+          aria-pressed={active === mode}
+          className={cn(
+            "flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-xs font-bold transition-all sm:h-auto sm:py-1",
+            active === mode
+              ? "border border-border/50 bg-card text-foreground shadow-2xs"
+              : "text-muted-foreground hover:text-foreground",
+          )}
+        >
+          <Icon className="size-3.5" />
+          <span className="hidden sm:inline">{label}</span>
+          <span
+            className={cn(
+              "hidden rounded-full px-1.5 py-0.5 font-mono text-[10px] sm:inline",
+              active === mode ? "bg-primary/10 text-primary" : "bg-muted text-muted-foreground",
+            )}
+          >
+            {count}
+          </span>
+        </button>
+      ))}
+    </div>
+  );
+
+  return (
+    <Page className="h-full max-h-full flex flex-col min-h-0 overflow-hidden">
+      <h1 className="sr-only">Appointments</h1>
+      {/* Toast Notification */}
+      {toastMessage && (
+        <div className="fixed top-16 right-3 left-3 z-50 flex items-center gap-2.5 sm:top-5 sm:right-5 sm:left-auto rounded-2xl border border-emerald-500/20 bg-emerald-500/90 text-white px-4 py-3 shadow-xl backdrop-blur-md animate-in fade-in slide-in-from-top-3">
+          <CheckCircle2 className="size-5 shrink-0" />
+          <p className="text-xs font-semibold">{toastMessage}</p>
+        </div>
+      )}
+
+      {viewMode === "table" ? (
+        <Panel className="flex min-h-0 flex-1 flex-col overflow-hidden p-0">
+          <ListToolbar
+            className="shrink-0 border-b border-border/60 bg-card p-2 sm:p-2.5"
+            search={searchQuery}
+            onSearch={setSearchQuery}
+            placeholder="Search name, phone or token"
+            filterTitle="Filter appointments"
+            activeCount={(statusFilter !== "all" ? 1 : 0) + (selectedDoctorId !== "all" ? 1 : 0)}
+            onReset={() => {
+              setStatusFilter("all");
+              setSelectedDoctorId("all");
+            }}
+            quick={
+              <>
+                {dateNavigator}
+                {switcher("table")}
+              </>
+            }
+            filters={
+              <>
+                <div className="flex items-center gap-1.5 rounded-xl border border-border/70 bg-card px-2.5 py-1 text-xs font-semibold shadow-2xs">
+                  <Filter className="size-3 shrink-0 text-muted-foreground" />
+                  <select
+                    value={statusFilter}
+                    onChange={(e) => setStatusFilter(e.target.value as StatusFilter)}
+                    className="cursor-pointer bg-transparent pr-1 text-xs font-bold text-foreground outline-none"
+                    aria-label="Filter appointments by status"
+                  >
+                    <option value="all">All statuses ({rows.length})</option>
+                    <option value="booked">Booked ({stats.booked})</option>
+                    <option value="arrived">Arrived</option>
+                    <option value="in_consultation">With doctor ({stats.active})</option>
+                    <option value="done">Done ({stats.completed})</option>
+                    <option value="cancelled">Cancelled</option>
+                  </select>
+                </div>
+                <div className="flex items-center gap-1.5 rounded-xl border border-border/70 bg-card px-2.5 py-1 text-xs font-semibold shadow-2xs">
+                  <Stethoscope className="size-3.5 shrink-0 text-primary" />
+                  <select
+                    value={selectedDoctorId}
+                    onChange={(e) => setSelectedDoctorId(e.target.value)}
+                    className="cursor-pointer bg-transparent pr-1 text-xs font-bold text-foreground outline-none"
+                    aria-label="Filter by doctor"
+                  >
+                    <option value="all">All doctors ({activeDoctors.length})</option>
+                    {activeDoctors.map((doc) => (
+                      <option key={doc.id} value={doc.id}>
+                        {doc.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </>
+            }
+            primary={
+              <Button
+                size="sm"
+                onClick={() => setIsBookModalOpen(true)}
+                aria-label="Book appointment"
+                className="size-9 shrink-0 gap-1.5 rounded-xl p-0 text-xs font-semibold sm:h-8.5 sm:w-auto sm:px-3.5"
+              >
+                <CalendarPlus className="size-4 sm:size-3.5" />
+                <span className="hidden sm:inline">Book</span>
+              </Button>
+            }
+          />
+
+          {/* Middle Body: Scrollable Table Data or States */}
+          {appointments.isPending ? (
+            <div className="flex-1 p-4 flex flex-col gap-3">
+              <Skeleton className="h-14 rounded-xl" />
+              <Skeleton className="h-14 rounded-xl" />
+              <Skeleton className="h-14 rounded-xl" />
+              <Skeleton className="h-14 rounded-xl" />
+            </div>
+          ) : filteredAppointments.length === 0 ? (
+            <div className="flex-1 flex flex-col items-center justify-center p-8 text-center bg-muted/5">
+              <div className="grid size-12 place-items-center rounded-2xl bg-primary/10 text-primary">
+                <Calendar className="size-6" />
+              </div>
+              <p className="mt-3 font-display text-base font-bold text-foreground">No appointments found</p>
+              <p className="mt-1 text-xs text-muted-foreground max-w-sm">
+                {searchQuery || statusFilter !== "all"
+                  ? "No matching bookings found for these filters."
+                  : `No appointments scheduled for ${formatDateLabel(selectedDate, dateFormat)}. Book one below.`}
+              </p>
+              <div className="mt-4 flex flex-wrap justify-center gap-2">
+                <Button
+                  size="sm"
+                  onClick={() => setIsBookModalOpen(true)}
+                  className="text-xs font-semibold rounded-xl bg-primary text-primary-foreground cursor-pointer"
+                >
+                  <CalendarPlus className="size-3.5 mr-1" />
+                  Book New Appointment
+                </Button>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => setViewMode("calendar")}
+                  className="text-xs font-semibold rounded-xl border-border/80 cursor-pointer"
+                >
+                  View Month Calendar
+                </Button>
+              </div>
+            </div>
+          ) : (
+            <div className="flex-1 min-h-0 overflow-x-auto overflow-y-auto">
+              <table className="w-full min-w-0 text-left border-collapse text-xs">
+                <thead className="sticky top-0 z-10 bg-muted/60 backdrop-blur-xs">
+                  <tr className="border-b border-border/60 text-[11px] font-semibold text-muted-foreground uppercase tracking-wider">
+                    <th className="hidden w-12 px-2 py-2 text-center font-mono sm:table-cell sm:px-3 sm:py-3">No.</th>
+                    <th className="px-2 py-2 sm:px-4 sm:py-3">Token</th>
+                    <th className="px-2 py-2 sm:px-4 sm:py-3">Patient</th>
+                    <th className="hidden px-4 py-3 sm:table-cell">Doctor</th>
+                    <th className="hidden px-4 py-3 md:table-cell">Contact</th>
+                    <th className="hidden px-4 py-3 md:table-cell">Source</th>
+                    <th className="px-2 py-2 sm:px-4 sm:py-3">Status</th>
+                    <th className="px-2 py-2 text-right sm:px-4 sm:py-3">Actions</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-border/50">
+                  {paginatedAppointments.map((appt, i) => (
+                    <AppointmentTableRow
+                      key={appt.id}
+                      index={startIndex + i + 1}
+                      appointment={appt}
+                      onReschedule={() => setRescheduleItem(appt)}
+                      onCancel={() => setCancelItem(appt)}
+                      onSuccessAction={(msg) => {
+                        queryClient.invalidateQueries({ queryKey: ["appointments"] });
+                        queryClient.invalidateQueries({ queryKey: ["queue"] });
+                        showToast(msg);
+                      }}
+                    />
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+
+          <PaginationBar
+            noun="appointments"
+            total={totalFiltered}
+            startIndex={startIndex}
+            endIndex={endIndex}
+            currentPage={currentPage}
+            totalPages={totalPages}
+            pageNumbers={pageNumbers}
+            pageSize={pageSize}
+            onPage={setCurrentPage}
+            onPageSize={setPageSize}
+          />
+        </Panel>
+      ) : (
+        /* ========================================================================= */
+        /* VIEW 2: FULL MONTH CALENDAR (Full Height Screen Fit, No Bottom Panel)    */
+        /* ========================================================================= */
+        <Panel className="flex min-h-0 flex-1 flex-col overflow-hidden p-2 sm:p-3">
+          {/* Calendar header */}
+          <div className="flex shrink-0 flex-col gap-2 border-b border-border/60 pb-2 lg:flex-row lg:items-center lg:justify-between">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex min-w-0 items-center gap-2">
+                <CalendarDays className="size-4 shrink-0 text-primary sm:size-5" />
+                <h2 className="truncate font-display text-base font-bold tracking-tight text-foreground sm:text-lg">
+                  {monthNames[viewYearMonth.month - 1]} {viewYearMonth.year}
+                </h2>
+                <span className="hidden rounded-full border border-primary/20 bg-primary/10 px-2.5 py-0.5 text-[11px] font-bold tabular-nums text-primary sm:inline">
+                  {monthAppointments.data?.length ?? 0} booked
+                </span>
+              </div>
+
+              <div className="flex shrink-0 items-center gap-0.5 rounded-xl border border-border/70 bg-card p-0.5 text-xs shadow-2xs">
+                <button
+                  type="button"
+                  onClick={handlePrevMonth}
+                  className="grid size-7 place-items-center rounded-lg text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                  aria-label="Previous month"
+                >
+                  <ChevronLeft className="size-3.5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={handleToday}
+                  className={cn(
+                    "rounded-lg px-2 py-1 text-[11px] font-semibold transition-colors",
+                    selectedDate === todayStr
+                      ? "bg-primary/10 font-bold text-primary"
+                      : "text-muted-foreground hover:bg-muted hover:text-foreground",
+                  )}
+                >
+                  Today
+                </button>
+                <button
+                  type="button"
+                  onClick={handleNextMonth}
+                  className="grid size-7 place-items-center rounded-lg text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                  aria-label="Next month"
+                >
+                  <ChevronRight className="size-3.5" />
+                </button>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2">
+              <div className="flex min-w-0 flex-1 items-center gap-1.5 rounded-xl border border-border/70 bg-card px-2.5 py-1 text-xs font-semibold shadow-2xs lg:flex-none">
+                <Stethoscope className="size-3.5 shrink-0 text-primary" />
+                <select
+                  value={selectedDoctorId}
+                  onChange={(e) => setSelectedDoctorId(e.target.value)}
+                  className="min-w-0 flex-1 cursor-pointer truncate bg-transparent pr-1 text-xs font-bold text-foreground outline-none"
+                  aria-label="Filter by doctor"
+                >
+                  <option value="all">All doctors ({activeDoctors.length})</option>
+                  {activeDoctors.map((doc) => (
+                    <option key={doc.id} value={doc.id}>
+                      {doc.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              {switcher("calendar")}
+              <Button
+                size="sm"
+                onClick={() => setIsBookModalOpen(true)}
+                aria-label="Book appointment"
+                className="size-9 shrink-0 gap-1.5 rounded-xl p-0 text-xs font-semibold sm:h-8.5 sm:w-auto sm:px-3.5"
+              >
+                <CalendarPlus className="size-4 sm:size-3.5" />
+                <span className="hidden sm:inline">Book</span>
+              </Button>
+            </div>
+          </div>
+
+          <div className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain sm:overflow-hidden">
+
+          {/* Weekday Names Header */}
+          <div className="grid grid-cols-7 gap-1 sm:gap-1.5 text-center shrink-0 pt-2 pb-1">
+            {["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map((dayName, idx) => (
+              <div
+                key={dayName}
+                className={cn(
+                  "text-[11px] font-bold uppercase tracking-wider py-1 rounded-lg bg-muted/20 text-muted-foreground",
+                  (idx === 0 || idx === 6) && "text-muted-foreground/60",
+                )}
+              >
+                {dayName}
+              </div>
+            ))}
+          </div>
+
+          {/* Month Days Grid - Full Space Coverage (Each cell covers space with header + appointment cards) */}
+          <div className="grid grid-cols-7 gap-1 sm:min-h-0 sm:flex-1 sm:grid-rows-6 sm:gap-1.5 sm:overflow-hidden">
+            {monthGridCells.map((cell) => {
+              const isSelected = cell.dateStr === selectedDate;
+              const isToday = cell.dateStr === todayStr;
+              const count = countByDate[cell.dateStr] || 0;
+              const dayAppts = appointmentsByDate[cell.dateStr] || [];
+
+              return (
+                <div
+                  key={cell.dateStr}
+                  role="button"
+                  tabIndex={0}
+                  aria-label={`${cell.dateStr}, ${count} appointments`}
+                  aria-pressed={isSelected}
+                  aria-current={isToday ? "date" : undefined}
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter" || event.key === " ") {
+                      event.preventDefault();
+                      event.currentTarget.click();
+                    }
+                  }}
+                  onClick={() => {
+                    setSelectedDate(cell.dateStr);
+                    if (!cell.isCurrentMonth) {
+                      const [y, m] = cell.dateStr.split("-").map(Number);
+                      setViewYearMonth({ year: y || 2026, month: m || 10 });
+                    }
+                  }}
+                  className={cn(
+                    "group relative flex min-w-0 flex-col justify-center sm:justify-between p-0.5 sm:p-1.5 rounded-xl border transition-all cursor-pointer overflow-hidden h-11 sm:h-full sm:min-h-0",
+                    isSelected
+                      ? "bg-primary/10 border-primary shadow-xs ring-2 ring-primary/25"
+                      : isToday
+                      ? "border-primary/60 bg-primary/5 hover:bg-primary/10"
+                      : cell.isCurrentMonth
+                      ? "border-border/70 bg-card hover:bg-muted/30 hover:border-border"
+                      : "border-transparent bg-muted/5 opacity-35 hover:opacity-65",
+                  )}
+                >
+                  {/* Cell Top Header: Date number + Today tag + Count Badge */}
+                  <div className="flex w-full flex-1 flex-col items-center justify-center gap-0.5 shrink-0 sm:flex-none sm:flex-row sm:justify-between">
+                    <div className="flex items-center gap-1">
+                      <span
+                        className={cn(
+                          "grid size-5.5 sm:size-6 place-items-center rounded-lg text-xs font-mono font-bold transition-colors",
+                          isSelected
+                            ? "bg-primary text-primary-foreground font-black shadow-xs"
+                            : isToday
+                            ? "bg-primary text-primary-foreground font-bold"
+                            : "text-foreground",
+                        )}
+                      >
+                        {cell.dayNumber}
+                      </span>
+                      {isToday && (
+                        <span className="hidden sm:inline-block text-[8px] font-black px-1 py-0.5 rounded-md tracking-wider uppercase bg-primary/15 text-primary border border-primary/25">
+                          TODAY
+                        </span>
+                      )}
+                    </div>
+
+                    {count > 0 && (
+                      <span
+                        className={cn(
+                          "rounded-full px-1 text-[9px] leading-3.5 sm:px-1.5 sm:py-0.5 sm:text-[10px] font-bold font-mono tracking-tight",
+                          isSelected
+                            ? "bg-primary text-primary-foreground"
+                            : "bg-primary/15 text-primary border border-primary/25",
+                        )}
+                      >
+                        {count}
+                      </span>
+                    )}
+                  </div>
+
+                  {/* Cell Body: Appointment Chips Covering the Middle Space */}
+                  <div className="hidden sm:flex flex-1 min-h-0 w-full flex-col gap-1 overflow-hidden my-1">
+                    {dayAppts.slice(0, 2).map((appt) => {
+                      const isDone = appt.status === "done";
+                      const isActive = appt.status === "in_consultation" || appt.status === "arrived";
+                      return (
+                        <div
+                          key={appt.id}
+                          className={cn(
+                            "w-full flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[10px] font-medium border truncate transition-all",
+                            isDone
+                              ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/20"
+                              : isActive
+                              ? "bg-blue-500/10 text-blue-700 dark:text-blue-300 border-blue-500/20"
+                              : "bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-500/20",
+                          )}
+                          title={`Token #${appt.tokenNo} · ${appt.patientName} (${appt.doctorName})`}
+                        >
+                          <span
+                            className={cn(
+                              "size-1.5 rounded-full shrink-0",
+                              isDone ? "bg-emerald-500" : isActive ? "bg-blue-500" : "bg-amber-500",
+                            )}
+                          />
+                          <span className="font-mono font-bold shrink-0 text-[9px]">
+                            #{appt.tokenNo}
+                          </span>
+                          <span className="truncate">{appt.patientName}</span>
+                        </div>
+                      );
+                    })}
+
+                    {dayAppts.length > 2 && (
+                      <div className="text-[9px] font-bold text-muted-foreground px-1 truncate">
+                        +{dayAppts.length - 2} more
+                      </div>
+                    )}
+
+                    {dayAppts.length === 0 && cell.isCurrentMonth && (
+                      <div className="flex-1 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity">
+                        <span className="text-[10px] text-muted-foreground/60 font-medium">+ Add</span>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Cell Bottom Indicator */}
+                  <div className="hidden sm:flex w-full items-center justify-end shrink-0">
+                    <span className="text-[9px] text-muted-foreground/40 group-hover:text-muted-foreground/80 font-mono">
+                      {isSelected ? "selected" : ""}
+                    </span>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+
+          </div>
+        </Panel>
+      )}
+
+      {/* MODAL 1: Book New Appointment */}
+      <BookAppointmentModal
+        open={isBookModalOpen}
+        initialDate={selectedDate}
+        initialDoctorId={selectedDoctorId !== "all" ? selectedDoctorId : activeDoctors[0]?.id}
+        doctors={activeDoctors}
+        onClose={() => setIsBookModalOpen(false)}
+        onSuccess={(tokenNo, docName, date) => {
+          setIsBookModalOpen(false);
+          setSelectedDate(date);
+          queryClient.invalidateQueries({ queryKey: ["appointments"] });
+          queryClient.invalidateQueries({ queryKey: ["queue"] });
+          showToast(`Token #${tokenNo} booked for ${docName} on ${date}!`);
+        }}
+      />
+
+      {/* MODAL 2: Reschedule Appointment */}
+      {rescheduleItem && (
+        <RescheduleAppointmentModal
+          appointment={rescheduleItem}
+          doctors={activeDoctors}
+          onClose={() => setRescheduleItem(null)}
+          onSuccess={(newDate) => {
+            setRescheduleItem(null);
+            setSelectedDate(newDate);
+            queryClient.invalidateQueries({ queryKey: ["appointments"] });
+            queryClient.invalidateQueries({ queryKey: ["queue"] });
+            showToast(`Appointment rescheduled to ${newDate} successfully!`);
+          }}
+        />
+      )}
+
+      {/* MODAL 3: Cancel Appointment */}
+      {cancelItem && (
+        <CancelAppointmentModal
+          appointment={cancelItem}
+          onClose={() => setCancelItem(null)}
+          onSuccess={() => {
+            setCancelItem(null);
+            queryClient.invalidateQueries({ queryKey: ["appointments"] });
+            queryClient.invalidateQueries({ queryKey: ["queue"] });
+            showToast("Appointment cancelled. Next patients notified.");
+          }}
+        />
+      )}
+    </Page>
+  );
+}
+
+// ------------------------------------------------------------------------------------------------
+// Appointment Row
+// ------------------------------------------------------------------------------------------------
+function AppointmentTableRow({
+  appointment,
+  index,
+  onReschedule,
+  onCancel,
+  onSuccessAction: _onSuccessAction,
+}: {
+  appointment: AppointmentItem;
+  index?: number;
+  onReschedule: () => void;
+  onCancel: () => void;
+  onSuccessAction: (msg: string) => void;
+}) {
+  const revealed = useRevealedPhone(appointment.patientId);
+
+  const estTimeFormatted = useMemo(() => {
+    // Starting clinic standard 09:00 AM (540 mins) + estWaitMinutes
+    const startMinutes = 9 * 60;
+    const estMinutes = startMinutes + appointment.estWaitMinutes;
+    return formatTimeFromMinutes(estMinutes);
+  }, [appointment.estWaitMinutes]);
+
+  const initials = useMemo(() => {
+    const parts = appointment.patientName.trim().split(" ");
+    if (parts.length >= 2) return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
+    return appointment.patientName.slice(0, 2).toUpperCase();
+  }, [appointment.patientName]);
+
+  return (
+    <tr className="hover:bg-muted/30 transition-colors">
+      {/* Serial No. */}
+      {index !== undefined && (
+        <td className="hidden w-12 px-2 py-2 text-center font-mono text-xs font-bold text-muted-foreground sm:table-cell sm:px-3 sm:py-3.5">
+          {index}
+        </td>
+      )}
+
+      {/* Token & EST */}
+      <td className="px-2 py-2 sm:px-4 sm:py-3.5 sm:px-5">
+        <div className="flex min-w-0 items-center gap-1.5 sm:gap-2">
+          <span className="rounded-lg border border-primary/20 bg-primary/10 px-1.5 py-0.5 font-mono text-xs font-bold text-primary sm:rounded-xl sm:px-2.5 sm:py-1 sm:text-sm">
+            #{appointment.tokenNo}
+          </span>
+          <div>
+            <p className="hidden font-semibold text-xs text-foreground sm:flex sm:items-center sm:gap-1">
+              <Clock className="size-3 text-muted-foreground" />
+              <span>EST ~{estTimeFormatted}</span>
+            </p>
+            <p className="hidden text-[10px] text-muted-foreground sm:block">
+              {appointment.estWaitMinutes > 0 ? `+${appointment.estWaitMinutes}m queue time` : "First in chamber"}
+            </p>
+          </div>
+        </div>
+      </td>
+
+      {/* Patient */}
+      <td className="px-2 py-2 sm:px-4 sm:py-3.5">
+        <div className="flex min-w-0 items-center gap-2 sm:gap-2.5">
+          <div
+            className={cn(
+              "hidden size-9 shrink-0 place-items-center rounded-xl font-display text-xs font-bold ring-1 sm:grid",
+              appointment.patientGender === "female"
+                ? "bg-rose-500/10 text-rose-600 dark:text-rose-400 ring-rose-500/20"
+                : appointment.patientGender === "male"
+                ? "bg-sky-500/10 text-sky-600 dark:text-sky-400 ring-sky-500/20"
+                : "bg-primary/10 text-primary ring-primary/20",
+            )}
+          >
+            {initials}
+          </div>
+          <div>
+            <h4 className="max-w-[120px] truncate font-semibold text-xs text-foreground sm:max-w-[140px]">{appointment.patientName}</h4>
+            <div className="flex items-center gap-1 text-[11px] text-muted-foreground">
+              {appointment.patientGender && <span className="capitalize">{appointment.patientGender} · </span>}
+              <span>{appointment.patientAge ? `${appointment.patientAge}y` : "Age —"}</span>
+            </div>
+          </div>
+        </div>
+      </td>
+
+      {/* Doctor */}
+      <td className="hidden px-4 py-3.5 sm:table-cell">
+        <div className="flex items-center gap-1.5">
+          <Stethoscope className="size-3.5 text-primary shrink-0" />
+          <span className="font-medium text-xs text-foreground truncate">{appointment.doctorName}</span>
+        </div>
+      </td>
+
+      {/* Contact */}
+      <td className="hidden px-4 py-3.5 md:table-cell">
+        <div className="flex items-center gap-1.5">
+          {revealed.phone ? (
+            <>
+              <span className="font-mono text-xs font-medium text-foreground">{revealed.phone}</span>
+              <a
+                href={`https://wa.me/${revealed.phone.replace(/\D/g, "")}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="size-6 grid place-items-center rounded-md bg-emerald-500/10 text-emerald-600 hover:bg-emerald-500/20 transition-colors"
+                title="Chat on WhatsApp"
+              >
+                <MessageSquare className="size-3" />
+              </a>
+            </>
+          ) : (
+            <>
+              <span className="font-mono text-xs text-muted-foreground">{appointment.patientPhoneMasked}</span>
+              <button
+                type="button"
+                onClick={() => revealed.reveal.mutate()}
+                className="size-6 grid place-items-center rounded-md text-muted-foreground hover:bg-muted"
+                title="Reveal phone"
+              >
+                <Lock className="size-3" />
+              </button>
+            </>
+          )}
+        </div>
+      </td>
+
+      {/* Source */}
+      <td className="hidden px-4 py-3.5 md:table-cell">
+        <span
+          className={cn(
+            "inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider",
+            appointment.source === "walkin"
+              ? "bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20"
+              : appointment.source === "whatsapp"
+              ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20"
+              : "bg-sky-500/10 text-sky-600 dark:text-sky-400 border border-sky-500/20",
+          )}
+        >
+          {appointment.source === "walkin" ? "Walk-in 🚶" : appointment.source === "whatsapp" ? "WhatsApp 💬" : "Reception 🏢"}
+        </span>
+      </td>
+
+      {/* Status */}
+      <td className="px-2 py-2 sm:px-4 sm:py-3.5">
+        <span
+          className={cn(
+            "inline-block rounded-md px-2 py-0.5 text-[11px] font-semibold capitalize",
+            appointment.status === "done"
+              ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
+              : appointment.status === "in_consultation"
+              ? "bg-sky-500/10 text-sky-600 dark:text-sky-400"
+              : appointment.status === "arrived"
+              ? "bg-amber-500/10 text-amber-600 dark:text-amber-400"
+              : appointment.status === "cancelled"
+              ? "bg-destructive/10 text-destructive"
+              : "bg-muted text-muted-foreground",
+          )}
+        >
+          {appointment.status.replace("_", " ")}
+        </span>
+      </td>
+
+      {/* Actions */}
+      <td className="px-2 py-2 text-right sm:px-4 sm:py-3.5">
+        {appointment.status !== "done" && appointment.status !== "cancelled" ? (
+          <div className="inline-flex items-center gap-1 sm:gap-1.5">
+            <button
+              type="button"
+              onClick={onReschedule}
+              className="inline-flex h-7 items-center gap-1 rounded-lg border border-border/80 bg-card px-2 text-[11px] font-semibold text-foreground transition-all hover:bg-muted sm:px-2.5"
+              title="Reschedule Appointment Date"
+            >
+              <RefreshCw className="size-3 text-muted-foreground" />
+              <span className="hidden sm:inline">Reschedule</span>
+            </button>
+            <button
+              type="button"
+              onClick={onCancel}
+              className="size-7 grid place-items-center rounded-lg text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-colors"
+              title="Cancel Booking"
+            >
+              <X className="size-3.5" />
+            </button>
+          </div>
+        ) : (
+          <span className="text-[11px] text-muted-foreground">—</span>
+        )}
+      </td>
+    </tr>
+  );
+}
+
+// ------------------------------------------------------------------------------------------------
+// TIME HELPERS & SLOTS FOR START-TO-END APPOINTMENT BOOKING
+// ------------------------------------------------------------------------------------------------
+const TIME_OPTIONS = [
+  "08:00 AM", "08:15 AM", "08:30 AM", "08:45 AM",
+  "09:00 AM", "09:15 AM", "09:30 AM", "09:45 AM",
+  "10:00 AM", "10:15 AM", "10:30 AM", "10:45 AM",
+  "11:00 AM", "11:15 AM", "11:30 AM", "11:45 AM",
+  "12:00 PM", "12:15 PM", "12:30 PM", "12:45 PM",
+  "01:00 PM", "01:15 PM", "01:30 PM", "01:45 PM",
+  "02:00 PM", "02:15 PM", "02:30 PM", "02:45 PM",
+  "03:00 PM", "03:15 PM", "03:30 PM", "03:45 PM",
+  "04:00 PM", "04:15 PM", "04:30 PM", "04:45 PM",
+  "05:00 PM", "05:15 PM", "05:30 PM", "05:45 PM",
+  "06:00 PM", "06:15 PM", "06:30 PM", "06:45 PM",
+  "07:00 PM", "07:15 PM", "07:30 PM", "07:45 PM",
+  "08:00 PM", "08:15 PM", "08:30 PM", "08:45 PM",
+  "09:00 PM",
+];
+
+function parseTimeMinutes(str: string): number | null {
+  if (!str) return null;
+  const match = str.trim().match(/^(\d{1,2}):(\d{2})\s*(AM|PM)?$/i);
+  if (!match) return null;
+  let hours = parseInt(match[1], 10);
+  const minutes = parseInt(match[2], 10);
+  const period = match[3]?.toUpperCase();
+  if (period === "PM" && hours < 12) hours += 12;
+  if (period === "AM" && hours === 12) hours = 0;
+  return hours * 60 + minutes;
+}
+
+function formatMinutesToTime(totalMinutes: number): string {
+  const m = totalMinutes % 60;
+  let h = Math.floor(totalMinutes / 60) % 24;
+  const period = h >= 12 ? "PM" : "AM";
+  if (h > 12) h -= 12;
+  if (h === 0) h = 12;
+  const hh = h < 10 ? `0${h}` : `${h}`;
+  const mm = m < 10 ? `0${m}` : `${m}`;
+  return `${hh}:${mm} ${period}`;
+}
+
+function parseSlotRange(slotStr: string): [number, number] | null {
+  if (!slotStr) return null;
+  const parts = slotStr.split("-").map((s) => s.trim());
+  if (parts.length >= 2) {
+    const start = parseTimeMinutes(parts[0]);
+    const end = parseTimeMinutes(parts[1]);
+    if (start !== null && end !== null) return [start, end];
+  }
+  const single = parseTimeMinutes(parts[0]);
+  if (single !== null) return [single, single + 15];
+  return null;
+}
+
+// ------------------------------------------------------------------------------------------------
+// MODAL 1: Book New Appointment Modal (Start Time to End Time + Automated Conflict Engine)
+// ------------------------------------------------------------------------------------------------
+function BookAppointmentModal({
+  open,
+  initialDate,
+  initialDoctorId,
+  doctors,
+  onClose,
+  onSuccess,
+}: {
+  open: boolean;
+  initialDate: string;
+  initialDoctorId?: string;
+  doctors: Doctor[];
+  onClose: () => void;
+  onSuccess: (tokenNo: number, doctorName: string, date: string) => void;
+}) {
+  const session = useQuery(sessionQuery);
+  const clinic = session.data?.clinic;
+  const timezone = clinic?.timezone || "Asia/Kolkata";
+  const country = clinic?.country || "IN";
+  const phoneCountryCode = clinic?.phoneCountryCode || (country === "US" ? "+1" : "+91");
+  const dateFormat = clinic?.dateFormat || "DD/MM/YYYY";
+  const today = getClinicToday(timezone);
+
+  const [selectedDoctorId, setSelectedDoctorId] = useState(
+    initialDoctorId && doctors.some((d) => d.id === initialDoctorId)
+      ? initialDoctorId
+      : doctors[0]?.id || "",
+  );
+  const [visitDate, setVisitDate] = useState(initialDate || today);
+  const [startTime, setStartTime] = useState<string>("10:00 AM");
+  const [endTime, setEndTime] = useState<string>("10:15 AM");
+  const [firstName, setFirstName] = useState("");
+  const [lastName, setLastName] = useState("");
+  const [gender, setGender] = useState<"male" | "female" | "other">("male");
+  const [age, setAge] = useState("");
+  const [phone, setPhone] = useState("");
+  const [guardianName, setGuardianName] = useState("");
+  const [error, setError] = useState<string | null>(null);
+
+  // Sync state whenever modal opens or doctor/date changes
+  useEffect(() => {
+    if (open) {
+      if (initialDoctorId && doctors.some((d) => d.id === initialDoctorId)) {
+        setSelectedDoctorId(initialDoctorId);
+      } else if (doctors.length > 0 && !doctors.some((d) => d.id === selectedDoctorId)) {
+        setSelectedDoctorId(doctors[0].id);
+      }
+      setVisitDate(initialDate || today);
+      setStartTime("10:00 AM");
+      setEndTime("10:15 AM");
+      setError(null);
+    }
+  }, [open, initialDoctorId, initialDate, doctors, selectedDoctorId, today]);
+
+  // Current active doctor
+  const currentDoctor = useMemo(
+    () => doctors.find((d) => d.id === selectedDoctorId) || doctors[0],
+    [doctors, selectedDoctorId],
+  );
+
+  // Fetch all existing booked appointments for this doctor on visitDate (Conflict Engine)
+  const dayAppointments = useQuery(
+    appointmentsQuery({
+      doctorId: selectedDoctorId,
+      visitDate,
+    }),
+  );
+
+  // Calculate parsed time range
+  const startMin = useMemo(() => parseTimeMinutes(startTime) ?? 600, [startTime]);
+  const endMin = useMemo(() => parseTimeMinutes(endTime) ?? 615, [endTime]);
+  const durationMins = Math.max(0, endMin - startMin);
+
+  // Real-time Automated Conflict Detection (Guarantees zero double-booking)
+  const conflictInfo = useMemo(() => {
+    if (!startTime || !endTime || endMin <= startMin) return null;
+    const targetRange: [number, number] = [startMin, endMin];
+
+    for (const appt of dayAppointments.data ?? []) {
+      if (appt.status === "cancelled" || appt.status === "no_show" || !appt.timeSlot) continue;
+      const apptRange = parseSlotRange(appt.timeSlot);
+      if (apptRange) {
+        if (Math.max(targetRange[0], apptRange[0]) < Math.min(targetRange[1], apptRange[1])) {
+          return {
+            patientName: appt.patientName,
+            tokenNo: appt.tokenNo,
+            timeSlot: appt.timeSlot,
+          };
+        }
+      }
+    }
+    return null;
+  }, [startTime, endTime, startMin, endMin, dayAppointments.data]);
+
+  const mutation = useMutation({
+    mutationFn: async () => {
+      setError(null);
+      const cleanPhone = phone.replace(/\D/g, "");
+      if (cleanPhone.length < 10) {
+        throw new Error(
+          country === "US"
+            ? "Please enter a valid 10-digit mobile number"
+            : "Please enter a valid 10-digit WhatsApp number"
+        );
+      }
+      if (!firstName.trim()) throw new Error("First name is required");
+      if (!selectedDoctorId) throw new Error("Please select a doctor to assign the appointment");
+      if (!visitDate) throw new Error("Please select a visit date");
+      if (endMin <= startMin) throw new Error("End time must be after start time");
+
+      // Strict Conflict Check: Same date and time cannot overlap for multiple patients
+      if (conflictInfo) {
+        throw new Error(
+          `Conflict detected: Time ${startTime} to ${endTime} overlaps with an existing appointment (${conflictInfo.timeSlot} · Token #${conflictInfo.tokenNo} ${conflictInfo.patientName}). Same date and time cannot be double-booked.`,
+        );
+      }
+
+      const finalTimeSlot = `${startTime} - ${endTime}`;
+
+      const res = await bookAppointment({
+        doctorId: selectedDoctorId,
+        visitDate,
+        timeSlot: finalTimeSlot,
+        firstName: firstName.trim(),
+        lastName: lastName.trim(),
+        gender,
+        age: age ? Number.parseInt(age, 10) : null,
+        phone: cleanPhone,
+        guardianName: guardianName.trim() || null,
+        source: "web",
+        consent: true,
+      });
+
+      return res;
+    },
+    onSuccess: (res) => {
+      onSuccess(res.tokenNo, res.doctorName, res.visitDate);
+    },
+    onError: (err: any) => {
+      setError(err?.message || "Failed to book appointment. Check slot availability.");
+    },
+  });
+
+  return (
+    <Modal
+      open={open}
+      title="Book Doctor Appointment"
+      description="Advance booking with automated conflict checking, doctor assignment, and WhatsApp ticket confirmation."
+      onClose={onClose}
+      size="lg"
+      scrollable={false}
+    >
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          mutation.mutate();
+        }}
+        className="flex flex-col gap-3"
+      >
+        {error && (
+          <div className="rounded-xl border border-destructive/20 bg-destructive/10 p-2 text-xs text-destructive flex items-center gap-2">
+            <AlertCircle className="size-4 shrink-0" />
+            <span>{error}</span>
+          </div>
+        )}
+
+        {/* SECTION 1: Doctor Assignment & Visit Date in 2 Columns */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          {/* Doctor Assignment */}
+          <div>
+            <label className="text-xs font-semibold text-foreground mb-1 flex items-center justify-between">
+              <span className="flex items-center gap-1.5">
+                <Stethoscope className="size-3.5 text-primary" />
+                Doctor Assignment *
+              </span>
+              <span className="text-[10px] text-muted-foreground font-normal">
+                {doctors.length <= 1 ? "Single Doctor" : `${doctors.length} Doctors`}
+              </span>
+            </label>
+
+            {doctors.length <= 1 ? (
+              <div className="rounded-xl border border-primary/30 bg-primary/5 px-2.5 py-1.5 flex items-center justify-between shadow-2xs h-9">
+                <div className="flex items-center gap-2 min-w-0">
+                  <div className="grid size-6 place-items-center rounded-lg bg-primary text-primary-foreground font-bold font-mono text-[10px] shadow-xs shrink-0">
+                    Dr
+                  </div>
+                  <div className="truncate">
+                    <span className="text-xs font-bold text-foreground truncate">
+                      {currentDoctor?.name || "Dr. Mehta"}
+                    </span>
+                    <span className="ml-1.5 rounded-full bg-primary/15 text-primary px-1.5 py-0.5 text-[9px] font-bold">
+                      {currentDoctor?.roomNumber ? `Chamber ${currentDoctor.roomNumber}` : "OPD"}
+                    </span>
+                  </div>
+                </div>
+                <CheckCircle2 className="size-3.5 text-primary shrink-0" />
+              </div>
+            ) : (
+              <select
+                value={selectedDoctorId}
+                onChange={(e) => setSelectedDoctorId(e.target.value)}
+                className="field h-9 text-xs bg-card font-bold text-foreground cursor-pointer"
+                aria-label="Select Doctor for Appointment"
+              >
+                {doctors.map((doc) => (
+                  <option key={doc.id} value={doc.id}>
+                    {doc.name} — {doc.specialty || "OPD"} {doc.roomNumber ? `(Room ${doc.roomNumber})` : ""}
+                  </option>
+                ))}
+              </select>
+            )}
+          </div>
+
+          {/* Visit Date */}
+          <div>
+            <label className="text-xs font-semibold text-foreground mb-1 flex items-center justify-between">
+              <span className="flex items-center gap-1.5">
+                <Calendar className="size-3.5 text-primary" />
+                Visit Date *
+              </span>
+              <span className="text-[10px] text-muted-foreground">{formatDateLabel(visitDate, dateFormat)}</span>
+            </label>
+            <input
+              type="date"
+              required
+              min={today}
+              aria-label="Visit date" value={visitDate}
+              onChange={(e) => setVisitDate(e.target.value)}
+              className="field h-9 text-xs bg-card font-bold text-foreground cursor-pointer"
+            />
+          </div>
+        </div>
+
+        {/* SECTION 2: Start Time to End Time & Automated Conflict Checking */}
+        <div className="rounded-2xl border border-border/80 bg-muted/20 p-2.5 flex flex-col gap-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-1.5">
+              <Clock className="size-3.5 text-primary" />
+              <span className="text-xs font-bold text-foreground">
+                Consultation Time (Start Time to End Time) *
+              </span>
+            </div>
+            <div className="flex items-center gap-1 text-[10px] font-medium text-muted-foreground">
+              <span>Duration:</span>
+              <span className="font-bold font-mono text-foreground">{durationMins} mins</span>
+            </div>
+          </div>
+
+          {/* Start Time & End Time Selectors + Duration Chips */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 items-center">
+            {/* Start Time */}
+            <div>
+              <span className="text-[11px] font-semibold text-muted-foreground mb-1 block">Start Time</span>
+              <select
+                value={startTime}
+                onChange={(e) => {
+                  const newStart = e.target.value;
+                  setStartTime(newStart);
+                  const newStartMin = parseTimeMinutes(newStart) ?? 600;
+                  const currentEndMin = parseTimeMinutes(endTime) ?? 615;
+                  if (currentEndMin <= newStartMin) {
+                    setEndTime(formatMinutesToTime(newStartMin + 15));
+                  }
+                }}
+                className="field h-9 text-xs font-mono font-bold bg-card text-foreground cursor-pointer"
+                aria-label="Select Consultation Start Time"
+              >
+                {TIME_OPTIONS.map((time) => (
+                  <option key={`start-${time}`} value={time}>
+                    {time}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            {/* End Time & Duration Shortcuts */}
+            <div>
+              <div className="flex items-center justify-between mb-1">
+                <span className="text-[11px] font-semibold text-muted-foreground">End Time</span>
+                <div className="flex items-center gap-1">
+                  {[15, 30, 45, 60].map((mins) => (
+                    <button
+                      key={mins}
+                      type="button"
+                      onClick={() => setEndTime(formatMinutesToTime(startMin + mins))}
+                      className={cn(
+                        "px-1.5 py-0.5 rounded-md text-[10px] font-bold border transition-colors cursor-pointer",
+                        durationMins === mins
+                          ? "bg-primary text-primary-foreground border-primary"
+                          : "bg-card border-border/80 text-muted-foreground hover:bg-muted hover:text-foreground",
+                      )}
+                    >
+                      {mins}m
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <select
+                value={endTime}
+                onChange={(e) => setEndTime(e.target.value)}
+                className="field h-9 text-xs font-mono font-bold bg-card text-foreground cursor-pointer"
+                aria-label="Select Consultation End Time"
+              >
+                {TIME_OPTIONS.filter((time) => (parseTimeMinutes(time) ?? 0) > startMin).map((time) => (
+                  <option key={`end-${time}`} value={time}>
+                    {time}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          {/* Conflict Checking Status Banner */}
+          {endMin <= startMin ? (
+            <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-2 text-xs text-amber-800 dark:text-amber-300 flex items-center gap-2">
+              <AlertCircle className="size-4 shrink-0 text-amber-600" />
+              <span>End time must be after start time.</span>
+            </div>
+          ) : conflictInfo ? (
+            <div className="rounded-xl border border-rose-500/30 bg-rose-500/10 p-2 text-xs text-rose-800 dark:text-rose-300 flex items-center gap-2">
+              <AlertCircle className="size-4 shrink-0 text-rose-600" />
+              <span>
+                <strong>Time Conflict:</strong> Dr. {currentDoctor?.name || "Doctor"} already has an appointment during <strong>{conflictInfo.timeSlot}</strong> ({conflictInfo.patientName} · Token #{conflictInfo.tokenNo}). Same date & time cannot be double-booked.
+              </span>
+            </div>
+          ) : (
+            <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-2 text-xs text-emerald-800 dark:text-emerald-300 flex items-center justify-between">
+              <div className="flex items-center gap-1.5 font-semibold">
+                <CheckCircle2 className="size-3.5 text-emerald-600 shrink-0" />
+                <span>Available: <strong>{startTime} – {endTime}</strong> ({durationMins} mins)</span>
+              </div>
+              <span className="rounded-md bg-emerald-500/20 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-emerald-800 dark:text-emerald-200">
+                Zero Conflict Guaranteed
+              </span>
+            </div>
+          )}
+        </div>
+
+        {/* SECTION 3: Patient Information */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          {/* Row 1: Name */}
+          <label className="label">
+            First Name *
+            <input
+              type="text"
+              required
+              className="field h-9 text-xs"
+              placeholder="e.g. Ramesh"
+              value={firstName}
+              onChange={(e) => setFirstName(e.target.value)}
+            />
+          </label>
+          <label className="label">
+            Last Name
+            <input
+              type="text"
+              className="field h-9 text-xs"
+              placeholder="e.g. Patel"
+              value={lastName}
+              onChange={(e) => setLastName(e.target.value)}
+            />
+          </label>
+
+          {/* Row 2: Gender & Age */}
+          <div>
+            <span className="label mb-1 block">Patient Gender *</span>
+            <div className="grid grid-cols-3 gap-1.5">
+              {(["male", "female", "other"] as const).map((g) => {
+                const isSelected = gender === g;
+                return (
+                  <button
+                    key={g}
+                    type="button"
+                    onClick={() => setGender(g)}
+                    className={cn(
+                      "flex items-center justify-center gap-1 rounded-xl border py-1.5 text-xs font-semibold capitalize transition-all cursor-pointer",
+                      isSelected
+                        ? "border-primary bg-primary/10 text-primary shadow-2xs ring-1 ring-primary"
+                        : "border-border/70 bg-card/60 text-muted-foreground hover:bg-card hover:text-foreground",
+                    )}
+                  >
+                    <span>{g === "male" ? "👨 Male" : g === "female" ? "👩 Female" : "🧑 Other"}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <label className="label">
+            Age (Years) *
+            <input
+              type="number"
+              min="0"
+              max="125"
+              required
+              className="field h-9 text-xs"
+              placeholder="e.g. 35"
+              value={age}
+              onChange={(e) => setAge(e.target.value)}
+            />
+          </label>
+
+          {/* Row 3: Mobile & Guardian */}
+          <label className="label">
+            <span className="flex items-center gap-1">
+              <MessageCircle className="size-3 text-emerald-600 dark:text-emerald-400" />
+              {country === "US" ? "Mobile Phone (10 digits) *" : "WhatsApp Mobile (10 digits) *"}
+            </span>
+            <div className="relative">
+              <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-xs font-mono font-bold text-muted-foreground">
+                {phoneCountryCode}
+              </span>
+              <input
+                type="tel"
+                required
+                maxLength={10}
+                className="field pl-11 h-9 text-xs font-mono"
+                placeholder={country === "US" ? "5552345678" : "9876543210"}
+                value={phone}
+                onChange={(e) => setPhone(e.target.value.replace(/\D/g, ""))}
+              />
+            </div>
+          </label>
+
+          <label className="label">
+            Guardian Name (Optional)
+            <input
+              type="text"
+              className="field h-9 text-xs"
+              placeholder="Required if minor / elderly"
+              value={guardianName}
+              onChange={(e) => setGuardianName(e.target.value)}
+            />
+          </label>
+        </div>
+
+        {/* Action Buttons */}
+        <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-2 border-t border-border/60 pt-2.5">
+          <Button type="button" variant="ghost" onClick={onClose} className="h-9 text-xs font-semibold">
+            Cancel
+          </Button>
+          <Button
+            type="submit"
+            disabled={mutation.isPending || Boolean(conflictInfo) || endMin <= startMin}
+            loading={mutation.isPending}
+            loadingText="Confirming Slot…"
+            className="h-9 px-5 text-xs font-semibold bg-primary text-primary-foreground hover:bg-primary/90 shadow-sm cursor-pointer"
+          >
+            Confirm Slot & Send WhatsApp Ticket
+          </Button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
+// ------------------------------------------------------------------------------------------------
+// MODAL 2: Reschedule Appointment Modal
+// ------------------------------------------------------------------------------------------------
+function RescheduleAppointmentModal({
+  appointment,
+  doctors: _doctors,
+  onClose,
+  onSuccess,
+}: {
+  appointment: AppointmentItem;
+  doctors: Doctor[];
+  onClose: () => void;
+  onSuccess: (newDate: string) => void;
+}) {
+  const session = useQuery(sessionQuery);
+  const clinic = session.data?.clinic;
+  const timezone = clinic?.timezone || "Asia/Kolkata";
+  const today = getClinicToday(timezone);
+  const [newDate, setNewDate] = useState(today);
+  const [error, setError] = useState<string | null>(null);
+
+  const availableSlots = useQuery(doctorAvailableDaysQuery(appointment.doctorId));
+
+  const mutation = useMutation({
+    mutationFn: async () => {
+      setError(null);
+      if (!newDate) throw new Error("Please select a valid date");
+      await rescheduleAppointment(appointment.id, newDate);
+      return newDate;
+    },
+    onSuccess: (date) => {
+      onSuccess(date);
+    },
+    onError: (err: any) => {
+      setError(err?.message || "Failed to reschedule. Doctor may be unavailable.");
+    },
+  });
+
+  return (
+    <Modal
+      open={true}
+      title="Reschedule Appointment"
+      description={`Move appointment for "${appointment.patientName}" with ${appointment.doctorName}.`}
+      onClose={onClose}
+      size="md"
+    >
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          mutation.mutate();
+        }}
+        className="flex flex-col gap-4 mt-2"
+      >
+        {error && (
+          <div className="rounded-xl border border-destructive/20 bg-destructive/10 p-3 text-xs text-destructive flex items-center gap-2">
+            <AlertCircle className="size-4 shrink-0" />
+            <span>{error}</span>
+          </div>
+        )}
+
+        <div className="rounded-2xl border border-border/70 bg-muted/20 p-3.5 flex items-center justify-between text-xs">
+          <div>
+            <p className="font-bold text-foreground text-sm">{appointment.patientName}</p>
+            <p className="text-muted-foreground mt-0.5">
+              Current Token #{appointment.tokenNo} · Date: {appointment.visitDate}
+            </p>
+          </div>
+          <span className="rounded-full bg-primary/10 border border-primary/20 px-2.5 py-1 text-[11px] font-bold text-primary">
+            {appointment.doctorName}
+          </span>
+        </div>
+
+        <div>
+          <label className="text-xs font-semibold text-foreground mb-1 block">Select New Visit Date *</label>
+          <input
+            type="date"
+            required
+            min={today}
+            aria-label="New visit date" value={newDate}
+            onChange={(e) => setNewDate(e.target.value)}
+            className="field h-10 text-sm bg-card"
+          />
+        </div>
+
+        {availableSlots.data && (
+          <div className="flex flex-wrap gap-1.5 pt-1">
+            {availableSlots.data.slice(0, 5).map((s) => (
+              <button
+                key={s.date}
+                type="button"
+                onClick={() => setNewDate(s.date)}
+                className={cn(
+                  "px-2.5 py-1 rounded-xl text-xs font-semibold border flex items-center gap-1",
+                  s.date === newDate
+                    ? "bg-primary text-primary-foreground border-primary"
+                    : "border-border/80 bg-card hover:bg-muted text-muted-foreground",
+                )}
+              >
+                <span>{s.date}</span>
+                <span className="text-[10px] opacity-80">({s.remaining} left)</span>
+              </button>
+            ))}
+          </div>
+        )}
+
+        <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-2.5 border-t border-border/60 pt-3">
+          <Button type="button" variant="ghost" onClick={onClose} className="h-10 text-xs font-semibold">
+            Keep Existing Date
+          </Button>
+          <Button
+            type="submit"
+            loading={mutation.isPending}
+            loadingText="Rescheduling…"
+            className="h-10 px-5 text-xs font-semibold bg-primary text-primary-foreground hover:bg-primary/90 shadow-sm"
+          >
+            Confirm New Date
+          </Button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
+// ------------------------------------------------------------------------------------------------
+// MODAL 3: Cancel Appointment Modal
+// ------------------------------------------------------------------------------------------------
+function CancelAppointmentModal({
+  appointment,
+  onClose,
+  onSuccess,
+}: {
+  appointment: AppointmentItem;
+  onClose: () => void;
+  onSuccess: () => void;
+}) {
+  const mutation = useMutation({
+    mutationFn: () => cancelAppointment(appointment.id),
+    onSuccess: () => onSuccess(),
+  });
+
+  return (
+    <Modal
+      open={true}
+      title="Cancel Appointment?"
+      description={`Are you sure you want to cancel the booking for "${appointment.patientName}"?`}
+      onClose={onClose}
+      size="md"
+    >
+      <div className="flex flex-col gap-4 mt-2">
+        <div className="rounded-2xl border border-destructive/20 bg-destructive/10 p-3.5 text-xs text-destructive">
+          <p className="font-semibold">Patient will be notified via WhatsApp</p>
+          <p className="mt-1 opacity-90">
+            Token #{appointment.tokenNo} for {appointment.doctorName} on {appointment.visitDate} will be cancelled.
+          </p>
+        </div>
+
+        <div className="flex flex-col gap-2.5 sm:flex-row sm:justify-end border-t border-border/50 pt-3">
+          <Button className="action w-full sm:w-fit" type="button" variant="ghost" onClick={onClose}>
+            Keep Appointment
+          </Button>
+          <Button
+            className="action w-full sm:w-fit font-semibold bg-destructive hover:bg-destructive/90 text-destructive-foreground shadow-sm"
+            type="button"
+            loading={mutation.isPending}
+            loadingText="Cancelling…"
+            onClick={() => mutation.mutate()}
+          >
+            Confirm Cancellation
+          </Button>
+        </div>
+      </div>
+    </Modal>
+  );
+}

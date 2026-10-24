@@ -1,0 +1,761 @@
+"use client";
+
+import { sessionQuery } from "@/api/auth/auth.api";
+import { ApiError } from "@/api/client";
+import {
+  addLeave,
+  deleteLeave,
+  doctorsQuery,
+  updateDoctor,
+  uploadDoctorPhoto,
+} from "@/api/doctors/doctors.api";
+import { Page, Panel } from "@/components/shell/page";
+import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
+import { cn } from "@/lib/utils";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  AlertCircle,
+  ArrowLeft,
+  Calendar,
+  Camera,
+  CheckCircle2,
+  Clock,
+  Image as ImageIcon,
+  Loader2,
+  MessageCircle,
+  Save,
+  Sparkles,
+  Stethoscope,
+  Upload,
+  X,
+} from "lucide-react";
+import Link from "next/link";
+import { useEffect, useState } from "react";
+
+const specialties = [
+  "General Physician / Internal Medicine",
+  "Cardiologist (Heart Specialist)",
+  "Dermatologist & Cosmetologist (Skin & Hair)",
+  "Pediatrician & Child Specialist",
+  "Orthopedic Surgeon (Bones & Joints)",
+  "Gynecologist & Obstetrician (OB-GYN)",
+  "ENT Specialist (Ear, Nose & Throat)",
+  "Ophthalmologist (Eye Surgeon)",
+  "Dentist / Dental Surgeon",
+  "Neurologist / Neurosurgeon",
+  "Psychiatrist & Mental Health",
+  "Pulmonologist / Chest Specialist",
+  "Gastroenterologist (Liver & Digestion)",
+  "Endocrinologist / Diabetologist",
+  "Nephrologist & Urologist (Kidney)",
+  "Oncologist (Cancer Specialist)",
+  "General & Laparoscopic Surgeon",
+  "Ayurvedic Physician (BAMS)",
+  "Homeopathic Physician (BHMS)",
+  "Physiotherapist & Rehab",
+  "Clinical Nutritionist & Dietitian",
+];
+
+const qualifications = [
+  "MBBS",
+  "MBBS, MD (General Medicine)",
+  "MBBS, MS (General Surgery)",
+  "MBBS, MS (Orthopedics)",
+  "MBBS, MD (Pediatrics)",
+  "MBBS, MS (OB-GYN) / DGO",
+  "MBBS, MD, DM (Cardiology)",
+  "MBBS, MD, DM (Neurology)",
+  "MBBS, MD (Dermatology)",
+  "MBBS, MS (Ophthalmology)",
+  "MBBS, MS (ENT)",
+  "BDS / MDS (Dental Surgery)",
+  "BAMS / MD (Ayurveda)",
+  "BHMS (Homeopathy)",
+  "BPT / MPT (Physiotherapy)",
+];
+
+const consultTimes = [5, 8, 10, 12, 15, 20, 25, 30, 45];
+const weekdays = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+
+export function EditDoctorScreen({ doctorId }: { doctorId: string }) {
+  const session = useQuery(sessionQuery);
+  const doctors = useQuery(doctorsQuery);
+  const queryClient = useQueryClient();
+
+  const clinic = session.data?.clinic;
+  const clinicSlug = clinic?.slug || "clinic";
+  const currencySymbol = clinic?.currencySymbol || (clinic?.currency === "USD" ? "$" : "₹");
+  const allowDedicatedWhatsApp = clinic?.allowDedicatedWhatsApp === true;
+
+  const doctor = (doctors.data ?? []).find((d) => d.id === doctorId);
+
+  // Form Fields
+  const [name, setName] = useState("");
+  const [specialty, setSpecialty] = useState("General Physician / Internal Medicine");
+  const [customSpecialty, setCustomSpecialty] = useState("");
+  const [avgMinutes, setAvgMinutes] = useState(8);
+  const [isActive, setIsActive] = useState(true);
+  const [whatsappPhone, setWhatsappPhone] = useState("");
+  const [qualification, setQualification] = useState("MBBS");
+  const [customQualification, setCustomQualification] = useState("");
+  const [experienceYears, setExperienceYears] = useState("");
+  const [registrationNumber, setRegistrationNumber] = useState("");
+  const [consultationFee, setConsultationFee] = useState("");
+  const [followUpFee, setFollowUpFee] = useState("");
+  const [roomNumber, setRoomNumber] = useState("");
+  const [bio, setBio] = useState("");
+  const [photoUrl, setPhotoUrl] = useState("");
+  const [uploadingPhoto, setUploadingPhoto] = useState(false);
+  const [error, setError] = useState("");
+  const [savedToast, setSavedToast] = useState(false);
+
+  // Leave addition
+  const [leaveDate, setLeaveDate] = useState("");
+
+  // Populate state once doctor is loaded
+  useEffect(() => {
+    if (!doctor) return;
+    setName(doctor.name);
+    if (specialties.includes(doctor.specialty ?? "")) {
+      setSpecialty(doctor.specialty ?? "General Physician / Internal Medicine");
+      setCustomSpecialty("");
+    } else if (doctor.specialty) {
+      setSpecialty("Other");
+      setCustomSpecialty(doctor.specialty);
+    }
+    if (qualifications.includes(doctor.qualification ?? "")) {
+      setQualification(doctor.qualification ?? "MBBS");
+      setCustomQualification("");
+    } else if (doctor.qualification) {
+      setQualification("Other");
+      setCustomQualification(doctor.qualification);
+    }
+    setAvgMinutes(doctor.avgConsultMinutes);
+    setIsActive(doctor.isActive);
+    setWhatsappPhone(doctor.whatsappPhone ?? "");
+    setExperienceYears(
+      doctor.experienceYears !== undefined && doctor.experienceYears !== null ? String(doctor.experienceYears) : ""
+    );
+    setRegistrationNumber(doctor.registrationNumber ?? "");
+    setConsultationFee(
+      doctor.consultationFee !== undefined && doctor.consultationFee !== null ? String(doctor.consultationFee) : ""
+    );
+    setFollowUpFee(
+      doctor.followUpFee !== undefined && doctor.followUpFee !== null ? String(doctor.followUpFee) : ""
+    );
+    setRoomNumber(doctor.roomNumber ?? "");
+    setBio(doctor.bio ?? "");
+    setPhotoUrl(doctor.photoUrl ?? "");
+  }, [doctor]);
+
+  const handlePhotoUpload = (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    setUploadingPhoto(true);
+    setError("");
+    const reader = new FileReader();
+    reader.onload = async (ev) => {
+      const data = ev.target?.result as string;
+      try {
+        const result = await uploadDoctorPhoto(doctorId, data, file.type);
+        setPhotoUrl(result.url);
+      } catch (err) {
+        setError(err instanceof Error ? err.message : "Could not upload the photo");
+      } finally {
+        setUploadingPhoto(false);
+      }
+    };
+    reader.onerror = () => {
+      setError("Failed to process photo");
+      setUploadingPhoto(false);
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const update = useMutation({
+    mutationFn: () => {
+      const effectiveSpecialty = customSpecialty.trim() || specialty;
+      const effectiveQual = customQualification.trim() || qualification;
+
+      return updateDoctor(doctorId, {
+        name: name.trim(),
+        specialty: effectiveSpecialty || null,
+        avgConsultMinutes: avgMinutes,
+        isActive,
+        whatsappPhone: allowDedicatedWhatsApp ? whatsappPhone.trim() || null : null,
+        qualification: effectiveQual.trim() || null,
+        experienceYears: experienceYears ? Number(experienceYears) : null,
+        registrationNumber: registrationNumber.trim() || null,
+        consultationFee: consultationFee ? Number(consultationFee) : null,
+        followUpFee: followUpFee ? Number(followUpFee) : null,
+        roomNumber: roomNumber.trim() || null,
+        bio: bio.trim() || null,
+        photoUrl: photoUrl.trim() || null,
+      });
+    },
+    onSuccess: async () => {
+      setError("");
+      setSavedToast(true);
+      setTimeout(() => setSavedToast(false), 3000);
+      await queryClient.invalidateQueries({ queryKey: doctorsQuery.queryKey });
+    },
+    onError: (reason) => setError(reason instanceof ApiError ? reason.message : "Could not update the doctor profile"),
+  });
+
+  const addLeaveMutation = useMutation({
+    mutationFn: () => addLeave(doctorId, leaveDate),
+    onSuccess: async () => {
+      setLeaveDate("");
+      await queryClient.invalidateQueries({ queryKey: doctorsQuery.queryKey });
+    },
+    onError: (err) => setError(err instanceof ApiError ? err.message : "Failed to add leave date"),
+  });
+
+  const removeLeaveMutation = useMutation({
+    mutationFn: (dateStr: string) => deleteLeave(doctorId, dateStr),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: doctorsQuery.queryKey });
+    },
+    onError: (err) => setError(err instanceof ApiError ? err.message : "Failed to remove leave date"),
+  });
+
+  if (doctors.isPending) {
+    return (
+      <Page>
+        <div className="flex items-center gap-3 border-b border-border/60 pb-3">
+          <Skeleton className="h-8 w-28 rounded-xl" />
+          <Skeleton className="h-6 w-48 rounded" />
+        </div>
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-3 mt-4">
+          <div className="space-y-4 lg:col-span-2">
+            <Skeleton className="h-64 rounded-2xl" />
+            <Skeleton className="h-64 rounded-2xl" />
+          </div>
+          <Skeleton className="h-80 rounded-2xl" />
+        </div>
+      </Page>
+    );
+  }
+
+  if (!doctor) {
+    return (
+      <Page>
+        <div className="flex flex-col items-center justify-center p-12 text-center rounded-3xl border border-dashed border-border/80 bg-muted/20">
+          <Stethoscope className="size-10 text-muted-foreground mb-3" />
+          <h2 className="font-display text-lg font-bold text-foreground">Practitioner Not Found</h2>
+          <p className="text-xs text-muted-foreground mt-1 max-w-sm">
+            This practitioner profile does not exist or has been removed from this clinic roster.
+          </p>
+          <Link href="/app/doctors" className="mt-4">
+            <Button size="sm" className="rounded-xl text-xs font-semibold">
+              Return to Doctor Roster
+            </Button>
+          </Link>
+        </div>
+      </Page>
+    );
+  }
+
+  return (
+    <Page>
+      {/* Top Navigation Bar with Back Button */}
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border/60 pb-3">
+        <div className="flex items-center gap-3">
+          <Link href="/app/doctors">
+            <Button
+              variant="outline"
+              size="sm"
+              className="h-8 gap-1.5 rounded-xl px-2.5 text-xs font-semibold cursor-pointer"
+            >
+              <ArrowLeft className="size-3.5" />
+              <span>Back to Roster</span>
+            </Button>
+          </Link>
+          <div className="h-4 w-px bg-border/80" />
+          <div className="flex items-center gap-2">
+            <span className="text-xs font-medium text-muted-foreground">Doctor Roster</span>
+            <span className="text-muted-foreground/60">/</span>
+            <span className="font-semibold text-xs text-foreground">Edit {doctor.name}</span>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-2">
+          {savedToast && (
+            <span className="inline-flex items-center gap-1 text-xs font-bold text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 px-2.5 py-1 rounded-xl">
+              <CheckCircle2 className="size-3.5" />
+              <span>Changes Saved!</span>
+            </span>
+          )}
+          <Link href="/app/doctors">
+            <Button variant="ghost" size="sm" className="h-8 text-xs font-semibold">
+              Done
+            </Button>
+          </Link>
+          <Button
+            size="sm"
+            onClick={() => update.mutate()}
+            disabled={update.isPending}
+            className="h-8 gap-1.5 rounded-xl px-4 text-xs font-semibold bg-primary text-primary-foreground hover:bg-primary/90 shadow-sm cursor-pointer"
+          >
+            {update.isPending ? (
+              <>
+                <Loader2 className="size-3.5 animate-spin" />
+                <span>Saving Profile…</span>
+              </>
+            ) : (
+              <>
+                <Save className="size-3.5" />
+                <span>Save Changes</span>
+              </>
+            )}
+          </Button>
+        </div>
+      </div>
+
+      {/* Error alert banner */}
+      {error && (
+        <div className="rounded-2xl border border-destructive/30 bg-destructive/10 p-3.5 text-destructive flex items-center gap-2 text-xs">
+          <AlertCircle className="size-4 shrink-0" />
+          <span>{error}</span>
+        </div>
+      )}
+
+      {/* Main 2-Column Responsive Layout */}
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          update.mutate();
+        }}
+        className="grid grid-cols-1 gap-6 lg:grid-cols-3"
+      >
+        {/* Left Column (2 Cols): Credentials, Specialty, Tariff & Schedule */}
+        <div className="space-y-6 lg:col-span-2">
+          {/* Section 1: Professional Identity */}
+          <Panel className="p-5 space-y-4">
+            <div className="flex items-center justify-between border-b border-border/60 pb-3">
+              <div className="flex items-center gap-2">
+                <Stethoscope className="size-4 text-primary" />
+                <div>
+                  <h2 className="font-display text-sm font-bold text-foreground">Practitioner Identity & Credentials</h2>
+                  <p className="text-[11px] text-muted-foreground">Official medical degree, registration, and department</p>
+                </div>
+              </div>
+
+              {/* Roster Active Status Toggle */}
+              <label className="flex items-center gap-2 cursor-pointer select-none">
+                <span className="text-xs font-semibold text-foreground">Roster Active:</span>
+                <input
+                  type="checkbox"
+                  checked={isActive}
+                  onChange={(e) => setIsActive(e.target.checked)}
+                  className="size-4 rounded accent-primary cursor-pointer"
+                />
+                <span
+                  className={cn(
+                    "rounded-full px-2 py-0.5 text-[11px] font-bold border",
+                    isActive
+                      ? "bg-emerald-500/10 text-emerald-600 border-emerald-500/20"
+                      : "bg-muted text-muted-foreground border-border",
+                  )}
+                >
+                  {isActive ? "On Duty" : "Inactive"}
+                </span>
+              </label>
+            </div>
+
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <div className="sm:col-span-2">
+                <label className="label">
+                  Doctor Full Name *
+                  <input
+                    className="field font-medium text-sm"
+                    placeholder="e.g. Dr. Rajesh Mehta"
+                    value={name}
+                    onChange={(e) => setName(e.target.value)}
+                    required
+                  />
+                </label>
+              </div>
+
+              <div>
+                <label className="label">
+                  Specialty / Department *
+                  <select
+                    className="field text-xs bg-card"
+                    value={specialty}
+                    onChange={(e) => {
+                      setSpecialty(e.target.value);
+                      if (e.target.value !== "Other") setCustomSpecialty("");
+                    }}
+                  >
+                    {specialties.map((s) => (
+                      <option key={s} value={s}>
+                        {s}
+                      </option>
+                    ))}
+                    <option value="Other">Other / Custom Specialty</option>
+                  </select>
+                </label>
+                {specialty === "Other" && (
+                  <input
+                    className="field mt-2 text-xs"
+                    placeholder="Type custom specialty name"
+                    value={customSpecialty}
+                    onChange={(e) => setCustomSpecialty(e.target.value)}
+                    required
+                  />
+                )}
+              </div>
+
+              <div>
+                <label className="label">
+                  Medical Qualifications
+                  <select
+                    className="field text-xs bg-card"
+                    value={qualification}
+                    onChange={(e) => {
+                      setQualification(e.target.value);
+                      if (e.target.value !== "Other") setCustomQualification("");
+                    }}
+                  >
+                    {qualifications.map((q) => (
+                      <option key={q} value={q}>
+                        {q}
+                      </option>
+                    ))}
+                    <option value="Other">Other Qualifications</option>
+                  </select>
+                </label>
+                {qualification === "Other" && (
+                  <input
+                    className="field mt-2 text-xs"
+                    placeholder="e.g. MBBS, DCH (London)"
+                    value={customQualification}
+                    onChange={(e) => setCustomQualification(e.target.value)}
+                  />
+                )}
+              </div>
+
+              <div>
+                <label className="label">
+                  Registration Number (MCI / State Council)
+                  <input
+                    className="field text-xs font-mono uppercase"
+                    placeholder="e.g. MCI-2015-88492"
+                    value={registrationNumber}
+                    onChange={(e) => setRegistrationNumber(e.target.value)}
+                  />
+                </label>
+              </div>
+
+              <div>
+                <label className="label">
+                  Years of Clinical Experience
+                  <input
+                    className="field text-xs"
+                    type="number"
+                    min={0}
+                    max={60}
+                    placeholder="e.g. 12"
+                    value={experienceYears}
+                    onChange={(e) => setExperienceYears(e.target.value)}
+                  />
+                </label>
+              </div>
+            </div>
+          </Panel>
+
+          {/* Section 2: Clinical Consultation Desk & Fees */}
+          <Panel className="p-5 space-y-4">
+            <div className="flex items-center gap-2 border-b border-border/60 pb-3">
+              <Clock className="size-4 text-primary" />
+              <div>
+                <h2 className="font-display text-sm font-bold text-foreground">OPD Consultation & Tariff</h2>
+                <p className="text-[11px] text-muted-foreground">Consultation duration for queue time estimates and billing fees</p>
+              </div>
+            </div>
+
+            <div>
+              <div className="flex items-center justify-between mb-1.5">
+                <label className="text-xs font-semibold text-foreground">
+                  Average Consultation Duration: <span className="font-bold text-primary">{avgMinutes} minutes</span>
+                </label>
+                <span className="text-[11px] text-muted-foreground">Used for live waiting estimates</span>
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {consultTimes.map((t) => (
+                  <button
+                    key={t}
+                    type="button"
+                    onClick={() => setAvgMinutes(t)}
+                    className={cn(
+                      "rounded-lg border px-3 py-1.5 text-xs font-semibold transition-all cursor-pointer",
+                      avgMinutes === t
+                        ? "border-primary bg-primary text-primary-foreground shadow-2xs"
+                        : "border-border/80 bg-muted/50 text-foreground hover:bg-muted",
+                    )}
+                  >
+                    {t} mins
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-3 pt-2">
+              <div>
+                <label className="label">
+                  Cabin / Room Number
+                  <input
+                    className="field text-xs font-medium"
+                    placeholder="e.g. OPD-104 / Cabin 2"
+                    value={roomNumber}
+                    onChange={(e) => setRoomNumber(e.target.value)}
+                  />
+                </label>
+              </div>
+
+              <div>
+                <label className="label">
+                  First Consultation Fee ({currencySymbol})
+                  <div className="relative">
+                    <span className="absolute left-3 top-1/2 -translate-y-1/2 text-xs font-bold text-muted-foreground">{currencySymbol}</span>
+                    <input
+                      className="field pl-8 text-xs font-mono font-medium"
+                      type="number"
+                      min={0}
+                      step={clinic?.country === "US" ? 5 : 50}
+                      placeholder={clinic?.country === "US" ? "e.g. 50" : "e.g. 500"}
+                      value={consultationFee}
+                      onChange={(e) => setConsultationFee(e.target.value)}
+                    />
+                  </div>
+                </label>
+              </div>
+
+              <div>
+                <label className="label">
+                  Follow-up Visit Fee ({currencySymbol})
+                  <div className="relative">
+                    <span className="absolute left-3 top-1/2 -translate-y-1/2 text-xs font-bold text-muted-foreground">{currencySymbol}</span>
+                    <input
+                      className="field pl-8 text-xs font-mono font-medium"
+                      type="number"
+                      min={0}
+                      step={clinic?.country === "US" ? 5 : 50}
+                      placeholder={clinic?.country === "US" ? "e.g. 30" : "e.g. 300"}
+                      value={followUpFee}
+                      onChange={(e) => setFollowUpFee(e.target.value)}
+                    />
+                  </div>
+                </label>
+              </div>
+            </div>
+          </Panel>
+
+          {/* Section 3: Consultation Shifts & Scheduled Leaves */}
+          <Panel className="p-5 space-y-4">
+            <div className="flex items-center justify-between border-b border-border/60 pb-3">
+              <div className="flex items-center gap-2">
+                <Calendar className="size-4 text-primary" />
+                <div>
+                  <h2 className="font-display text-sm font-bold text-foreground">OPD Shifts & Scheduled Leaves</h2>
+                  <p className="text-[11px] text-muted-foreground">Active recurring shifts and upcoming off days</p>
+                </div>
+              </div>
+            </div>
+
+            {/* Current Schedule Blocks */}
+            <div>
+              <p className="text-xs font-semibold text-foreground mb-2">Active Weekly Shifts</p>
+              {doctor.schedules.length === 0 ? (
+                <p className="text-xs text-muted-foreground italic">No consultation blocks defined yet.</p>
+              ) : (
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                  {doctor.schedules.map((s, idx) => (
+                    <div
+                      key={idx}
+                      className="rounded-xl border border-border/70 bg-muted/30 p-2.5 text-xs flex flex-col gap-1"
+                    >
+                      <span className="font-bold text-primary">{weekdays[s.weekday]}</span>
+                      <span className="font-mono text-[11px] text-foreground">
+                        {s.startTime} – {s.endTime}
+                      </span>
+                      <span className="text-[10px] text-muted-foreground font-medium">Max {s.maxTokens} tokens</span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {/* Upcoming Leave Dates with Instant Cancellation */}
+            <div className="border-t border-border/60 pt-4">
+              <p className="text-xs font-semibold text-foreground mb-2">Upcoming Leave Dates</p>
+              {doctor.leaves.length === 0 ? (
+                <p className="text-xs text-muted-foreground italic">No upcoming leaves scheduled.</p>
+              ) : (
+                <div className="flex flex-wrap gap-2 mb-3">
+                  {doctor.leaves.map((leave) => {
+                    const dateStr = leave.leaveDate.slice(0, 10);
+                    return (
+                      <span
+                        key={leave.id}
+                        className="inline-flex items-center gap-1.5 rounded-lg border border-destructive/20 bg-destructive/10 px-2.5 py-1 text-xs font-medium text-destructive"
+                      >
+                        <Calendar className="size-3" />
+                        <span>{dateStr}</span>
+                        <button
+                          type="button"
+                          onClick={() => removeLeaveMutation.mutate(dateStr)}
+                          disabled={removeLeaveMutation.isPending}
+                          title={`Cancel leave on ${dateStr}`}
+                          className="ml-1 rounded p-0.5 hover:bg-destructive/20 transition-colors cursor-pointer"
+                        >
+                          <X className="size-3" />
+                        </button>
+                      </span>
+                    );
+                  })}
+                </div>
+              )}
+
+              {/* Add Leave Form */}
+              <div className="flex flex-wrap items-center gap-2 mt-2">
+                <input
+                  type="date"
+                  className="field h-9 w-40 text-xs py-0"
+                  value={leaveDate}
+                  onChange={(e) => setLeaveDate(e.target.value)}
+                />
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={addLeaveMutation.isPending || !leaveDate}
+                  onClick={() => addLeaveMutation.mutate()}
+                  className="h-9 px-3 text-xs font-semibold rounded-xl"
+                >
+                  {addLeaveMutation.isPending ? "Adding…" : "Add Leave & Notify Bookings"}
+                </Button>
+              </div>
+            </div>
+          </Panel>
+        </div>
+
+        {/* Right Column (1 Col): Photo Upload, WhatsApp, Bio */}
+        <div className="space-y-6">
+          {/* Photo Upload Panel */}
+          <Panel className="p-5 space-y-4">
+            <div className="flex items-center gap-2 border-b border-border/60 pb-3">
+              <Camera className="size-4 text-primary" />
+              <div>
+                <h3 className="font-display text-sm font-bold text-foreground">Practitioner Portrait</h3>
+                <p className="text-[11px] text-muted-foreground">Displayed on digital TV display & patient ticket</p>
+              </div>
+            </div>
+
+            <div className="flex flex-col items-center gap-4">
+              <div className="relative group size-32 rounded-2xl overflow-hidden border-2 border-border/80 bg-muted/30 shadow-xs flex items-center justify-center">
+                {photoUrl ? (
+                  <img src={photoUrl} alt={name || "Practitioner Portrait"} className="size-full object-cover" />
+                ) : (
+                  <div className="flex flex-col items-center justify-center text-muted-foreground">
+                    <ImageIcon className="size-9 stroke-[1.5]" />
+                    <span className="text-[10px] mt-1 font-medium">No photo</span>
+                  </div>
+                )}
+                {uploadingPhoto && (
+                  <div className="absolute inset-0 bg-background/80 backdrop-blur-xs flex items-center justify-center">
+                    <Loader2 className="size-6 animate-spin text-primary" />
+                  </div>
+                )}
+              </div>
+
+              <div className="w-full text-center">
+                <label className="inline-flex items-center gap-1.5 rounded-xl border border-border bg-card px-3 py-1.5 text-xs font-semibold text-foreground hover:bg-muted transition-colors cursor-pointer shadow-xs">
+                  <Upload className="size-3.5" />
+                  <span>{photoUrl ? "Change Photo" : "Upload Photo"}</span>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    className="hidden"
+                    onChange={handlePhotoUpload}
+                    disabled={uploadingPhoto}
+                  />
+                </label>
+                <p className="text-[10px] text-muted-foreground mt-1.5">PNG, JPG or WebP up to 5MB</p>
+              </div>
+            </div>
+          </Panel>
+
+          {/* WhatsApp Direct Routing Panel */}
+          <Panel className="p-5 space-y-4">
+            <div className="flex items-center gap-2 border-b border-border/60 pb-3">
+              <MessageCircle className="size-4 text-emerald-600" />
+              <div>
+                <h3 className="font-display text-sm font-bold text-foreground">WhatsApp Routing</h3>
+                <p className="text-[11px] text-muted-foreground">
+                  {allowDedicatedWhatsApp
+                    ? "Direct booking link & consultation alerts"
+                    : "Shared platform line on Starter · dedicated on Pro+"}
+                </p>
+              </div>
+            </div>
+
+            {allowDedicatedWhatsApp ? (
+              <div>
+                <label className="label">
+                  Doctor WhatsApp Mobile Number
+                  <input
+                    className="field font-mono text-xs"
+                    placeholder="e.g. +91 98000 00010"
+                    value={whatsappPhone}
+                    onChange={(e) => setWhatsappPhone(e.target.value)}
+                  />
+                </label>
+                <p className="text-[11px] text-muted-foreground mt-1">
+                  If left blank, messages route via primary clinic WhatsApp number ({clinic?.phone || "Clinic WhatsApp"}
+                  ).
+                </p>
+              </div>
+            ) : (
+              <p className="text-xs text-muted-foreground">
+                Starter routes this doctor through the shared platform WhatsApp number. Per-doctor lines unlock on Pro
+                and Enterprise.
+              </p>
+            )}
+
+            {/* Direct Booking Link Preview */}
+            <div className="rounded-xl border border-emerald-500/20 bg-emerald-500/5 p-3 text-xs space-y-1">
+              <div className="flex items-center gap-1 font-semibold text-emerald-700 dark:text-emerald-300 text-[11px]">
+                <Sparkles className="size-3 text-emerald-600" />
+                <span>Direct WhatsApp Booking Command</span>
+              </div>
+              <p className="font-mono text-[11px] text-foreground bg-background/80 p-1.5 rounded border border-border/60 break-all select-all">
+                BOOK {clinicSlug} {name || "doctor"}
+              </p>
+            </div>
+          </Panel>
+
+          {/* Doctor Bio / Clinical Summary */}
+          <Panel className="p-5 space-y-3">
+            <label className="label">
+              Professional Biography & Clinical Summary
+              <textarea
+                className="field text-xs min-h-[100px] leading-relaxed resize-none"
+                placeholder="Brief summary of doctor's medical expertise, special procedures, previous hospital affiliations, and consultation approach."
+                value={bio}
+                onChange={(e) => setBio(e.target.value)}
+                maxLength={800}
+              />
+            </label>
+            <div className="flex justify-between text-[10px] text-muted-foreground">
+              <span>Max 800 characters</span>
+              <span>{bio.length}/800</span>
+            </div>
+          </Panel>
+        </div>
+      </form>
+    </Page>
+  );
+}

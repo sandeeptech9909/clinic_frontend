@@ -1,0 +1,143 @@
+"use client";
+
+import { sessionQuery } from "@/api/auth/auth.api";
+import { ClinicMobileNav } from "./clinic-mobile-nav";
+import { ClinicHeader } from "@/components/shell/clinic-header";
+import { ClinicNav } from "@/components/shell/clinic-nav";
+import { PlanSeatPickerModal } from "@/features/doctors/plan-seat-picker-modal";
+import { isOwnerRole } from "@/lib/roles";
+import { useQuery } from "@tanstack/react-query";
+import { AlertTriangle, ShieldAlert } from "lucide-react";
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { useEffect, useState, type ReactNode } from "react";
+
+export function ClinicShell({ children }: { children: ReactNode }) {
+  const pathname = usePathname();
+  const [open, setOpen] = useState(false);
+  const [prevPath, setPrevPath] = useState(pathname);
+  const session = useQuery(sessionQuery);
+  const clinic = session.data?.clinic;
+  const role = session.data?.role;
+  const owner = isOwnerRole(role);
+
+  if (prevPath !== pathname) {
+    setPrevPath(pathname);
+    setOpen(false);
+  }
+
+  useEffect(() => {
+    if (!open) return;
+    const previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const drawer = document.querySelector<HTMLElement>(".clinic-sidebar");
+    if (window.matchMedia("(max-width: 767px)").matches) {
+      drawer?.querySelector<HTMLElement>('a[href], button:not([disabled])')?.focus();
+    }
+    function onKey(event: KeyboardEvent) {
+      if (document.querySelector('[role="dialog"][aria-modal="true"]')) return;
+      if (event.key === "Escape") setOpen(false);
+      if (event.key === "Tab" && window.matchMedia("(max-width: 767px)").matches) {
+        const controls = Array.from(drawer?.querySelectorAll<HTMLElement>('a[href], button:not([disabled])') ?? [])
+          .filter(el => el.getClientRects().length > 0 && getComputedStyle(el).visibility !== "hidden");
+        const first = controls[0];
+        const last = controls[controls.length - 1];
+        if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last?.focus(); }
+        else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus(); }
+      }
+    }
+    document.addEventListener("keydown", onKey);
+    const overflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      document.body.style.overflow = overflow;
+      if (previousFocus?.isConnected) previousFocus.focus({ preventScroll: true });
+    };
+  }, [open]);
+
+  return (
+    <div data-clinic-workspace className="clinic-app flex h-dvh max-h-dvh min-h-0 w-full flex-1 overflow-hidden bg-background font-sans [&_button:focus-visible]:outline-2 [&_button:focus-visible]:outline-offset-2 [&_button:focus-visible]:outline-ring [&_[role=button]:focus-visible]:outline-2 [&_[role=button]:focus-visible]:outline-offset-2 [&_[role=button]:focus-visible]:outline-ring [&_h1]:font-sans [&_h2]:font-sans [&_h3]:font-sans [&_h4]:font-sans [&_.font-display]:font-sans [&_input]:min-w-0 [&_input]:max-w-full [&_select]:min-w-0 [&_select]:max-w-full [&_textarea]:min-w-0 [&_textarea]:max-w-full print:h-auto print:overflow-visible">
+      <ClinicNav open={open} onClose={() => setOpen(false)} />
+      {open ? (
+        <button className="fixed inset-0 z-40 bg-foreground/40 md:hidden" type="button" aria-label="Close menu" onClick={() => setOpen(false)} />
+      ) : null}
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+        <ClinicHeader onMenu={() => setOpen(true)} />
+
+        {clinic?.status && clinic.status !== "active" && (
+          <div className="flex shrink-0 items-center justify-between gap-3 border-b border-rose-500/30 bg-rose-500/15 px-3 py-2 text-xs font-medium text-rose-700 sm:px-4 dark:text-rose-300">
+            <div className="flex min-w-0 items-center gap-2">
+              <ShieldAlert className="size-4 shrink-0 text-rose-600 dark:text-rose-400 animate-pulse" />
+              <span className="truncate">
+                <strong className="uppercase">Clinic {clinic.status}:</strong>{" "}
+                {clinic.statusReason || "This clinic account is inactive or suspended. New bookings are paused."}
+              </span>
+            </div>
+            <span className="shrink-0 rounded bg-rose-500/20 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider">
+              Locked
+            </span>
+          </div>
+        )}
+
+        {(clinic?.isTrialExpired || clinic?.subscriptionStatus === "past_due") && (
+          <div className="flex shrink-0 items-center justify-between gap-3 border-b border-rose-500/30 bg-rose-500/15 px-3 py-2 text-xs font-medium text-rose-700 sm:px-4 dark:text-rose-300">
+            <div className="flex min-w-0 items-center gap-2">
+              <ShieldAlert className="size-4 shrink-0 text-rose-600 dark:text-rose-400 animate-pulse" />
+              <span className="truncate">
+                <strong className="uppercase">Trial expired:</strong>{" "}
+                {owner
+                  ? "Choose a plan in Settings to keep queues and consult lanes running."
+                  : "Ask the clinic owner to renew or choose a plan."}
+              </span>
+            </div>
+            {owner ? (
+              <Link
+                href="/app/settings"
+                className="shrink-0 rounded-lg bg-rose-600 px-2.5 py-1 text-[11px] font-bold text-white shadow-xs transition-all hover:bg-rose-500"
+              >
+                Choose plan →
+              </Link>
+            ) : (
+              <span className="shrink-0 rounded bg-rose-500/20 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider">
+                Owner action
+              </span>
+            )}
+          </div>
+        )}
+
+        {clinic?.isDowngradedExceeded && (
+          <div className="flex shrink-0 items-center justify-between gap-3 border-b border-amber-500/30 bg-amber-500/15 px-3 py-2 text-xs font-medium text-amber-900 sm:px-4 dark:text-amber-100">
+            <div className="flex min-w-0 items-center gap-2">
+              <AlertTriangle className="size-4 shrink-0 text-amber-600 dark:text-amber-400" />
+              <span className="truncate">
+                <strong className="uppercase">Plan downgraded to {clinic.plan}:</strong>{" "}
+                {owner
+                  ? `Choose which ${clinic.maxDoctors} seat${clinic.maxDoctors === 1 ? "" : "s"} stay active (${clinic.activeDoctorCount} currently active).`
+                  : "Owner must choose which doctor seats stay active."}
+              </span>
+            </div>
+            {owner ? (
+              <Link
+                href="/app/doctors"
+                className="shrink-0 rounded-lg bg-amber-500/20 px-2.5 py-1 text-[11px] font-bold text-amber-900 transition-colors hover:bg-amber-500/30 dark:text-amber-100"
+              >
+                Choose seats →
+              </Link>
+            ) : (
+              <span className="shrink-0 rounded bg-amber-500/20 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider">
+                Owner action
+              </span>
+            )}
+          </div>
+        )}
+
+        <div data-app-scroll data-clinic-screen={pathname.split("/")[2] || "dashboard"} className="flex min-h-0 flex-1 flex-col overflow-x-clip overflow-y-auto overscroll-contain md:[scrollbar-gutter:stable] print:h-auto print:overflow-visible">
+          {children}
+        </div>
+        <ClinicMobileNav onMenu={() => setOpen(true)} />
+      </div>
+
+      {owner ? <PlanSeatPickerModal /> : null}
+    </div>
+  );
+}
