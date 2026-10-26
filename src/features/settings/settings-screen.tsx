@@ -1313,7 +1313,7 @@ function PlansCompare({
         {planCards(country).map((card) => {
           const active = current === card.id;
           const price = formatPlanPrice(prices[card.id], currencySymbol, country);
-          const trialing = active && subscriptionStatus === "trialing";
+          const trialing = active && card.id === "pro" && subscriptionStatus === "trialing";
           return (
             <div
               key={card.id}

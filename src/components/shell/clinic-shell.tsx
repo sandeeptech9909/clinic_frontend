@@ -84,10 +84,12 @@ export function ClinicShell({ children }: { children: ReactNode }) {
             <div className="flex min-w-0 items-center gap-2">
               <ShieldAlert className="size-4 shrink-0 text-rose-600 dark:text-rose-400 animate-pulse" />
               <span className="truncate">
-                <strong className="uppercase">Trial expired:</strong>{" "}
-                {owner
-                  ? "Choose a plan in Settings to keep queues and consult lanes running."
-                  : "Ask the clinic owner to renew or choose a plan."}
+                <strong className="uppercase">Pro trial:</strong>{" "}
+                {clinic?.plan !== "pro"
+                  ? "A free trial is only available on Pro."
+                  : owner
+                    ? "The Pro trial has ended. Choose a paid plan to keep the clinic running."
+                    : "Ask the clinic owner to choose a paid plan."}
               </span>
             </div>
             {owner ? (
