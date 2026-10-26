@@ -4,8 +4,11 @@ import type { ZodType } from "zod";
 const tokenKey = "clinic-token";
 
 export function getApiBaseUrl() {
-  const value = process.env.NEXT_PUBLIC_API_URL ?? "https://api.clinicturn.com";
-  return value.replace(/\/$/, "");
+  const remote = (process.env.NEXT_PUBLIC_API_URL ?? "https://api.clinicturn.com").replace(/\/$/, "");
+  // The browser calls this app, and Next forwards /backend to the API.
+  // A direct browser call to the API is dropped when this page's origin is not on the API allow list, so the mail request never starts.
+  if (typeof window !== "undefined") return "/backend";
+  return remote;
 }
 
 /**

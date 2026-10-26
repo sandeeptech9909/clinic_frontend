@@ -3,7 +3,7 @@ import { Suspense } from "react";
 
 export const metadata = {
   title: "Register your clinic | ClinicTurn",
-  description: "Create a ClinicTurn clinic with the clinic email. Verify that email, choose a plan, then add doctors from inside the desk.",
+  description: "Create a ClinicTurn clinic on Starter, Pro, or Enterprise. The booking code is the clinic URL. Verify the clinic email, then add doctors from inside the desk.",
 };
 
 export default function RegisterPage() {

@@ -87,11 +87,22 @@ const loginSchema = z.object({
   }),
 });
 
+const verifyOutcomeSchema = z.union([
+  loginSchema,
+  z.object({
+    passwordRequired: z.literal(true),
+    setupToken: z.string(),
+    email: z.string(),
+  }),
+]);
+
 export const registerResponseSchema = z.object({
   verificationRequired: z.literal(true),
   email: z.string(),
   clinicName: z.string(),
   verificationEmailSent: z.boolean(),
+  plan: z.enum(["starter", "pro", "enterprise"]).optional(),
+  slug: z.string().optional(),
 });
 
 export interface RegisterClinicInput {
@@ -99,7 +110,6 @@ export interface RegisterClinicInput {
   slug: string;
   ownerName: string;
   ownerEmail: string;
-  ownerPassword: string;
   phone: string;
   specialty?: string;
   address?: string;
@@ -109,6 +119,7 @@ export interface RegisterClinicInput {
   dateFormat: "DD/MM/YYYY" | "MM/DD/YYYY";
   timezone: string;
   phoneCountryCode: string;
+  plan?: "starter" | "pro" | "enterprise";
 }
 
 export type Session = z.infer<typeof sessionSchema>;
@@ -150,11 +161,15 @@ export function choosePlan(plan: "starter" | "pro" | "enterprise") {
 }
 
 export function verifyClinicEmail(token: string) {
-  return apiRequest({ method: "POST", url: "/auth/verify-email", data: { token } }, loginSchema);
+  return apiRequest({ method: "POST", url: "/auth/verify-email", data: { token } }, verifyOutcomeSchema);
 }
 
 export function verifyClinicCode(email: string, code: string) {
-  return apiRequest({ method: "POST", url: "/auth/verify-code", data: { email, code } }, loginSchema);
+  return apiRequest({ method: "POST", url: "/auth/verify-code", data: { email, code } }, verifyOutcomeSchema);
+}
+
+export function setupPassword(setupToken: string, password: string) {
+  return apiRequest({ method: "POST", url: "/auth/setup-password", data: { setupToken, password } }, loginSchema);
 }
 
 export function resendVerification(email: string) {

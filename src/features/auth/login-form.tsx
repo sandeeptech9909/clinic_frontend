@@ -1,6 +1,6 @@
 "use client";
 
-import { login, resendVerification, sessionQuery } from "@/api/auth/auth.api";
+import { login, sessionQuery } from "@/api/auth/auth.api";
 import { ApiError, setToken } from "@/api/client";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Eye, EyeOff } from "lucide-react";
@@ -9,6 +9,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { AUTH_BTN, AUTH_FIELD, AuthFrame } from "./auth-frame";
 import { DevCredentialsHelper, type DevRoleCredential } from "./dev-credentials";
+import { SetupFlow } from "./setup-flow";
 
 const REMEMBERED_EMAIL_KEY = "clinic-remembered-email";
 
@@ -21,7 +22,7 @@ export function LoginForm() {
   const [showPassword, setShowPassword] = useState(false);
   const [rememberMe, setRememberMe] = useState(false);
   const [error, setError] = useState("");
-  const [resent, setResent] = useState("");
+  const [codeEmail, setCodeEmail] = useState("");
 
   useEffect(() => {
     try {
@@ -53,11 +54,15 @@ export function LoginForm() {
       router.replace("/app");
     },
     onError: (reason) => {
-      setError(
-        reason instanceof ApiError
-          ? reason.message
-          : "Invalid email or password. Please verify your credentials.",
-      );
+      const message = reason instanceof ApiError
+        ? reason.message
+        : "Invalid email or password. Please verify your credentials.";
+      if (message.includes("Finish clinic setup") || message.includes("Verify the clinic email")) {
+        setCodeEmail(email.trim().toLowerCase());
+        setError("");
+        return;
+      }
+      setError(message);
     },
   });
 
@@ -74,6 +79,17 @@ export function LoginForm() {
     if (!password) return setError("Enter your password.");
     mutation.mutate();
   };
+
+  if (codeEmail) {
+    return (
+      <AuthFrame>
+        <SetupFlow email={codeEmail} sendOnOpen />
+        <button className="mt-6 text-sm font-medium text-muted-foreground" type="button" onClick={() => setCodeEmail("")}>
+          Back to sign in
+        </button>
+      </AuthFrame>
+    );
+  }
 
   return (
     <AuthFrame>
@@ -140,33 +156,25 @@ export function LoginForm() {
         {error ? (
           <div role="alert" className="rounded-lg bg-destructive/8 px-3 py-2 text-xs font-medium text-destructive">
             {error}
-            {error.includes("Verify the clinic email") ? (
-              <button
-                className="mt-2 block font-semibold text-foreground underline"
-                type="button"
-                onClick={async () => {
-                  setResent("");
-                  try {
-                    const result = await resendVerification(email.trim().toLowerCase());
-                    setResent(
-                      result.sent === false
-                        ? "The mail could not be sent. Sign in again — the clinic email can still open the desk."
-                        : "A new verification link is on its way to the clinic email.",
-                    );
-                  } catch {
-                    setResent("Could not send a new link just now.");
-                  }
-                }}
-              >
-                Send a new verification link
-              </button>
-            ) : null}
           </div>
         ) : null}
-        {resent ? <p className="text-xs text-muted-foreground">{resent}</p> : null}
 
         <button className={AUTH_BTN} type="submit" disabled={mutation.isPending}>
           {mutation.isPending ? "Signing in…" : "Sign in to your workspace →"}
+        </button>
+        <button
+          className="text-sm font-medium text-[#0f766e]"
+          type="button"
+          onClick={() => {
+            if (!email.trim() || !email.includes("@")) {
+              setError("Enter the clinic email, then send the code again.");
+              return;
+            }
+            setError("");
+            setCodeEmail(email.trim().toLowerCase());
+          }}
+        >
+          Registered but not verified? Send the code again
         </button>
       </form>
 
