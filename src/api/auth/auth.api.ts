@@ -153,8 +153,15 @@ export function verifyClinicEmail(token: string) {
   return apiRequest({ method: "POST", url: "/auth/verify-email", data: { token } }, loginSchema);
 }
 
+export function verifyClinicCode(email: string, code: string) {
+  return apiRequest({ method: "POST", url: "/auth/verify-code", data: { email, code } }, loginSchema);
+}
+
 export function resendVerification(email: string) {
-  return apiRequest({ method: "POST", url: "/auth/resend-verification", data: { email } }, z.object({ ok: z.literal(true) }));
+  return apiRequest(
+    { method: "POST", url: "/auth/resend-verification", data: { email } },
+    z.object({ ok: z.literal(true), sent: z.boolean().optional() }),
+  );
 }
 
 export function registerClinic(input: RegisterClinicInput) {

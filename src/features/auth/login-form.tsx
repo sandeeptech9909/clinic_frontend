@@ -147,8 +147,12 @@ export function LoginForm() {
                 onClick={async () => {
                   setResent("");
                   try {
-                    await resendVerification(email.trim().toLowerCase());
-                    setResent("A new verification link is on its way to the clinic email.");
+                    const result = await resendVerification(email.trim().toLowerCase());
+                    setResent(
+                      result.sent === false
+                        ? "The mail could not be sent. Sign in again — the clinic email can still open the desk."
+                        : "A new verification link is on its way to the clinic email.",
+                    );
                   } catch {
                     setResent("Could not send a new link just now.");
                   }

@@ -1,12 +1,12 @@
 "use client";
 
-import { registerClinic, type RegisterClinicInput } from "@/api/auth/auth.api";
-import { ApiError } from "@/api/client";
-import { useMutation } from "@tanstack/react-query";
+import { registerClinic, resendVerification, sessionQuery, verifyClinicCode, type RegisterClinicInput } from "@/api/auth/auth.api";
+import { ApiError, setToken } from "@/api/client";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Eye, EyeOff } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { AUTH_BTN, AUTH_FIELD, AuthFrame } from "./auth-frame";
 import { DevCredentialsHelper } from "./dev-credentials";
 
@@ -175,20 +175,20 @@ export function RegisterForm() {
   if (registeredResult) {
     return (
       <AuthFrame mode="register">
-        <h1 className="text-[32px] font-semibold leading-tight tracking-tight">Check the clinic inbox</h1>
-        <p className="mt-2 text-sm text-muted-foreground">
-          <strong className="font-medium text-foreground">{registeredResult.clinicName}</strong> is created with no doctors yet.
-          {registeredResult.verificationEmailSent
-            ? ` A verification link is on its way to ${registeredResult.email}.`
-            : " The verification email could not be sent just now. Ask for a new link from the sign-in page."}
-        </p>
-        <div className="mt-8 space-y-3 rounded-xl bg-muted p-4 text-sm text-muted-foreground">
-          <p>Open the link, then sign in with the clinic email. The next screen asks which plan you want.</p>
-          <p>Add doctors from inside the desk. Each doctor gets a separate login, and the password is emailed to them.</p>
+        <div className="auth-stepper" aria-label="Step 3 of 3">
+          <span><b>✓</b>Your practice</span><i/>
+          <span><b>✓</b>Your account</span><i/>
+          <span className="is-active"><b>3</b>Verify email</span>
         </div>
-        <button className={`${AUTH_BTN} mt-6`} type="button" onClick={() => router.replace("/login")}>
-          Go to sign in
-        </button>
+        <h1 className="mt-6 text-[32px] font-semibold leading-tight tracking-tight">Enter the 6-digit code</h1>
+        <p className="mt-2 text-sm text-muted-foreground">
+          Sent to <strong className="font-medium text-foreground">{registeredResult.email}</strong> for {registeredResult.clinicName}.
+          {registeredResult.verificationEmailSent ? " It expires in 15 minutes." : " The email did not go out yet. Send it again."}
+        </p>
+        <CodeStep
+          email={registeredResult.email}
+          onVerified={() => router.replace("/app/choose-plan")}
+        />
       </AuthFrame>
     );
   }
@@ -197,7 +197,7 @@ export function RegisterForm() {
     <AuthFrame mode="register">
       <h1>Create your clinic workspace.</h1>
       <p className="mt-3">The clinic email is the owner login. Doctors are added later, each with their own email. One free trial per clinic email and mobile number.</p>
-      <div className="auth-stepper" aria-label={`Step ${step + 1} of 2`}><span className={step===0?"is-active":""}><b>{step===0?"1":"✓"}</b>Your practice</span><i/><span className={step===1?"is-active":""}><b>2</b>Your account</span></div>
+      <div className="auth-stepper" aria-label={`Step ${step + 1} of 3`}><span className={step===0?"is-active":""}><b>{step===0?"1":"✓"}</b>Your practice</span><i/><span className={step===1?"is-active":""}><b>2</b>Your account</span><i/><span><b>3</b>Verify</span></div>
       <form onSubmit={handleSubmit}>
         <fieldset className="auth-fieldset" hidden={step!==0} disabled={step!==0}>
           <legend className="sr-only">Your practice details</legend>
@@ -219,5 +219,108 @@ export function RegisterForm() {
       <p className="auth-switch">Already have a workspace? <Link href="/login">Sign in</Link></p>
       <DevCredentialsHelper onFillDemoRegister={handleDevFillRegister} mode="register"/>
     </AuthFrame>
+  );
+}
+
+function CodeStep({ email, onVerified }: { email: string; onVerified: () => void }) {
+  const queryClient = useQueryClient();
+  const [digits, setDigits] = useState(["", "", "", "", "", ""]);
+  const [error, setError] = useState("");
+  const [note, setNote] = useState("");
+  const [wait, setWait] = useState(30);
+  const boxes = useRef<Array<HTMLInputElement | null>>([]);
+  const verify = useMutation({
+    mutationFn: (code: string) => verifyClinicCode(email, code),
+    onSuccess: async (result) => {
+      setToken(result.token);
+      await queryClient.invalidateQueries({ queryKey: sessionQuery.queryKey });
+      onVerified();
+    },
+    onError: (reason) => {
+      setDigits(["", "", "", "", "", ""]);
+      setError(reason instanceof ApiError ? reason.message : "That code is not correct.");
+      boxes.current[0]?.focus();
+    },
+  });
+
+  useEffect(() => {
+    boxes.current[0]?.focus();
+  }, []);
+
+  useEffect(() => {
+    if (wait <= 0) return;
+    const timer = window.setTimeout(() => setWait((current) => current - 1), 1000);
+    return () => window.clearTimeout(timer);
+  }, [wait]);
+
+  function commit(next: string[]) {
+    setDigits(next);
+    setError("");
+    const code = next.join("");
+    if (code.length === 6 && !verify.isPending) verify.mutate(code);
+  }
+
+  function write(index: number, raw: string) {
+    const clean = raw.replace(/\D/g, "");
+    if (!clean) {
+      const next = [...digits];
+      next[index] = "";
+      setDigits(next);
+      return;
+    }
+    const next = [...digits];
+    clean.slice(0, 6 - index).split("").forEach((char, offset) => {
+      next[index + offset] = char;
+    });
+    const focusAt = Math.min(index + clean.length, 5);
+    boxes.current[focusAt]?.focus();
+    commit(next);
+  }
+
+  return (
+    <form className="mt-8" onSubmit={(event) => { event.preventDefault(); const code = digits.join(""); if (code.length === 6) verify.mutate(code); }}>
+      <div className="flex justify-between gap-2" onPaste={(event) => { event.preventDefault(); write(0, event.clipboardData.getData("text")); }}>
+        {digits.map((digit, index) => (
+          <input
+            key={index}
+            ref={(node) => { boxes.current[index] = node; }}
+            className="h-14 w-full rounded-xl border border-border bg-background text-center text-xl font-semibold outline-none focus:border-[#0f766e]"
+            inputMode="numeric"
+            autoComplete={index === 0 ? "one-time-code" : "off"}
+            aria-label={`Digit ${index + 1}`}
+            maxLength={1}
+            value={digit}
+            disabled={verify.isPending}
+            onChange={(event) => write(index, event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === "Backspace" && !digits[index] && index > 0) boxes.current[index - 1]?.focus();
+            }}
+          />
+        ))}
+      </div>
+      {error ? <p role="alert" className="mt-4 text-sm text-destructive">{error}</p> : null}
+      {note ? <p className="mt-4 text-sm text-muted-foreground">{note}</p> : null}
+      <button className={`${AUTH_BTN} mt-6`} type="submit" disabled={verify.isPending || digits.join("").length < 6}>
+        {verify.isPending ? "Checking the code…" : "Verify and continue"}
+      </button>
+      <button
+        className="mt-3 text-sm font-medium text-[#0f766e] disabled:opacity-50"
+        type="button"
+        disabled={wait > 0}
+        onClick={async () => {
+          setError("");
+          setNote("");
+          try {
+            const result = await resendVerification(email);
+            setWait(30);
+            setNote(result.sent === false ? "The code email could not be sent. Try again in a moment." : "A new code is on its way.");
+          } catch {
+            setNote("The code email could not be sent. Try again in a moment.");
+          }
+        }}
+      >
+        {wait > 0 ? `Send a new code in ${wait}s` : "Send a new code"}
+      </button>
+    </form>
   );
 }
