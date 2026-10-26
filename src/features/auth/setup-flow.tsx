@@ -13,11 +13,15 @@ export function SetupFlow({
   clinicName,
   emailSent = true,
   sendOnOpen = false,
+  embedded = false,
+  onPhase,
 }: {
   email: string;
   clinicName?: string;
   emailSent?: boolean;
   sendOnOpen?: boolean;
+  embedded?: boolean;
+  onPhase?: (phase: "code" | "password") => void;
 }) {
   const [setupToken, setSetupToken] = useState("");
   const opened = useRef(false);
@@ -28,11 +32,19 @@ export function SetupFlow({
     void resendVerification(email).catch(() => undefined);
   }, [email, sendOnOpen]);
 
+  useEffect(() => {
+    onPhase?.(setupToken ? "password" : "code");
+  }, [onPhase, setupToken]);
+
   if (setupToken) {
     return (
       <>
-        <h1 className="text-[32px] font-semibold leading-tight tracking-tight">Choose the clinic password</h1>
-        <p className="mt-2 text-sm text-muted-foreground">The code matched {email}. This password opens the clinic desk.</p>
+        {embedded ? null : (
+          <>
+            <h1 className="text-[32px] font-semibold leading-tight tracking-tight">Choose the clinic password</h1>
+            <p className="mt-2 text-sm text-muted-foreground">The code matched {email}. This password opens the clinic desk.</p>
+          </>
+        )}
         <SetupPasswordForm setupToken={setupToken} />
       </>
     );
@@ -40,12 +52,16 @@ export function SetupFlow({
 
   return (
     <>
-      <h1 className="text-[32px] font-semibold leading-tight tracking-tight">Enter the 6-digit code</h1>
-      <p className="mt-2 text-sm text-muted-foreground">
-        Sent to <strong className="font-medium text-foreground">{email}</strong>
-        {clinicName ? <> for {clinicName}</> : null}.
-        {emailSent ? " It expires in 15 minutes." : " Send a new code if the last one did not arrive."}
-      </p>
+      {embedded ? null : (
+        <>
+          <h1 className="text-[32px] font-semibold leading-tight tracking-tight">Enter the 6-digit code</h1>
+          <p className="mt-2 text-sm text-muted-foreground">
+            Sent to <strong className="font-medium text-foreground">{email}</strong>
+            {clinicName ? <> for {clinicName}</> : null}.
+            {emailSent ? " It expires in 15 minutes." : " Send a new code if the last one did not arrive."}
+          </p>
+        </>
+      )}
       <CodeStep email={email} onPasswordRequired={setSetupToken} />
     </>
   );
@@ -78,7 +94,8 @@ function CodeStep({ email, onPasswordRequired }: { email: string; onPasswordRequ
   });
 
   useEffect(() => {
-    boxes.current[0]?.focus();
+    const timer = window.setTimeout(() => boxes.current[0]?.focus(), 40);
+    return () => window.clearTimeout(timer);
   }, []);
 
   useEffect(() => {
@@ -117,7 +134,7 @@ function CodeStep({ email, onPasswordRequired }: { email: string; onPasswordRequ
           <input
             key={index}
             ref={(node) => { boxes.current[index] = node; }}
-            className="h-14 w-full rounded-xl border border-border bg-background text-center text-xl font-semibold outline-none focus:border-[#0f766e]"
+            className={`h-16 w-full rounded-2xl border bg-background text-center text-2xl font-semibold tracking-wide outline-none transition-colors focus:border-[#0f766e] focus:ring-2 focus:ring-[#0f766e]/20 ${digit ? "border-[#0f766e]" : "border-border"}`}
             inputMode="numeric"
             autoComplete={index === 0 ? "one-time-code" : "off"}
             aria-label={`Digit ${index + 1}`}

@@ -9,7 +9,6 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { AUTH_BTN, AUTH_FIELD, AuthFrame } from "./auth-frame";
 import { DevCredentialsHelper, type DevRoleCredential } from "./dev-credentials";
-import { SetupFlow } from "./setup-flow";
 
 const REMEMBERED_EMAIL_KEY = "clinic-remembered-email";
 
@@ -22,7 +21,7 @@ export function LoginForm() {
   const [showPassword, setShowPassword] = useState(false);
   const [rememberMe, setRememberMe] = useState(false);
   const [error, setError] = useState("");
-  const [codeEmail, setCodeEmail] = useState("");
+  const [finishEmail, setFinishEmail] = useState("");
 
   useEffect(() => {
     try {
@@ -58,10 +57,11 @@ export function LoginForm() {
         ? reason.message
         : "Invalid email or password. Please verify your credentials.";
       if (message.includes("Finish clinic setup") || message.includes("Verify the clinic email")) {
-        setCodeEmail(email.trim().toLowerCase());
-        setError("");
+        setFinishEmail(email.trim().toLowerCase());
+        setError("This clinic email still needs its verification code.");
         return;
       }
+      setFinishEmail("");
       setError(message);
     },
   });
@@ -79,17 +79,6 @@ export function LoginForm() {
     if (!password) return setError("Enter your password.");
     mutation.mutate();
   };
-
-  if (codeEmail) {
-    return (
-      <AuthFrame>
-        <SetupFlow email={codeEmail} sendOnOpen />
-        <button className="mt-6 text-sm font-medium text-muted-foreground" type="button" onClick={() => setCodeEmail("")}>
-          Back to sign in
-        </button>
-      </AuthFrame>
-    );
-  }
 
   return (
     <AuthFrame>
@@ -156,25 +145,16 @@ export function LoginForm() {
         {error ? (
           <div role="alert" className="rounded-lg bg-destructive/8 px-3 py-2 text-xs font-medium text-destructive">
             {error}
+            {finishEmail ? (
+              <Link className="mt-2 block font-semibold text-foreground underline" href={`/register?resume=${encodeURIComponent(finishEmail)}`}>
+                Continue on the registration page
+              </Link>
+            ) : null}
           </div>
         ) : null}
 
         <button className={AUTH_BTN} type="submit" disabled={mutation.isPending}>
           {mutation.isPending ? "Signing in…" : "Sign in to your workspace →"}
-        </button>
-        <button
-          className="text-sm font-medium text-[#0f766e]"
-          type="button"
-          onClick={() => {
-            if (!email.trim() || !email.includes("@")) {
-              setError("Enter the clinic email, then send the code again.");
-              return;
-            }
-            setError("");
-            setCodeEmail(email.trim().toLowerCase());
-          }}
-        >
-          Registered but not verified? Send the code again
         </button>
       </form>
 

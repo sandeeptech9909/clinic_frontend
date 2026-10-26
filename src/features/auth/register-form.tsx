@@ -1,11 +1,12 @@
 "use client";
 
-import { registerClinic, type RegisterClinicInput } from "@/api/auth/auth.api";
+import { registerClinic, registrationStatus, type RegisterClinicInput } from "@/api/auth/auth.api";
 import { ApiError } from "@/api/client";
+import { Modal } from "@/components/ui/modal";
 import { useMutation } from "@tanstack/react-query";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { AUTH_BTN, AUTH_FIELD, AuthFrame } from "./auth-frame";
 import { DevCredentialsHelper } from "./dev-credentials";
 import { SetupFlow } from "./setup-flow";
@@ -63,16 +64,42 @@ export function RegisterForm() {
   const [ownerEmail, setOwnerEmail] = useState("");
   const [phone, setPhone] = useState("");
   const [error, setError] = useState("");
-  const [registeredResult, setRegisteredResult] = useState<{
-    clinicName: string;
+  const [accountReady, setAccountReady] = useState(false);
+  const [checkingEmail, setCheckingEmail] = useState(false);
+  const resumed = useRef(false);
+  const [verifyPhase, setVerifyPhase] = useState<"code" | "password">("code");
+  const [verifyModal, setVerifyModal] = useState<{
     email: string;
-    verificationEmailSent: boolean;
+    clinicName: string;
+    emailSent: boolean;
+    sendOnOpen: boolean;
   } | null>(null);
 
   const handleClinicNameChange = (val: string) => {
     setClinicName(val);
     if (!isSlugManual) setSlug(slugify(val));
   };
+
+  useEffect(() => {
+    const resume = search.get("resume")?.trim().toLowerCase() || "";
+    if (!resume.includes("@") || resumed.current) return;
+    resumed.current = true;
+    setOwnerEmail(resume);
+    setVerifyPhase("code");
+    setVerifyModal({ email: resume, clinicName: "your clinic", emailSent: false, sendOnOpen: true });
+  }, [search]);
+
+  function openVerification(email: string, clinicName: string, emailSent: boolean) {
+    setAccountReady(false);
+    setError("");
+    setVerifyPhase("code");
+    setVerifyModal({
+      email,
+      clinicName: clinicName || "your clinic",
+      emailSent,
+      sendOnOpen: !emailSent,
+    });
+  }
 
   useEffect(() => {
     const raw = search.get("plan");
@@ -163,13 +190,16 @@ export function RegisterForm() {
       return registerClinic(payload);
     },
     onSuccess: (res) => {
-      setRegisteredResult({
-        clinicName: res.clinicName,
-        email: res.email,
-        verificationEmailSent: res.verificationEmailSent,
-      });
+      openVerification(res.email, res.clinicName, res.verificationEmailSent);
     },
     onError: (reason) => {
+      const pending = reason instanceof ApiError && (reason.code === "verification_pending" || reason.message.includes("verification code") || reason.message.includes("Send the code again"));
+      if (pending) {
+        openVerification(ownerEmail.trim().toLowerCase(), clinicName.trim(), false);
+        return;
+      }
+      const ready = reason instanceof ApiError && (reason.code === "account_ready" || reason.message.includes("already set up") || reason.message.includes("Please log in"));
+      setAccountReady(ready);
       setError(
         reason instanceof ApiError
           ? reason.message
@@ -187,32 +217,31 @@ export function RegisterForm() {
     if (!specialty.trim()) return setError("Select your primary specialty.");
     if (!phone.trim()) return setError("Enter the clinic desk mobile number.");
     if (!ownerEmail.trim() || !ownerEmail.includes("@")) return setError("Enter the clinic email.");
-    if (step === 0) { setStep(1); return; }
+    if (step === 0) {
+      const email = ownerEmail.trim().toLowerCase();
+      setCheckingEmail(true);
+      void registrationStatus(email)
+        .then((status) => {
+          if (status.state === "pending") {
+            openVerification(email, clinicName.trim(), false);
+            return;
+          }
+          if (status.state === "ready") {
+            setAccountReady(true);
+            setError("This clinic email is already set up. Sign in with it.");
+            return;
+          }
+          setStep(1);
+        })
+        .catch(() => setStep(1))
+        .finally(() => setCheckingEmail(false));
+      return;
+    }
     if (!ownerName.trim()) return setError("Enter the clinic owner's name.");
     if (!phone.trim()) return setError("Enter the clinic desk mobile number.");
 
     mutation.mutate();
   };
-
-  if (registeredResult) {
-    return (
-      <AuthFrame mode="register">
-        <div className="auth-stepper" aria-label="Verify the clinic email">
-          <span><b>✓</b>Your practice</span><i/>
-          <span><b>✓</b>Your account</span><i/>
-          <span className="is-active"><b>3</b>Verify email</span>
-        </div>
-        <div className="mt-6">
-          <SetupFlow
-            email={registeredResult.email}
-            clinicName={registeredResult.clinicName}
-            emailSent={registeredResult.verificationEmailSent}
-            sendOnOpen={!registeredResult.verificationEmailSent}
-          />
-        </div>
-      </AuthFrame>
-    );
-  }
 
   return (
     <AuthFrame mode="register">
@@ -241,11 +270,31 @@ export function RegisterForm() {
           <legend className="sr-only">Owner account details</legend>
           <div><label htmlFor="reg-owner">Clinic owner name</label><input id="reg-owner" className={AUTH_FIELD} value={ownerName} type="text" autoComplete="name" placeholder="Sandeep Prajapati" onChange={e=>setOwnerName(e.target.value)} required/><p className="auth-register-hint">The password is set after the 6-digit code arrives.</p></div>
         </fieldset>
-        {error?<div role="alert" className="mt-4">{error}{error.includes("Send the code again") ? <button className="mt-2 block font-semibold underline" type="button" onClick={() => setRegisteredResult({ clinicName: clinicName.trim() || "your clinic", email: ownerEmail.trim().toLowerCase(), verificationEmailSent: false })}>Send the code again</button> : null}</div>:null}
-        <div className="auth-register-actions">{step===1&&<button className="auth-back" type="button" disabled={mutation.isPending} onClick={()=>{setStep(0);setError("");}}>← Back</button>}<button className={AUTH_BTN} type="submit" disabled={mutation.isPending}>{mutation.isPending?"Sending the code…":step===0?"Continue to your account →":"Send verification code"}</button></div>
+        {error?<div role="alert" className="mt-4">{error}{accountReady ? <Link className="mt-2 block font-semibold underline" href="/login">Sign in</Link> : null}</div>:null}
+        <div className="auth-register-actions">{step===1&&<button className="auth-back" type="button" disabled={mutation.isPending || checkingEmail} onClick={()=>{setStep(0);setError("");setAccountReady(false);}}>← Back</button>}<button className={AUTH_BTN} type="submit" disabled={mutation.isPending || checkingEmail}>{mutation.isPending?"Sending the code…":checkingEmail?"Checking the clinic email…":step===0?"Continue to your account →":"Send verification code"}</button></div>
       </form>
       <p className="auth-switch">Already have a workspace? <Link href="/login">Sign in</Link></p>
       <DevCredentialsHelper onFillDemoRegister={handleDevFillRegister} mode="register"/>
+      <Modal
+        open={Boolean(verifyModal)}
+        title={verifyPhase === "password" ? "Choose the clinic password" : "Enter the 6-digit code"}
+        description={verifyPhase === "password"
+          ? `The code matched ${verifyModal?.email}. This password opens the clinic desk.`
+          : `Sent to ${verifyModal?.email}${verifyModal?.clinicName ? ` for ${verifyModal.clinicName}` : ""}. ${verifyModal?.emailSent ? "It expires in 15 minutes." : "A new code is on its way if the last one did not arrive."}`}
+        onClose={() => setVerifyModal(null)}
+        size="md"
+      >
+        {verifyModal ? (
+          <SetupFlow
+            embedded
+            email={verifyModal.email}
+            clinicName={verifyModal.clinicName}
+            emailSent={verifyModal.emailSent}
+            sendOnOpen={verifyModal.sendOnOpen}
+            onPhase={setVerifyPhase}
+          />
+        ) : null}
+      </Modal>
     </AuthFrame>
   );
 }

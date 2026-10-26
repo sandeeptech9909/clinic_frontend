@@ -83,6 +83,7 @@ export class ApiError extends Error {
   constructor(
     message: string,
     public status: number,
+    public code?: string,
   ) {
     super(message);
   }
@@ -119,7 +120,8 @@ api.interceptors.response.use(
       data && typeof data === "object" && "error" in data && typeof data.error === "string"
         ? data.error
         : friendlyMessage(status);
-    return Promise.reject(new ApiError(message, status));
+    const code = data && typeof data === "object" && "code" in data && typeof data.code === "string" ? data.code : undefined;
+    return Promise.reject(new ApiError(message, status, code));
   },
 );
 

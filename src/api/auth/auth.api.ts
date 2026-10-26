@@ -172,6 +172,13 @@ export function setupPassword(setupToken: string, password: string) {
   return apiRequest({ method: "POST", url: "/auth/setup-password", data: { setupToken, password } }, loginSchema);
 }
 
+export function registrationStatus(email: string) {
+  return apiRequest(
+    { method: "POST", url: "/auth/registration-status", data: { email } },
+    z.object({ state: z.enum(["new", "pending", "ready"]) }),
+  );
+}
+
 export function resendVerification(email: string) {
   return apiRequest(
     { method: "POST", url: "/auth/resend-verification", data: { email } },
