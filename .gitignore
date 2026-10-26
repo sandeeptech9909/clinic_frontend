@@ -31,7 +31,13 @@ yarn-error.log*
 # env
 .env
 .env.*
-!.env.production
+
+# Tests stay on this machine. They are not part of the repo or the live image.
+**/*.test.ts
+**/*.test.tsx
+**/*.test.js
+**/*.spec.ts
+**/*.spec.tsx
 
 # vercel
 .vercel
