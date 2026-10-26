@@ -3,7 +3,6 @@
 import { sessionQuery } from "@/api/auth/auth.api";
 import { ApiError, clearToken, getToken } from "@/api/client";
 import { ModernPageLoader } from "@/components/ui/modern-loader";
-import { adminUrl } from "@/lib/apps";
 import { useQuery } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import { useEffect, type ReactNode } from "react";
@@ -31,7 +30,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
     }
     if (role === "superadmin") {
       clearToken();
-      window.location.replace(`${adminUrl()}/login`);
+      router.replace("/login");
     }
   }, [authRejected, role, router]);
 
