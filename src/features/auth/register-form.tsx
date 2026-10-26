@@ -1,8 +1,8 @@
 "use client";
 
-import { registerClinic, sessionQuery, type RegisterClinicInput } from "@/api/auth/auth.api";
-import { ApiError, setToken } from "@/api/client";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { registerClinic, type RegisterClinicInput } from "@/api/auth/auth.api";
+import { ApiError } from "@/api/client";
+import { useMutation } from "@tanstack/react-query";
 import { Eye, EyeOff } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -37,7 +37,6 @@ function slugify(text: string): string {
 export function RegisterForm() {
   const router = useRouter();
   const [step, setStep] = useState(0);
-  const queryClient = useQueryClient();
 
   const [country, setCountry] = useState<"IN" | "US">("IN");
   const [clinicName, setClinicName] = useState("");
@@ -54,11 +53,8 @@ export function RegisterForm() {
   const [error, setError] = useState("");
   const [registeredResult, setRegisteredResult] = useState<{
     clinicName: string;
-    slug: string;
-    ownerEmail: string;
-    trialEndsAt: string | null;
-    trialDays: number;
-    welcomeEmailSent: boolean;
+    email: string;
+    verificationEmailSent: boolean;
   } | null>(null);
 
   const handleClinicNameChange = (val: string) => {
@@ -142,16 +138,11 @@ export function RegisterForm() {
       };
       return registerClinic(payload);
     },
-    onSuccess: async (res) => {
-      setToken(res.token);
-      await queryClient.invalidateQueries({ queryKey: sessionQuery.queryKey });
+    onSuccess: (res) => {
       setRegisteredResult({
-        clinicName: res.clinic.name,
-        slug: res.clinic.slug,
-        ownerEmail: ownerEmail.trim(),
-        trialEndsAt: res.clinic.trialEndsAt,
-        trialDays: res.clinic.trialDays,
-        welcomeEmailSent: res.welcomeEmailSent,
+        clinicName: res.clinicName,
+        email: res.email,
+        verificationEmailSent: res.verificationEmailSent,
       });
     },
     onError: (reason) => {
@@ -171,9 +162,9 @@ export function RegisterForm() {
     if (!slug.trim()) return setError("Enter a unique clinic URL handle.");
     if (!specialty.trim()) return setError("Select your primary specialty.");
     if (!phone.trim()) return setError("Enter the clinic desk mobile number.");
+    if (!ownerEmail.trim() || !ownerEmail.includes("@")) return setError("Enter the clinic email.");
     if (step === 0) { setStep(1); return; }
-    if (!ownerName.trim()) return setError("Enter the doctor or clinic owner name.");
-    if (!ownerEmail.trim()) return setError("Enter a valid work email.");
+    if (!ownerName.trim()) return setError("Enter the clinic owner's name.");
     if (ownerPassword.length < 8) return setError("Password must be at least 8 characters.");
     if (ownerPassword !== confirmPassword) return setError("Passwords do not match.");
     if (!phone.trim()) return setError("Enter the clinic desk mobile number.");
@@ -184,26 +175,19 @@ export function RegisterForm() {
   if (registeredResult) {
     return (
       <AuthFrame mode="register">
-        <h1 className="text-[32px] font-semibold leading-tight tracking-tight">Clinic is ready</h1>
+        <h1 className="text-[32px] font-semibold leading-tight tracking-tight">Check the clinic inbox</h1>
         <p className="mt-2 text-sm text-muted-foreground">
-          <strong className="font-medium text-foreground">{registeredResult.clinicName}</strong> · Pro · 2-month trial
+          <strong className="font-medium text-foreground">{registeredResult.clinicName}</strong> is created with no doctors yet.
+          {registeredResult.verificationEmailSent
+            ? ` A verification link is on its way to ${registeredResult.email}.`
+            : " The verification email could not be sent just now. Ask for a new link from the sign-in page."}
         </p>
-        <div className="mt-8 space-y-3 rounded-xl bg-muted p-4 text-sm">
-          <div className="flex items-center justify-between gap-3">
-            <span className="text-muted-foreground">WhatsApp</span>
-            <span className="font-mono text-xs font-medium">BOOK {registeredResult.slug}</span>
-          </div>
-          <div className="flex items-center justify-between gap-3">
-            <span className="text-muted-foreground">Trial until</span>
-            <span className="text-xs font-medium">
-              {registeredResult.trialEndsAt
-                ? new Date(registeredResult.trialEndsAt).toLocaleDateString()
-                : "60 days"}
-            </span>
-          </div>
+        <div className="mt-8 space-y-3 rounded-xl bg-muted p-4 text-sm text-muted-foreground">
+          <p>Open the link, then sign in with the clinic email. The next screen asks which plan you want.</p>
+          <p>Add doctors from inside the desk. Each doctor gets a separate login, and the password is emailed to them.</p>
         </div>
-        <button className={`${AUTH_BTN} mt-6`} type="button" onClick={() => router.replace("/app")}>
-          Open clinic desk
+        <button className={`${AUTH_BTN} mt-6`} type="button" onClick={() => router.replace("/login")}>
+          Go to sign in
         </button>
       </AuthFrame>
     );
@@ -212,7 +196,7 @@ export function RegisterForm() {
   return (
     <AuthFrame mode="register">
       <h1>Create your clinic workspace.</h1>
-      <p className="mt-3">A connected clinic starts here. The 2-month trial is on Pro, with no card required. One trial per email and mobile number.</p>
+      <p className="mt-3">The clinic email is the owner login. Doctors are added later, each with their own email. One free trial per clinic email and mobile number.</p>
       <div className="auth-stepper" aria-label={`Step ${step + 1} of 2`}><span className={step===0?"is-active":""}><b>{step===0?"1":"✓"}</b>Your practice</span><i/><span className={step===1?"is-active":""}><b>2</b>Your account</span></div>
       <form onSubmit={handleSubmit}>
         <fieldset className="auth-fieldset" hidden={step!==0} disabled={step!==0}>
@@ -221,11 +205,11 @@ export function RegisterForm() {
           <div className="auth-field-grid"><div><label htmlFor="reg-slug">Clinic booking code</label><input id="reg-slug" className={AUTH_FIELD} value={slug} type="text" placeholder="greenfield-clinic" onChange={e=>{setIsSlugManual(true);setSlug(slugify(e.target.value));}} required/><p className="auth-register-hint">Used with BOOK on WhatsApp.</p></div><div><label htmlFor="reg-specialty">Specialty</label><select id="reg-specialty" className={AUTH_FIELD} value={specialty} onChange={e=>setSpecialty(e.target.value)}>{SPECIALTIES.map(s=><option key={s} value={s}>{s}</option>)}</select></div></div>
           <div><label htmlFor="reg-address">City / area <span className="text-muted-foreground">(optional)</span></label><input id="reg-address" className={AUTH_FIELD} value={address} type="text" placeholder="e.g. Ahmedabad, Gujarat" autoComplete="address-level2" onChange={e=>setAddress(e.target.value)}/></div>
           <div><label htmlFor="reg-phone">Clinic mobile number</label><div className="flex gap-2"><button className="h-12 shrink-0 rounded-lg border border-border bg-muted/50 px-3 text-xs font-medium" type="button" onClick={()=>setCountry(isIndia?"US":"IN")} aria-label={`Country ${isIndia?"India":"United States"}. Switch country.`}>{isIndia?"🇮🇳 +91":"🇺🇸 +1"}</button><input id="reg-phone" className={AUTH_FIELD} value={phone} type="tel" autoComplete="tel-national" placeholder={isIndia?"98765 43210":"555 234 5678"} onChange={e=>handlePhoneChange(e.target.value)} required/></div><p className="auth-register-hint">Your region sets currency and clinic date format.</p></div>
+          <div><label htmlFor="reg-email">Clinic email</label><input id="reg-email" className={AUTH_FIELD} value={ownerEmail} type="email" autoComplete="email" placeholder="clinic@example.com" onChange={e=>setOwnerEmail(e.target.value)} required/><p className="auth-register-hint">This signs the clinic in. It is not a doctor login.</p></div>
         </fieldset>
         <fieldset className="auth-fieldset" hidden={step!==1} disabled={step!==1}>
           <legend className="sr-only">Owner account details</legend>
-          <div><label htmlFor="reg-owner">Your full name</label><input id="reg-owner" className={AUTH_FIELD} value={ownerName} type="text" autoComplete="name" placeholder="Dr. Arvind Sharma" onChange={e=>setOwnerName(e.target.value)} required/></div>
-          <div><label htmlFor="reg-email">Work email</label><input id="reg-email" className={AUTH_FIELD} value={ownerEmail} type="email" autoComplete="email" placeholder="you@clinic.com" onChange={e=>setOwnerEmail(e.target.value)} required/></div>
+          <div><label htmlFor="reg-owner">Clinic owner name</label><input id="reg-owner" className={AUTH_FIELD} value={ownerName} type="text" autoComplete="name" placeholder="Sandeep Prajapati" onChange={e=>setOwnerName(e.target.value)} required/></div>
           <div><label htmlFor="reg-password">Password</label><div className="relative"><input id="reg-password" className={`${AUTH_FIELD} pr-12`} type={showPassword?"text":"password"} value={ownerPassword} autoComplete="new-password" placeholder="At least 8 characters" minLength={8} onChange={e=>setOwnerPassword(e.target.value)} required/><button type="button" className="auth-password-button" onClick={()=>setShowPassword(!showPassword)} aria-label={showPassword?"Hide password":"Show password"} aria-pressed={showPassword}>{showPassword?<EyeOff size={17}/>:<Eye size={17}/>}</button></div></div>
           <div><label htmlFor="reg-confirm">Confirm password</label><input id="reg-confirm" className={AUTH_FIELD} type={showPassword?"text":"password"} value={confirmPassword} autoComplete="new-password" placeholder="Re-enter your password" onChange={e=>setConfirmPassword(e.target.value)} required/></div>
         </fieldset>

@@ -2,8 +2,8 @@ import { RegisterForm } from "@/features/auth/register-form";
 import { Suspense } from "react";
 
 export const metadata = {
-  title: "Register Your Practice — 30-Day Pro Trial | ClinicTurn",
-  description: "Start a 2-month Pro trial on ClinicTurn. WhatsApp booking, live queues, and the clinic desk in one workspace. One trial per email and mobile number.",
+  title: "Register your clinic | ClinicTurn",
+  description: "Create a ClinicTurn clinic with the clinic email. Verify that email, choose a plan, then add doctors from inside the desk.",
 };
 
 export default function RegisterPage() {

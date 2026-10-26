@@ -1,6 +1,6 @@
 "use client";
 
-import { login, sessionQuery } from "@/api/auth/auth.api";
+import { login, resendVerification, sessionQuery } from "@/api/auth/auth.api";
 import { ApiError, setToken } from "@/api/client";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Eye, EyeOff } from "lucide-react";
@@ -21,6 +21,7 @@ export function LoginForm() {
   const [showPassword, setShowPassword] = useState(false);
   const [rememberMe, setRememberMe] = useState(false);
   const [error, setError] = useState("");
+  const [resent, setResent] = useState("");
 
   useEffect(() => {
     try {
@@ -137,8 +138,28 @@ export function LoginForm() {
         </div>
 
         {error ? (
-          <div role="alert" className="rounded-lg bg-destructive/8 px-3 py-2 text-xs font-medium text-destructive">{error}</div>
+          <div role="alert" className="rounded-lg bg-destructive/8 px-3 py-2 text-xs font-medium text-destructive">
+            {error}
+            {error.includes("Verify the clinic email") ? (
+              <button
+                className="mt-2 block font-semibold text-foreground underline"
+                type="button"
+                onClick={async () => {
+                  setResent("");
+                  try {
+                    await resendVerification(email.trim().toLowerCase());
+                    setResent("A new verification link is on its way to the clinic email.");
+                  } catch {
+                    setResent("Could not send a new link just now.");
+                  }
+                }}
+              >
+                Send a new verification link
+              </button>
+            ) : null}
+          </div>
         ) : null}
+        {resent ? <p className="text-xs text-muted-foreground">{resent}</p> : null}
 
         <button className={AUTH_BTN} type="submit" disabled={mutation.isPending}>
           {mutation.isPending ? "Signing in…" : "Sign in to your workspace →"}

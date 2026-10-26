@@ -49,6 +49,7 @@ export const doctorsQuery = queryOptions({
 
 export function createDoctor(input: {
   name: string;
+  email: string;
   specialty?: string | null;
   avgConsultMinutes?: number;
   whatsappPhone?: string | null;
@@ -67,6 +68,7 @@ export function createDoctor(input: {
       url: "/doctors",
       data: {
         name: input.name,
+        email: input.email,
         specialty: input.specialty ?? null,
         avgConsultMinutes: input.avgConsultMinutes ?? 8,
         whatsappPhone: input.whatsappPhone ?? null,
@@ -80,7 +82,12 @@ export function createDoctor(input: {
         photoUrl: input.photoUrl ?? null,
       },
     },
-    z.object({ id: z.string() }),
+    z.object({
+      id: z.string(),
+      loginEmail: z.string(),
+      passwordSent: z.boolean(),
+      temporaryPassword: z.string().optional(),
+    }),
   );
 }
 

@@ -10,11 +10,12 @@ import { isOwnerRole } from "@/lib/roles";
 import { useQuery } from "@tanstack/react-query";
 import { AlertTriangle, ShieldAlert } from "lucide-react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
 
 export function ClinicShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
+  const router = useRouter();
   const [open, setOpen] = useState(false);
   const [prevPath, setPrevPath] = useState(pathname);
   const session = useQuery(sessionQuery);
@@ -26,6 +27,11 @@ export function ClinicShell({ children }: { children: ReactNode }) {
     setPrevPath(pathname);
     setOpen(false);
   }
+
+  useEffect(() => {
+    if (!owner || !clinic?.needsPlanChoice || pathname === "/app/choose-plan") return;
+    router.replace("/app/choose-plan");
+  }, [owner, clinic?.needsPlanChoice, pathname, router]);
 
   useEffect(() => {
     if (!open) return;

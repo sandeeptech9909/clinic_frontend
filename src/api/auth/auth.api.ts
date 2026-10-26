@@ -41,6 +41,7 @@ const sessionSchema = z.object({
       trialDays: z.number().default(60),
       isTrialExpired: z.boolean().default(false),
       trialDaysRemaining: z.number().default(0),
+      needsPlanChoice: z.boolean().default(false),
       planRequest: z
         .object({
           plan: z.enum(["starter", "pro", "enterprise"]),
@@ -87,26 +88,10 @@ const loginSchema = z.object({
 });
 
 export const registerResponseSchema = z.object({
-  token: z.string(),
-  staff: z.object({
-    id: z.string(),
-    name: z.string(),
-    role: z.enum(["owner", "receptionist", "doctor", "superadmin"]),
-    clinicId: z.string().nullable(),
-    doctorId: z.string().nullable(),
-  }),
-  clinic: z.object({
-    id: z.string(),
-    slug: z.string(),
-    name: z.string(),
-    plan: z.string().default("pro"),
-    bookingLink: z.string(),
-    subscriptionStatus: z.string(),
-    trialEndsAt: z.string().nullable(),
-    trialDays: z.number(),
-    isTrialExpired: z.boolean().default(false),
-  }),
-  welcomeEmailSent: z.boolean(),
+  verificationRequired: z.literal(true),
+  email: z.string(),
+  clinicName: z.string(),
+  verificationEmailSent: z.boolean(),
 });
 
 export interface RegisterClinicInput {
@@ -158,6 +143,18 @@ export function resetPassword(token: string, nextPassword: string) {
 
 export function requestPlanChange(plan: "starter" | "pro" | "enterprise") {
   return apiRequest({ method: "POST", url: "/settings/plan-request", data: { plan } }, sessionSchema);
+}
+
+export function choosePlan(plan: "starter" | "pro" | "enterprise") {
+  return apiRequest({ method: "POST", url: "/settings/choose-plan", data: { plan } }, sessionSchema);
+}
+
+export function verifyClinicEmail(token: string) {
+  return apiRequest({ method: "POST", url: "/auth/verify-email", data: { token } }, loginSchema);
+}
+
+export function resendVerification(email: string) {
+  return apiRequest({ method: "POST", url: "/auth/resend-verification", data: { email } }, z.object({ ok: z.literal(true) }));
 }
 
 export function registerClinic(input: RegisterClinicInput) {

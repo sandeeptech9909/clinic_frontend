@@ -92,6 +92,7 @@ export function AddDoctorScreen() {
   const allowDedicatedWhatsApp = clinic?.allowDedicatedWhatsApp === true;
 
   const [name, setName] = useState("");
+  const [email, setEmail] = useState("");
   const [specialty, setSpecialty] = useState("General Physician / Internal Medicine");
   const [customSpecialty, setCustomSpecialty] = useState("");
   const [avgMinutes, setAvgMinutes] = useState(8);
@@ -136,11 +137,13 @@ export function AddDoctorScreen() {
   const create = useMutation({
     mutationFn: async () => {
       if (!name.trim()) throw new Error("Enter the doctor name.");
+      if (!email.trim() || !email.includes("@")) throw new Error("Enter the doctor's own email.");
       if (isLimitReached) {
         throw new Error(`This ${clinicPlan} plan allows ${maxDoctors} doctor seat${maxDoctors === 1 ? "" : "s"}.`);
       }
       const created = await createDoctor({
         name: name.trim(),
+        email: email.trim().toLowerCase(),
         specialty: (customSpecialty.trim() || specialty) || null,
         avgConsultMinutes: avgMinutes,
         whatsappPhone: allowDedicatedWhatsApp ? whatsappPhone.trim() || null : null,
@@ -176,15 +179,19 @@ export function AddDoctorScreen() {
 
       return created;
     },
-    onSuccess: async () => {
+    onSuccess: async (created) => {
       await queryClient.invalidateQueries({ queryKey: doctorsQuery.queryKey });
+      if (created?.temporaryPassword) {
+        setError(`The email did not send. Doctor login ${created.loginEmail} · password ${created.temporaryPassword}`);
+        return;
+      }
       router.push("/app/doctors");
     },
     onError: (reason) =>
       setError(reason instanceof ApiError ? reason.message : reason instanceof Error ? reason.message : "Could not add the doctor."),
   });
 
-  const saveDisabled = create.isPending || isLimitReached || !name.trim();
+  const saveDisabled = create.isPending || isLimitReached || !name.trim() || !email.includes("@");
 
   return (
     <Page className="gap-4">
@@ -250,6 +257,19 @@ export function AddDoctorScreen() {
                   onChange={(event) => setName(event.target.value)}
                   required
                 />
+              </label>
+              <label className="label sm:col-span-2">
+                Doctor email *
+                <input
+                  className="field"
+                  type="email"
+                  autoComplete="email"
+                  placeholder="doctor@clinic.com"
+                  value={email}
+                  onChange={(event) => setEmail(event.target.value)}
+                  required
+                />
+                <span className="mt-1 block text-xs font-normal text-muted-foreground">Their login password is emailed here. This is not the clinic email.</span>
               </label>
               <label className="label">
                 Specialty

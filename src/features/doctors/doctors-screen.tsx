@@ -99,6 +99,7 @@ export function DoctorsScreen() {
 
   // Add doctor form state
   const [name, setName] = useState("");
+  const [doctorEmail, setDoctorEmail] = useState("");
   const [specialty, setSpecialty] = useState("General Physician");
   const [avgMinutes, setAvgMinutes] = useState(8);
   const [whatsappPhone, setWhatsappPhone] = useState("");
@@ -112,6 +113,7 @@ export function DoctorsScreen() {
   const [photoUrl, setPhotoUrl] = useState("");
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
   const [error, setError] = useState("");
+  const [loginNote, setLoginNote] = useState("");
 
   // Edit doctor form state
   const [editName, setEditName] = useState("");
@@ -150,8 +152,10 @@ export function DoctorsScreen() {
 
   const create = useMutation({
     mutationFn: async () => {
+      if (!doctorEmail.trim().includes("@")) throw new Error("Enter the doctor's own email.");
       const created = await createDoctor({
         name,
+        email: doctorEmail.trim().toLowerCase(),
         specialty: specialty || null,
         avgConsultMinutes: avgMinutes,
         whatsappPhone: allowDedicatedWhatsApp ? whatsappPhone.trim() || null : null,
@@ -174,8 +178,9 @@ export function DoctorsScreen() {
       }
       return created;
     },
-    onSuccess: async () => {
+    onSuccess: async (created) => {
       setName("");
+      setDoctorEmail("");
       setSpecialty("General Physician");
       setAvgMinutes(8);
       setWhatsappPhone("");
@@ -189,6 +194,11 @@ export function DoctorsScreen() {
       setPhotoUrl("");
       setError("");
       setOpenAdd(false);
+      setLoginNote(
+        created?.temporaryPassword
+          ? `Email did not send. ${created.loginEmail} can sign in with password ${created.temporaryPassword}`
+          : `Doctor login password emailed to ${created?.loginEmail}.`,
+      );
       await refresh();
     },
     onError: (reason) => setError(reason instanceof ApiError ? reason.message : "Could not add the doctor"),
@@ -359,6 +369,8 @@ export function DoctorsScreen() {
         )}
       </div>
 
+      {loginNote ? <p className="rounded-xl border border-primary/20 bg-primary/5 px-3 py-2 text-sm">{loginNote}</p> : null}
+
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
         <div className="rounded-xl border border-border bg-card p-3">
           <p className="text-[11px] font-medium text-muted-foreground">Roster</p>
@@ -379,7 +391,7 @@ export function DoctorsScreen() {
       <Modal
         open={openAdd}
         title="Add New Doctor"
-        description="Register a doctor and configure their dedicated WhatsApp consultation channel."
+        description="The doctor gets their own login. The password is emailed to them."
         onClose={() => setOpenAdd(false)}
       >
       <form
@@ -460,6 +472,19 @@ export function DoctorsScreen() {
               value={name}
               onChange={(event) => setName(event.target.value)}
               aria-label="Doctor name"
+              required
+            />
+          </label>
+
+          <label className="label">
+            Doctor email *
+            <input
+              className="field"
+              type="email"
+              placeholder="doctor@clinic.com"
+              value={doctorEmail}
+              onChange={(event) => setDoctorEmail(event.target.value)}
+              aria-label="Doctor email"
               required
             />
           </label>
