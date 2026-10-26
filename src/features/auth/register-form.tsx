@@ -186,7 +186,7 @@ export function RegisterForm() {
       <AuthFrame mode="register">
         <h1 className="text-[32px] font-semibold leading-tight tracking-tight">Clinic is ready</h1>
         <p className="mt-2 text-sm text-muted-foreground">
-          <strong className="font-medium text-foreground">{registeredResult.clinicName}</strong> · Pro · 30-day trial
+          <strong className="font-medium text-foreground">{registeredResult.clinicName}</strong> · Pro · 2-month trial
         </p>
         <div className="mt-8 space-y-3 rounded-xl bg-muted p-4 text-sm">
           <div className="flex items-center justify-between gap-3">
@@ -198,7 +198,7 @@ export function RegisterForm() {
             <span className="text-xs font-medium">
               {registeredResult.trialEndsAt
                 ? new Date(registeredResult.trialEndsAt).toLocaleDateString()
-                : "30 days"}
+                : "60 days"}
             </span>
           </div>
         </div>
@@ -212,7 +212,7 @@ export function RegisterForm() {
   return (
     <AuthFrame mode="register">
       <h1>Create your clinic workspace.</h1>
-      <p className="mt-3">A connected clinic starts here. The 30-day trial is on Pro, with no card required.</p>
+      <p className="mt-3">A connected clinic starts here. The 2-month trial is on Pro, with no card required. One trial per email and mobile number.</p>
       <div className="auth-stepper" aria-label={`Step ${step + 1} of 2`}><span className={step===0?"is-active":""}><b>{step===0?"1":"✓"}</b>Your practice</span><i/><span className={step===1?"is-active":""}><b>2</b>Your account</span></div>
       <form onSubmit={handleSubmit}>
         <fieldset className="auth-fieldset" hidden={step!==0} disabled={step!==0}>

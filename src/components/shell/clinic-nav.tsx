@@ -1,6 +1,7 @@
 "use client";
 
 import { ClinicTurnLogo } from "@/components/brand/logo";
+import { BuiltByMark } from "@/components/brand/built-by";
 import { sessionQuery } from "@/api/auth/auth.api";
 import { clearToken } from "@/api/client";
 import { useShell } from "@/components/shell/use-shell";
@@ -22,6 +23,7 @@ import {
   Stethoscope,
   UserRound,
   Users,
+  Headset,
   X,
 } from "lucide-react";
 import Link from "next/link";
@@ -46,6 +48,7 @@ const links: NavLink[] = [
   { href: "/app/doctor", label: "Doctor Desk", icon: Stethoscope, roles: ["owner", "receptionist", "doctor"] },
   { href: "/app/patients", label: "Patients", icon: Users, roles: ["owner", "receptionist"] },
   { href: "/app/doctors", label: "Doctors", icon: UserRound, roles: ["owner"] },
+  { href: "/app/team", label: "Reception", icon: Headset, roles: ["owner"] },
   { href: "/app/settings", label: "Settings", icon: Settings, roles: ["owner"] },
   {
     href: "/app/messages",
@@ -193,6 +196,12 @@ export function ClinicNav({ open, onClose }: { open: boolean; onClose: () => voi
         </nav>
 
         <div className="shrink-0 border-t border-sidebar-border p-2.5">
+          <div className={cn("mb-1.5", collapsed && "md:flex md:justify-center")}>
+            <BuiltByMark
+              detailsClassName={cn(collapsed && "md:hidden")}
+              className={cn(collapsed && "md:size-9 md:justify-center md:gap-0 md:p-0")}
+            />
+          </div>
           <button
             className={cn(
               "flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-sm font-medium text-muted-foreground hover:bg-muted hover:text-foreground",

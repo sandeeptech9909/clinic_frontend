@@ -1,4 +1,5 @@
 import { ClinicTurnLogo } from "@/components/brand/logo";
+import { BuiltByMark, ContactPhone } from "@/components/brand/built-by";
 import { ArrowRight, Check, ClipboardList, HeartPulse, MessageCircle, ShieldCheck, Sparkles } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
@@ -12,7 +13,7 @@ export function AuthFrame({ children, mode = "login" }: { children: ReactNode; m
     <section className="auth-form-side" aria-label={registering ? "Create your clinic account" : "Clinic staff sign in"}>
       <header className="auth-header"><Link href="/login" className="auth-wordmark"><ClinicTurnLogo className="auth-logo" iconClassName="auth-logo-svg"/><span>Clinic<span>Turn</span></span></Link><span className="auth-header-note"><ShieldCheck size={13}/> Clinic workspace</span></header>
       <main className="auth-form-content"><span className="auth-overline"><span/>{registering ? "A BETTER CLINIC DAY STARTS HERE" : "YOUR TEAM. YOUR CLINIC. YOUR WORKSPACE."}</span>{children}</main>
-      <footer className="auth-footer"><span>© 2026 ClinicTurn</span><span><ShieldCheck size={12}/>Built for your clinic day</span></footer>
+      <footer className="auth-footer"><span>© 2026 ClinicTurn</span><ContactPhone /><BuiltByMark /></footer>
     </section>
     <aside className="auth-story" aria-label="About the clinic workspace"><div className="auth-story-grid" aria-hidden="true"/><div className="auth-story-inner"><span className="auth-story-label"><Sparkles size={13}/> LESS CHAOS. MORE CARE.</span><h2>{registering ? <>Give your clinic<br/>a fresh <em>start.</em></> : <>Welcome to a<br/>more connected<br/><em>clinic day.</em></>}</h2><p>From the first booking to the next follow-up. Bring patients, reception and doctors into one shared flow.</p><AuthDeskPreview/><div className="auth-story-benefits"><span><Check size={14}/>WhatsApp-first booking</span><span><Check size={14}/>One connected clinic desk</span><span><Check size={14}/>Patient app not required</span></div><div className="auth-story-bottom"><HeartPulse size={16}/><span>Built around the way you care.</span><ArrowRight size={15}/></div></div></aside>
   </div>;

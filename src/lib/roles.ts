@@ -23,6 +23,7 @@ export const ROUTE_ROLES = {
   appointments: ["owner", "receptionist"] as const,
   patients: ["owner", "receptionist"] as const,
   doctors: ["owner"] as const,
+  team: ["owner"] as const,
   settings: ["owner"] as const,
   support: ["owner", "receptionist"] as const,
   inbox: ["owner", "receptionist"] as const,

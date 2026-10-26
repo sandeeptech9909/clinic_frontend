@@ -38,7 +38,7 @@ const sessionSchema = z.object({
       phoneCountryCode: z.string().default("+91"),
       subscriptionStatus: z.enum(["trialing", "active", "past_due", "cancelled"]).default("trialing"),
       trialEndsAt: z.string().nullable().optional(),
-      trialDays: z.number().default(30),
+      trialDays: z.number().default(60),
       isTrialExpired: z.boolean().default(false),
       trialDaysRemaining: z.number().default(0),
       planRequest: z
@@ -46,6 +46,7 @@ const sessionSchema = z.object({
           plan: z.enum(["starter", "pro", "enterprise"]),
           requestedAt: z.string(),
           requestedByName: z.string(),
+          requestedByEmail: z.string().optional(),
         })
         .nullable()
         .optional(),
@@ -57,6 +58,7 @@ const sessionSchema = z.object({
       allowDeskCard: z.boolean().default(false),
       allowPrioritySupport: z.boolean().default(false),
       allowStaffInbox: z.boolean().default(false),
+      allowReceptionistLogins: z.boolean().default(false),
       monthlyPrice: z.number().default(1999),
       planPrices: z
         .object({
@@ -156,10 +158,6 @@ export function resetPassword(token: string, nextPassword: string) {
 
 export function requestPlanChange(plan: "starter" | "pro" | "enterprise") {
   return apiRequest({ method: "POST", url: "/settings/plan-request", data: { plan } }, sessionSchema);
-}
-
-export function subscribePlan(plan: "starter" | "pro" | "enterprise") {
-  return apiRequest({ method: "POST", url: "/billing/subscribe", data: { plan } }, sessionSchema);
 }
 
 export function registerClinic(input: RegisterClinicInput) {

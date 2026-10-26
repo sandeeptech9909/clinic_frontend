@@ -5,6 +5,7 @@ import { ClinicMobileNav } from "./clinic-mobile-nav";
 import { ClinicHeader } from "@/components/shell/clinic-header";
 import { ClinicNav } from "@/components/shell/clinic-nav";
 import { PlanSeatPickerModal } from "@/features/doctors/plan-seat-picker-modal";
+import { PlanExpiryPop } from "@/components/shell/plan-expiry-pop";
 import { isOwnerRole } from "@/lib/roles";
 import { useQuery } from "@tanstack/react-query";
 import { AlertTriangle, ShieldAlert } from "lucide-react";
@@ -88,7 +89,7 @@ export function ClinicShell({ children }: { children: ReactNode }) {
                 {clinic?.plan !== "pro"
                   ? "A free trial is only available on Pro."
                   : owner
-                    ? "The Pro trial has ended. Choose a paid plan to keep the clinic running."
+                    ? "The 2-month Pro trial has ended. Ask for a plan in Settings. ClinicTurn emails you when it is accepted."
                     : "Ask the clinic owner to choose a paid plan."}
               </span>
             </div>
@@ -140,6 +141,7 @@ export function ClinicShell({ children }: { children: ReactNode }) {
       </div>
 
       {owner ? <PlanSeatPickerModal /> : null}
+      {clinic ? <PlanExpiryPop clinic={clinic} owner={owner} /> : null}
     </div>
   );
 }

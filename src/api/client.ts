@@ -4,7 +4,7 @@ import type { ZodType } from "zod";
 const tokenKey = "clinic-token";
 
 export function getApiBaseUrl() {
-  const value = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3010";
+  const value = process.env.NEXT_PUBLIC_API_URL ?? "https://api.clinicturn.com";
   return value.replace(/\/$/, "");
 }
 

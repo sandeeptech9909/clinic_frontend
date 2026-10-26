@@ -1,6 +1,6 @@
 "use client";
 
-import { changePassword, requestPlanChange, sessionQuery, subscribePlan } from "@/api/auth/auth.api";
+import { changePassword, requestPlanChange, sessionQuery } from "@/api/auth/auth.api";
 import { defaultPlanPrices, formatPlanPrice } from "@/lib/desk-payment";
 import { ApiError, setToken } from "@/api/client";
 import { updateSettings, uploadClinicLogo } from "@/api/settings/settings.api";
@@ -1180,7 +1180,7 @@ export function SettingsScreen() {
         size="xl"
         scrollable={false}
         title="Practice plans"
-        description="Pay here to switch plans. Desk billing modes change with the tier."
+        description="Ask ClinicTurn to switch plans. You get an email when it is accepted."
       >
         <PlansCompare
           plan={clinic?.plan}
@@ -1189,8 +1189,6 @@ export function SettingsScreen() {
           currencySymbol={clinic?.currencySymbol || "₹"}
           subscriptionStatus={clinic?.subscriptionStatus}
           planPrices={clinic?.planPrices}
-          lastPaymentRef={clinic?.lastPaymentRef}
-          lastPaymentAt={clinic?.lastPaymentAt}
           onClose={() => setComparingPlans(false)}
         />
       </Modal>
@@ -1277,8 +1275,6 @@ function PlansCompare({
   currencySymbol,
   subscriptionStatus,
   planPrices,
-  lastPaymentRef,
-  lastPaymentAt,
   onClose,
 }: {
   plan?: string;
@@ -1287,8 +1283,6 @@ function PlansCompare({
   currencySymbol: string;
   subscriptionStatus?: string;
   planPrices?: { starter: number; pro: number; enterprise: number };
-  lastPaymentRef?: string | null;
-  lastPaymentAt?: string | null;
   onClose: () => void;
 }) {
   const current = (plan || "starter") as "starter" | "pro" | "enterprise";
@@ -1296,12 +1290,6 @@ function PlansCompare({
   const queryClient = useQueryClient();
   const request = useMutation({
     mutationFn: (next: "starter" | "pro" | "enterprise") => requestPlanChange(next),
-    onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: sessionQuery.queryKey });
-    },
-  });
-  const pay = useMutation({
-    mutationFn: (next: "starter" | "pro" | "enterprise") => subscribePlan(next),
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: sessionQuery.queryKey });
     },
@@ -1379,35 +1367,19 @@ function PlansCompare({
                   </li>
                 ))}
               </ul>
-              {trialing ? (
+              {trialing || !active ? (
                 <Button
                   type="button"
                   className="mt-3 h-8 text-[11px] font-semibold"
-                  disabled={pay.isPending}
-                  onClick={() => pay.mutate(card.id)}
+                  disabled={request.isPending || requested === card.id}
+                  onClick={() => request.mutate(card.id)}
                 >
-                  {pay.isPending && pay.variables === card.id ? "Paying…" : `Activate ${price}/mo`}
+                  {requested === card.id
+                    ? "Requested — waiting for approval"
+                    : trialing
+                      ? "Ask to keep Pro"
+                      : `Ask admin for ${card.title}`}
                 </Button>
-              ) : !active ? (
-                <div className="mt-3 flex flex-col gap-1.5">
-                  <Button
-                    type="button"
-                    className="h-8 text-[11px] font-semibold"
-                    disabled={pay.isPending}
-                    onClick={() => pay.mutate(card.id)}
-                  >
-                    {pay.isPending && pay.variables === card.id ? "Paying…" : `Pay ${price}/mo`}
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    className="h-8 text-[11px] font-semibold"
-                    disabled={request.isPending || requested === card.id}
-                    onClick={() => request.mutate(card.id)}
-                  >
-                    {requested === card.id ? "Requested" : `Ask admin for ${card.title}`}
-                  </Button>
-                </div>
               ) : null}
             </div>
           );
@@ -1417,12 +1389,8 @@ function PlansCompare({
       <div className="flex items-center justify-between gap-3 border-t border-border/70 pt-2.5">
         <p className="min-w-0 text-xs text-muted-foreground">
           On <span className="font-semibold capitalize text-foreground">{current}</span>
-          {subscriptionStatus ? ` · ${subscriptionStatus}` : ""}. Mock checkout — no card is charged.
-          {lastPaymentRef
-            ? ` Last receipt ${lastPaymentRef}${lastPaymentAt ? ` · ${new Date(lastPaymentAt).toLocaleDateString(country === "US" ? "en-US" : "en-IN")}` : ""}.`
-            : null}
-          {requested ? ` Pending admin: ${requested}.` : null}
-          {pay.error instanceof ApiError ? ` ${pay.error.message}` : null}
+          {subscriptionStatus ? ` · ${subscriptionStatus}` : ""}. ClinicTurn emails you when the request is accepted.
+          {requested ? ` Waiting on ${requested}.` : null}
           {request.error instanceof ApiError ? ` ${request.error.message}` : null}
         </p>
         <Button type="button" className="action shrink-0" onClick={onClose}>
