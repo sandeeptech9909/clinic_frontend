@@ -200,12 +200,12 @@ export function AddDoctorScreen() {
         detail={`${roster.length} of ${maxDoctors} seats used · ${clinicPlan} plan`}
         action={
           <>
-            <Link href="/app/doctors">
-              <Button type="button" variant="outline" size="sm">
+            <Link href="/app/doctors" className="inline-flex">
+              <Button type="button" variant="outline" className="h-10 px-4">
                 Cancel
               </Button>
             </Link>
-            <Button type="button" size="sm" disabled={saveDisabled} onClick={() => create.mutate()}>
+            <Button type="button" className="h-10 px-4" disabled={saveDisabled} onClick={() => create.mutate()}>
               {create.isPending ? (
                 <>
                   <Loader2 className="size-3.5 animate-spin" />
@@ -516,7 +516,7 @@ export function AddDoctorScreen() {
             <p className="mt-1 text-right text-[11px] text-muted-foreground">{bio.length}/800</p>
           </Panel>
 
-          <Button type="submit" className="w-full" disabled={saveDisabled}>
+          <Button type="submit" className="h-10 w-full" disabled={saveDisabled}>
             {create.isPending ? "Saving…" : "Save doctor"}
           </Button>
           {!name.trim() && !isLimitReached ? (

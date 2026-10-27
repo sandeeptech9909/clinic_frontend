@@ -58,7 +58,7 @@ export function LoginForm() {
         : "Invalid email or password. Please verify your credentials.";
       if (message.includes("Finish clinic setup") || message.includes("Verify the clinic email")) {
         setFinishEmail(email.trim().toLowerCase());
-        setError("This clinic email still needs its verification code.");
+        setError("This clinic email still needs its verification link.");
         return;
       }
       setFinishEmail("");
@@ -106,7 +106,7 @@ export function LoginForm() {
           <label htmlFor="login-password" className="mb-2 block text-sm text-muted-foreground">Password</label>
           <div className="relative">
             <input
-              className={`${AUTH_FIELD} pr-11`}
+              className={`${AUTH_FIELD} pr-12`}
               id="login-password"
               type={showPassword ? "text" : "password"}
               placeholder="••••••••"

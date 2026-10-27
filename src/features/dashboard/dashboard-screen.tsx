@@ -6,18 +6,16 @@ import { ApiError } from "@/api/client";
 import { useDesk } from "@/api/desk/desk";
 import { getClinicToday } from "@/lib/dates";
 import { doctorsQuery, type Doctor } from "@/api/doctors/doctors.api";
-import { addWalkIn, type QueueCard } from "@/api/queue/queue.api";
+import { type QueueCard } from "@/api/queue/queue.api";
 import { ErrorText, Page, PageHeader, Panel } from "@/components/shell/page";
 import { Button } from "@/components/ui/button";
-import { Modal } from "@/components/ui/modal";
+import { WalkInModal } from "@/features/queue/walk-in-modal";
 import { Skeleton } from "@/components/ui/skeleton";
 import { isDeskRole, isOwnerRole } from "@/lib/roles";
 import { cn } from "@/lib/utils";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
-  AlertCircle,
   ArrowRight,
-  MessageCircle,
   Plus,
   X,
 } from "lucide-react";
@@ -167,15 +165,15 @@ export function DashboardScreen() {
         action={
           <>
             {desk ? (
-              <Button type="button" size="sm" onClick={() => handleOpenWalkIn()}>
+              <Button type="button" className="h-10 px-4" onClick={() => handleOpenWalkIn()}>
                 <Plus className="size-3.5" />
-                Walk-in
+                Walk-in Patient
               </Button>
             ) : null}
             <Button
               type="button"
               variant="outline"
-              size="sm"
+              className="h-10 px-4"
               onClick={() => {
                 if (roster[0]) openQueue(roster[0].id);
                 else router.push("/app/queue");
@@ -270,13 +268,13 @@ export function DashboardScreen() {
       <DashboardLiveTable patients={allPatients} doctors={roster} onOpenDesk={openQueue} />
 
       {desk ? (
-        <DashboardWalkInModal
+        <WalkInModal
           open={walkInOpen}
           onClose={() => setWalkInOpen(false)}
           doctors={roster}
-          selectedDoctorId={walkInDoctorId}
-          onSuccess={(tokenNo, doctorName) => {
-            setTokenCreatedToast({ tokenNo, doctorName });
+          defaultDoctorId={walkInDoctorId || undefined}
+          onCreated={(card, doctorName) => {
+            setTokenCreatedToast({ tokenNo: card.tokenNo, doctorName });
             playCallingChime();
             queryClient.invalidateQueries({ queryKey: ["dashboard-overview"] });
             queryClient.invalidateQueries({ queryKey: ["queue"] });
@@ -338,11 +336,11 @@ function DoctorLaneRow({
       <td data-label="Actions" className="px-4 py-3 align-middle">
         <div className="flex justify-end gap-1.5 whitespace-nowrap">
           {canWalkIn ? (
-            <Button type="button" variant="ghost" size="sm" onClick={onAddWalkIn}>
-              Walk-in
+            <Button type="button" variant="outline" className="h-10 px-4" onClick={onAddWalkIn}>
+              Walk-in Patient
             </Button>
           ) : null}
-          <Button type="button" variant="outline" size="sm" onClick={onOpen}>
+          <Button type="button" variant="outline" className="h-10 px-4" onClick={onOpen}>
             Queue
           </Button>
         </div>
@@ -465,259 +463,6 @@ function NextBoard({
   );
 }
 
-function DashboardWalkInModal({
-  open,
-  onClose,
-  doctors,
-  selectedDoctorId,
-  onSuccess,
-}: {
-  open: boolean;
-  onClose: () => void;
-  doctors: Doctor[];
-  selectedDoctorId: string | null;
-  onSuccess: (tokenNo: number, doctorName: string) => void;
-}) {
-  const [doctorId, setDoctorId] = useState(selectedDoctorId || doctors[0]?.id || "");
-  const [firstName, setFirstName] = useState("");
-  const [lastName, setLastName] = useState("");
-  const [gender, setGender] = useState<"male" | "female" | "other">("male");
-  const [phone, setPhone] = useState("");
-  const [age, setAge] = useState("");
-  const [guardianName, setGuardianName] = useState("");
-  const [consent, setConsent] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-
-  const defaultDoctorId = doctors[0]?.id;
-  useEffect(() => {
-    if (selectedDoctorId) setDoctorId(selectedDoctorId);
-    else if (defaultDoctorId) setDoctorId(defaultDoctorId);
-  }, [selectedDoctorId, defaultDoctorId]);
-
-  const mutation = useMutation({
-    mutationFn: addWalkIn,
-    onSuccess: (res) => {
-      const doc = doctors.find((d) => d.id === doctorId);
-      onSuccess(res.tokenNo, doc?.name || "Doctor");
-      setFirstName("");
-      setLastName("");
-      setGender("male");
-      setPhone("");
-      setAge("");
-      setGuardianName("");
-      setError(null);
-      onClose();
-    },
-    onError: (err) => {
-      setError(messageOf(err));
-    },
-  });
-
-  function handleSubmit(e: React.FormEvent) {
-    e.preventDefault();
-    if (!doctorId) {
-      setError("Please select a doctor lane.");
-      return;
-    }
-    if (!firstName.trim()) {
-      setError("First name is required.");
-      return;
-    }
-    const cleanPhone = phone.replace(/\D/g, "");
-    if (cleanPhone.length !== 10) {
-      setError("Please provide a valid 10-digit mobile number for WhatsApp turn alerts.");
-      return;
-    }
-    setError(null);
-    const fullName = `${firstName.trim()} ${lastName.trim()}`.trim();
-    mutation.mutate({
-      doctorId,
-      firstName: firstName.trim(),
-      lastName: lastName.trim(),
-      name: fullName,
-      gender,
-      phone: cleanPhone,
-      age: age ? Number(age) : null,
-      guardianName: guardianName.trim() || null,
-      consent,
-    });
-  }
-
-  return (
-    <Modal
-      open={open}
-      onClose={onClose}
-      title="Walk-in"
-      description="Issue a token. The patient gets turn updates on WhatsApp."
-    >
-      <form onSubmit={handleSubmit} className="mt-4 space-y-4">
-        {error ? (
-          <div className="flex items-center gap-2 rounded-xl border border-destructive/30 bg-destructive/10 p-3 text-xs text-destructive">
-            <AlertCircle className="size-4 shrink-0" />
-            <span>{error}</span>
-          </div>
-        ) : null}
-
-        {/* Doctor Lane Selection */}
-        <div className="space-y-1.5">
-          <label className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-            Select Doctor Lane
-          </label>
-          <select
-            value={doctorId}
-            onChange={(e) => setDoctorId(e.target.value)}
-            className="w-full rounded-xl border border-border bg-background px-3 py-2 text-sm text-foreground focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20"
-          >
-            {doctors.map((doc) => (
-              <option key={doc.id} value={doc.id}>
-                {doc.name} ({doc.specialty || "General OPD"})
-              </option>
-            ))}
-          </select>
-        </div>
-
-        {/* First & Last Name */}
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <div className="space-y-1.5">
-            <label className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-              First Name *
-            </label>
-            <input
-              type="text"
-              required
-              placeholder="e.g. Rahul"
-              value={firstName}
-              onChange={(e) => setFirstName(e.target.value)}
-              className="w-full rounded-xl border border-border bg-background px-3 py-2 text-sm text-foreground focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20"
-            />
-          </div>
-
-          <div className="space-y-1.5">
-            <label className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-              Last Name
-            </label>
-            <input
-              type="text"
-              placeholder="e.g. Sharma"
-              value={lastName}
-              onChange={(e) => setLastName(e.target.value)}
-              className="w-full rounded-xl border border-border bg-background px-3 py-2 text-sm text-foreground focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20"
-            />
-          </div>
-        </div>
-
-        {/* Gender Selection */}
-        <div>
-          <label className="text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-1.5 block">
-            Patient Gender *
-          </label>
-          <div className="grid grid-cols-3 gap-2">
-            {(["male", "female", "other"] as const).map((g) => {
-              const isSelected = gender === g;
-              return (
-                <button
-                  key={g}
-                  type="button"
-                  onClick={() => setGender(g)}
-                  className={cn(
-                    "flex items-center justify-center gap-1.5 rounded-xl border py-2 text-xs font-semibold capitalize transition-all cursor-pointer",
-                    isSelected
-                      ? "border-primary bg-primary/10 text-primary shadow-2xs ring-1 ring-primary"
-                      : "border-border/70 bg-card/60 text-muted-foreground hover:bg-card hover:text-foreground",
-                  )}
-                >
-                  <span>{g === "male" ? "👨 Male" : g === "female" ? "👩 Female" : "🧑 Other"}</span>
-                </button>
-              );
-            })}
-          </div>
-        </div>
-
-        {/* Age & WhatsApp Phone */}
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <div className="space-y-1.5">
-            <label className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-              Age (Years) *
-            </label>
-            <input
-              type="number"
-              required
-              min={1}
-              max={120}
-              placeholder="e.g. 32"
-              value={age}
-              onChange={(e) => setAge(e.target.value)}
-              className="w-full rounded-xl border border-border bg-background px-3 py-2 text-sm text-foreground focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20"
-            />
-          </div>
-
-          <div className="space-y-1.5">
-            <label className="text-xs font-semibold uppercase tracking-wider text-muted-foreground flex items-center gap-1">
-              <MessageCircle className="size-3 text-emerald-600 dark:text-emerald-400" />
-              WhatsApp Phone *
-            </label>
-            <div className="relative">
-              <span className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-xs font-semibold text-muted-foreground">
-                +91
-              </span>
-              <input
-                type="tel"
-                required
-                maxLength={10}
-                placeholder="9876543210"
-                value={phone}
-                onChange={(e) => setPhone(e.target.value)}
-                className="w-full rounded-xl border border-border bg-background pl-10 pr-3 py-2 text-sm text-foreground focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20 font-mono"
-              />
-            </div>
-          </div>
-        </div>
-
-        {/* Guardian Name if child */}
-        {age && Number(age) < 18 ? (
-          <div className="space-y-1.5">
-            <label className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-              Guardian / Caregiver (Required under 18) *
-            </label>
-            <input
-              type="text"
-              required
-              placeholder="Parent or Guardian Name"
-              value={guardianName}
-              onChange={(e) => setGuardianName(e.target.value)}
-              className="w-full rounded-xl border border-border bg-background px-3 py-2 text-sm text-foreground focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20"
-            />
-          </div>
-        ) : null}
-
-        {/* WhatsApp Notification Consent */}
-        <label className="flex items-center gap-2.5 text-xs text-muted-foreground cursor-pointer pt-1">
-          <input
-            type="checkbox"
-            checked={consent}
-            onChange={(e) => setConsent(e.target.checked)}
-            className="size-4 rounded text-primary focus:ring-primary"
-          />
-          <span>Send automatic queue updates and token pass via WhatsApp</span>
-        </label>
-
-        {/* Submit Actions */}
-        <div className="flex items-center justify-end gap-2 pt-3 border-t border-border/60">
-          <Button type="button" variant="outline" size="sm" onClick={onClose} disabled={mutation.isPending}>
-            Cancel
-          </Button>
-          <Button type="submit" variant="default" size="sm" disabled={mutation.isPending} className="cursor-pointer">
-            {mutation.isPending ? "Generating Token..." : "Issue Token & Add to Queue"}
-          </Button>
-        </div>
-      </form>
-    </Modal>
-  );
-}
-
-/* -------------------------------------------------------------------------
- * AUDIO & FORMATTING HELPERS
- * ------------------------------------------------------------------------- */
 function playCallingChime() {
   try {
     const AudioContextClass =

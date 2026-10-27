@@ -160,8 +160,11 @@ export function choosePlan(plan: "starter" | "pro" | "enterprise") {
   return apiRequest({ method: "POST", url: "/settings/choose-plan", data: { plan } }, sessionSchema);
 }
 
-export function verifyClinicEmail(token: string) {
-  return apiRequest({ method: "POST", url: "/auth/verify-email", data: { token } }, verifyOutcomeSchema);
+export function verifyClinicEmail(token: string, password?: string) {
+  return apiRequest(
+    { method: "POST", url: "/auth/verify-email", data: password ? { token, password } : { token } },
+    verifyOutcomeSchema,
+  );
 }
 
 export function verifyClinicCode(email: string, code: string) {

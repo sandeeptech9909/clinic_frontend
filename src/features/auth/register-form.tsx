@@ -1,6 +1,6 @@
 "use client";
 
-import { registerClinic, registrationStatus, type RegisterClinicInput } from "@/api/auth/auth.api";
+import { registerClinic, registrationStatus, resendVerification, type RegisterClinicInput } from "@/api/auth/auth.api";
 import { ApiError } from "@/api/client";
 import { Modal } from "@/components/ui/modal";
 import { useMutation } from "@tanstack/react-query";
@@ -9,8 +9,6 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { AUTH_BTN, AUTH_FIELD, AuthFrame } from "./auth-frame";
 import { DevCredentialsHelper } from "./dev-credentials";
-import { SetupFlow } from "./setup-flow";
-
 const SPECIALTIES = [
   "General Physician / Internal Medicine",
   "Pediatrics & Child Care",
@@ -28,11 +26,11 @@ const SPECIALTIES = [
 
 type ClinicPlanChoice = "starter" | "pro" | "enterprise";
 
-const PLAN_COPY: Record<ClinicPlanChoice, string> = {
-  starter: "Starter · 1 doctor. This booking code is the clinic URL.",
-  pro: "Pro · 2 months free. This booking code is the clinic URL.",
-  enterprise: "Enterprise · up to 50 doctors. This booking code is the clinic URL.",
-};
+const PLAN_CHOICES: { id: ClinicPlanChoice; title: string; line: string; note: string }[] = [
+  { id: "starter", title: "Starter", line: "1 doctor", note: "Shared WhatsApp line. Receptionist logins stay off." },
+  { id: "pro", title: "Pro", line: "2 months free", note: "Up to 5 doctors, receptionist logins, and the clinic inbox." },
+  { id: "enterprise", title: "Enterprise", line: "Up to 50 doctors", note: "Everything in Pro, plus priority support." },
+];
 
 function planFromQuery(value: string | null): ClinicPlanChoice {
   if (value === "starter" || value === "enterprise" || value === "pro") return value;
@@ -67,7 +65,8 @@ export function RegisterForm() {
   const [accountReady, setAccountReady] = useState(false);
   const [checkingEmail, setCheckingEmail] = useState(false);
   const resumed = useRef(false);
-  const [verifyPhase, setVerifyPhase] = useState<"code" | "password">("code");
+  const [linkNote, setLinkNote] = useState("");
+  const [resending, setResending] = useState(false);
   const [verifyModal, setVerifyModal] = useState<{
     email: string;
     clinicName: string;
@@ -85,14 +84,28 @@ export function RegisterForm() {
     if (!resume.includes("@") || resumed.current) return;
     resumed.current = true;
     setOwnerEmail(resume);
-    setVerifyPhase("code");
     setVerifyModal({ email: resume, clinicName: "your clinic", emailSent: false, sendOnOpen: true });
   }, [search]);
+
+  useEffect(() => {
+    if (!verifyModal?.sendOnOpen) return;
+    const email = verifyModal.email;
+    setVerifyModal((current) => current ? { ...current, sendOnOpen: false } : current);
+    setResending(true);
+    void resendVerification(email)
+      .then((result) => {
+        setLinkNote(result.sent === false
+          ? "That inbox did not accept the link. Check the clinic email. If the password is already set, sign in."
+          : "A new verification link is on its way.");
+      })
+      .catch(() => setLinkNote("The verification link could not be sent. Try again in a moment."))
+      .finally(() => setResending(false));
+  }, [verifyModal]);
 
   function openVerification(email: string, clinicName: string, emailSent: boolean) {
     setAccountReady(false);
     setError("");
-    setVerifyPhase("code");
+    setLinkNote("");
     setVerifyModal({
       email,
       clinicName: clinicName || "your clinic",
@@ -127,19 +140,19 @@ export function RegisterForm() {
   }, []);
 
   const handlePhoneChange = (val: string) => {
-    setPhone(val);
     setError("");
     const trimmed = val.trim();
-    const digits = trimmed.replace(/\D/g, "");
+    let digits = trimmed.replace(/\D/g, "");
     if (trimmed.startsWith("+1") || (digits.length === 11 && digits.startsWith("1"))) {
       setCountry("US");
-    } else if (
-      trimmed.startsWith("+91") ||
-      (digits.length === 12 && digits.startsWith("91")) ||
-      (digits.length === 10 && /^[6-9]/.test(digits))
-    ) {
+      digits = digits.replace(/^1/, "");
+    } else if (trimmed.startsWith("+91") || (digits.length >= 12 && digits.startsWith("91"))) {
       setCountry("IN");
+      digits = digits.replace(/^91/, "");
+    } else if (digits.length === 11 && digits.startsWith("0")) {
+      digits = digits.slice(1);
     }
+    setPhone(digits.slice(0, 10));
   };
 
   const handleDevFillRegister = (demo: {
@@ -193,7 +206,7 @@ export function RegisterForm() {
       openVerification(res.email, res.clinicName, res.verificationEmailSent);
     },
     onError: (reason) => {
-      const pending = reason instanceof ApiError && (reason.code === "verification_pending" || reason.message.includes("verification code") || reason.message.includes("Send the code again"));
+      const pending = reason instanceof ApiError && (reason.code === "verification_pending" || reason.message.includes("verification link") || reason.message.includes("verification code") || reason.message.includes("Send the code again"));
       if (pending) {
         openVerification(ownerEmail.trim().toLowerCase(), clinicName.trim(), false);
         return;
@@ -215,7 +228,7 @@ export function RegisterForm() {
     if (!clinicName.trim()) return setError("Enter your clinic or hospital name.");
     if (!slug.trim()) return setError("Enter a unique clinic URL handle.");
     if (!specialty.trim()) return setError("Select your primary specialty.");
-    if (!phone.trim()) return setError("Enter the clinic desk mobile number.");
+    if (phone.replace(/\D/g, "").length !== 10) return setError("Enter a 10-digit clinic mobile number.");
     if (!ownerEmail.trim() || !ownerEmail.includes("@")) return setError("Enter the clinic email.");
     if (step === 0) {
       const email = ownerEmail.trim().toLowerCase();
@@ -238,7 +251,8 @@ export function RegisterForm() {
       return;
     }
     if (!ownerName.trim()) return setError("Enter the clinic owner's name.");
-    if (!phone.trim()) return setError("Enter the clinic desk mobile number.");
+    if (step === 1) { setStep(2); return; }
+    if (phone.replace(/\D/g, "").length !== 10) return setError("Enter a 10-digit clinic mobile number.");
 
     mutation.mutate();
   };
@@ -246,53 +260,86 @@ export function RegisterForm() {
   return (
     <AuthFrame mode="register">
       <h1>Create your clinic workspace.</h1>
-      <p className="mt-3">The clinic email is the owner login. The password is chosen after the email code. Doctors are added later, each with their own email. One free trial per clinic email and mobile number.</p>
-      <div className="auth-stepper" aria-label={`Step ${step + 1} of 3`}><span className={step===0?"is-active":""}><b>{step===0?"1":"✓"}</b>Your practice</span><i/><span className={step===1?"is-active":""}><b>2</b>Your account</span><i/><span><b>3</b>Verify</span></div>
+      <p className="mt-3">The clinic email is the owner login. The password is chosen after you open the email link. Doctors are added later, each with their own email. One free trial per clinic email and mobile number.</p>
+      <div className="auth-stepper" aria-label={`Step ${step + 1} of 3`}><span className={step===0?"is-active":""}><b>{step===0?"1":"✓"}</b>Practice</span><i/><span className={step===1?"is-active":""}><b>{step<=1?"2":"✓"}</b>Account</span><i/><span className={step===2?"is-active":""}><b>3</b>Plan</span></div>
       <form onSubmit={handleSubmit}>
         <fieldset className="auth-fieldset" hidden={step!==0} disabled={step!==0}>
           <legend className="sr-only">Your practice details</legend>
           <div><label htmlFor="reg-clinic">Clinic name</label><input id="reg-clinic" className={AUTH_FIELD} value={clinicName} type="text" placeholder="e.g. Greenfield Clinic" autoComplete="organization" onChange={e=>handleClinicNameChange(e.target.value)} required/></div>
           <div className="auth-field-grid"><div><label htmlFor="reg-slug">Clinic booking code</label><input id="reg-slug" className={AUTH_FIELD} value={slug} type="text" placeholder="greenfield-clinic" onChange={e=>{setIsSlugManual(true);setSlug(slugify(e.target.value));}} required/><p className="auth-register-hint">Used with BOOK on WhatsApp.</p></div><div><label htmlFor="reg-specialty">Specialty</label><select id="reg-specialty" className={AUTH_FIELD} value={specialty} onChange={e=>setSpecialty(e.target.value)}>{SPECIALTIES.map(s=><option key={s} value={s}>{s}</option>)}</select></div></div>
           <div><label htmlFor="reg-address">City / area <span className="text-muted-foreground">(optional)</span></label><input id="reg-address" className={AUTH_FIELD} value={address} type="text" placeholder="e.g. Ahmedabad, Gujarat" autoComplete="address-level2" onChange={e=>setAddress(e.target.value)}/></div>
-          <div>
-            <p className="mb-2 text-sm text-muted-foreground" id="reg-plan-label">Plan</p>
-            <div className="grid grid-cols-3 gap-2" role="group" aria-labelledby="reg-plan-label">
-              {(["starter", "pro", "enterprise"] as const).map((item) => (
-                <button key={item} className={`h-11 rounded-lg border text-sm font-medium capitalize ${plan === item ? "border-[#0f766e] bg-[#0f766e] text-white" : "border-border bg-background"}`} type="button" aria-pressed={plan === item} onClick={() => selectPlan(item)}>{item}</button>
-              ))}
-            </div>
-            <p className="auth-register-hint">{PLAN_COPY[plan]}</p>
-          </div>
-          <div><label htmlFor="reg-phone">Clinic mobile number</label><div className="flex gap-2"><button className="h-12 shrink-0 rounded-lg border border-border bg-muted/50 px-3 text-xs font-medium" type="button" onClick={()=>setCountry(isIndia?"US":"IN")} aria-label={`Country ${isIndia?"India":"United States"}. Switch country.`}>{isIndia?"🇮🇳 +91":"🇺🇸 +1"}</button><input id="reg-phone" className={AUTH_FIELD} value={phone} type="tel" autoComplete="tel-national" placeholder={isIndia?"98765 43210":"555 234 5678"} onChange={e=>handlePhoneChange(e.target.value)} required/></div><p className="auth-register-hint">Your region sets currency and clinic date format.</p></div>
+          <div><label htmlFor="reg-phone">Clinic mobile number</label><div className="flex gap-2"><button className="h-12 shrink-0 rounded-lg border border-border bg-muted/50 px-3 text-xs font-medium" type="button" onClick={()=>setCountry(isIndia?"US":"IN")} aria-label={`Country ${isIndia?"India":"United States"}. Switch country.`}>{isIndia?"🇮🇳 +91":"🇺🇸 +1"}</button><input id="reg-phone" className={AUTH_FIELD} value={phone} type="tel" inputMode="numeric" autoComplete="tel-national" placeholder={isIndia?"9876543210":"5552345678"} onChange={e=>handlePhoneChange(e.target.value)} required/></div><p className="auth-register-hint">10 digits only. The country code is already set.</p></div>
           <div><label htmlFor="reg-email">Clinic email</label><input id="reg-email" className={AUTH_FIELD} value={ownerEmail} type="email" autoComplete="email" placeholder="clinic@example.com" onChange={e=>setOwnerEmail(e.target.value)} required/><p className="auth-register-hint">This signs the clinic in. It is not a doctor login.</p></div>
         </fieldset>
         <fieldset className="auth-fieldset" hidden={step!==1} disabled={step!==1}>
           <legend className="sr-only">Owner account details</legend>
-          <div><label htmlFor="reg-owner">Clinic owner name</label><input id="reg-owner" className={AUTH_FIELD} value={ownerName} type="text" autoComplete="name" placeholder="Sandeep Prajapati" onChange={e=>setOwnerName(e.target.value)} required/><p className="auth-register-hint">The password is set after the 6-digit code arrives.</p></div>
+          <div><label htmlFor="reg-owner">Clinic owner name</label><input id="reg-owner" className={AUTH_FIELD} value={ownerName} type="text" autoComplete="name" placeholder="Sandeep Prajapati" onChange={e=>setOwnerName(e.target.value)} required/><p className="auth-register-hint">The password is set after you open the email link. The plan comes next.</p></div>
+        </fieldset>
+        <fieldset className="auth-fieldset" hidden={step!==2} disabled={step!==2}>
+          <legend className="sr-only">Choose a plan</legend>
+          <div className="grid gap-2" role="radiogroup" aria-label="Plan">
+            {PLAN_CHOICES.map((item) => {
+              const selected = plan === item.id;
+              return (
+                <button
+                  key={item.id}
+                  className={`rounded-xl border px-4 py-3 text-left ${selected ? "border-[#0f766e] bg-[#0f766e]/8" : "border-border bg-background"}`}
+                  type="button"
+                  role="radio"
+                  aria-checked={selected}
+                  onClick={() => selectPlan(item.id)}
+                >
+                  <span className="flex items-baseline justify-between gap-3">
+                    <span className="text-sm font-semibold">{item.title}</span>
+                    <span className="text-xs font-medium text-[#0f766e]">{item.line}</span>
+                  </span>
+                  <span className="mt-1 block text-sm text-muted-foreground">{item.note}</span>
+                </button>
+              );
+            })}
+          </div>
+          <p className="auth-register-hint">The booking code {slug.trim() || "you chose"} stays the clinic URL on every plan.</p>
         </fieldset>
         {error?<div role="alert" className="mt-4">{error}{accountReady ? <Link className="mt-2 block font-semibold underline" href="/login">Sign in</Link> : null}</div>:null}
-        <div className="auth-register-actions">{step===1&&<button className="auth-back" type="button" disabled={mutation.isPending || checkingEmail} onClick={()=>{setStep(0);setError("");setAccountReady(false);}}>← Back</button>}<button className={AUTH_BTN} type="submit" disabled={mutation.isPending || checkingEmail}>{mutation.isPending?"Sending the code…":checkingEmail?"Checking the clinic email…":step===0?"Continue to your account →":"Send verification code"}</button></div>
+        <div className="auth-register-actions">{step>0&&<button className="auth-back" type="button" disabled={mutation.isPending || checkingEmail} onClick={()=>{setStep(step-1);setError("");setAccountReady(false);}}>← Back</button>}<button className={AUTH_BTN} type="submit" disabled={mutation.isPending || checkingEmail}>{mutation.isPending?"Sending the link…":checkingEmail?"Checking the clinic email…":step===0?"Continue to your account →":step===1?"Choose a plan →":"Send verification link"}</button></div>
       </form>
       <p className="auth-switch">Already have a workspace? <Link href="/login">Sign in</Link></p>
       <DevCredentialsHelper onFillDemoRegister={handleDevFillRegister} mode="register"/>
       <Modal
         open={Boolean(verifyModal)}
-        title={verifyPhase === "password" ? "Choose the clinic password" : "Enter the 6-digit code"}
-        description={verifyPhase === "password"
-          ? `The code matched ${verifyModal?.email}. This password opens the clinic desk.`
-          : `Sent to ${verifyModal?.email}${verifyModal?.clinicName ? ` for ${verifyModal.clinicName}` : ""}. ${verifyModal?.emailSent ? "It expires in 15 minutes." : "A new code is on its way if the last one did not arrive."}`}
+        title="Check your email"
+        description={`A verification link is on its way to ${verifyModal?.email || "the clinic email"}${verifyModal?.clinicName ? ` for ${verifyModal.clinicName}` : ""}. Open it to verify the clinic and choose a password. The link expires in 15 minutes.`}
         onClose={() => setVerifyModal(null)}
         size="md"
       >
         {verifyModal ? (
-          <SetupFlow
-            embedded
-            email={verifyModal.email}
-            clinicName={verifyModal.clinicName}
-            emailSent={verifyModal.emailSent}
-            sendOnOpen={verifyModal.sendOnOpen}
-            onPhase={setVerifyPhase}
-          />
+          <div className="space-y-4">
+            <p className="text-sm text-muted-foreground">
+              {verifyModal.emailSent
+                ? "There is no code to type. The link opens the page where the password is set."
+                : "If the last link did not arrive, send a new one. The password is chosen on that page."}
+            </p>
+            {linkNote ? <p className="text-sm text-muted-foreground">{linkNote}</p> : null}
+            <button
+              className={AUTH_BTN}
+              type="button"
+              disabled={resending}
+              onClick={() => {
+                setResending(true);
+                setLinkNote("");
+                void resendVerification(verifyModal.email)
+                  .then((result) => {
+                    setLinkNote(result.sent === false
+                      ? "That inbox did not accept the link. Check the clinic email. If the password is already set, sign in."
+                      : "A new verification link is on its way.");
+                  })
+                  .catch(() => setLinkNote("The verification link could not be sent. Try again in a moment."))
+                  .finally(() => setResending(false));
+              }}
+            >
+              {resending ? "Sending the link…" : "Send the link again"}
+            </button>
+          </div>
         ) : null}
       </Modal>
     </AuthFrame>
