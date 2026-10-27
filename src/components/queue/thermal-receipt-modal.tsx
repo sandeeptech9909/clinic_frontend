@@ -4,7 +4,7 @@ import { Modal } from "@/components/ui/modal";
 import { Button } from "@/components/ui/button";
 import type { QueueCard } from "@/api/queue/queue.api";
 import { Printer } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { landingUrl } from "@/lib/apps";
 
 type ThermalReceiptModalProps = {
@@ -29,6 +29,32 @@ export function ThermalReceiptModal({
   onClose,
 }: ThermalReceiptModalProps) {
   const [paperWidth, setPaperWidth] = useState<"80mm" | "58mm">("80mm");
+  const frameRef = useRef<HTMLDivElement>(null);
+  const slipRef = useRef<HTMLDivElement>(null);
+  const [fit, setFit] = useState({ scale: 1, width: 0, height: 0 });
+
+  useEffect(() => {
+    const frame = frameRef.current;
+    const slip = slipRef.current;
+    if (!card || !frame || !slip) return;
+    const measure = () => {
+      const naturalW = slip.offsetWidth;
+      const naturalH = slip.offsetHeight;
+      const availW = frame.clientWidth;
+      const availH = frame.clientHeight;
+      if (!naturalW || !naturalH || !availW || !availH) return;
+      const scale = Math.min(1, availW / naturalW, availH / naturalH);
+      setFit((current) => {
+        if (Math.abs(current.scale - scale) < 0.01 && Math.abs(current.height - naturalH * scale) < 1) return current;
+        return { scale, width: naturalW * scale, height: naturalH * scale };
+      });
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(frame);
+    observer.observe(slip);
+    return () => observer.disconnect();
+  }, [card, paperWidth]);
 
   if (!card) return null;
 
@@ -41,7 +67,7 @@ export function ThermalReceiptModal({
   const qrImageUrl = `https://api.qrserver.com/v1/create-qr-code/?size=140x140&margin=0&data=${encodeURIComponent(trackUrl)}`;
 
   return (
-    <Modal open={Boolean(card)} onClose={onClose} title="OPD Token Receipt Slip">
+    <Modal open={Boolean(card)} onClose={onClose} title="OPD Token Receipt Slip" scrollable={false}>
       {/* Print-specific stylesheet injected into DOM */}
       <style>{`
         @media print {
@@ -55,9 +81,11 @@ export function ThermalReceiptModal({
             position: absolute;
             left: 0;
             top: 0;
-            width: ${paperWidth === "58mm" ? "56mm" : "78mm"};
+            width: ${paperWidth === "58mm" ? "56mm" : "78mm"} !important;
+            height: auto !important;
             margin: 0;
             padding: 8px 4px;
+            transform: none !important;
             background: white !important;
             color: black !important;
             font-family: monospace, -apple-system, BlinkMacSystemFont, sans-serif !important;
@@ -68,55 +96,56 @@ export function ThermalReceiptModal({
         }
       `}</style>
 
-      <div className="space-y-4">
-        {/* Paper format selector & toolbar */}
-        <div className="flex flex-col items-stretch justify-between gap-2 p-2.5 sm:flex-row sm:items-center rounded-xl bg-slate-100 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 no-print">
-          <div className="flex min-w-0 flex-wrap items-center gap-2">
-            <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider">Format:</span>
-            <div className="inline-flex min-w-0 flex-1 rounded-lg bg-slate-200 dark:bg-slate-900 p-0.5 text-xs font-medium">
-              <button
-                type="button"
-                aria-pressed={paperWidth === "80mm"}
-                onClick={() => setPaperWidth("80mm")}
-                className={`min-h-10 min-w-0 flex-1 px-2 py-1 rounded-md transition-all ${
-                  paperWidth === "80mm"
-                    ? "bg-white dark:bg-slate-800 text-slate-900 dark:text-white shadow-xs font-bold"
-                    : "text-slate-600 dark:text-slate-400"
-                }`}
-              >
-                80mm (Standard POS)
-              </button>
-              <button
-                type="button"
-                aria-pressed={paperWidth === "58mm"}
-                onClick={() => setPaperWidth("58mm")}
-                className={`min-h-10 min-w-0 flex-1 px-2 py-1 rounded-md transition-all ${
-                  paperWidth === "58mm"
-                    ? "bg-white dark:bg-slate-800 text-slate-900 dark:text-white shadow-xs font-bold"
-                    : "text-slate-600 dark:text-slate-400"
-                }`}
-              >
-                58mm (Pocket Thermal)
-              </button>
-            </div>
+      <div className="flex h-full min-h-0 flex-col gap-2">
+        <div className="flex shrink-0 items-center gap-2 no-print">
+          <div className="inline-flex min-w-0 flex-1 rounded-lg bg-slate-200 p-0.5 text-xs font-medium dark:bg-slate-900">
+            <button
+              type="button"
+              aria-pressed={paperWidth === "80mm"}
+              aria-label="80mm standard POS"
+              onClick={() => setPaperWidth("80mm")}
+              className={`h-9 min-w-0 flex-1 rounded-md px-2 ${
+                paperWidth === "80mm"
+                  ? "bg-white font-bold text-slate-900 shadow-xs dark:bg-slate-800 dark:text-white"
+                  : "text-slate-600 dark:text-slate-400"
+              }`}
+            >
+              80mm
+            </button>
+            <button
+              type="button"
+              aria-pressed={paperWidth === "58mm"}
+              aria-label="58mm pocket thermal"
+              onClick={() => setPaperWidth("58mm")}
+              className={`h-9 min-w-0 flex-1 rounded-md px-2 ${
+                paperWidth === "58mm"
+                  ? "bg-white font-bold text-slate-900 shadow-xs dark:bg-slate-800 dark:text-white"
+                  : "text-slate-600 dark:text-slate-400"
+              }`}
+            >
+              58mm
+            </button>
           </div>
-
+          <Button type="button" variant="ghost" className="h-10 shrink-0 px-4" onClick={onClose}>
+            Close
+          </Button>
           <Button
             type="button"
             onClick={handlePrint}
-            className="gap-2 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold shadow-md active:scale-95"
+            className="h-10 shrink-0 gap-2 bg-emerald-600 px-4 font-semibold text-white hover:bg-emerald-700"
           >
-            <Printer className="w-4 h-4" />
-            Print Slip
+            <Printer className="size-4" />
+            Print
           </Button>
         </div>
 
-        {/* Printable Thermal Receipt Area */}
-        <div className="flex justify-center p-2 bg-slate-200/60 dark:bg-slate-950/60 rounded-2xl overflow-auto max-h-[70vh]">
+        <div ref={frameRef} className="flex max-h-[calc(94dvh-12.5rem)] min-h-0 flex-1 items-start justify-center overflow-hidden rounded-2xl bg-slate-200/60 p-2 dark:bg-slate-950/60">
+          <div style={fit.height ? { width: fit.width, height: fit.height } : undefined}>
           <div
+            ref={slipRef}
             id="thermal-print-area"
-            style={{ width: paperWidth === "58mm" ? "220px" : "300px" }}
-            className="bg-white text-black p-5 shadow-xl border border-slate-300 font-mono text-xs leading-tight transition-all duration-200"
+            style={{ width: paperWidth === "58mm" ? "220px" : "300px", transform: `scale(${fit.scale})`, transformOrigin: "top left" }}
+            className="bg-white text-black p-4 shadow-xl border border-slate-300 font-mono text-xs leading-tight"
           >
             {/* Header */}
             <div className="text-center border-b-2 border-dashed border-black pb-3">
@@ -254,21 +283,7 @@ export function ThermalReceiptModal({
               <p className="font-mono text-[8px] text-gray-400">Powered by ClinicTurn</p>
             </div>
           </div>
-        </div>
-
-        {/* Modal footer actions */}
-        <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-200 dark:border-slate-800 no-print">
-          <Button type="button" variant="ghost" onClick={onClose}>
-            Close
-          </Button>
-          <Button
-            type="button"
-            onClick={handlePrint}
-            className="gap-2 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold"
-          >
-            <Printer className="w-4 h-4" />
-            Print (Ctrl + P)
-          </Button>
+          </div>
         </div>
       </div>
     </Modal>

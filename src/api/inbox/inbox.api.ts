@@ -28,7 +28,6 @@ export type InboxType = z.infer<typeof inboxTypeSchema>;
 
 export const inboxQuery = queryOptions({
   queryKey: ["inbox"],
-  refetchInterval: 8000,
   queryFn: () => apiRequest({ url: "/inbox" }, listSchema),
 });
 

@@ -9,6 +9,7 @@ function makeQueryClient() {
       queries: {
         // Avoid an immediate client refetch after a server prefetch.
         staleTime: 60 * 1000,
+        refetchIntervalInBackground: false,
       },
     },
   });

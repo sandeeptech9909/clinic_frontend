@@ -102,7 +102,11 @@ export function WalkInModal({
   );
 
   // Fetch live queue for the selected doctor to coordinate slots and avoid conflicts
-  const todayQueue = useQuery(queueQuery(selectedDoctorId, today));
+  const todayQueue = useQuery({
+    ...queueQuery(selectedDoctorId, today),
+    enabled: open && Boolean(selectedDoctorId && today),
+    refetchInterval: false,
+  });
   const waitingPatients = useMemo(() => todayQueue.data?.waiting ?? [], [todayQueue.data?.waiting]);
   const nowServing = todayQueue.data?.nowServing ?? null;
 
@@ -142,6 +146,7 @@ export function WalkInModal({
           }
         : null;
 
+      const fee = Number(consultationFee);
       return addWalkIn({
         doctorId: selectedDoctorId,
         firstName: firstName.trim(),
@@ -149,14 +154,14 @@ export function WalkInModal({
         name: fullName,
         gender,
         phone: clean,
-        age: age ? Number(age) : null,
+        age: age ? Number.parseInt(age, 10) : null,
         guardianName: guardianName.trim() || null,
         consent,
         priority,
-        consultationFee: consultationFee ? Number(consultationFee) : null,
+        consultationFee: consultationFee.trim() !== "" && Number.isFinite(fee) ? fee : undefined,
         paymentStatus,
-        paymentMode: paymentStatus === "paid" ? (deskModes.includes(paymentMode) ? paymentMode : "cash") : null,
-        vitals: vitalsData,
+        paymentMode: paymentStatus === "paid" ? (deskModes.includes(paymentMode) ? paymentMode : "cash") : undefined,
+        vitals: vitalsData ?? undefined,
       });
     },
     onSuccess: async (res) => {

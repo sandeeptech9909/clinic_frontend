@@ -11,13 +11,18 @@ import { useEffect, useRef, useState } from "react";
 
 export function InboxBell() {
   const session = useQuery(sessionQuery);
+  const [open, setOpen] = useState(false);
   const allowed = session.data?.clinic?.allowStaffInbox === true;
   const role = session.data?.role;
   const desk = role === "owner" || role === "receptionist";
-  const inbox = useQuery({ ...inboxQuery, enabled: allowed && desk });
+  const inbox = useQuery({
+    ...inboxQuery,
+    enabled: allowed && desk,
+    refetchInterval: open ? 30_000 : 60_000,
+    refetchIntervalInBackground: false,
+  });
   const queryClient = useQueryClient();
   const router = useRouter();
-  const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   const unread = inbox.data?.unreadCount ?? 0;
   const preview = (inbox.data?.items ?? []).slice(0, 5);

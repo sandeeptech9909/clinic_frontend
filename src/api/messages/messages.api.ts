@@ -18,7 +18,8 @@ const messageSchema = z.object({
 
 export const messagesQuery = queryOptions({
   queryKey: ["messages"],
-  refetchInterval: 4000,
+  refetchInterval: 30_000,
+  refetchIntervalInBackground: false,
   queryFn: () => apiRequest({ url: "/messages" }, z.array(messageSchema)),
 });
 

@@ -63,6 +63,7 @@ export function dashboardOverviewQuery(date?: string) {
         { url: "/dashboard/overview", params: date ? { date } : undefined },
         dashboardOverviewSchema,
       ),
-    refetchInterval: 5000,
+    refetchInterval: 20_000,
+    refetchIntervalInBackground: false,
   });
 }

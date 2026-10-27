@@ -102,7 +102,8 @@ export function applyVisit(queue: Queue, cardId: string, status: VisitStatus): Q
 export function queueQuery(doctorId: string, date: string) {
   return queryOptions({
     queryKey: ["queue", doctorId, date],
-    refetchInterval: 2000,
+    refetchInterval: 15_000,
+    refetchIntervalInBackground: false,
     enabled: Boolean(doctorId && date),
     queryFn: () => apiRequest({ url: "/queue", params: { doctorId, date } }, queueSchema),
   });
@@ -135,7 +136,8 @@ export function addWalkIn(body: {
   paymentMode?: PaymentMode | null;
   vitals?: PatientVitals | null;
 }) {
-  return apiRequest({ method: "POST", url: "/walk-ins", data: body }, z.object({ id: z.string(), tokenNo: z.number() }));
+  const data = Object.fromEntries(Object.entries(body).filter(([, value]) => value !== null && value !== undefined));
+  return apiRequest({ method: "POST", url: "/walk-ins", data }, z.object({ id: z.string(), tokenNo: z.number() }));
 }
 
 export function finishAppointmentWithFollowUp(
