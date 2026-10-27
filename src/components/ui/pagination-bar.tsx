@@ -34,16 +34,39 @@ export function PaginationBar({
 }: PaginationBarProps) {
   const mobile = useIsMobile();
   const from = total > 0 ? startIndex + 1 : 0;
+  const name = total === 1 && noun.endsWith("s") ? noun.slice(0, -1) : noun;
+  const wholeList = from <= 1 && endIndex >= total;
+  const onePage = totalPages <= 1;
+  const summary = (
+    <p className="min-w-0 truncate text-xs text-muted-foreground">
+      {wholeList ? (
+        <>
+          Showing <strong className="font-semibold tabular-nums text-foreground">{total}</strong> of{" "}
+          <strong className="font-semibold tabular-nums text-foreground">{total}</strong> {name}
+        </>
+      ) : (
+        <>
+          Showing <strong className="font-semibold tabular-nums text-foreground">{from}–{endIndex}</strong> of{" "}
+          <strong className="font-semibold tabular-nums text-foreground">{total}</strong> {noun}
+        </>
+      )}
+    </p>
+  );
+
+  if (total === 0) return null;
+
+  if (onePage) {
+    return (
+      <div className="flex h-11 shrink-0 items-center border-t border-border/60 bg-muted/15 px-4">
+        {summary}
+      </div>
+    );
+  }
 
   if (mobile) {
     return (
       <div className="flex shrink-0 items-center justify-between gap-2 border-t border-border/60 bg-muted/15 px-3 py-2 text-[11px]">
-        <span className="min-w-0 truncate text-muted-foreground">
-          <strong className="text-foreground">
-            {from}–{endIndex}
-          </strong>{" "}
-          of <strong className="text-foreground">{total}</strong>
-        </span>
+        {summary}
         <div className="flex items-center gap-2">
           <button
             type="button"
@@ -73,11 +96,7 @@ export function PaginationBar({
 
   return (
     <div className="flex shrink-0 flex-col items-center justify-between gap-2.5 border-t border-border/60 bg-muted/15 px-4 py-2.5 text-xs sm:flex-row">
-      <div className="text-muted-foreground">
-        Showing <strong className="text-foreground">{from}</strong> to{" "}
-        <strong className="text-foreground">{endIndex}</strong> of{" "}
-        <strong className="text-foreground">{total}</strong> {noun}
-      </div>
+      {summary}
 
       <div className="flex items-center gap-2">
         <span className="text-[11px] text-muted-foreground">Rows per page:</span>

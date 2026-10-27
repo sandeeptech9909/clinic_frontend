@@ -131,9 +131,21 @@ export function DashboardScreen() {
     setMounted(true);
   }, []);
 
-  function openQueue(doctorId: string) {
-    setDesk({ doctorId, date: today });
+  function openQueue(doctorId?: string) {
+    const id = doctorId || ownId || roster[0]?.id;
+    if (id) setDesk({ doctorId: id, date: today });
     router.push("/app/queue");
+  }
+
+  function openDoctor(doctorId?: string) {
+    const id = doctorId || ownId || serving[0]?.doctor.id || roster[0]?.id;
+    if (id) setDesk({ doctorId: id, date: today });
+    router.push("/app/doctor");
+  }
+
+  function openDone() {
+    if (desk) router.push("/app/patients");
+    else openQueue(ownId || roster[0]?.id);
   }
 
   function handleOpenWalkIn(docId?: string) {
@@ -175,8 +187,7 @@ export function DashboardScreen() {
               variant="outline"
               className="h-10 px-4"
               onClick={() => {
-                if (roster[0]) openQueue(roster[0].id);
-                else router.push("/app/queue");
+                openQueue(roster[0]?.id);
               }}
             >
               Open queue
@@ -195,16 +206,16 @@ export function DashboardScreen() {
         </div>
       ) : (
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-          <KpiCard label="Waiting" value={waiting} hint={waiting > 0 ? `${whatsappWaiting} WhatsApp · ${walkinWaiting} walk-in` : "Lobby is clear"} />
-          <KpiCard label="In room" value={serving.length} hint={serving.length ? `${serving.length} consult${serving.length === 1 ? "" : "s"} now` : "Rooms are free"} live={serving.length > 0} />
-          <KpiCard label="Done" value={done} hint={totalToday > 0 ? `${completionRate}% of today` : "No visits yet"} />
-          <KpiCard label="Delayed" value={late.length} hint={late.length ? `${late.length} lane${late.length === 1 ? "" : "s"} behind` : "On time"} hot={late.length > 0} />
+          <KpiCard label="Waiting" value={waiting} hint={waiting > 0 ? `${whatsappWaiting} WhatsApp · ${walkinWaiting} walk-in` : "Lobby is clear"} onClick={() => openQueue(ownId || roster[0]?.id)} />
+          <KpiCard label="In room" value={serving.length} hint={serving.length ? `${serving.length} consult${serving.length === 1 ? "" : "s"} now` : "Rooms are free"} live={serving.length > 0} onClick={() => openDoctor(serving[0]?.doctor.id)} />
+          <KpiCard label="Done" value={done} hint={totalToday > 0 ? `${completionRate}% of today` : "No visits yet"} onClick={openDone} />
+          <KpiCard label="Delayed" value={late.length} hint={late.length ? `${late.length} lane${late.length === 1 ? "" : "s"} behind` : "On time"} hot={late.length > 0} onClick={() => openQueue(late[0]?.doctor.id)} />
         </div>
       )}
 
       <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
-        <RoomBoard pending={loading} serving={mounted ? serving : []} onOpen={openQueue} />
-        <NextBoard pending={loading} nextUp={mounted ? nextUp : []} onOpen={openQueue} />
+        <RoomBoard pending={loading} serving={mounted ? serving : []} onOpen={openDoctor} onOpenCard={() => openDoctor(serving[0]?.doctor.id)} />
+        <NextBoard pending={loading} nextUp={mounted ? nextUp : []} onOpen={openQueue} onOpenCard={() => openQueue(nextUp[0]?.doctor.id)} />
       </div>
 
       <Panel className="overflow-hidden p-0">
@@ -265,7 +276,11 @@ export function DashboardScreen() {
         )}
       </Panel>
 
-      <DashboardLiveTable patients={allPatients} doctors={roster} onOpenDesk={openQueue} />
+      <DashboardLiveTable
+        patients={allPatients}
+        doctors={roster}
+        onOpenDesk={(doctorId, stage) => (stage === "serving" ? openDoctor(doctorId) : openQueue(doctorId))}
+      />
 
       {desk ? (
         <WalkInModal
@@ -312,7 +327,19 @@ function DoctorLaneRow({
   const status = away ? "Leave" : delay > 0 ? `+${delay}m late` : serving ? "In room" : "Ready";
 
   return (
-    <tr className="border-b border-border/70 last:border-0">
+    <tr
+      className="cursor-pointer border-b border-border/70 last:border-0 hover:bg-muted/40"
+      onClick={onOpen}
+      onKeyDown={(event) => {
+        if (event.target !== event.currentTarget) return;
+        if (event.key === "Enter" || event.key === " ") {
+          event.preventDefault();
+          onOpen();
+        }
+      }}
+      tabIndex={0}
+      aria-label={`Open queue for ${doctor.name}`}
+    >
       <td data-label="Doctor" className="px-4 py-3 align-middle">
         <p className="truncate font-medium text-foreground">{doctor.name}</p>
         <p className="mt-0.5 truncate text-[11px] text-muted-foreground">
@@ -336,11 +363,27 @@ function DoctorLaneRow({
       <td data-label="Actions" className="px-4 py-3 align-middle">
         <div className="flex justify-end gap-1.5 whitespace-nowrap">
           {canWalkIn ? (
-            <Button type="button" variant="outline" className="h-10 px-4" onClick={onAddWalkIn}>
+            <Button
+              type="button"
+              variant="outline"
+              className="h-10 px-4"
+              onClick={(event) => {
+                event.stopPropagation();
+                onAddWalkIn();
+              }}
+            >
               Walk-in Patient
             </Button>
           ) : null}
-          <Button type="button" variant="outline" className="h-10 px-4" onClick={onOpen}>
+          <Button
+            type="button"
+            variant="outline"
+            className="h-10 px-4"
+            onClick={(event) => {
+              event.stopPropagation();
+              onOpen();
+            }}
+          >
             Queue
           </Button>
         </div>
@@ -355,17 +398,22 @@ function KpiCard({
   hint,
   live = false,
   hot = false,
+  onClick,
 }: {
   label: string;
   value: number;
   hint?: string;
   live?: boolean;
   hot?: boolean;
+  onClick: () => void;
 }) {
   return (
-    <div
+    <button
+      type="button"
+      onClick={onClick}
+      aria-label={`Open ${label}`}
       className={cn(
-        "rounded-xl border bg-card px-3.5 py-3.5 sm:px-4",
+        "rounded-xl border bg-card px-3.5 py-3.5 text-left transition-colors hover:bg-muted/50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring sm:px-4",
         hot ? "border-destructive/35 bg-destructive/5" : "border-border",
         live && "border-primary/30",
       )}
@@ -376,7 +424,7 @@ function KpiCard({
       </div>
       <p className="mt-2 text-[28px] font-semibold leading-none tabular-nums tracking-tight">{value}</p>
       {hint ? <p className="mt-2 truncate text-[11px] text-muted-foreground">{hint}</p> : null}
-    </div>
+    </button>
   );
 }
 
@@ -384,17 +432,19 @@ function RoomBoard({
   pending,
   serving,
   onOpen,
+  onOpenCard,
 }: {
   pending: boolean;
   serving: Array<{ doctor: { id: string; name: string }; card: QueueCard }>;
   onOpen: (doctorId: string) => void;
+  onOpenCard: () => void;
 }) {
   return (
     <Panel className="flex min-h-48 flex-col">
-      <div className="flex items-center justify-between gap-2">
+      <button type="button" onClick={onOpenCard} className="flex w-full items-center justify-between gap-2 rounded-lg text-left hover:bg-muted/40">
         <h2 className="text-sm font-semibold">Now in room</h2>
         <span className="text-xs text-muted-foreground">{serving.length}</span>
-      </div>
+      </button>
       {pending ? (
         <Skeleton className="mt-4 h-16 rounded-lg" />
       ) : serving.length === 0 ? (
@@ -426,17 +476,19 @@ function NextBoard({
   pending,
   nextUp,
   onOpen,
+  onOpenCard,
 }: {
   pending: boolean;
   nextUp: Array<{ doctor: { id: string; name: string }; card: QueueCard }>;
   onOpen: (doctorId: string) => void;
+  onOpenCard: () => void;
 }) {
   return (
     <Panel className="flex min-h-48 flex-col">
-      <div className="flex items-center justify-between gap-2">
+      <button type="button" onClick={onOpenCard} className="flex w-full items-center justify-between gap-2 rounded-lg text-left hover:bg-muted/40">
         <h2 className="text-sm font-semibold">Up next</h2>
         <span className="text-xs text-muted-foreground">{nextUp.length}</span>
-      </div>
+      </button>
       {pending ? (
         <Skeleton className="mt-4 h-16 rounded-lg" />
       ) : nextUp.length === 0 ? (

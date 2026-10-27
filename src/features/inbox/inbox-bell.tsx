@@ -14,11 +14,12 @@ export function InboxBell() {
   const [open, setOpen] = useState(false);
   const allowed = session.data?.clinic?.allowStaffInbox === true;
   const role = session.data?.role;
+  const doctor = role === "doctor";
   const desk = role === "owner" || role === "receptionist";
   const inbox = useQuery({
     ...inboxQuery,
-    enabled: allowed && desk,
-    refetchInterval: open ? 30_000 : 60_000,
+    enabled: doctor || (allowed && desk),
+    refetchInterval: doctor ? 20_000 : open ? 30_000 : 60_000,
     refetchIntervalInBackground: false,
   });
   const queryClient = useQueryClient();
@@ -41,6 +42,61 @@ export function InboxBell() {
     document.addEventListener("mousedown", onDoc);
     return () => document.removeEventListener("mousedown", onDoc);
   }, []);
+
+  if (doctor) {
+    return (
+      <div className="relative" ref={root}>
+        <button
+          type="button"
+          aria-label={unread > 0 ? `${unread} patients waiting` : "Waiting alerts"}
+          onClick={() => setOpen((value) => !value)}
+          className="relative grid size-9 place-items-center rounded-lg border border-border text-foreground hover:bg-muted"
+        >
+          <Bell className="size-4" />
+          {unread > 0 ? (
+            <span className="absolute -right-1 -top-1 grid min-w-4 place-items-center rounded-full bg-primary px-1 text-[10px] font-bold leading-4 text-primary-foreground">
+              {unread > 9 ? "9+" : unread}
+            </span>
+          ) : null}
+        </button>
+        {open ? (
+          <div className="absolute right-0 z-50 mt-2 w-80 overflow-hidden rounded-xl border border-border bg-card shadow-lg">
+            <div className="flex items-center justify-between border-b border-border px-3 py-2">
+              <p className="text-xs font-semibold">Patients waiting</p>
+              <Link href="/app/doctor" onClick={() => setOpen(false)} className="text-[11px] font-medium text-primary">
+                Doctor desk
+              </Link>
+            </div>
+            {preview.length === 0 ? (
+              <p className="px-3 py-8 text-center text-xs text-muted-foreground">No one is waiting.</p>
+            ) : (
+              <ul className="max-h-80 overflow-auto">
+                {preview.map((item) => (
+                  <li key={item.id}>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (!item.readAt) markOne.mutate(item.id);
+                        setOpen(false);
+                        router.push("/app/doctor");
+                      }}
+                      className={cn(
+                        "flex w-full flex-col gap-0.5 px-3 py-2.5 text-left hover:bg-muted/60",
+                        !item.readAt && "bg-primary/5",
+                      )}
+                    >
+                      <span className="truncate text-xs font-semibold">{item.title}</span>
+                      <span className="truncate text-[11px] text-muted-foreground">{item.body}</span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        ) : null}
+      </div>
+    );
+  }
 
   if (!desk || !allowed) return null;
 

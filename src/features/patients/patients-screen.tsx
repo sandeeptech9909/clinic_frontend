@@ -9,6 +9,7 @@ import {
   patientsQuery,
   revealPatient,
   type Patient,
+  type PatientVisit,
 } from "@/api/patients/patients.api";
 import { useRevealedPhone } from "@/api/patients/phone";
 import { addWalkIn } from "@/api/queue/queue.api";
@@ -982,7 +983,10 @@ function PatientHistoryModal({
                     {data.visits.map((v, i) => (
                       <tr key={i} className="hover:bg-muted/20">
                         <td className="py-2.5 px-3 text-center font-mono font-bold text-muted-foreground">{i + 1}</td>
-                        <td className="py-2.5 px-4 font-mono text-muted-foreground">{v.visitDate}</td>
+                        <td className="py-2.5 px-4 font-mono text-muted-foreground">
+                          <div>{v.visitDate}</div>
+                          <VisitLogNote visit={v} />
+                        </td>
                         <td className="py-2.5 px-4 font-medium text-foreground">{v.doctorName || "Doctor"}</td>
                         <td className="py-2.5 px-4">
                           <span className="inline-flex items-center justify-center font-mono font-bold text-xs bg-muted px-2 py-0.5 rounded-md">
@@ -993,11 +997,13 @@ function PatientHistoryModal({
                           <span
                             className={cn(
                               "inline-block rounded-md px-2 py-0.5 text-[11px] font-semibold capitalize",
-                              v.status === "completed"
+                              v.status === "completed" || v.status === "done"
                                 ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
+                                : v.status === "rescheduled"
+                                ? "bg-primary/10 text-primary"
                                 : v.status === "in_consultation"
                                 ? "bg-sky-500/10 text-sky-600 dark:text-sky-400"
-                                : v.status === "waiting"
+                                : v.status === "waiting" || v.status === "booked" || v.status === "arrived"
                                 ? "bg-amber-500/10 text-amber-600 dark:text-amber-400"
                                 : "bg-muted text-muted-foreground",
                             )}
@@ -1160,5 +1166,27 @@ function IssueTokenModal({
         </div>
       </form>
     </Modal>
+  );
+}
+
+function VisitLogNote({ visit }: { visit: PatientVisit }) {
+  const bits = [
+    visit.timeSlot || null,
+    visit.source === "walkin" ? "Walk-in" : visit.source === "whatsapp" ? "WhatsApp" : visit.source === "web" ? "Reception" : null,
+    visit.paymentStatus ? visit.paymentStatus : null,
+    visit.consultationFee != null ? `₹${visit.consultationFee}` : null,
+  ].filter(Boolean);
+  const moved = visit.rescheduledToDate
+    ? `Moved to ${visit.rescheduledToDate}${visit.rescheduledToToken ? ` · token #${visit.rescheduledToToken}` : ""}`
+    : visit.rescheduledFromDate
+      ? `Moved from ${visit.rescheduledFromDate}${visit.rescheduledFromToken ? ` · token #${visit.rescheduledFromToken}` : ""}`
+      : null;
+  if (!moved && bits.length === 0) return null;
+  return (
+    <p className="mt-0.5 max-w-[220px] text-[10px] font-sans font-medium normal-case tracking-normal text-muted-foreground">
+      {moved}
+      {moved && bits.length > 0 ? " · " : ""}
+      {bits.join(" · ")}
+    </p>
   );
 }

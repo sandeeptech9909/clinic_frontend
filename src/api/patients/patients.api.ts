@@ -17,6 +17,14 @@ export const patientVisitSchema = z.object({
   tokenNo: z.number(),
   status: z.string(),
   doctorName: z.string(),
+  source: z.string().optional(),
+  timeSlot: z.string().nullable().optional(),
+  consultationFee: z.number().nullable().optional(),
+  paymentStatus: z.string().nullable().optional(),
+  rescheduledFromDate: z.string().nullable().optional(),
+  rescheduledFromToken: z.number().nullable().optional(),
+  rescheduledToDate: z.string().nullable().optional(),
+  rescheduledToToken: z.number().nullable().optional(),
 });
 
 export const patientDetailSchema = patientSchema.extend({

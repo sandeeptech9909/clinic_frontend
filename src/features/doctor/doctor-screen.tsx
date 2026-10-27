@@ -311,7 +311,7 @@ export function DoctorScreen() {
                         </div>
                       ) : (
                         <p className="text-xs text-muted-foreground italic py-1">
-                          Create a 1-minute digital prescription. It is saved on this visit and is not sent on WhatsApp.
+                          Create a 1-minute digital prescription. Save & Send Rx sends the medicines and advice on WhatsApp.
                         </p>
                       )}
                     </div>

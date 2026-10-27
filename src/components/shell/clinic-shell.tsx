@@ -6,6 +6,7 @@ import { ClinicHeader } from "@/components/shell/clinic-header";
 import { ClinicNav } from "@/components/shell/clinic-nav";
 import { PlanSeatPickerModal } from "@/features/doctors/plan-seat-picker-modal";
 import { PlanExpiryPop } from "@/components/shell/plan-expiry-pop";
+import { DoctorWaitingBanner } from "@/features/doctor/waiting-alert";
 import { isOwnerRole } from "@/lib/roles";
 import { useQuery } from "@tanstack/react-query";
 import { AlertTriangle, ShieldAlert } from "lucide-react";
@@ -70,6 +71,7 @@ export function ClinicShell({ children }: { children: ReactNode }) {
       ) : null}
       <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
         <ClinicHeader onMenu={() => setOpen(true)} />
+        <DoctorWaitingBanner />
 
         {clinic?.status && clinic.status !== "active" && (
           <div className="flex shrink-0 items-center justify-between gap-3 border-b border-rose-500/30 bg-rose-500/15 px-3 py-2 text-xs font-medium text-rose-700 sm:px-4 dark:text-rose-300">

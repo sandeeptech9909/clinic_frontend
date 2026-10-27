@@ -23,7 +23,7 @@ export function DashboardLiveTable({
 }: {
   patients: PatientRowItem[];
   doctors: Array<{ id: string; name: string }>;
-  onOpenDesk: (doctorId: string) => void;
+  onOpenDesk: (doctorId: string, stage: PatientRowItem["stage"]) => void;
 }) {
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<"all" | "serving" | "waiting" | "done" | "whatsapp" | "walkin">("all");
@@ -155,7 +155,20 @@ export function DashboardLiveTable({
                 const isServing = p.stage === "serving";
                 const isDone = p.stage === "done";
                 return (
-                  <tr key={p.id} className={cn("border-b border-border/70 last:border-0", isServing && "bg-primary/4")}>
+                  <tr
+                    key={p.id}
+                    tabIndex={0}
+                    aria-label={isServing ? `Open doctor desk for token ${p.tokenNo}` : `Open queue for token ${p.tokenNo}`}
+                    onClick={() => onOpenDesk(p.doctor.id, p.stage)}
+                    onKeyDown={(event) => {
+                      if (event.target !== event.currentTarget) return;
+                      if (event.key === "Enter" || event.key === " ") {
+                        event.preventDefault();
+                        onOpenDesk(p.doctor.id, p.stage);
+                      }
+                    }}
+                    className={cn("cursor-pointer border-b border-border/70 last:border-0 hover:bg-muted/40", isServing && "bg-primary/4")}
+                  >
                     <td className="px-4 py-3 align-middle">
                       <span className="font-mono text-xs font-semibold text-primary">#{p.tokenNo}</span>
                     </td>
@@ -201,10 +214,13 @@ export function DashboardLiveTable({
                         type="button"
                         variant="ghost"
                         size="sm"
-                        onClick={() => onOpenDesk(p.doctor.id)}
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          onOpenDesk(p.doctor.id, p.stage);
+                        }}
                         className="text-primary hover:bg-primary/10 hover:text-primary"
                       >
-                        Queue
+                        {isServing ? "Desk" : "Queue"}
                         <ArrowRight className="size-3" />
                       </Button>
                     </td>

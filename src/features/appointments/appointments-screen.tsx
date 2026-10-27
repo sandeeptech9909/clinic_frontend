@@ -10,6 +10,7 @@ import {
   rescheduleAppointment,
   type AppointmentItem,
 } from "@/api/appointments/appointments.api";
+import { patientDetailQuery, type PatientVisit } from "@/api/patients/patients.api";
 import { useRevealedPhone } from "@/api/patients/phone";
 import { Page, Panel } from "@/components/shell/page";
 import { Button } from "@/components/ui/button";
@@ -30,6 +31,7 @@ import {
   ChevronRight,
   Clock,
   Filter,
+  History,
   Lock,
   MessageCircle,
   MessageSquare,
@@ -165,6 +167,7 @@ export function AppointmentsScreen() {
   // Modals
   const [isBookModalOpen, setIsBookModalOpen] = useState(false);
   const [rescheduleItem, setRescheduleItem] = useState<AppointmentItem | null>(null);
+  const [historyItem, setHistoryItem] = useState<AppointmentItem | null>(null);
   const [cancelItem, setCancelItem] = useState<AppointmentItem | null>(null);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
@@ -459,6 +462,7 @@ export function AppointmentsScreen() {
                       index={startIndex + i + 1}
                       appointment={appt}
                       onReschedule={() => setRescheduleItem(appt)}
+                      onHistory={() => setHistoryItem(appt)}
                       onCancel={() => setCancelItem(appt)}
                       onSuccessAction={(msg) => {
                         queryClient.invalidateQueries({ queryKey: ["appointments"] });
@@ -745,9 +749,14 @@ export function AppointmentsScreen() {
             setSelectedDate(newDate);
             queryClient.invalidateQueries({ queryKey: ["appointments"] });
             queryClient.invalidateQueries({ queryKey: ["queue"] });
+            queryClient.invalidateQueries({ queryKey: ["patient-detail"] });
             showToast(`Appointment rescheduled to ${newDate} successfully!`);
           }}
         />
+      )}
+
+      {historyItem && (
+        <AppointmentHistoryModal appointment={historyItem} onClose={() => setHistoryItem(null)} />
       )}
 
       {/* MODAL 3: Cancel Appointment */}
@@ -774,12 +783,14 @@ function AppointmentTableRow({
   appointment,
   index,
   onReschedule,
+  onHistory,
   onCancel,
   onSuccessAction: _onSuccessAction,
 }: {
   appointment: AppointmentItem;
   index?: number;
   onReschedule: () => void;
+  onHistory: () => void;
   onCancel: () => void;
   onSuccessAction: (msg: string) => void;
 }) {
@@ -917,8 +928,10 @@ function AppointmentTableRow({
               ? "bg-sky-500/10 text-sky-600 dark:text-sky-400"
               : appointment.status === "arrived"
               ? "bg-amber-500/10 text-amber-600 dark:text-amber-400"
-              : appointment.status === "cancelled"
+              :             appointment.status === "cancelled"
               ? "bg-destructive/10 text-destructive"
+              : appointment.status === "rescheduled"
+              ? "bg-primary/10 text-primary"
               : "bg-muted text-muted-foreground",
           )}
         >
@@ -928,29 +941,38 @@ function AppointmentTableRow({
 
       {/* Actions */}
       <td className="px-2 py-2 text-right sm:px-4 sm:py-3.5">
-        {appointment.status !== "done" && appointment.status !== "cancelled" ? (
-          <div className="inline-flex items-center gap-1 sm:gap-1.5">
-            <button
-              type="button"
-              onClick={onReschedule}
-              className="inline-flex h-7 items-center gap-1 rounded-lg border border-border/80 bg-card px-2 text-[11px] font-semibold text-foreground transition-all hover:bg-muted sm:px-2.5"
-              title="Reschedule Appointment Date"
-            >
-              <RefreshCw className="size-3 text-muted-foreground" />
-              <span className="hidden sm:inline">Reschedule</span>
-            </button>
-            <button
-              type="button"
-              onClick={onCancel}
-              className="size-7 grid place-items-center rounded-lg text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-colors"
-              title="Cancel Booking"
-            >
-              <X className="size-3.5" />
-            </button>
-          </div>
-        ) : (
-          <span className="text-[11px] text-muted-foreground">—</span>
-        )}
+        <div className="inline-flex items-center justify-end gap-1.5">
+          <button
+            type="button"
+            onClick={onHistory}
+            className="inline-flex h-10 items-center gap-1 rounded-lg border border-border/80 bg-card px-2.5 text-[11px] font-semibold text-foreground transition-all hover:bg-muted"
+            title="Appointment history for this number"
+          >
+            <History className="size-3.5 text-muted-foreground" />
+            <span>History</span>
+          </button>
+          {appointment.status !== "done" && appointment.status !== "cancelled" && appointment.status !== "rescheduled" ? (
+            <>
+              <button
+                type="button"
+                onClick={onReschedule}
+                className="inline-flex h-10 items-center gap-1 rounded-lg border border-border/80 bg-card px-2.5 text-[11px] font-semibold text-foreground transition-all hover:bg-muted"
+                title="Reschedule appointment"
+              >
+                <RefreshCw className="size-3.5 text-muted-foreground" />
+                <span>Reschedule</span>
+              </button>
+              <button
+                type="button"
+                onClick={onCancel}
+                className="grid size-10 place-items-center rounded-lg text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive"
+                title="Cancel booking"
+              >
+                <X className="size-3.5" />
+              </button>
+            </>
+          ) : null}
+        </div>
       </td>
     </tr>
   );
@@ -1471,6 +1493,93 @@ function BookAppointmentModal({
   );
 }
 
+function visitLogLine(visit: PatientVisit) {
+  const bits = [
+    visit.timeSlot || null,
+    visit.source === "walkin" ? "Walk-in" : visit.source === "whatsapp" ? "WhatsApp" : visit.source === "web" ? "Reception" : null,
+    visit.paymentStatus || null,
+    visit.consultationFee != null ? `₹${visit.consultationFee}` : null,
+  ].filter(Boolean);
+  const moved = visit.rescheduledToDate
+    ? `Moved to ${visit.rescheduledToDate}${visit.rescheduledToToken ? ` · #${visit.rescheduledToToken}` : ""}`
+    : visit.rescheduledFromDate
+      ? `Moved from ${visit.rescheduledFromDate}${visit.rescheduledFromToken ? ` · #${visit.rescheduledFromToken}` : ""}`
+      : null;
+  return [moved, bits.join(" · ")].filter(Boolean).join(" · ");
+}
+
+function AppointmentHistoryModal({
+  appointment,
+  onClose,
+}: {
+  appointment: AppointmentItem;
+  onClose: () => void;
+}) {
+  const detail = useQuery(patientDetailQuery(appointment.patientId));
+  const visits = detail.data?.visits ?? [];
+
+  return (
+    <Modal
+      open
+      title="Appointment history"
+      description={`Every visit saved on ${appointment.patientPhoneMasked || "this number"}.`}
+      onClose={onClose}
+      size="lg"
+    >
+      <div className="mt-1 flex flex-col gap-3">
+        <div className="rounded-2xl border border-border/70 bg-muted/20 p-3.5">
+          <p className="text-sm font-bold text-foreground">{appointment.patientName}</p>
+          <p className="mt-0.5 text-xs text-muted-foreground">
+            {appointment.patientPhoneMasked} · same mobile number, including older bookings
+          </p>
+        </div>
+        {detail.isPending ? (
+          <Skeleton className="h-24 rounded-2xl" />
+        ) : visits.length === 0 ? (
+          <p className="rounded-2xl border border-dashed border-border/80 p-6 text-center text-xs text-muted-foreground">
+            No visits are saved for this number yet.
+          </p>
+        ) : (
+          <div className="max-h-[50vh] overflow-auto rounded-2xl border border-border/70">
+            <table className="w-full text-left text-xs">
+              <thead className="sticky top-0 bg-muted/70 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                <tr>
+                  <th className="px-3 py-2">Date</th>
+                  <th className="px-3 py-2">Doctor</th>
+                  <th className="px-3 py-2">Token</th>
+                  <th className="px-3 py-2 text-right">Status</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-border/50">
+                {visits.map((visit, index) => (
+                  <tr key={`${visit.visitDate}-${visit.tokenNo}-${index}`}>
+                    <td className="px-3 py-2.5 font-mono text-muted-foreground">
+                      <div>{visit.visitDate}</div>
+                      {visitLogLine(visit) ? (
+                        <p className="mt-0.5 max-w-[240px] font-sans text-[10px] font-medium normal-case tracking-normal">
+                          {visitLogLine(visit)}
+                        </p>
+                      ) : null}
+                    </td>
+                    <td className="px-3 py-2.5 font-medium text-foreground">{visit.doctorName || "Doctor"}</td>
+                    <td className="px-3 py-2.5 font-mono font-bold">#{visit.tokenNo}</td>
+                    <td className="px-3 py-2.5 text-right capitalize">{visit.status.replaceAll("_", " ")}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+        <div className="flex justify-end border-t border-border/60 pt-3">
+          <Button type="button" variant="ghost" onClick={onClose} className="h-10 text-xs font-semibold">
+            Close
+          </Button>
+        </div>
+      </div>
+    </Modal>
+  );
+}
+
 // ------------------------------------------------------------------------------------------------
 // MODAL 2: Reschedule Appointment Modal
 // ------------------------------------------------------------------------------------------------
@@ -1493,6 +1602,7 @@ function RescheduleAppointmentModal({
   const [error, setError] = useState<string | null>(null);
 
   const availableSlots = useQuery(doctorAvailableDaysQuery(appointment.doctorId));
+  const history = useQuery(patientDetailQuery(appointment.patientId));
 
   const mutation = useMutation({
     mutationFn: async () => {
@@ -1542,6 +1652,20 @@ function RescheduleAppointmentModal({
             {appointment.doctorName}
           </span>
         </div>
+
+        {history.data && history.data.visits.length > 0 && (
+          <div className="max-h-36 overflow-auto rounded-2xl border border-border/70">
+            {history.data.visits.slice(0, 6).map((visit, index) => (
+              <div key={`${visit.visitDate}-${visit.tokenNo}-${index}`} className="flex items-start justify-between gap-3 border-b border-border/50 px-3 py-2 text-xs last:border-0">
+                <div>
+                  <p className="font-semibold text-foreground">{visit.visitDate} · #{visit.tokenNo}</p>
+                  <p className="text-[10px] text-muted-foreground">{visitLogLine(visit) || visit.doctorName}</p>
+                </div>
+                <span className="capitalize text-muted-foreground">{visit.status.replaceAll("_", " ")}</span>
+              </div>
+            ))}
+          </div>
+        )}
 
         <div>
           <label className="text-xs font-semibold text-foreground mb-1 block">Select New Visit Date *</label>
