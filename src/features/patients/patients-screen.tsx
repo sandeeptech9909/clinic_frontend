@@ -1,6 +1,8 @@
 "use client";
 
 import { sessionQuery } from "@/api/auth/auth.api";
+import { useDesk } from "@/api/desk/desk";
+import { invalidateDeskQueries } from "@/api/desk/invalidate";
 import { doctorsQuery } from "@/api/doctors/doctors.api";
 import {
   createPatient,
@@ -13,6 +15,7 @@ import {
 } from "@/api/patients/patients.api";
 import { useRevealedPhone } from "@/api/patients/phone";
 import { addWalkIn } from "@/api/queue/queue.api";
+import { getClinicToday } from "@/lib/dates";
 import { Page, Panel } from "@/components/shell/page";
 import { Button } from "@/components/ui/button";
 import { ListToolbar } from "@/components/ui/list-toolbar";
@@ -44,7 +47,9 @@ type SortOption = "default" | "name-asc" | "name-desc" | "age-asc" | "age-desc";
 export function PatientsScreen() {
   const session = useQuery(sessionQuery);
   const queryClient = useQueryClient();
+  const { setDesk } = useDesk();
   const doctors = useQuery(doctorsQuery);
+  const timezone = session.data?.clinic?.timezone || "Asia/Kolkata";
   // Search & Filters
   const [query, setQuery] = useState("");
   const [submitted, setSubmitted] = useState("");
@@ -353,7 +358,7 @@ export function PatientsScreen() {
         onSuccess={(name, issuedTokenNo) => {
           setIsAddModalOpen(false);
           queryClient.invalidateQueries({ queryKey: ["patients"] });
-          queryClient.invalidateQueries({ queryKey: ["queue"] });
+          void invalidateDeskQueries(queryClient);
           if (issuedTokenNo) {
             showToast(`Patient registered! Token #${issuedTokenNo} issued for today.`);
           } else {
@@ -379,9 +384,10 @@ export function PatientsScreen() {
           patient={tokenPatient}
           doctors={doctors.data ?? []}
           onClose={() => setTokenPatient(null)}
-          onSuccess={(tokenNo, doctorName) => {
+          onSuccess={(tokenNo, doctorName, doctorId) => {
             setTokenPatient(null);
-            queryClient.invalidateQueries({ queryKey: ["queue"] });
+            if (doctorId) setDesk({ doctorId, date: getClinicToday(timezone) });
+            void invalidateDeskQueries(queryClient);
             queryClient.invalidateQueries({ queryKey: ["patients"] });
             showToast(`Token #${tokenNo} issued for ${doctorName}!`);
           }}
@@ -471,9 +477,15 @@ function PatientTableRow({
         </td>
       )}
 
-      {/* Patient Name & Avatar */}
+      {/* Patient Name & Avatar — opens patient details */}
       <td className="px-2 py-2 sm:px-4 sm:py-3.5 sm:px-5">
-        <div className="flex min-w-0 items-center gap-2 sm:gap-3">
+        <button
+          type="button"
+          onClick={onViewHistory}
+          className="flex min-w-0 max-w-full items-center gap-2 rounded-xl text-left outline-none transition-colors hover:bg-muted/40 focus-visible:ring-2 focus-visible:ring-ring sm:gap-3 sm:-mx-1 sm:px-1 sm:py-0.5"
+          title={`View details for ${patient.name}`}
+          aria-label={`View details for ${patient.name}`}
+        >
           <div
             className={cn(
               "grid size-8 shrink-0 place-items-center rounded-lg bg-linear-to-br font-display text-[11px] font-bold ring-1 shadow-2xs sm:size-10 sm:rounded-xl sm:text-xs",
@@ -483,15 +495,16 @@ function PatientTableRow({
             {initials}
           </div>
           <div className="min-w-0">
-            <h4 className="font-semibold text-sm text-foreground group-hover:text-primary transition-colors truncate">
+            <h4 className="truncate text-sm font-semibold text-foreground underline-offset-2 transition-colors group-hover:text-primary group-hover:underline">
               {patient.name}
             </h4>
             <p className="text-[11px] text-muted-foreground">
               {patient.gender ? <span className="capitalize">{patient.gender}</span> : "Patient"}
               {patient.age ? ` · ${patient.age} yrs` : ""}
+              <span className="ml-1.5 text-primary/80 sm:hidden">· Details</span>
             </p>
           </div>
-        </div>
+        </button>
       </td>
 
       {/* Demographics: Age & Gender */}
@@ -913,8 +926,8 @@ function PatientHistoryModal({
   return (
     <Modal
       open={Boolean(patientId)}
-      title="Patient Consultation History"
-      description="Complete log of past doctor visits, token numbers, and consultation statuses."
+      title={data?.name ? data.name : "Patient details"}
+      description="Profile, contact, and every visit saved for this patient."
       onClose={onClose}
       size="lg"
     >
@@ -1036,7 +1049,7 @@ function IssueTokenModal({
   patient: Patient;
   doctors: Array<{ id: string; name: string; specialty: string | null; isActive: boolean }>;
   onClose: () => void;
-  onSuccess: (tokenNo: number, doctorName: string) => void;
+  onSuccess: (tokenNo: number, doctorName: string, doctorId: string) => void;
 }) {
   const activeDoctors = useMemo(() => doctors.filter((d) => d.isActive), [doctors]);
   const [selectedDoctorId, setSelectedDoctorId] = useState(activeDoctors[0]?.id || "");
@@ -1083,10 +1096,10 @@ function IssueTokenModal({
       });
 
       const doc = activeDoctors.find((d) => d.id === selectedDoctorId);
-      return { tokenNo: res.tokenNo, doctorName: doc?.name || "Doctor" };
+      return { tokenNo: res.tokenNo, doctorName: doc?.name || "Doctor", doctorId: selectedDoctorId };
     },
     onSuccess: (res) => {
-      onSuccess(res.tokenNo, res.doctorName);
+      onSuccess(res.tokenNo, res.doctorName, res.doctorId);
     },
     onError: (err: any) => {
       setError(err?.message || "Failed to issue token. Please try again.");

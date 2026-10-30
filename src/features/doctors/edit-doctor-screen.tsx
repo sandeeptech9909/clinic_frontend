@@ -4,6 +4,7 @@ import { sessionQuery } from "@/api/auth/auth.api";
 import { ApiError } from "@/api/client";
 import {
   addLeave,
+  deleteDoctor,
   deleteLeave,
   doctorsQuery,
   updateDoctor,
@@ -11,6 +12,7 @@ import {
 } from "@/api/doctors/doctors.api";
 import { Page, Panel } from "@/components/shell/page";
 import { Button } from "@/components/ui/button";
+import { Modal } from "@/components/ui/modal";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -27,10 +29,12 @@ import {
   Save,
   Sparkles,
   Stethoscope,
+  Trash2,
   Upload,
   X,
 } from "lucide-react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 
 const specialties = [
@@ -79,6 +83,7 @@ const consultTimes = [5, 8, 10, 12, 15, 20, 25, 30, 45];
 const weekdays = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
 export function EditDoctorScreen({ doctorId }: { doctorId: string }) {
+  const router = useRouter();
   const session = useQuery(sessionQuery);
   const doctors = useQuery(doctorsQuery);
   const queryClient = useQueryClient();
@@ -87,11 +92,14 @@ export function EditDoctorScreen({ doctorId }: { doctorId: string }) {
   const clinicSlug = clinic?.slug || "clinic";
   const currencySymbol = clinic?.currencySymbol || (clinic?.currency === "USD" ? "$" : "₹");
   const allowDedicatedWhatsApp = clinic?.allowDedicatedWhatsApp === true;
+  const isOwner = session.data?.role === "owner";
 
   const doctor = (doctors.data ?? []).find((d) => d.id === doctorId);
 
   // Form Fields
   const [name, setName] = useState("");
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [deleteError, setDeleteError] = useState("");
   const [specialty, setSpecialty] = useState("General Physician / Internal Medicine");
   const [customSpecialty, setCustomSpecialty] = useState("");
   const [avgMinutes, setAvgMinutes] = useState(8);
@@ -220,6 +228,17 @@ export function EditDoctorScreen({ doctorId }: { doctorId: string }) {
     onError: (err) => setError(err instanceof ApiError ? err.message : "Failed to remove leave date"),
   });
 
+  const removeDoctorMutation = useMutation({
+    mutationFn: () => deleteDoctor(doctorId),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: doctorsQuery.queryKey });
+      await queryClient.invalidateQueries({ queryKey: ["dashboard-overview"] });
+      await queryClient.invalidateQueries({ queryKey: ["queue"] });
+      router.push("/app/doctors");
+    },
+    onError: (err) => setDeleteError(err instanceof ApiError ? err.message : "Could not delete the doctor"),
+  });
+
   if (doctors.isPending) {
     return (
       <Page>
@@ -287,6 +306,21 @@ export function EditDoctorScreen({ doctorId }: { doctorId: string }) {
               <span>Changes Saved!</span>
             </span>
           )}
+          {isOwner ? (
+            <Button
+              variant="outline"
+              size="sm"
+              type="button"
+              className="h-8 gap-1.5 rounded-xl border-destructive/30 px-2.5 text-xs font-semibold text-destructive hover:bg-destructive/10"
+              onClick={() => {
+                setDeleteError("");
+                setConfirmDelete(true);
+              }}
+            >
+              <Trash2 className="size-3.5" />
+              Delete
+            </Button>
+          ) : null}
           <Link href="/app/doctors">
             <Button variant="ghost" size="sm" className="h-8 text-xs font-semibold">
               Done
@@ -756,6 +790,46 @@ export function EditDoctorScreen({ doctorId }: { doctorId: string }) {
           </Panel>
         </div>
       </form>
+
+      <Modal
+        open={confirmDelete}
+        title="Delete doctor?"
+        description="Past visits stay on record. This doctor and their login are removed from the active roster."
+        onClose={() => {
+          if (removeDoctorMutation.isPending) return;
+          setConfirmDelete(false);
+          setDeleteError("");
+        }}
+      >
+        <div className="mt-2 flex flex-col gap-4">
+          <div className="rounded-2xl border border-destructive/20 bg-destructive/10 p-3.5 text-xs text-destructive">
+            <p className="font-semibold">Remove {doctor.name} from roster</p>
+            <p className="mt-1 opacity-90">Finish or cancel any open visits for this doctor first.</p>
+          </div>
+          {deleteError ? <p className="text-xs text-destructive">{deleteError}</p> : null}
+          <div className="flex flex-col gap-2.5 border-t border-border/50 pt-3 sm:flex-row sm:justify-end">
+            <Button
+              type="button"
+              variant="ghost"
+              disabled={removeDoctorMutation.isPending}
+              onClick={() => {
+                setConfirmDelete(false);
+                setDeleteError("");
+              }}
+            >
+              Keep doctor
+            </Button>
+            <Button
+              type="button"
+              className="bg-destructive font-semibold text-destructive-foreground hover:bg-destructive/90"
+              disabled={removeDoctorMutation.isPending}
+              onClick={() => removeDoctorMutation.mutate()}
+            >
+              {removeDoctorMutation.isPending ? "Removing…" : "Delete doctor"}
+            </Button>
+          </div>
+        </div>
+      </Modal>
     </Page>
   );
 }

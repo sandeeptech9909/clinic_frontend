@@ -3,7 +3,8 @@
 import { sessionQuery } from "@/api/auth/auth.api";
 import { ApiError } from "@/api/client";
 import { useSelectedDoctor } from "@/api/desk/desk";
-import { getClinicToday } from "@/lib/dates";
+import { invalidateDeskQueries } from "@/api/desk/invalidate";
+import { useClinicToday } from "@/lib/clinic-clock";
 import { callNext, sendDelay } from "@/api/doctor/doctor.api";
 import { doctorsQuery } from "@/api/doctors/doctors.api";
 import { queueQuery } from "@/api/queue/queue.api";
@@ -45,8 +46,8 @@ export function DoctorScreen() {
   const currencySymbol = clinic?.currencySymbol || (clinic?.currency === "USD" ? "$" : "₹");
   const allowDigitalRx = clinic?.allowDigitalRx !== false;
   const locked = session.data?.role === "doctor" ? session.data.doctorId : null;
-  const { doctorId, setDoctorId } = useSelectedDoctor(locked, doctors.data?.[0]?.id ?? "");
-  const today = getClinicToday(timezone);
+  const { doctorId, setDoctorId } = useSelectedDoctor(locked, doctors.data?.[0]?.id ?? "", timezone);
+  const today = useClinicToday(timezone);
   const activeDoctors = (doctors.data ?? []).filter((d) => d.isActive || d.id === doctorId);
   const queue = useQuery(queueQuery(doctorId, today));
   const queryClient = useQueryClient();
@@ -90,7 +91,7 @@ export function DoctorScreen() {
       setDoctorNotes(""); // clear scratchpad for next patient
       setCallingNotice("Calling next patient into consultation room...");
       setTimeout(() => setCallingNotice(null), 4000);
-      await queryClient.invalidateQueries({ queryKey: ["queue"] });
+      await invalidateDeskQueries(queryClient);
     },
     onError: (reason) => setError(reason instanceof ApiError ? reason.message : "Could not move the queue"),
   });
@@ -104,11 +105,13 @@ export function DoctorScreen() {
     onError: (reason) => setError(reason instanceof ApiError ? reason.message : "Could not send the delay"),
   });
 
-  const upcoming = queue.data?.waiting.slice(0, 5) ?? [];
+  const waitingList = queue.data?.waiting ?? [];
+  const upcoming = waitingList;
   const nextPatient = upcoming[0] ?? null;
   const currentDoctor = doctors.data?.find((doctor) => doctor.id === doctorId);
   const doctorName = currentDoctor?.name ?? "Doctor";
-  const totalWaiting = queue.data?.waiting.length ?? 0;
+  const totalWaiting = waitingList.length;
+  const doneToday = queue.data?.done.length ?? 0;
   const avgMinutes = currentDoctor?.avgConsultMinutes ?? 10;
 
   const elapsedMins = Math.floor(elapsedSeconds / 60);
@@ -490,30 +493,60 @@ export function DoctorScreen() {
           )}
 
           {/* Upcoming Queue Pipeline */}
-          <section className="flex flex-1 flex-col justify-between rounded-3xl border border-border/80 bg-card/90 p-5 shadow-xs backdrop-blur-md sm:p-6">
-            <div>
-              <div className="flex items-center justify-between border-b border-border/50 pb-3">
+          <section className="flex min-h-0 flex-1 flex-col rounded-3xl border border-border/80 bg-card/90 p-5 shadow-xs backdrop-blur-md sm:p-6">
+            <div className="flex shrink-0 items-center justify-between gap-2 border-b border-border/50 pb-3">
+              <div className="min-w-0">
                 <div className="flex items-center gap-2">
-                  <Users className="size-4 text-primary" />
+                  <Users className="size-4 shrink-0 text-primary" />
                   <h4 className="font-display text-base font-bold text-foreground">Waiting Pipeline</h4>
                 </div>
-                <span className="rounded-full border border-primary/20 bg-primary/10 px-2.5 py-0.5 text-xs font-bold text-primary tabular-nums">
-                  {totalWaiting} in queue
-                </span>
+                <p className="mt-0.5 truncate text-[11px] text-muted-foreground">
+                  {doctorName} · today&apos;s open tokens
+                </p>
               </div>
+              <div className="flex shrink-0 items-center gap-1.5">
+                <span className="rounded-full border border-primary/20 bg-primary/10 px-2.5 py-0.5 text-xs font-bold text-primary tabular-nums">
+                  {totalWaiting} waiting
+                </span>
+                {doneToday > 0 ? (
+                  <span className="rounded-full border border-border/70 bg-muted/50 px-2.5 py-0.5 text-xs font-semibold text-muted-foreground tabular-nums">
+                    {doneToday} done
+                  </span>
+                ) : null}
+              </div>
+            </div>
 
-              <div className="mt-4 flex flex-col gap-2.5">
+            <div className="mt-4 min-h-0 flex-1 overflow-y-auto overscroll-contain pr-0.5">
+              <div className="flex flex-col gap-2.5">
                 {queue.isPending ? (
                   <>
                     <Skeleton className="h-14 rounded-2xl" />
                     <Skeleton className="h-14 rounded-2xl" />
                     <Skeleton className="h-14 rounded-2xl" />
                   </>
+                ) : queue.isError ? (
+                  <div className="flex flex-col items-center justify-center py-8 text-center">
+                    <AlertTriangle className="size-7 text-amber-500" />
+                    <p className="mt-2 text-sm font-semibold text-foreground">Could not load the queue</p>
+                    <p className="mt-1 text-xs text-muted-foreground">Refresh or open Queue board once, then come back.</p>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      className="mt-3 h-9 text-xs"
+                      onClick={() => void queryClient.invalidateQueries({ queryKey: ["queue"] })}
+                    >
+                      Retry
+                    </Button>
+                  </div>
                 ) : upcoming.length === 0 ? (
                   <div className="flex flex-col items-center justify-center py-10 text-center">
                     <CheckCircle2 className="size-8 text-emerald-500/70" />
-                    <p className="mt-3 font-semibold text-sm text-foreground">Waiting list is clear</p>
-                    <p className="mt-1 text-xs text-muted-foreground">No upcoming patients for today&apos;s session.</p>
+                    <p className="mt-3 text-sm font-semibold text-foreground">Waiting list is clear</p>
+                    <p className="mt-1 text-xs text-muted-foreground">
+                      {doneToday > 0
+                        ? `${doneToday} patient${doneToday === 1 ? "" : "s"} finished today. New tokens for this doctor will show here.`
+                        : "Issue a walk-in or book for today to fill this lane."}
+                    </p>
                   </div>
                 ) : (
                   upcoming.map((card, index) => (
@@ -521,8 +554,8 @@ export function DoctorScreen() {
                       key={card.id}
                       className="flex min-w-0 items-center justify-between gap-3 rounded-2xl border border-border/70 bg-card/60 p-3 shadow-2xs transition-all card-interactive hover:border-primary/40 hover:bg-card"
                     >
-                      <div className="flex items-center gap-3 min-w-0">
-                        <span className="grid size-6 shrink-0 place-items-center rounded-md bg-muted text-[11px] font-bold text-muted-foreground tabular-nums">
+                      <div className="flex min-w-0 items-center gap-3">
+                        <span className="grid size-6 shrink-0 place-items-center rounded-md bg-muted text-[11px] font-bold tabular-nums text-muted-foreground">
                           {index + 1}
                         </span>
                         <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-primary/10 font-display text-base font-bold text-primary">
@@ -534,13 +567,15 @@ export function DoctorScreen() {
                             {[
                               card.gender ? (card.gender === "male" ? "M" : card.gender === "female" ? "F" : "O") : null,
                               card.age ? `Age ${card.age}` : "Age —",
-                              card.waitLabel
-                            ].filter(Boolean).join(" · ")}
+                              card.waitLabel,
+                            ]
+                              .filter(Boolean)
+                              .join(" · ")}
                           </p>
                         </div>
                       </div>
 
-                      <span className="shrink-0 rounded-md border border-border/60 bg-muted/50 px-2 py-0.5 text-[10px] font-medium text-muted-foreground capitalize">
+                      <span className="shrink-0 rounded-md border border-border/60 bg-muted/50 px-2 py-0.5 text-[10px] font-medium capitalize text-muted-foreground">
                         {card.status.replace("_", " ")}
                       </span>
                     </div>
@@ -549,7 +584,7 @@ export function DoctorScreen() {
               </div>
             </div>
 
-            <div className="mt-4 border-t border-border/60 pt-3 text-[11px] text-muted-foreground flex items-center justify-between">
+            <div className="mt-4 flex shrink-0 items-center justify-between border-t border-border/60 pt-3 text-[11px] text-muted-foreground">
               <span>Average consult: {avgMinutes}m/patient</span>
               <span className="font-semibold text-primary">OPD Desk Active</span>
             </div>

@@ -8,6 +8,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Plus, Trash2, Send, Check, Stethoscope, Sparkles } from "lucide-react";
 import { useState } from "react";
 import { ApiError } from "@/api/client";
+import { invalidateDeskQueries } from "@/api/desk/invalidate";
 
 type PrescriptionModalProps = {
   card: QueueCard | null;
@@ -82,7 +83,7 @@ export function PrescriptionModal({ card, onClose }: PrescriptionModalProps) {
       });
     },
     onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: ["queue"] });
+      await invalidateDeskQueries(queryClient);
       onClose();
     },
     onError: (err) => {

@@ -178,7 +178,7 @@ export function setupPassword(setupToken: string, password: string) {
 export function registrationStatus(email: string) {
   return apiRequest(
     { method: "POST", url: "/auth/registration-status", data: { email } },
-    z.object({ state: z.enum(["new", "pending", "ready"]) }),
+    z.object({ state: z.enum(["new", "pending", "ready", "archived"]) }),
   );
 }
 

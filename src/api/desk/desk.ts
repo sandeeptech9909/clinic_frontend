@@ -40,18 +40,23 @@ export function useDesk() {
   return { desk: desk.data ?? emptyDesk(), ready: desk.isSuccess, setDesk };
 }
 
-export function useSelectedDoctor(lockedId: string | null, fallbackId: string) {
+export function useSelectedDoctor(lockedId: string | null, fallbackId: string, timeZone = "Asia/Kolkata") {
   const { desk, ready, setDesk } = useDesk();
+  const clinicToday = getClinicToday(timeZone);
 
   useEffect(() => {
     if (!ready) return;
     const next = lockedId || desk.doctorId || fallbackId;
-    if (next && next !== desk.doctorId) setDesk({ doctorId: next });
-  }, [ready, lockedId, fallbackId, desk.doctorId, setDesk]);
+    const patch: Partial<DeskSelection> = {};
+    if (next && next !== desk.doctorId) patch.doctorId = next;
+    // Roll the shared desk date forward when the clinic day changes.
+    if (!desk.date || desk.date < clinicToday) patch.date = clinicToday;
+    if (Object.keys(patch).length > 0) setDesk(patch);
+  }, [ready, lockedId, fallbackId, desk.doctorId, desk.date, clinicToday, setDesk]);
 
   return {
     doctorId: lockedId || desk.doctorId || fallbackId,
-    date: desk.date,
+    date: desk.date && desk.date >= clinicToday ? desk.date : clinicToday,
     setDoctorId: (doctorId: string) => setDesk({ doctorId }),
     setDate: (date: string) => setDesk({ date }),
   };

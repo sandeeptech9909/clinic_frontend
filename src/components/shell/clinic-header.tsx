@@ -1,12 +1,12 @@
 "use client";
 
 import { sessionQuery } from "@/api/auth/auth.api";
-import { formatClinicLiveDate, formatClinicLiveTime } from "@/lib/dates";
+import { useClinicClockLabel } from "@/lib/clinic-clock";
 import { useQuery } from "@tanstack/react-query";
 import { InboxBell } from "@/features/inbox/inbox-bell";
 import { Clock, Menu } from "lucide-react";
 import { usePathname } from "next/navigation";
-import { useEffect, useSyncExternalStore } from "react";
+import { useEffect } from "react";
 
 const pages = [
   { href: "/app/queue", label: "Queue" },
@@ -31,12 +31,12 @@ const roleLabel: Record<string, string> = {
 export function ClinicHeader({ onMenu }: { onMenu: () => void }) {
   const session = useQuery(sessionQuery);
   const pathname = usePathname();
-  const now = useClockNow();
   const clinic = session.data?.clinic;
   const clinicName = clinic?.name ?? "";
   const address = clinic?.address?.trim() ?? "";
   const timezone = clinic?.timezone || "Asia/Kolkata";
   const dateFormat = clinic?.dateFormat || "DD/MM/YYYY";
+  const clock = useClinicClockLabel(timezone, dateFormat);
   const staffName = session.data?.name ?? "Staff";
   const role = session.data?.role;
   const page = pages.find((item) =>
@@ -89,12 +89,10 @@ export function ClinicHeader({ onMenu }: { onMenu: () => void }) {
           <div className="hidden items-center gap-2 sm:flex">
             <Clock className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
             <p className="text-xs tabular-nums text-foreground" suppressHydrationWarning>
-              <span className="font-medium">
-                {now ? formatClinicLiveTime(now, timezone) : "--:--"}
-              </span>
+              <span className="font-medium">{clock.time}</span>
               <span className="hidden text-muted-foreground md:inline">
                 {" · "}
-                {now ? formatClinicLiveDate(now, timezone, dateFormat) : timezone}
+                {clock.date}
               </span>
             </p>
           </div>
@@ -120,27 +118,4 @@ export function ClinicHeader({ onMenu }: { onMenu: () => void }) {
       </div>
     </header>
   );
-}
-
-let cachedNow = new Date();
-
-function subscribeToNow(callback: () => void) {
-  cachedNow = new Date();
-  const id = window.setInterval(() => {
-    cachedNow = new Date();
-    callback();
-  }, 30_000);
-  return () => window.clearInterval(id);
-}
-
-function getNowSnapshot() {
-  return cachedNow;
-}
-
-function getServerSnapshot() {
-  return null;
-}
-
-function useClockNow() {
-  return useSyncExternalStore(subscribeToNow, getNowSnapshot, getServerSnapshot);
 }

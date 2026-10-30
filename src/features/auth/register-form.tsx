@@ -244,6 +244,12 @@ export function RegisterForm() {
             setError("This clinic email is already set up. Sign in with it.");
             return;
           }
+          if (status.state === "archived") {
+            setError(
+              "This email already opened a ClinicTurn clinic. One trial per email — contact support to reopen it.",
+            );
+            return;
+          }
           setStep(1);
         })
         .catch(() => setStep(1))

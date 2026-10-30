@@ -1,5 +1,5 @@
 import { apiRequest } from "@/api/client";
-import { cardSchema } from "@/api/queue/queue.api";
+import { cardSchema, cardsFromUnknown } from "@/api/queue/queue.api";
 import { queryOptions } from "@tanstack/react-query";
 import { z } from "zod";
 
@@ -7,48 +7,59 @@ export const dashboardDoctorSchema = z.object({
   id: z.string(),
   name: z.string(),
   specialty: z.string().nullable().optional(),
-  avgConsultMinutes: z.number().optional().default(8),
+  avgConsultMinutes: z.number().optional().default(8).catch(8),
   roomNumber: z.string().nullable().optional(),
   qualification: z.string().nullable().optional(),
-  experienceYears: z.number().nullable().optional(),
+  experienceYears: z.number().nullable().optional().catch(null),
   photoUrl: z.string().nullable().optional(),
 });
 
 export const dashboardLaneSchema = z.object({
   doctor: dashboardDoctorSchema,
-  delayMinutes: z.number(),
-  nowServing: cardSchema.nullable(),
-  waiting: z.array(cardSchema),
-  done: z.array(cardSchema),
+  delayMinutes: z.number().catch(0),
+  nowServing: cardSchema.nullable().catch(null),
+  waiting: z.unknown().transform(cardsFromUnknown),
+  done: z.unknown().transform(cardsFromUnknown),
 });
+
+const servingRowSchema = z.object({
+  doctor: dashboardDoctorSchema,
+  card: cardSchema,
+});
+
+function servingFromUnknown(value: unknown) {
+  if (!Array.isArray(value)) return [];
+  return value.flatMap((item) => {
+    const parsed = servingRowSchema.safeParse(item);
+    return parsed.success ? [parsed.data] : [];
+  });
+}
+
+function lanesFromUnknown(value: unknown) {
+  if (!Array.isArray(value)) return [];
+  return value.flatMap((item) => {
+    const parsed = dashboardLaneSchema.safeParse(item);
+    return parsed.success ? [parsed.data] : [];
+  });
+}
 
 export const dashboardOverviewSchema = z.object({
   date: z.string(),
   summary: z.object({
-    waiting: z.number(),
-    serving: z.number(),
-    done: z.number(),
-    delayedLanes: z.number(),
-    whatsappWaiting: z.number(),
-    walkinWaiting: z.number(),
-    webWaiting: z.number(),
-    totalToday: z.number(),
-    completionRate: z.number(),
-    avgConsultMinutes: z.number(),
+    waiting: z.number().catch(0),
+    serving: z.number().catch(0),
+    done: z.number().catch(0),
+    delayedLanes: z.number().catch(0),
+    whatsappWaiting: z.number().catch(0),
+    walkinWaiting: z.number().catch(0),
+    webWaiting: z.number().catch(0),
+    totalToday: z.number().catch(0),
+    completionRate: z.number().catch(0),
+    avgConsultMinutes: z.number().catch(8),
   }),
-  serving: z.array(
-    z.object({
-      doctor: dashboardDoctorSchema,
-      card: cardSchema,
-    }),
-  ),
-  nextUp: z.array(
-    z.object({
-      doctor: dashboardDoctorSchema,
-      card: cardSchema,
-    }),
-  ),
-  lanes: z.array(dashboardLaneSchema),
+  serving: z.unknown().transform(servingFromUnknown),
+  nextUp: z.unknown().transform(servingFromUnknown),
+  lanes: z.unknown().transform(lanesFromUnknown),
 });
 
 export type DashboardOverview = z.infer<typeof dashboardOverviewSchema>;
@@ -63,7 +74,11 @@ export function dashboardOverviewQuery(date?: string) {
         { url: "/dashboard/overview", params: date ? { date } : undefined },
         dashboardOverviewSchema,
       ),
-    refetchInterval: 20_000,
+    // The board must not reuse a minute-old snapshot after patients are marked done.
+    staleTime: 0,
+    refetchOnMount: "always",
+    refetchOnWindowFocus: "always",
+    refetchInterval: 15_000,
     refetchIntervalInBackground: false,
   });
 }

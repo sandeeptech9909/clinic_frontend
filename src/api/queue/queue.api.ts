@@ -12,10 +12,10 @@ export const vitalsSchema = z.object({
 });
 
 export const prescriptionItemSchema = z.object({
-  medicineName: z.string(),
-  dosage: z.string(),
-  duration: z.string(),
-  instruction: z.string(),
+  medicineName: z.string().catch(""),
+  dosage: z.string().catch(""),
+  duration: z.string().catch(""),
+  instruction: z.string().catch(""),
 });
 
 export const digitalRxSchema = z.object({
@@ -26,8 +26,8 @@ export const digitalRxSchema = z.object({
   complaints: z.string().nullable().optional(),
   diagnosis: z.string().nullable().optional(),
   advice: z.string().nullable().optional(),
-  followUpDays: z.number().nullable().optional(),
-  medicines: z.array(prescriptionItemSchema).default([]),
+  followUpDays: z.number().nullable().optional().catch(null),
+  medicines: z.array(prescriptionItemSchema).catch([]).default([]),
   instructions: z.string().nullable().optional(),
 });
 
@@ -37,34 +37,47 @@ export const cardSchema = z.object({
   patientName: z.string(),
   firstName: z.string().nullable().optional(),
   lastName: z.string().nullable().optional(),
-  gender: z.enum(["male", "female", "other"]).nullable().optional(),
-  age: z.number().nullable().optional(),
-  source: z.enum(["whatsapp", "walkin", "web"]),
+  gender: z.enum(["male", "female", "other"]).nullable().optional().catch(null),
+  age: z.number().nullable().optional().catch(null),
+  source: z.enum(["whatsapp", "walkin", "web"]).catch("walkin"),
   status: z.string(),
   phoneMasked: z.string().nullable().optional(),
   patientId: z.string(),
-  position: z.number(),
-  waitLabel: z.string().nullable().optional(),
+  position: z.number().catch(0),
+  waitLabel: z.string().nullable().optional().catch(null),
   followUpDate: z.string().nullable().optional(),
   followUpNotes: z.string().nullable().optional(),
   followUpStatus: z.string().nullable().optional(),
   timeSlot: z.string().nullable().optional(),
-  priority: z.enum(["normal", "high", "emergency"]).default("normal"),
-  isHold: z.boolean().default(false),
+  priority: z.enum(["normal", "high", "emergency"]).catch("normal").default("normal"),
+  isHold: z.boolean().catch(false).default(false),
   holdReason: z.string().nullable().optional(),
-  consultationFee: z.number().nullable().optional(),
-  paymentStatus: z.enum(["paid", "pending", "free"]).default("pending"),
-  paymentMode: z.enum(["cash", "upi", "card", "zelle", "insurance", "other"]).nullable().optional(),
-  vitals: vitalsSchema.nullable().optional(),
-  digitalRx: digitalRxSchema.nullable().optional(),
+  consultationFee: z.number().nullable().optional().catch(null),
+  paymentStatus: z.enum(["paid", "pending", "free"]).catch("pending").default("pending"),
+  paymentMode: z
+    .enum(["cash", "upi", "card", "zelle", "insurance", "other"])
+    .nullable()
+    .optional()
+    .catch(null),
+  vitals: vitalsSchema.nullable().optional().catch(null),
+  digitalRx: digitalRxSchema.nullable().optional().catch(null),
 });
+
+/** Keep the desk usable even if one bad historical card would otherwise fail the whole queue. */
+export function cardsFromUnknown(value: unknown) {
+  if (!Array.isArray(value)) return [];
+  return value.flatMap((item) => {
+    const parsed = cardSchema.safeParse(item);
+    return parsed.success ? [parsed.data] : [];
+  });
+}
 
 const queueSchema = z.object({
   doctor: z.object({ id: z.string(), name: z.string() }),
-  delayMinutes: z.number(),
-  nowServing: cardSchema.nullable(),
-  waiting: z.array(cardSchema),
-  done: z.array(cardSchema),
+  delayMinutes: z.number().catch(0),
+  nowServing: cardSchema.nullable().catch(null),
+  waiting: z.unknown().transform(cardsFromUnknown),
+  done: z.unknown().transform(cardsFromUnknown),
 });
 
 const okSchema = z.object({ ok: z.literal(true) });
@@ -88,9 +101,13 @@ export function applyVisit(queue: Queue, cardId: string, status: VisitStatus): Q
   const done = queue.done.filter((card) => card.id !== cardId);
   const nowServing = queue.nowServing?.id === cardId ? null : queue.nowServing;
   if (status === "arrived") {
+    // Serving → waiting must re-insert the card; map alone drops it if it was only in nowServing.
+    const alreadyWaiting = waiting.some((card) => card.id === cardId);
     return {
       ...queue,
-      waiting: queue.waiting.map((card) => (card.id === cardId ? next : card)),
+      waiting: alreadyWaiting
+        ? waiting.map((card) => (card.id === cardId ? next : card))
+        : [...waiting, next],
       nowServing,
       done,
     };
@@ -102,7 +119,11 @@ export function applyVisit(queue: Queue, cardId: string, status: VisitStatus): Q
 export function queueQuery(doctorId: string, date: string) {
   return queryOptions({
     queryKey: ["queue", doctorId, date],
-    refetchInterval: 15_000,
+    // Tokens issued on appointments / walk-in must show up as soon as the desk opens.
+    staleTime: 0,
+    refetchOnMount: "always",
+    refetchOnWindowFocus: "always",
+    refetchInterval: 10_000,
     refetchIntervalInBackground: false,
     enabled: Boolean(doctorId && date),
     queryFn: () => apiRequest({ url: "/queue", params: { doctorId, date } }, queueSchema),
@@ -137,7 +158,10 @@ export function addWalkIn(body: {
   vitals?: PatientVitals | null;
 }) {
   const data = Object.fromEntries(Object.entries(body).filter(([, value]) => value !== null && value !== undefined));
-  return apiRequest({ method: "POST", url: "/walk-ins", data }, z.object({ id: z.string(), tokenNo: z.number() }));
+  return apiRequest(
+    { method: "POST", url: "/walk-ins", data },
+    z.object({ id: z.string(), tokenNo: z.number(), patientId: z.string(), status: z.string() }),
+  );
 }
 
 export function finishAppointmentWithFollowUp(

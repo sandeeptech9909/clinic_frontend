@@ -3,7 +3,7 @@
 import { sessionQuery } from "@/api/auth/auth.api";
 import { inboxQuery, markInboxRead } from "@/api/inbox/inbox.api";
 import { queueQuery } from "@/api/queue/queue.api";
-import { getClinicToday } from "@/lib/dates";
+import { useClinicToday } from "@/lib/clinic-clock";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { BellRing } from "lucide-react";
 import Link from "next/link";
@@ -41,7 +41,7 @@ export function DoctorWaitingBanner() {
   const session = useQuery(sessionQuery);
   const doctor = session.data?.role === "doctor";
   const doctorId = doctor ? session.data?.doctorId ?? "" : "";
-  const today = getClinicToday(session.data?.clinic?.timezone || "Asia/Kolkata");
+  const today = useClinicToday(session.data?.clinic?.timezone || "Asia/Kolkata");
   const inbox = useQuery({
     ...inboxQuery,
     enabled: doctor,
@@ -104,7 +104,11 @@ export function DoctorWaitingBanner() {
           type="button"
           className="rounded-lg px-2 py-1 text-[11px] font-semibold text-muted-foreground hover:bg-primary/10"
           onClick={() => {
-            setLiveNotice(null);
+            // Live queue chime is local-only — don't mark an unrelated inbox alert as read.
+            if (liveNotice) {
+              setLiveNotice(null);
+              return;
+            }
             if (latest) dismiss.mutate(latest.id);
           }}
         >

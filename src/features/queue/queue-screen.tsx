@@ -3,6 +3,7 @@
 import { sessionQuery } from "@/api/auth/auth.api";
 import { ApiError } from "@/api/client";
 import { useSelectedDoctor } from "@/api/desk/desk";
+import { invalidateDeskQueries } from "@/api/desk/invalidate";
 import { doctorsQuery, type Doctor } from "@/api/doctors/doctors.api";
 import { useRevealedPhone } from "@/api/patients/phone";
 import {
@@ -28,7 +29,7 @@ import { ThermalReceiptModal } from "@/components/queue/thermal-receipt-modal";
 import { VitalsModal } from "@/components/queue/vitals-modal";
 import { PaymentModal } from "@/components/queue/payment-modal";
 import { PrescriptionModal } from "@/components/queue/prescription-modal";
-import { getClinicToday } from "@/lib/dates";
+import { addDays, getClinicToday } from "@/lib/dates";
 import { landingUrl } from "@/lib/apps";
 import { WalkInModal } from "./walk-in-modal";
 import { cn } from "@/lib/utils";
@@ -81,9 +82,11 @@ export function QueueScreen() {
   const queryClient = useQueryClient();
 
   const lockedDoctor = session.data?.role === "doctor" ? session.data.doctorId : null;
+  const clinicTimezone = session.data?.clinic?.timezone || "Asia/Kolkata";
   const { doctorId: selected, date, setDoctorId, setDate } = useSelectedDoctor(
     lockedDoctor,
     doctors.data?.[0]?.id ?? "",
+    clinicTimezone,
   );
 
   const [walkInOpen, setWalkInOpen] = useState(false);
@@ -116,6 +119,11 @@ export function QueueScreen() {
   const timezone = clinic?.timezone || "Asia/Kolkata";
   const dateFormat = clinic?.dateFormat || "DD/MM/YYYY";
   const today = getClinicToday(timezone);
+
+  // Desk date can stick on a previous day after overnight use — snap back so new tokens appear.
+  useEffect(() => {
+    if (date && date < today) setDate(today);
+  }, [date, today, setDate]);
 
   // Filter cards by search query & filterType
   const queryLower = searchQuery.toLowerCase().trim();
@@ -166,7 +174,7 @@ export function QueueScreen() {
       setBoardError(messageOf(reason));
     },
     onSettled: async () => {
-      await queryClient.invalidateQueries({ queryKey: ["queue"] });
+      await invalidateDeskQueries(queryClient);
     },
   });
 
@@ -383,7 +391,10 @@ export function QueueScreen() {
         doctors={doctors.data ?? []}
         defaultDoctorId={selected}
         onClose={() => setWalkInOpen(false)}
-        onCreated={(c) => setPrintModalCard(c)}
+        onCreated={(c) => {
+          // Receipt only after the walk-in is saved (UPI/card already confirmed in the form).
+          setPrintModalCard(c);
+        }}
       />
       <CardModal
         card={detail}
@@ -456,6 +467,8 @@ export function QueueScreen() {
           country={country}
           allowDeskUpi={clinic?.allowDeskUpi}
           allowDeskCard={clinic?.allowDeskCard}
+          clinicId={clinic?.id || ""}
+          clinicName={clinic?.name || "Clinic"}
           onClose={() => setPaymentModalCard(null)}
         />
       )}
@@ -847,7 +860,7 @@ function CardModal({
   const priorityMutation = useMutation({
     mutationFn: (priority: ApptPriority) => updateAppointmentPriority(card?.id ?? "", priority),
     onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: ["queue"] });
+      await invalidateDeskQueries(queryClient);
     },
     onError: (reason) => setError(messageOf(reason)),
   });
@@ -855,7 +868,7 @@ function CardModal({
   const holdMutation = useMutation({
     mutationFn: (hold: boolean) => updateAppointmentHold(card?.id ?? "", hold, hold ? "Patient stepped out" : null),
     onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: ["queue"] });
+      await invalidateDeskQueries(queryClient);
     },
     onError: (reason) => setError(messageOf(reason)),
   });
@@ -878,7 +891,7 @@ function CardModal({
       setError(messageOf(reason));
     },
     onSettled: async () => {
-      await queryClient.invalidateQueries({ queryKey: ["queue"] });
+      await invalidateDeskQueries(queryClient);
     },
   });
 
@@ -887,15 +900,24 @@ function CardModal({
     onSuccess: async () => {
       setVisitDate("");
       setError("");
-      await queryClient.invalidateQueries({ queryKey: ["queue"] });
+      await invalidateDeskQueries(queryClient);
       onClose();
     },
     onError: (reason) => setError(messageOf(reason)),
   });
 
   const open = Boolean(card);
-  const active = card?.status === "booked" || card?.status === "arrived";
+  const canRescheduleVisit =
+    card?.status === "booked" ||
+    card?.status === "arrived" ||
+    card?.status === "in_consultation" ||
+    card?.status === "no_show";
+  const canMarkTerminal =
+    card?.status === "booked" || card?.status === "arrived" || card?.status === "in_consultation";
+  const canHandoff =
+    card?.status === "booked" || card?.status === "arrived" || card?.status === "in_consultation";
   const isServing = card?.status === "in_consultation";
+  const clinicTz = session.data?.clinic?.timezone || "Asia/Kolkata";
 
   useEffect(() => {
     setVisitDate("");
@@ -904,9 +926,7 @@ function CardModal({
   }, [card?.id]);
 
   function setQuickDate(daysAhead: number) {
-    const d = new Date();
-    d.setDate(d.getDate() + daysAhead);
-    setVisitDate(d.toISOString().slice(0, 10));
+    setVisitDate(addDays(getClinicToday(clinicTz), daysAhead));
   }
 
   return (
@@ -1171,10 +1191,10 @@ function CardModal({
             </div>
           ) : null}
 
-          {/* Reschedule & Referral for waiting patients */}
-          {active ? (
+          {/* Reschedule & Referral */}
+          {canRescheduleVisit || canHandoff ? (
             <div className="flex flex-col gap-3">
-              {onOpenHandoff ? (
+              {canHandoff && onOpenHandoff ? (
                 <div className="flex items-center justify-between rounded-xl border border-border/70 bg-card p-3 text-xs">
                   <div>
                     <p className="font-semibold text-foreground">Cross-Chamber Referral</p>
@@ -1192,7 +1212,7 @@ function CardModal({
                 </div>
               ) : null}
 
-              {canReschedule ? (
+              {canReschedule && canRescheduleVisit ? (
                 <div className="rounded-2xl border border-border/80 bg-card p-4">
                   <p className="text-xs font-semibold tracking-wider text-muted-foreground uppercase">
                     Reschedule to Another Day
@@ -1253,7 +1273,7 @@ function CardModal({
           {error ? <ErrorText>{error}</ErrorText> : null}
 
           {/* Danger Actions: No-Show or Cancel */}
-          {active ? (
+          {canMarkTerminal ? (
             <div className="flex flex-col gap-2 border-t border-border/60 pt-3 sm:flex-row sm:justify-end">
               <Button
                 className="h-9 px-3 text-xs text-amber-600 hover:bg-amber-500/10"
@@ -1294,10 +1314,11 @@ function FinishFollowUpModal({
   const [activeTab, setActiveTab] = useState<"recall" | "done">("recall");
   const [error, setError] = useState("");
 
+  const session = useQuery(sessionQuery);
+  const clinicTz = session.data?.clinic?.timezone || "Asia/Kolkata";
+
   function setQuickDays(days: number) {
-    const d = new Date();
-    d.setDate(d.getDate() + days);
-    setFollowUpDate(d.toISOString().slice(0, 10));
+    setFollowUpDate(addDays(getClinicToday(clinicTz), days));
   }
 
   const finishMutation = useMutation({
@@ -1308,7 +1329,7 @@ function FinishFollowUpModal({
       }),
     onSuccess: async () => {
       setError("");
-      await queryClient.invalidateQueries({ queryKey: ["queue"] });
+      await invalidateDeskQueries(queryClient);
       onClose();
     },
     onError: (reason) => setError(messageOf(reason)),
@@ -1576,7 +1597,7 @@ function HandoffModal({
       }),
     onSuccess: async () => {
       setError("");
-      await queryClient.invalidateQueries({ queryKey: ["queue"] });
+      await invalidateDeskQueries(queryClient);
       onClose();
     },
     onError: (reason) => setError(messageOf(reason)),

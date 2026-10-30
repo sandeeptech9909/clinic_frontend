@@ -1,6 +1,8 @@
 "use client";
 
 import { sessionQuery } from "@/api/auth/auth.api";
+import { useDesk } from "@/api/desk/desk";
+import { invalidateDeskQueries } from "@/api/desk/invalidate";
 import { doctorsQuery, type Doctor } from "@/api/doctors/doctors.api";
 import {
   appointmentsQuery,
@@ -18,6 +20,7 @@ import { ListToolbar } from "@/components/ui/list-toolbar";
 import { Modal } from "@/components/ui/modal";
 import { PaginationBar } from "@/components/ui/pagination-bar";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useClinicToday } from "@/lib/clinic-clock";
 import { addDays, formatDateLabel, formatTimeFromMinutes, getClinicToday } from "@/lib/dates";
 import { cn } from "@/lib/utils";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -40,7 +43,7 @@ import {
   Users,
   X,
 } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 type StatusFilter = "all" | "booked" | "arrived" | "in_consultation" | "done" | "cancelled";
 
@@ -61,14 +64,25 @@ const monthNames = [
 
 export function AppointmentsScreen() {
   const queryClient = useQueryClient();
+  const { setDesk } = useDesk();
   const session = useQuery(sessionQuery);
   const doctors = useQuery(doctorsQuery);
 
   const clinic = session.data?.clinic;
   const timezone = clinic?.timezone || "Asia/Kolkata";
   const dateFormat = clinic?.dateFormat || "DD/MM/YYYY";
-  const todayStr = useMemo(() => getClinicToday(timezone), [timezone]);
+  const todayStr = useClinicToday(timezone);
   const [selectedDate, setSelectedDate] = useState(todayStr);
+  const todayAnchor = useRef(todayStr);
+
+  // If the desk was sitting on "today" overnight, roll with the clinic calendar.
+  // Do not yank the user off a manually chosen past/future day.
+  useEffect(() => {
+    if (todayAnchor.current === todayStr) return;
+    const previousToday = todayAnchor.current;
+    todayAnchor.current = todayStr;
+    setSelectedDate((prev) => (prev === previousToday ? todayStr : prev));
+  }, [todayStr]);
   const [viewYearMonth, setViewYearMonth] = useState<{ year: number; month: number }>(() => {
     const [y, m] = todayStr.split("-").map(Number);
     return { year: y || 2026, month: m || 10 };
@@ -466,7 +480,7 @@ export function AppointmentsScreen() {
                       onCancel={() => setCancelItem(appt)}
                       onSuccessAction={(msg) => {
                         queryClient.invalidateQueries({ queryKey: ["appointments"] });
-                        queryClient.invalidateQueries({ queryKey: ["queue"] });
+                        void invalidateDeskQueries(queryClient);
                         showToast(msg);
                       }}
                     />
@@ -729,11 +743,12 @@ export function AppointmentsScreen() {
         initialDoctorId={selectedDoctorId !== "all" ? selectedDoctorId : activeDoctors[0]?.id}
         doctors={activeDoctors}
         onClose={() => setIsBookModalOpen(false)}
-        onSuccess={(tokenNo, docName, date) => {
+        onSuccess={(tokenNo, docName, date, doctorId) => {
           setIsBookModalOpen(false);
           setSelectedDate(date);
+          if (doctorId) setDesk({ doctorId, date });
           queryClient.invalidateQueries({ queryKey: ["appointments"] });
-          queryClient.invalidateQueries({ queryKey: ["queue"] });
+          void invalidateDeskQueries(queryClient);
           showToast(`Token #${tokenNo} booked for ${docName} on ${date}!`);
         }}
       />
@@ -748,7 +763,7 @@ export function AppointmentsScreen() {
             setRescheduleItem(null);
             setSelectedDate(newDate);
             queryClient.invalidateQueries({ queryKey: ["appointments"] });
-            queryClient.invalidateQueries({ queryKey: ["queue"] });
+            void invalidateDeskQueries(queryClient);
             queryClient.invalidateQueries({ queryKey: ["patient-detail"] });
             showToast(`Appointment rescheduled to ${newDate} successfully!`);
           }}
@@ -767,7 +782,7 @@ export function AppointmentsScreen() {
           onSuccess={() => {
             setCancelItem(null);
             queryClient.invalidateQueries({ queryKey: ["appointments"] });
-            queryClient.invalidateQueries({ queryKey: ["queue"] });
+            void invalidateDeskQueries(queryClient);
             showToast("Appointment cancelled. Next patients notified.");
           }}
         />
@@ -851,8 +866,15 @@ function AppointmentTableRow({
           >
             {initials}
           </div>
-          <div>
-            <h4 className="max-w-[120px] truncate font-semibold text-xs text-foreground sm:max-w-[140px]">{appointment.patientName}</h4>
+          <div className="min-w-0">
+            <button
+              type="button"
+              onClick={onHistory}
+              className="max-w-[120px] truncate text-left font-semibold text-xs text-foreground hover:text-primary hover:underline sm:max-w-[140px]"
+              title="Open patient visits"
+            >
+              {appointment.patientName}
+            </button>
             <div className="flex items-center gap-1 text-[11px] text-muted-foreground">
               {appointment.patientGender && <span className="capitalize">{appointment.patientGender} · </span>}
               <span>{appointment.patientAge ? `${appointment.patientAge}y` : "Age —"}</span>
@@ -951,25 +973,31 @@ function AppointmentTableRow({
             <History className="size-3.5 text-muted-foreground" />
             <span>History</span>
           </button>
-          {appointment.status !== "done" && appointment.status !== "cancelled" && appointment.status !== "rescheduled" ? (
+          {canRescheduleAppointment(appointment.status) ? (
             <>
               <button
                 type="button"
                 onClick={onReschedule}
                 className="inline-flex h-10 items-center gap-1 rounded-lg border border-border/80 bg-card px-2.5 text-[11px] font-semibold text-foreground transition-all hover:bg-muted"
-                title="Reschedule appointment"
+                title={
+                  appointment.status === "no_show"
+                    ? "Move this missed visit to a new date"
+                    : "Reschedule appointment"
+                }
               >
                 <RefreshCw className="size-3.5 text-muted-foreground" />
                 <span>Reschedule</span>
               </button>
-              <button
-                type="button"
-                onClick={onCancel}
-                className="grid size-10 place-items-center rounded-lg text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive"
-                title="Cancel booking"
-              >
-                <X className="size-3.5" />
-              </button>
+              {appointment.status !== "no_show" ? (
+                <button
+                  type="button"
+                  onClick={onCancel}
+                  className="grid size-10 place-items-center rounded-lg text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive"
+                  title="Cancel booking"
+                >
+                  <X className="size-3.5" />
+                </button>
+              ) : null}
             </>
           ) : null}
         </div>
@@ -1050,7 +1078,7 @@ function BookAppointmentModal({
   initialDoctorId?: string;
   doctors: Doctor[];
   onClose: () => void;
-  onSuccess: (tokenNo: number, doctorName: string, date: string) => void;
+  onSuccess: (tokenNo: number, doctorName: string, date: string, doctorId: string) => void;
 }) {
   const session = useQuery(sessionQuery);
   const clinic = session.data?.clinic;
@@ -1173,123 +1201,158 @@ function BookAppointmentModal({
       return res;
     },
     onSuccess: (res) => {
-      onSuccess(res.tokenNo, res.doctorName, res.visitDate);
+      onSuccess(res.tokenNo, res.doctorName, res.visitDate, selectedDoctorId);
     },
     onError: (err: any) => {
       setError(err?.message || "Failed to book appointment. Check slot availability.");
     },
   });
 
+  const canSubmit = !mutation.isPending && !conflictInfo && endMin > startMin;
+
   return (
     <Modal
       open={open}
-      title="Book Doctor Appointment"
-      description="Advance booking with automated conflict checking, doctor assignment, and WhatsApp ticket confirmation."
+      title="Book Appointment"
+      description="Pick doctor, slot, and patient details. WhatsApp ticket goes out after booking."
       onClose={onClose}
       size="lg"
-      scrollable={false}
+      footer={
+        <div className="flex flex-col-reverse gap-2 sm:flex-row sm:items-center sm:justify-between">
+          <p className="text-center text-[11px] text-muted-foreground sm:text-left">
+            {conflictInfo
+              ? "Choose a free slot to continue"
+              : `${formatDateLabel(visitDate, dateFormat)} · ${startTime} – ${endTime}`}
+          </p>
+          <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+            <Button type="button" variant="ghost" onClick={onClose} className="h-10 text-xs font-semibold">
+              Cancel
+            </Button>
+            <Button
+              type="submit"
+              form="book-appointment-form"
+              disabled={!canSubmit}
+              loading={mutation.isPending}
+              loadingText="Booking…"
+              className="h-10 min-w-[10.5rem] px-5 text-xs font-semibold"
+            >
+              Book Appointment
+            </Button>
+          </div>
+        </div>
+      }
     >
       <form
+        id="book-appointment-form"
         onSubmit={(e) => {
           e.preventDefault();
           mutation.mutate();
         }}
-        className="flex flex-col gap-3"
+        className="flex flex-col gap-4"
       >
-        {error && (
-          <div className="rounded-xl border border-destructive/20 bg-destructive/10 p-2 text-xs text-destructive flex items-center gap-2">
-            <AlertCircle className="size-4 shrink-0" />
+        {error ? (
+          <div className="flex items-start gap-2 rounded-xl border border-destructive/20 bg-destructive/10 p-3 text-xs text-destructive">
+            <AlertCircle className="mt-0.5 size-4 shrink-0" />
             <span>{error}</span>
           </div>
-        )}
+        ) : null}
 
-        {/* SECTION 1: Doctor Assignment & Visit Date in 2 Columns */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-          {/* Doctor Assignment */}
+        <section className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <div>
-            <label className="text-xs font-semibold text-foreground mb-1 flex items-center justify-between">
+            <label className="mb-1.5 flex items-center justify-between text-xs font-semibold text-foreground">
               <span className="flex items-center gap-1.5">
                 <Stethoscope className="size-3.5 text-primary" />
-                Doctor Assignment *
+                Doctor *
               </span>
-              <span className="text-[10px] text-muted-foreground font-normal">
-                {doctors.length <= 1 ? "Single Doctor" : `${doctors.length} Doctors`}
+              <span className="text-[10px] font-normal text-muted-foreground">
+                {doctors.length <= 1 ? "Assigned" : `${doctors.length} available`}
               </span>
             </label>
 
             {doctors.length <= 1 ? (
-              <div className="rounded-xl border border-primary/30 bg-primary/5 px-2.5 py-1.5 flex items-center justify-between shadow-2xs h-9">
-                <div className="flex items-center gap-2 min-w-0">
-                  <div className="grid size-6 place-items-center rounded-lg bg-primary text-primary-foreground font-bold font-mono text-[10px] shadow-xs shrink-0">
+              <div className="flex h-10 items-center justify-between gap-2 rounded-xl border border-primary/25 bg-primary/5 px-3">
+                <div className="flex min-w-0 items-center gap-2">
+                  <div className="grid size-7 shrink-0 place-items-center rounded-lg bg-primary font-mono text-[10px] font-bold text-primary-foreground">
                     Dr
                   </div>
-                  <div className="truncate">
-                    <span className="text-xs font-bold text-foreground truncate">
-                      {currentDoctor?.name || "Dr. Mehta"}
+                  <div className="min-w-0 truncate">
+                    <span className="text-xs font-semibold text-foreground">
+                      {currentDoctor?.name || "Doctor"}
                     </span>
-                    <span className="ml-1.5 rounded-full bg-primary/15 text-primary px-1.5 py-0.5 text-[9px] font-bold">
+                    <span className="ml-1.5 rounded-md bg-primary/15 px-1.5 py-0.5 text-[10px] font-semibold text-primary">
                       {currentDoctor?.roomNumber ? `Chamber ${currentDoctor.roomNumber}` : "OPD"}
                     </span>
                   </div>
                 </div>
-                <CheckCircle2 className="size-3.5 text-primary shrink-0" />
+                <CheckCircle2 className="size-4 shrink-0 text-primary" />
               </div>
             ) : (
               <select
                 value={selectedDoctorId}
                 onChange={(e) => setSelectedDoctorId(e.target.value)}
-                className="field h-9 text-xs bg-card font-bold text-foreground cursor-pointer"
-                aria-label="Select Doctor for Appointment"
+                className="field h-10 text-xs font-semibold text-foreground"
+                aria-label="Select doctor"
               >
                 {doctors.map((doc) => (
                   <option key={doc.id} value={doc.id}>
-                    {doc.name} — {doc.specialty || "OPD"} {doc.roomNumber ? `(Room ${doc.roomNumber})` : ""}
+                    {doc.name} — {doc.specialty || "OPD"}
+                    {doc.roomNumber ? ` (Room ${doc.roomNumber})` : ""}
                   </option>
                 ))}
               </select>
             )}
           </div>
 
-          {/* Visit Date */}
           <div>
-            <label className="text-xs font-semibold text-foreground mb-1 flex items-center justify-between">
+            <label className="mb-1.5 flex items-center justify-between text-xs font-semibold text-foreground">
               <span className="flex items-center gap-1.5">
                 <Calendar className="size-3.5 text-primary" />
-                Visit Date *
+                Visit date *
               </span>
-              <span className="text-[10px] text-muted-foreground">{formatDateLabel(visitDate, dateFormat)}</span>
+              <span className="text-[10px] font-normal text-muted-foreground">
+                {formatDateLabel(visitDate, dateFormat)}
+              </span>
             </label>
             <input
               type="date"
               required
               min={today}
-              aria-label="Visit date" value={visitDate}
+              aria-label="Visit date"
+              value={visitDate}
               onChange={(e) => setVisitDate(e.target.value)}
-              className="field h-9 text-xs bg-card font-bold text-foreground cursor-pointer"
+              className="field h-10 text-xs font-semibold text-foreground"
             />
           </div>
-        </div>
+        </section>
 
-        {/* SECTION 2: Start Time to End Time & Automated Conflict Checking */}
-        <div className="rounded-2xl border border-border/80 bg-muted/20 p-2.5 flex flex-col gap-2">
+        <section className="flex flex-col gap-3 rounded-2xl border border-border/80 bg-muted/15 p-3.5">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-1.5">
               <Clock className="size-3.5 text-primary" />
-              <span className="text-xs font-bold text-foreground">
-                Consultation Time (Start Time to End Time) *
-              </span>
+              <span className="text-xs font-semibold text-foreground">Consultation time *</span>
             </div>
-            <div className="flex items-center gap-1 text-[10px] font-medium text-muted-foreground">
-              <span>Duration:</span>
-              <span className="font-bold font-mono text-foreground">{durationMins} mins</span>
+            <div className="flex items-center gap-1">
+              {[15, 30, 45, 60].map((mins) => (
+                <button
+                  key={mins}
+                  type="button"
+                  onClick={() => setEndTime(formatMinutesToTime(startMin + mins))}
+                  className={cn(
+                    "h-7 rounded-lg border px-2 text-[11px] font-semibold transition-colors",
+                    durationMins === mins
+                      ? "border-primary bg-primary text-primary-foreground"
+                      : "border-border bg-card text-muted-foreground hover:bg-muted hover:text-foreground",
+                  )}
+                >
+                  {mins}m
+                </button>
+              ))}
             </div>
           </div>
 
-          {/* Start Time & End Time Selectors + Duration Chips */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 items-center">
-            {/* Start Time */}
-            <div>
-              <span className="text-[11px] font-semibold text-muted-foreground mb-1 block">Start Time</span>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <label className="block">
+              <span className="mb-1.5 block text-[11px] font-semibold text-muted-foreground">Start</span>
               <select
                 value={startTime}
                 onChange={(e) => {
@@ -1301,8 +1364,8 @@ function BookAppointmentModal({
                     setEndTime(formatMinutesToTime(newStartMin + 15));
                   }
                 }}
-                className="field h-9 text-xs font-mono font-bold bg-card text-foreground cursor-pointer"
-                aria-label="Select Consultation Start Time"
+                className="field h-10 font-mono text-xs font-semibold text-foreground"
+                aria-label="Start time"
               >
                 {TIME_OPTIONS.map((time) => (
                   <option key={`start-${time}`} value={time}>
@@ -1310,35 +1373,15 @@ function BookAppointmentModal({
                   </option>
                 ))}
               </select>
-            </div>
+            </label>
 
-            {/* End Time & Duration Shortcuts */}
-            <div>
-              <div className="flex items-center justify-between mb-1">
-                <span className="text-[11px] font-semibold text-muted-foreground">End Time</span>
-                <div className="flex items-center gap-1">
-                  {[15, 30, 45, 60].map((mins) => (
-                    <button
-                      key={mins}
-                      type="button"
-                      onClick={() => setEndTime(formatMinutesToTime(startMin + mins))}
-                      className={cn(
-                        "px-1.5 py-0.5 rounded-md text-[10px] font-bold border transition-colors cursor-pointer",
-                        durationMins === mins
-                          ? "bg-primary text-primary-foreground border-primary"
-                          : "bg-card border-border/80 text-muted-foreground hover:bg-muted hover:text-foreground",
-                      )}
-                    >
-                      {mins}m
-                    </button>
-                  ))}
-                </div>
-              </div>
+            <label className="block">
+              <span className="mb-1.5 block text-[11px] font-semibold text-muted-foreground">End</span>
               <select
                 value={endTime}
                 onChange={(e) => setEndTime(e.target.value)}
-                className="field h-9 text-xs font-mono font-bold bg-card text-foreground cursor-pointer"
-                aria-label="Select Consultation End Time"
+                className="field h-10 font-mono text-xs font-semibold text-foreground"
+                aria-label="End time"
               >
                 {TIME_OPTIONS.filter((time) => (parseTimeMinutes(time) ?? 0) > startMin).map((time) => (
                   <option key={`end-${time}`} value={time}>
@@ -1346,63 +1389,64 @@ function BookAppointmentModal({
                   </option>
                 ))}
               </select>
-            </div>
+            </label>
           </div>
 
-          {/* Conflict Checking Status Banner */}
           {endMin <= startMin ? (
-            <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-2 text-xs text-amber-800 dark:text-amber-300 flex items-center gap-2">
+            <div className="flex items-center gap-2 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-800 dark:text-amber-300">
               <AlertCircle className="size-4 shrink-0 text-amber-600" />
               <span>End time must be after start time.</span>
             </div>
           ) : conflictInfo ? (
-            <div className="rounded-xl border border-rose-500/30 bg-rose-500/10 p-2 text-xs text-rose-800 dark:text-rose-300 flex items-center gap-2">
-              <AlertCircle className="size-4 shrink-0 text-rose-600" />
+            <div className="flex items-start gap-2 rounded-xl border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-xs text-rose-800 dark:text-rose-300">
+              <AlertCircle className="mt-0.5 size-4 shrink-0 text-rose-600" />
               <span>
-                <strong>Time Conflict:</strong> Dr. {currentDoctor?.name || "Doctor"} already has an appointment during <strong>{conflictInfo.timeSlot}</strong> ({conflictInfo.patientName} · Token #{conflictInfo.tokenNo}). Same date & time cannot be double-booked.
+                Slot overlaps <strong>{conflictInfo.timeSlot}</strong> ({conflictInfo.patientName} · Token #
+                {conflictInfo.tokenNo}). Pick another time.
               </span>
             </div>
           ) : (
-            <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-2 text-xs text-emerald-800 dark:text-emerald-300 flex items-center justify-between">
-              <div className="flex items-center gap-1.5 font-semibold">
-                <CheckCircle2 className="size-3.5 text-emerald-600 shrink-0" />
-                <span>Available: <strong>{startTime} – {endTime}</strong> ({durationMins} mins)</span>
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-xs text-emerald-800 dark:text-emerald-300">
+              <div className="flex items-center gap-1.5 font-medium">
+                <CheckCircle2 className="size-3.5 shrink-0 text-emerald-600" />
+                <span>
+                  Available · <strong>{startTime} – {endTime}</strong> · {durationMins} mins
+                </span>
               </div>
-              <span className="rounded-md bg-emerald-500/20 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-emerald-800 dark:text-emerald-200">
-                Zero Conflict Guaranteed
+              <span className="rounded-md bg-emerald-500/20 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-emerald-900 dark:text-emerald-100">
+                Free slot
               </span>
             </div>
           )}
-        </div>
+        </section>
 
-        {/* SECTION 3: Patient Information */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-          {/* Row 1: Name */}
+        <section className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <p className="sm:col-span-2 text-xs font-semibold text-foreground">Patient details</p>
+
           <label className="label">
-            First Name *
+            First name *
             <input
               type="text"
               required
-              className="field h-9 text-xs"
+              className="field h-10 text-xs"
               placeholder="e.g. Ramesh"
               value={firstName}
               onChange={(e) => setFirstName(e.target.value)}
             />
           </label>
           <label className="label">
-            Last Name
+            Last name
             <input
               type="text"
-              className="field h-9 text-xs"
+              className="field h-10 text-xs"
               placeholder="e.g. Patel"
               value={lastName}
               onChange={(e) => setLastName(e.target.value)}
             />
           </label>
 
-          {/* Row 2: Gender & Age */}
           <div>
-            <span className="label mb-1 block">Patient Gender *</span>
+            <span className="label mb-1.5 block">Gender *</span>
             <div className="grid grid-cols-3 gap-1.5">
               {(["male", "female", "other"] as const).map((g) => {
                 const isSelected = gender === g;
@@ -1412,13 +1456,13 @@ function BookAppointmentModal({
                     type="button"
                     onClick={() => setGender(g)}
                     className={cn(
-                      "flex items-center justify-center gap-1 rounded-xl border py-1.5 text-xs font-semibold capitalize transition-all cursor-pointer",
+                      "h-10 rounded-xl border text-xs font-semibold capitalize transition-colors",
                       isSelected
-                        ? "border-primary bg-primary/10 text-primary shadow-2xs ring-1 ring-primary"
-                        : "border-border/70 bg-card/60 text-muted-foreground hover:bg-card hover:text-foreground",
+                        ? "border-primary bg-primary/10 text-primary ring-1 ring-primary"
+                        : "border-border/70 bg-card text-muted-foreground hover:bg-muted hover:text-foreground",
                     )}
                   >
-                    <span>{g === "male" ? "👨 Male" : g === "female" ? "👩 Female" : "🧑 Other"}</span>
+                    {g}
                   </button>
                 );
               })}
@@ -1426,34 +1470,33 @@ function BookAppointmentModal({
           </div>
 
           <label className="label">
-            Age (Years) *
+            Age (years) *
             <input
               type="number"
               min="0"
               max="125"
               required
-              className="field h-9 text-xs"
+              className="field h-10 text-xs"
               placeholder="e.g. 35"
               value={age}
               onChange={(e) => setAge(e.target.value)}
             />
           </label>
 
-          {/* Row 3: Mobile & Guardian */}
           <label className="label">
-            <span className="flex items-center gap-1">
+            <span className="flex items-center gap-1.5">
               <MessageCircle className="size-3 text-emerald-600 dark:text-emerald-400" />
-              {country === "US" ? "Mobile Phone (10 digits) *" : "WhatsApp Mobile (10 digits) *"}
+              {country === "US" ? "Mobile (10 digits) *" : "WhatsApp (10 digits) *"}
             </span>
             <div className="relative">
-              <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-xs font-mono font-bold text-muted-foreground">
+              <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 font-mono text-xs font-semibold text-muted-foreground">
                 {phoneCountryCode}
               </span>
               <input
                 type="tel"
                 required
                 maxLength={10}
-                className="field pl-11 h-9 text-xs font-mono"
+                className="field h-10 pl-11 font-mono text-xs"
                 placeholder={country === "US" ? "5552345678" : "9876543210"}
                 value={phone}
                 onChange={(e) => setPhone(e.target.value.replace(/\D/g, ""))}
@@ -1462,32 +1505,16 @@ function BookAppointmentModal({
           </label>
 
           <label className="label">
-            Guardian Name (Optional)
+            Guardian (optional)
             <input
               type="text"
-              className="field h-9 text-xs"
-              placeholder="Required if minor / elderly"
+              className="field h-10 text-xs"
+              placeholder="If minor or elderly"
               value={guardianName}
               onChange={(e) => setGuardianName(e.target.value)}
             />
           </label>
-        </div>
-
-        {/* Action Buttons */}
-        <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-2 border-t border-border/60 pt-2.5">
-          <Button type="button" variant="ghost" onClick={onClose} className="h-9 text-xs font-semibold">
-            Cancel
-          </Button>
-          <Button
-            type="submit"
-            disabled={mutation.isPending || Boolean(conflictInfo) || endMin <= startMin}
-            loading={mutation.isPending}
-            loadingText="Confirming Slot…"
-            className="h-9 px-5 text-xs font-semibold bg-primary text-primary-foreground hover:bg-primary/90 shadow-sm cursor-pointer"
-          >
-            Confirm Slot & Send WhatsApp Ticket
-          </Button>
-        </div>
+        </section>
       </form>
     </Modal>
   );
@@ -1580,6 +1607,10 @@ function AppointmentHistoryModal({
   );
 }
 
+function canRescheduleAppointment(status: string) {
+  return status === "booked" || status === "arrived" || status === "in_consultation" || status === "no_show";
+}
+
 // ------------------------------------------------------------------------------------------------
 // MODAL 2: Reschedule Appointment Modal
 // ------------------------------------------------------------------------------------------------
@@ -1600,6 +1631,7 @@ function RescheduleAppointmentModal({
   const today = getClinicToday(timezone);
   const [newDate, setNewDate] = useState(today);
   const [error, setError] = useState<string | null>(null);
+  const closedVisit = !canRescheduleAppointment(appointment.status);
 
   const availableSlots = useQuery(doctorAvailableDaysQuery(appointment.doctorId));
   const history = useQuery(patientDetailQuery(appointment.patientId));
@@ -1607,7 +1639,15 @@ function RescheduleAppointmentModal({
   const mutation = useMutation({
     mutationFn: async () => {
       setError(null);
+      if (closedVisit) {
+        throw new Error(
+          appointment.status === "done"
+            ? "This visit is already completed. Book a new appointment for the next visit."
+            : "This visit can no longer be moved. Book a new appointment instead.",
+        );
+      }
       if (!newDate) throw new Error("Please select a valid date");
+      if (newDate < today) throw new Error("Choose today or a future date");
       await rescheduleAppointment(appointment.id, newDate);
       return newDate;
     },
@@ -1641,17 +1681,32 @@ function RescheduleAppointmentModal({
           </div>
         )}
 
-        <div className="rounded-2xl border border-border/70 bg-muted/20 p-3.5 flex items-center justify-between text-xs">
-          <div>
+        <div className="rounded-2xl border border-border/70 bg-muted/20 p-3.5 flex items-center justify-between gap-3 text-xs">
+          <div className="min-w-0">
             <p className="font-bold text-foreground text-sm">{appointment.patientName}</p>
             <p className="text-muted-foreground mt-0.5">
-              Current Token #{appointment.tokenNo} · Date: {appointment.visitDate}
+              Token #{appointment.tokenNo} · {appointment.visitDate} ·{" "}
+              <span className="capitalize">{appointment.status.replaceAll("_", " ")}</span>
             </p>
           </div>
-          <span className="rounded-full bg-primary/10 border border-primary/20 px-2.5 py-1 text-[11px] font-bold text-primary">
+          <span className="shrink-0 rounded-full bg-primary/10 border border-primary/20 px-2.5 py-1 text-[11px] font-bold text-primary">
             {appointment.doctorName}
           </span>
         </div>
+
+        {appointment.status === "no_show" ? (
+          <p className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-900 dark:text-amber-200">
+            This visit was marked no-show. Confirming moves the patient to a new date with a fresh token.
+          </p>
+        ) : null}
+
+        {closedVisit ? (
+          <p className="rounded-xl border border-destructive/20 bg-destructive/10 px-3 py-2 text-xs text-destructive">
+            {appointment.status === "done"
+              ? "Completed visits stay on the patient record. Use Book Appointment for the next visit."
+              : "This visit is closed and cannot be moved."}
+          </p>
+        ) : null}
 
         {history.data && history.data.visits.length > 0 && (
           <div className="max-h-36 overflow-auto rounded-2xl border border-border/70">
@@ -1706,6 +1761,7 @@ function RescheduleAppointmentModal({
           </Button>
           <Button
             type="submit"
+            disabled={closedVisit || mutation.isPending}
             loading={mutation.isPending}
             loadingText="Rescheduling…"
             className="h-10 px-5 text-xs font-semibold bg-primary text-primary-foreground hover:bg-primary/90 shadow-sm"

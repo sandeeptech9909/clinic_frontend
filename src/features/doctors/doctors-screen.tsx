@@ -5,6 +5,7 @@ import { ApiError } from "@/api/client";
 import {
   addLeave,
   createDoctor,
+  deleteDoctor,
   deleteLeave,
   doctorsQuery,
   saveSchedule,
@@ -31,6 +32,7 @@ import {
   MessageCircle,
   Shield,
   Stethoscope,
+  Trash2,
   Upload,
   UserPlus,
   X,
@@ -92,15 +94,18 @@ export function DoctorsScreen() {
   const clinicSlug = clinic?.slug || "clinic";
   const currencySymbol = clinic?.currencySymbol || (clinic?.currency === "USD" ? "$" : "₹");
   const allowDedicatedWhatsApp = clinic?.allowDedicatedWhatsApp === true;
+  const isOwner = session.data?.role === "owner";
 
   // Modal states
   const [openAdd, setOpenAdd] = useState(false);
   const [editingDoctor, setEditingDoctor] = useState<Doctor | null>(null);
+  const [deleteDoctorTarget, setDeleteDoctorTarget] = useState<Doctor | null>(null);
+  const [deleteError, setDeleteError] = useState("");
 
   // Add doctor form state
   const [name, setName] = useState("");
   const [doctorEmail, setDoctorEmail] = useState("");
-  const [specialty, setSpecialty] = useState("General Physician");
+  const [specialty, setSpecialty] = useState("General Physician / Internal Medicine");
   const [avgMinutes, setAvgMinutes] = useState(8);
   const [whatsappPhone, setWhatsappPhone] = useState("");
   const [qualification, setQualification] = useState("");
@@ -237,6 +242,20 @@ export function DoctorsScreen() {
     onSuccess: refresh,
   });
 
+  const removeDoctorMutation = useMutation({
+    mutationFn: (doctorId: string) => deleteDoctor(doctorId),
+    onSuccess: async () => {
+      setDeleteDoctorTarget(null);
+      setDeleteError("");
+      setLoginNote("Doctor removed from roster.");
+      await refresh();
+      await queryClient.invalidateQueries({ queryKey: ["dashboard-overview"] });
+      await queryClient.invalidateQueries({ queryKey: ["queue"] });
+    },
+    onError: (reason) =>
+      setDeleteError(reason instanceof ApiError ? reason.message : "Could not delete the doctor"),
+  });
+
   function _startEditing(doctor: Doctor) {
     setEditingDoctor(doctor);
     setEditName(doctor.name);
@@ -299,12 +318,19 @@ export function DoctorsScreen() {
         title="Doctors"
         detail={`${activeCount} active · ${totalSlots} daily slots`}
         action={
-          <Link href="/app/doctors/new">
-            <Button size="sm">
+          isLimitReached ? (
+            <Button size="sm" disabled title="Roster limit reached for this plan">
               <UserPlus className="size-3.5" />
               Add doctor
             </Button>
-          </Link>
+          ) : (
+            <Link href="/app/doctors/new">
+              <Button size="sm">
+                <UserPlus className="size-3.5" />
+                Add doctor
+              </Button>
+            </Link>
+          )
         }
       />
 
@@ -363,7 +389,7 @@ export function DoctorsScreen() {
           <div className="mt-3 flex items-center gap-2 rounded-xl border border-amber-500/20 bg-amber-500/10 px-3 py-2 text-xs text-amber-800 dark:text-amber-300">
             <HelpCircle className="size-4 shrink-0" />
             <span>
-              Doctor capacity limit reached for your active <strong>{clinicPlan}</strong> plan ({activeCount}/{maxDoctors}). Contact your platform administrator to upgrade your plan and unlock additional doctor seats.
+              Doctor roster limit reached for your <strong>{clinicPlan}</strong> plan ({roster.length}/{maxDoctors} doctors). Delete a doctor or upgrade the plan to add another seat. Active now: {activeCount}.
             </span>
           </div>
         )}
@@ -950,6 +976,54 @@ export function DoctorsScreen() {
         </Modal>
       )}
 
+      <Modal
+        open={Boolean(deleteDoctorTarget)}
+        title="Delete doctor?"
+        description="Past visits stay on record. This doctor and their login are removed from the active roster."
+        onClose={() => {
+          if (removeDoctorMutation.isPending) return;
+          setDeleteDoctorTarget(null);
+          setDeleteError("");
+        }}
+      >
+        <div className="mt-2 flex flex-col gap-4">
+          <div className="rounded-2xl border border-destructive/20 bg-destructive/10 p-3.5 text-xs text-destructive">
+            <p className="font-semibold">
+              Remove {deleteDoctorTarget?.name ?? "this doctor"} from roster
+            </p>
+            <p className="mt-1 opacity-90">
+              Finish or cancel any open visits for this doctor first. Duplicate entries can be cleaned up this way.
+            </p>
+          </div>
+          {deleteError ? <ErrorText>{deleteError}</ErrorText> : null}
+          <div className="flex flex-col gap-2.5 border-t border-border/50 pt-3 sm:flex-row sm:justify-end">
+            <Button
+              className="action w-full sm:w-fit"
+              type="button"
+              variant="ghost"
+              disabled={removeDoctorMutation.isPending}
+              onClick={() => {
+                setDeleteDoctorTarget(null);
+                setDeleteError("");
+              }}
+            >
+              Keep doctor
+            </Button>
+            <Button
+              className="action w-full bg-destructive font-semibold text-destructive-foreground shadow-sm hover:bg-destructive/90 sm:w-fit"
+              type="button"
+              disabled={removeDoctorMutation.isPending || !deleteDoctorTarget}
+              onClick={() => {
+                if (!deleteDoctorTarget) return;
+                removeDoctorMutation.mutate(deleteDoctorTarget.id);
+              }}
+            >
+              {removeDoctorMutation.isPending ? "Removing…" : "Delete doctor"}
+            </Button>
+          </div>
+        </div>
+      </Modal>
+
       {/* Doctors List */}
       {doctors.isPending ? (
         <div className="grid grid-cols-1 gap-5">
@@ -1048,6 +1122,21 @@ export function DoctorsScreen() {
                         <span>Edit Profile</span>
                       </Button>
                     </Link>
+
+                    {isOwner ? (
+                      <Button
+                        variant="outline"
+                        className="h-8 gap-1.5 rounded-xl border-destructive/30 px-2.5 text-xs font-semibold text-destructive hover:bg-destructive/10 hover:text-destructive cursor-pointer"
+                        type="button"
+                        onClick={() => {
+                          setDeleteError("");
+                          setDeleteDoctorTarget(doctor);
+                        }}
+                      >
+                        <Trash2 className="size-3.5" />
+                        <span>Delete</span>
+                      </Button>
+                    ) : null}
 
                     <span
                       className={cn(
@@ -1217,8 +1306,9 @@ function ScheduleForm({
 
   const mutation = useMutation({
     mutationFn: () => {
+      // Keep other blocks on the same weekday (e.g. AM + PM). Only replace an exact time match.
       const rows = schedules
-        .filter((row) => row.weekday !== weekday)
+        .filter((row) => !(row.weekday === weekday && row.startTime === start && row.endTime === end))
         .map((row) => ({
           weekday: row.weekday,
           startTime: row.startTime,

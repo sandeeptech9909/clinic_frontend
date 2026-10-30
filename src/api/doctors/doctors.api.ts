@@ -181,3 +181,7 @@ export function addLeave(doctorId: string, leaveDate: string) {
 export function deleteLeave(doctorId: string, leaveDate: string) {
   return apiRequest({ method: "DELETE", url: `/doctors/${doctorId}/leaves/${leaveDate}` }, okSchema);
 }
+
+export function deleteDoctor(doctorId: string) {
+  return apiRequest({ method: "DELETE", url: `/doctors/${doctorId}` }, okSchema);
+}

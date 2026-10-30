@@ -8,6 +8,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Activity, Heart, Thermometer, Weight, Wind, Save } from "lucide-react";
 import { useState } from "react";
 import { ApiError } from "@/api/client";
+import { invalidateDeskQueries } from "@/api/desk/invalidate";
 
 type VitalsModalProps = {
   card: QueueCard | null;
@@ -38,7 +39,7 @@ export function VitalsModal({ card, onClose }: VitalsModalProps) {
       return updateAppointmentVitals(card.id, vitals);
     },
     onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: ["queue"] });
+      await invalidateDeskQueries(queryClient);
       onClose();
     },
     onError: (err) => {

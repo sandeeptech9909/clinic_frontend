@@ -20,6 +20,7 @@ export function Modal({
   description,
   onClose,
   children,
+  footer,
   size = "md",
   scrollable = true,
   dismissible = true,
@@ -31,6 +32,8 @@ export function Modal({
   description?: string;
   onClose: () => void;
   children: ReactNode;
+  /** Pinned under the scroll area so primary actions stay visible. */
+  footer?: ReactNode;
   size?: keyof typeof sizeClass;
   scrollable?: boolean;
   /** When false, backdrop click / Escape / X cannot close the dialog. */
@@ -137,12 +140,20 @@ export function Modal({
         </div>
         <div
           className={cn(
-            "min-h-0 min-w-0 flex-1 overflow-x-hidden px-[18px] pt-4 pb-[max(20px,env(safe-area-inset-bottom))] sm:px-6 sm:py-4 sm:[scrollbar-gutter:stable] [&>*]:min-w-0 [&_input]:min-w-0 [&_input]:max-w-full [&_select]:min-w-0 [&_select]:max-w-full [&_textarea]:min-w-0 [&_textarea]:max-w-full max-sm:[&_input:not([type=checkbox]):not([type=radio]):not([type=range])]:min-h-[42px] max-sm:[&_input:not([type=checkbox]):not([type=radio]):not([type=range])]:text-base max-sm:[&_select]:min-h-[42px] max-sm:[&_select]:text-base max-sm:[&_textarea]:text-base",
+            "min-h-0 min-w-0 flex-1 overflow-x-hidden px-[18px] pt-4 sm:px-6 sm:pt-4 sm:[scrollbar-gutter:stable] [&>*]:min-w-0 [&_input]:min-w-0 [&_input]:max-w-full [&_select]:min-w-0 [&_select]:max-w-full [&_textarea]:min-w-0 [&_textarea]:max-w-full max-sm:[&_input:not([type=checkbox]):not([type=radio]):not([type=range])]:min-h-[42px] max-sm:[&_input:not([type=checkbox]):not([type=radio]):not([type=range])]:text-base max-sm:[&_select]:min-h-[42px] max-sm:[&_select]:text-base max-sm:[&_textarea]:text-base",
+            footer
+              ? "pb-3 sm:pb-3"
+              : "pb-[max(20px,env(safe-area-inset-bottom))] sm:pb-4",
             scrollable ? "overflow-y-auto overscroll-contain" : "overflow-hidden",
           )}
         >
           {children}
         </div>
+        {footer ? (
+          <div className="shrink-0 border-t border-border/70 bg-card px-[18px] pt-3 pb-[max(16px,env(safe-area-inset-bottom))] sm:px-6 sm:pt-3.5 sm:pb-4">
+            {footer}
+          </div>
+        ) : null}
       </div>
     </div>,
     document.body,

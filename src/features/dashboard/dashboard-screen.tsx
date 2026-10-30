@@ -4,7 +4,8 @@ import { ResponsiveTable } from "@/components/ui/responsive-table";
 import { sessionQuery } from "@/api/auth/auth.api";
 import { ApiError } from "@/api/client";
 import { useDesk } from "@/api/desk/desk";
-import { getClinicToday } from "@/lib/dates";
+import { invalidateDeskQueries } from "@/api/desk/invalidate";
+import { useClinicNow, useClinicToday } from "@/lib/clinic-clock";
 import { doctorsQuery, type Doctor } from "@/api/doctors/doctors.api";
 import { type QueueCard } from "@/api/queue/queue.api";
 import { ErrorText, Page, PageHeader, Panel } from "@/components/shell/page";
@@ -28,8 +29,14 @@ export function DashboardScreen() {
   const session = useQuery(sessionQuery);
   const doctors = useQuery(doctorsQuery);
   const timezone = session.data?.clinic?.timezone || "Asia/Kolkata";
-  const today = getClinicToday(timezone);
-  const overview = useQuery(dashboardOverviewQuery(today));
+  const dateFormat = session.data?.clinic?.dateFormat || "DD/MM/YYYY";
+  const now = useClinicNow();
+  const today = useClinicToday(timezone);
+  const overview = useQuery({
+    ...dashboardOverviewQuery(today),
+    // Never paint yesterday's board after the clinic day rolls forward.
+    placeholderData: undefined,
+  });
   const queryClient = useQueryClient();
   const [mounted, setMounted] = useState(false);
   const [walkInOpen, setWalkInOpen] = useState(false);
@@ -131,6 +138,16 @@ export function DashboardScreen() {
     setMounted(true);
   }, []);
 
+  // Drop any cached overview rows that belong to another clinic day.
+  useEffect(() => {
+    if (!overview.data?.date || overview.data.date === today) return;
+    void queryClient.invalidateQueries({ queryKey: ["dashboard-overview"] });
+  }, [overview.data?.date, today, queryClient]);
+
+  useEffect(() => {
+    void queryClient.invalidateQueries({ queryKey: ["dashboard-overview", today] });
+  }, [today, queryClient]);
+
   function openQueue(doctorId?: string) {
     const id = doctorId || ownId || roster[0]?.id;
     if (id) setDesk({ doctorId: id, date: today });
@@ -153,8 +170,8 @@ export function DashboardScreen() {
     setWalkInOpen(true);
   }
 
-  const greeting = getGreeting();
-  const dateFormatted = getCleanToday();
+  const greeting = getGreeting(timezone, now);
+  const dateFormatted = formatDashboardDate(now, timezone, dateFormat);
 
   return (
     <Page className="gap-4 sm:gap-5">
@@ -291,8 +308,7 @@ export function DashboardScreen() {
           onCreated={(card, doctorName) => {
             setTokenCreatedToast({ tokenNo: card.tokenNo, doctorName });
             playCallingChime();
-            queryClient.invalidateQueries({ queryKey: ["dashboard-overview"] });
-            queryClient.invalidateQueries({ queryKey: ["queue"] });
+            void invalidateDeskQueries(queryClient);
           }}
         />
       ) : null}
@@ -543,23 +559,48 @@ function playCallingChime() {
   }
 }
 
-function getGreeting() {
-  const hour = new Date().getHours();
-  if (hour < 12) return "Good morning";
-  if (hour < 17) return "Good afternoon";
-  return "Good evening";
+function getGreeting(timeZone = "Asia/Kolkata", now = new Date()) {
+  try {
+    const hour = Number(
+      new Intl.DateTimeFormat("en-GB", {
+        timeZone,
+        hour: "numeric",
+        hour12: false,
+      }).format(now),
+    );
+    if (hour < 12) return "Good morning";
+    if (hour < 17) return "Good afternoon";
+    return "Good evening";
+  } catch {
+    const hour = now.getHours();
+    if (hour < 12) return "Good morning";
+    if (hour < 17) return "Good afternoon";
+    return "Good evening";
+  }
 }
 
-function getCleanToday() {
-  const d = new Date();
-  const formatted = new Intl.DateTimeFormat("en-GB", {
-    timeZone: "Asia/Kolkata",
-    weekday: "short",
-    day: "numeric",
-    month: "short",
-    year: "numeric",
-  }).format(d);
-  return formatted.replace(/\./g, "").trim();
+function formatDashboardDate(
+  now: Date,
+  timeZone = "Asia/Kolkata",
+  dateFormat: "DD/MM/YYYY" | "MM/DD/YYYY" = "DD/MM/YYYY",
+) {
+  try {
+    const locale = dateFormat === "MM/DD/YYYY" ? "en-US" : "en-IN";
+    return new Intl.DateTimeFormat(locale, {
+      timeZone,
+      weekday: "short",
+      day: "numeric",
+      month: "short",
+      year: "numeric",
+    })
+      .format(now)
+      .replace(/\./g, "")
+      .replace(/,/g, "")
+      .replace(/\s+/g, " ")
+      .trim();
+  } catch {
+    return now.toLocaleDateString();
+  }
 }
 
 function messageOf(error: unknown) {

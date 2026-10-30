@@ -9,15 +9,17 @@ import {
   Banknote,
   CreditCard,
   QrCode,
-  CheckCircle2,
   Lock,
   ShieldCheck,
   Smartphone,
   FileCheck2,
 } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { ApiError } from "@/api/client";
+import { invalidateDeskQueries } from "@/api/desk/invalidate";
 import { allowedDeskModes } from "@/lib/desk-payment";
+import { buildUpiPayUrl, readDeskUpiVpa, upiQrImageUrl, writeDeskUpiVpa } from "@/lib/upi-pay";
+import { cn } from "@/lib/utils";
 
 type PaymentModalProps = {
   card: QueueCard | null;
@@ -26,6 +28,8 @@ type PaymentModalProps = {
   country?: "IN" | "US";
   allowDeskUpi?: boolean;
   allowDeskCard?: boolean;
+  clinicId?: string;
+  clinicName?: string;
 };
 
 export function PaymentModal({
@@ -35,27 +39,48 @@ export function PaymentModal({
   country = "IN",
   allowDeskUpi = false,
   allowDeskCard = false,
+  clinicId = "",
+  clinicName = "Clinic",
 }: PaymentModalProps) {
   const queryClient = useQueryClient();
   const defaultFee = country === "US" ? "50" : "500";
   const [fee, setFee] = useState<string>(
     card?.consultationFee !== null && card?.consultationFee !== undefined
       ? String(card.consultationFee)
-      : defaultFee
+      : defaultFee,
   );
   const [paymentStatus, setPaymentStatus] = useState<PaymentStatus>(card?.paymentStatus || "paid");
   const allowedModes = allowedDeskModes({ country, allowDeskUpi, allowDeskCard });
   const initialMode = card?.paymentMode && allowedModes.includes(card.paymentMode) ? card.paymentMode : "cash";
   const [paymentMode, setPaymentMode] = useState<PaymentMode>(initialMode);
+  const [paymentConfirmed, setPaymentConfirmed] = useState(initialMode === "cash" || paymentStatus !== "paid");
+  const [upiVpa, setUpiVpa] = useState(() => readDeskUpiVpa(clinicId));
   const [error, setError] = useState("");
 
   const feePresets = country === "US" ? [25, 50, 75, 100, 150] : [200, 300, 500, 800, 1000];
+  const feeAmount = Number(fee);
+  const needsConfirm =
+    paymentStatus === "paid" && (paymentMode === "upi" || paymentMode === "card" || paymentMode === "zelle");
+
+  const upiPayUrl = useMemo(
+    () =>
+      buildUpiPayUrl({
+        vpa: upiVpa,
+        payeeName: clinicName,
+        amount: feeAmount,
+        note: card ? `OPD Token ${card.tokenNo}` : "OPD fee",
+      }),
+    [upiVpa, clinicName, feeAmount, card],
+  );
 
   const saveMutation = useMutation({
     mutationFn: async () => {
       if (!card) return;
       if (paymentStatus === "paid" && !allowedModes.includes(paymentMode)) {
         throw new ApiError("That payment mode is not included in this clinic's plan.", 403);
+      }
+      if (needsConfirm && !paymentConfirmed) {
+        throw new ApiError("Confirm payment received before saving.", 400);
       }
       return updateAppointmentPayment(card.id, {
         consultationFee: fee ? parseFloat(fee) : 0,
@@ -64,7 +89,7 @@ export function PaymentModal({
       });
     },
     onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: ["queue"] });
+      await invalidateDeskQueries(queryClient);
       onClose();
     },
     onError: (err) => {
@@ -74,15 +99,18 @@ export function PaymentModal({
 
   if (!card) return null;
 
+  function selectMode(mode: PaymentMode) {
+    setPaymentMode(mode);
+    setPaymentConfirmed(mode === "cash");
+    setError("");
+  }
+
   return (
     <Modal open={Boolean(card)} onClose={onClose} title="OPD Consultation Billing">
       <div className="space-y-5">
-        {/* Patient banner */}
         <div className="flex items-center justify-between p-3 rounded-xl bg-slate-100 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/60">
           <div>
-            <div className="text-sm font-bold text-slate-900 dark:text-white">
-              {card.patientName}
-            </div>
+            <div className="text-sm font-bold text-slate-900 dark:text-white">{card.patientName}</div>
             <div className="text-xs text-slate-500">
               Token #{card.tokenNo} · {card.phoneMasked || "No phone"}
             </div>
@@ -99,106 +127,82 @@ export function PaymentModal({
           </div>
         )}
 
-        {/* Fee Input & Presets */}
         <div className="space-y-2">
-          <label htmlFor="consultation-fee" className="text-xs font-semibold text-slate-600 dark:text-slate-400">
-            Consultation Fee ({currencySymbol})
-          </label>
+          <label className="text-xs font-semibold text-slate-600 dark:text-slate-300">Consultation Fee</label>
+          <div className="flex flex-wrap gap-1.5">
+            {feePresets.map((preset) => (
+              <button
+                key={preset}
+                type="button"
+                onClick={() => {
+                  setFee(String(preset));
+                  setPaymentConfirmed(paymentMode === "cash");
+                }}
+                className={cn(
+                  "rounded-lg border px-2.5 py-1 text-xs font-semibold transition-colors",
+                  fee === String(preset)
+                    ? "border-emerald-600 bg-emerald-50 text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-200"
+                    : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300",
+                )}
+              >
+                {currencySymbol}
+                {preset}
+              </button>
+            ))}
+          </div>
           <div className="relative">
-            <span className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 font-bold text-base">
+            <span className="absolute left-3 top-1/2 -translate-y-1/2 text-sm font-bold text-slate-400">
               {currencySymbol}
             </span>
             <input
               type="number"
-              id="consultation-fee"
+              min="0"
+              step="1"
+              className="w-full rounded-xl border border-slate-200 bg-white py-2.5 pl-8 pr-3 text-sm font-semibold dark:border-slate-700 dark:bg-slate-900"
               value={fee}
-              onChange={(e) => setFee(e.target.value)}
-              className="w-full pl-8 pr-4 py-2.5 text-lg font-bold rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 focus:outline-hidden focus:ring-2 focus:ring-emerald-500"
-              placeholder={defaultFee}
+              onChange={(e) => {
+                setFee(e.target.value);
+                setPaymentConfirmed(paymentMode === "cash");
+              }}
             />
           </div>
-          <div className="flex flex-wrap gap-2 pt-1">
-            {feePresets.map((amt) => (
+        </div>
+
+        <div className="space-y-2">
+          <label className="text-xs font-semibold text-slate-600 dark:text-slate-300">Payment Status</label>
+          <div className="grid grid-cols-3 gap-2">
+            {(["paid", "pending", "free"] as PaymentStatus[]).map((status) => (
               <button
-                key={amt}
+                key={status}
                 type="button"
-                onClick={() => setFee(String(amt))}
-                className={`px-3 py-1 text-xs rounded-lg font-semibold transition-all ${
-                  fee === String(amt)
-                    ? "bg-emerald-600 text-white shadow-xs"
-                    : "bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200"
-                }`}
+                onClick={() => {
+                  setPaymentStatus(status);
+                  setPaymentConfirmed(status !== "paid" || paymentMode === "cash");
+                }}
+                className={cn(
+                  "rounded-xl border px-2 py-2 text-xs font-semibold capitalize",
+                  paymentStatus === status
+                    ? "border-emerald-600 bg-emerald-50 text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-200"
+                    : "border-slate-200 bg-white text-slate-600 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300",
+                )}
               >
-                {currencySymbol}
-                {amt}
+                {status}
               </button>
             ))}
           </div>
         </div>
 
-        {/* Payment Status selector */}
-        <div className="space-y-2">
-          <label className="text-xs font-semibold text-slate-600 dark:text-slate-400">
-            Payment Status
-          </label>
-          <div className="grid grid-cols-3 gap-2">
-            <button
-              type="button"
-              onClick={() => setPaymentStatus("paid")}
-              className={`p-3 rounded-xl border text-center transition-all ${
-                paymentStatus === "paid"
-                  ? "border-emerald-500 bg-emerald-50 dark:bg-emerald-950/30 text-emerald-700 dark:text-emerald-300 ring-2 ring-emerald-500/20 font-bold"
-                  : "border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400 hover:bg-slate-50"
-              }`}
-            >
-              <CheckCircle2 className="w-5 h-5 mx-auto mb-1 text-emerald-600" />
-              <div className="text-xs font-bold">Collected (Paid)</div>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setPaymentStatus("pending")}
-              className={`p-3 rounded-xl border text-center transition-all ${
-                paymentStatus === "pending"
-                  ? "border-amber-500 bg-amber-50 dark:bg-amber-950/30 text-amber-700 dark:text-amber-300 ring-2 ring-amber-500/20 font-bold"
-                  : "border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400 hover:bg-slate-50"
-              }`}
-            >
-              <div className="w-5 h-5 mx-auto mb-1 rounded-full border-2 border-amber-500 flex items-center justify-center font-bold text-xs text-amber-600">
-                {currencySymbol}
-              </div>
-              <div className="text-xs font-bold">Pending at Exit</div>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => {
-                setPaymentStatus("free");
-                setFee("0");
-              }}
-              className={`p-3 rounded-xl border text-center transition-all ${
-                paymentStatus === "free"
-                  ? "border-purple-500 bg-purple-50 dark:bg-purple-950/30 text-purple-700 dark:text-purple-300 ring-2 ring-purple-500/20 font-bold"
-                  : "border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400 hover:bg-slate-50"
-              }`}
-            >
-              <ShieldCheck className="w-5 h-5 mx-auto mb-1 text-purple-600" />
-              <div className="text-xs font-bold">Complimentary</div>
-            </button>
-          </div>
-        </div>
-
         {paymentStatus === "paid" && (
           <div className="space-y-2">
-            <label className="text-xs font-semibold text-slate-600 dark:text-slate-400">
-              Payment Mode
+            <label className="text-xs font-semibold text-slate-600 dark:text-slate-300 flex items-center gap-1.5">
+              <ShieldCheck className="size-3.5" /> Collection Mode
             </label>
             {country === "US" ? (
-              <div className="grid grid-cols-4 gap-2">
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
                 <DeskModeButton
                   active={paymentMode === "cash"}
                   locked={false}
-                  onClick={() => setPaymentMode("cash")}
+                  onClick={() => selectMode("cash")}
                   icon={<Banknote className="w-4 h-4 mx-auto mb-1 text-emerald-600" />}
                   label="Cash ($)"
                   activeClass="border-emerald-600 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-200 font-bold"
@@ -207,7 +211,7 @@ export function PaymentModal({
                   active={paymentMode === "card"}
                   locked={!allowDeskCard}
                   lockHint="Enterprise"
-                  onClick={() => setPaymentMode("card")}
+                  onClick={() => selectMode("card")}
                   icon={<CreditCard className="w-4 h-4 mx-auto mb-1 text-indigo-600" />}
                   label="Card / POS"
                   activeClass="border-indigo-600 bg-indigo-50 dark:bg-indigo-950/40 text-indigo-800 dark:text-indigo-200 font-bold"
@@ -216,7 +220,7 @@ export function PaymentModal({
                   active={paymentMode === "zelle"}
                   locked={!allowDeskUpi}
                   lockHint="Pro"
-                  onClick={() => setPaymentMode("zelle")}
+                  onClick={() => selectMode("zelle")}
                   icon={<Smartphone className="w-4 h-4 mx-auto mb-1 text-purple-600" />}
                   label="Zelle / Digital"
                   activeClass="border-purple-600 bg-purple-50 dark:bg-purple-950/40 text-purple-800 dark:text-purple-200 font-bold"
@@ -225,7 +229,7 @@ export function PaymentModal({
                   active={paymentMode === "insurance"}
                   locked={!allowDeskCard}
                   lockHint="Enterprise"
-                  onClick={() => setPaymentMode("insurance")}
+                  onClick={() => selectMode("insurance")}
                   icon={<FileCheck2 className="w-4 h-4 mx-auto mb-1 text-teal-600" />}
                   label="Copay / Ins."
                   activeClass="border-teal-600 bg-teal-50 dark:bg-teal-950/40 text-teal-800 dark:text-teal-200 font-bold"
@@ -236,7 +240,7 @@ export function PaymentModal({
                 <DeskModeButton
                   active={paymentMode === "cash"}
                   locked={false}
-                  onClick={() => setPaymentMode("cash")}
+                  onClick={() => selectMode("cash")}
                   icon={<Banknote className="w-4 h-4 mx-auto mb-1 text-emerald-600" />}
                   label="Cash"
                   activeClass="border-emerald-600 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-200 font-bold"
@@ -245,7 +249,7 @@ export function PaymentModal({
                   active={paymentMode === "upi"}
                   locked={!allowDeskUpi}
                   lockHint="Pro"
-                  onClick={() => setPaymentMode("upi")}
+                  onClick={() => selectMode("upi")}
                   icon={<QrCode className="w-4 h-4 mx-auto mb-1 text-cyan-600" />}
                   label="UPI (QR / App)"
                   activeClass="border-cyan-600 bg-cyan-50 dark:bg-cyan-950/40 text-cyan-800 dark:text-cyan-200 font-bold"
@@ -254,7 +258,7 @@ export function PaymentModal({
                   active={paymentMode === "card"}
                   locked={!allowDeskCard}
                   lockHint="Enterprise"
-                  onClick={() => setPaymentMode("card")}
+                  onClick={() => selectMode("card")}
                   icon={<CreditCard className="w-4 h-4 mx-auto mb-1 text-indigo-600" />}
                   label="POS / Card"
                   activeClass="border-indigo-600 bg-indigo-50 dark:bg-indigo-950/40 text-indigo-800 dark:text-indigo-200 font-bold"
@@ -275,7 +279,103 @@ export function PaymentModal({
           </div>
         )}
 
-        {/* Modal actions */}
+        {paymentStatus === "paid" && paymentMode === "upi" && allowDeskUpi ? (
+          <div className="rounded-xl border border-cyan-500/30 bg-cyan-500/5 p-3.5">
+            <p className="text-xs font-semibold text-foreground">UPI payment QR</p>
+            <p className="mt-0.5 text-[11px] text-muted-foreground">
+              Patient scans and pays {currencySymbol}
+              {Number.isFinite(feeAmount) ? feeAmount : 0}. Save only after you confirm.
+            </p>
+            <label className="mt-3 block text-[11px] font-semibold text-muted-foreground">
+              Clinic UPI ID
+              <input
+                className="mt-1 w-full rounded-xl border border-border bg-card px-3 py-2 font-mono text-xs"
+                placeholder="clinicname@upi"
+                value={upiVpa}
+                onChange={(e) => {
+                  setUpiVpa(e.target.value);
+                  setPaymentConfirmed(false);
+                }}
+              />
+            </label>
+            <div className="mt-3 flex flex-col items-center gap-3 sm:flex-row sm:items-start">
+              {upiPayUrl ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  src={upiQrImageUrl(upiPayUrl)}
+                  alt="UPI payment QR"
+                  className="size-36 rounded-xl border border-border bg-white p-2 shadow-xs"
+                />
+              ) : (
+                <div className="flex size-36 flex-col items-center justify-center rounded-xl border border-dashed border-border bg-muted/30 p-3 text-center">
+                  <QrCode className="size-8 text-muted-foreground" />
+                  <p className="mt-2 text-[11px] text-muted-foreground">Enter a valid UPI ID</p>
+                </div>
+              )}
+              <div className="min-w-0 flex-1 space-y-2 text-xs">
+                <Button
+                  type="button"
+                  disabled={!upiPayUrl || paymentConfirmed}
+                  onClick={() => {
+                    if (!upiPayUrl) {
+                      setError("Enter a valid clinic UPI ID to generate the QR.");
+                      return;
+                    }
+                    writeDeskUpiVpa(clinicId, upiVpa);
+                    setPaymentConfirmed(true);
+                    setError("");
+                  }}
+                  className="h-10 w-full text-xs font-semibold sm:w-auto"
+                >
+                  {paymentConfirmed ? "Payment received" : "Payment received — unlock save"}
+                </Button>
+              </div>
+            </div>
+          </div>
+        ) : null}
+
+        {paymentStatus === "paid" && paymentMode === "card" && allowDeskCard ? (
+          <div className="rounded-xl border border-indigo-500/30 bg-indigo-500/5 p-3.5">
+            <p className="text-xs font-semibold text-foreground">Card / POS collection</p>
+            <p className="mt-0.5 text-[11px] text-muted-foreground">
+              Charge {currencySymbol}
+              {Number.isFinite(feeAmount) ? feeAmount : 0} on the machine, then confirm.
+            </p>
+            <Button
+              type="button"
+              className="mt-3 h-10 text-xs font-semibold"
+              disabled={paymentConfirmed}
+              onClick={() => {
+                setPaymentConfirmed(true);
+                setError("");
+              }}
+            >
+              {paymentConfirmed ? "Card payment confirmed" : "Confirm card payment"}
+            </Button>
+          </div>
+        ) : null}
+
+        {paymentStatus === "paid" && paymentMode === "zelle" && allowDeskUpi ? (
+          <div className="rounded-xl border border-purple-500/30 bg-purple-500/5 p-3.5">
+            <p className="text-xs font-semibold text-foreground">Zelle / digital collection</p>
+            <p className="mt-0.5 text-[11px] text-muted-foreground">
+              Confirm the transfer of {currencySymbol}
+              {Number.isFinite(feeAmount) ? feeAmount : 0} before saving.
+            </p>
+            <Button
+              type="button"
+              className="mt-3 h-10 text-xs font-semibold"
+              disabled={paymentConfirmed}
+              onClick={() => {
+                setPaymentConfirmed(true);
+                setError("");
+              }}
+            >
+              {paymentConfirmed ? "Transfer confirmed" : "Confirm transfer received"}
+            </Button>
+          </div>
+        ) : null}
+
         <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-200 dark:border-slate-800">
           <Button type="button" variant="ghost" onClick={onClose} disabled={saveMutation.isPending}>
             Cancel
@@ -283,7 +383,7 @@ export function PaymentModal({
           <Button
             type="button"
             onClick={() => saveMutation.mutate()}
-            disabled={saveMutation.isPending}
+            disabled={saveMutation.isPending || (needsConfirm && !paymentConfirmed)}
             className="gap-2 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold shadow-md"
           >
             {saveMutation.isPending ? "Recording..." : "Save Payment"}
@@ -316,23 +416,19 @@ function DeskModeButton({
       type="button"
       disabled={locked}
       onClick={onClick}
-      title={locked ? `${label} needs the ${lockHint ?? "higher"} plan` : label}
-      className={`relative p-2.5 rounded-xl border text-center transition-all ${
+      className={cn(
+        "relative rounded-xl border px-2 py-2.5 text-[11px] transition-colors",
         locked
-          ? "cursor-not-allowed border-slate-200 bg-slate-50 text-slate-400 dark:border-slate-800 dark:bg-slate-900/40 dark:text-slate-500"
+          ? "cursor-not-allowed border-slate-200 bg-slate-50 text-slate-400 opacity-70 dark:border-slate-800 dark:bg-slate-900"
           : active
             ? activeClass
-            : "border-slate-200 dark:border-slate-800 text-slate-600 hover:bg-slate-50"
-      }`}
+            : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300",
+      )}
     >
+      {locked ? <Lock className="absolute right-1.5 top-1.5 size-3 text-slate-400" /> : null}
       {icon}
-      <span className="text-[11px] block">{label}</span>
-      {locked ? (
-        <span className="mt-1 inline-flex items-center gap-0.5 rounded-md bg-slate-200/80 px-1 py-px text-[9px] font-bold uppercase tracking-wide text-slate-500 dark:bg-slate-800">
-          <Lock className="size-2.5" />
-          {lockHint}
-        </span>
-      ) : null}
+      <span className="block leading-tight">{label}</span>
+      {locked && lockHint ? <span className="mt-0.5 block text-[9px] font-semibold uppercase">{lockHint}</span> : null}
     </button>
   );
 }

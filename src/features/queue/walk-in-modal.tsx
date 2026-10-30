@@ -1,6 +1,8 @@
 "use client";
 
 import { sessionQuery } from "@/api/auth/auth.api";
+import { useDesk } from "@/api/desk/desk";
+import { invalidateDeskQueries } from "@/api/desk/invalidate";
 import { ApiError } from "@/api/client";
 import type { Doctor } from "@/api/doctors/doctors.api";
 import {
@@ -15,9 +17,10 @@ import { Button } from "@/components/ui/button";
 import { Modal } from "@/components/ui/modal";
 import { allowedDeskModes } from "@/lib/desk-payment";
 import { getClinicToday } from "@/lib/dates";
+import { buildUpiPayUrl, readDeskUpiVpa, upiQrImageUrl, writeDeskUpiVpa } from "@/lib/upi-pay";
 import { cn } from "@/lib/utils";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { AlertCircle, MessageCircle } from "lucide-react";
+import { AlertCircle, CreditCard, Lock, MessageCircle, QrCode } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 
 function messageOf(error: unknown) {
@@ -38,6 +41,7 @@ export function WalkInModal({
   onCreated?: (card: QueueCard, doctorName: string) => void;
 }) {
   const queryClient = useQueryClient();
+  const { setDesk } = useDesk();
   const session = useQuery(sessionQuery);
   const clinic = session.data?.clinic;
   const country = clinic?.country || "IN";
@@ -73,6 +77,8 @@ export function WalkInModal({
   const [consultationFee, setConsultationFee] = useState(defaultFee);
   const [paymentStatus, setPaymentStatus] = useState<PaymentStatus>("paid");
   const [paymentMode, setPaymentMode] = useState<PaymentMode>("cash");
+  const [paymentConfirmed, setPaymentConfirmed] = useState(false);
+  const [upiVpa, setUpiVpa] = useState("");
   const [showVitals, setShowVitals] = useState(false);
   const [bpSystolic, setBpSystolic] = useState("");
   const [bpDiastolic, setBpDiastolic] = useState("");
@@ -81,18 +87,27 @@ export function WalkInModal({
   const [tempF, setTempF] = useState("");
   const [spo2, setSpo2] = useState("");
   const [error, setError] = useState("");
+  const clinicId = clinic?.id || "";
 
-  // Sync doctor when modal opens
+  // Reset payment / form gates only when the modal opens — not on doctors refetch mid-UPI.
   useEffect(() => {
-    if (open) {
-      if (activeDoctors.length === 1) {
-        setSelectedDoctorId(activeDoctors[0].id);
-      } else if (defaultDoctorId && activeDoctors.some((d: Doctor) => d.id === defaultDoctorId)) {
-        setSelectedDoctorId(defaultDoctorId);
-      } else if (activeDoctors.length > 0 && !activeDoctors.some((d: Doctor) => d.id === selectedDoctorId)) {
-        setSelectedDoctorId(activeDoctors[0].id);
-      }
-      setError("");
+    if (!open) return;
+    setError("");
+    setPaymentConfirmed(false);
+    setPaymentMode("cash");
+    setPaymentStatus("paid");
+    setUpiVpa(readDeskUpiVpa(clinicId));
+  }, [open, clinicId]);
+
+  // Keep selected doctor valid while the modal is open.
+  useEffect(() => {
+    if (!open) return;
+    if (activeDoctors.length === 1) {
+      setSelectedDoctorId(activeDoctors[0].id);
+    } else if (defaultDoctorId && activeDoctors.some((d: Doctor) => d.id === defaultDoctorId)) {
+      setSelectedDoctorId(defaultDoctorId);
+    } else if (activeDoctors.length > 0 && !activeDoctors.some((d: Doctor) => d.id === selectedDoctorId)) {
+      setSelectedDoctorId(activeDoctors[0].id);
     }
   }, [open, defaultDoctorId, activeDoctors, selectedDoctorId]);
 
@@ -186,13 +201,15 @@ export function WalkInModal({
         gender,
         age: age ? Number(age) : null,
         source: "walkin",
-        status: "waiting",
+        status: (res.status === "arrived" || res.status === "in_consultation" || res.status === "done" || res.status === "no_show" || res.status === "cancelled"
+          ? res.status
+          : "booked") as QueueCard["status"],
         phoneMasked: phone
           ? (country === "US"
               ? `+1 (•••) •••-${phone.slice(-4)}`
               : `+91 ${phone.slice(0, 2)}******${phone.slice(-2)}`)
           : null,
-        patientId: res.id,
+        patientId: res.patientId,
         position: waitingPatients.length + 1,
         waitLabel: priority === "emergency" ? "⚡ Emergency" : null,
         priority,
@@ -225,9 +242,10 @@ export function WalkInModal({
       setSpo2("");
       setError("");
       
-      await queryClient.invalidateQueries({ queryKey: ["queue"] });
+      if (selectedDoctorId) setDesk({ doctorId: selectedDoctorId, date: today });
+      await invalidateDeskQueries(queryClient);
       await queryClient.invalidateQueries({ queryKey: ["appointments"] });
-      
+
       onClose();
       if (onCreated) {
         onCreated(createdCard, currentDoctor?.name || "Doctor");
@@ -236,17 +254,77 @@ export function WalkInModal({
     onError: (reason) => setError(messageOf(reason)),
   });
 
+  const estWait = (waitingPatients.length + 1) * (currentDoctor?.avgConsultMinutes || 8);
+  const feeAmount = Number(consultationFee);
+  const digitalCollect =
+    paymentStatus === "paid" &&
+    Number.isFinite(feeAmount) &&
+    feeAmount > 0 &&
+    (paymentMode === "upi" || paymentMode === "card" || paymentMode === "zelle");
+  const upiPayUrl =
+    paymentMode === "upi"
+      ? buildUpiPayUrl({
+          vpa: upiVpa,
+          payeeName: clinic?.name || "Clinic",
+          amount: feeAmount,
+          note: `OPD Token ${nextTokenNo}`,
+        })
+      : null;
+  const canIssue = Boolean(selectedDoctorId) && (!digitalCollect || paymentConfirmed);
+
+  function selectPaymentMode(mode: PaymentMode) {
+    if (!deskModes.includes(mode)) {
+      if (mode === "card" || mode === "insurance") {
+        setError("Card collection needs the Enterprise plan. Use Cash or UPI, or mark payment Pending.");
+      } else if (mode === "upi" || mode === "zelle") {
+        setError(country === "US" ? "Zelle needs the Pro plan." : "UPI needs the Pro plan.");
+      } else {
+        setError("That payment mode is not on this clinic plan.");
+      }
+      return;
+    }
+    setError("");
+    setPaymentMode(mode);
+    setPaymentConfirmed(false);
+  }
+
   return (
     <Modal
       open={open}
-      title="Register Walk-in Patient"
-      description="Add walk-in patient with automated live queue coordination and WhatsApp ticket."
+      title="Register Walk-in"
+      description="Collect payment first for UPI or card, then issue the token."
       onClose={onClose}
       size="lg"
-      scrollable={false}
+      footer={
+        <div className="flex flex-col-reverse gap-2 sm:flex-row sm:items-center sm:justify-between">
+          <p className="text-center text-[11px] text-muted-foreground sm:text-left">
+            {digitalCollect && !paymentConfirmed
+              ? paymentMode === "upi"
+                ? "Scan UPI QR and confirm payment before issuing the token"
+                : "Confirm card payment at POS before issuing the token"
+              : `Token #${nextTokenNo} · Est. wait ~${estWait} mins`}
+          </p>
+          <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+            <Button type="button" variant="ghost" onClick={onClose} className="h-10 text-xs font-semibold">
+              Cancel
+            </Button>
+            <Button
+              type="submit"
+              form="walk-in-form"
+              disabled={mutation.isPending || !canIssue}
+              loading={mutation.isPending}
+              loadingText={`Issuing #${nextTokenNo}…`}
+              className="h-10 min-w-[11rem] px-5 text-xs font-semibold"
+            >
+              Issue Token #{nextTokenNo}
+            </Button>
+          </div>
+        </div>
+      }
     >
       <form
-        className="flex flex-col gap-3"
+        id="walk-in-form"
+        className="flex flex-col gap-4"
         onSubmit={(event) => {
           event.preventDefault();
           if (!firstName.trim()) {
@@ -257,7 +335,7 @@ export function WalkInModal({
             setError(
               country === "US"
                 ? "Please enter a valid 10-digit US mobile number"
-                : "Please enter a valid 10-digit WhatsApp mobile number"
+                : "Please enter a valid 10-digit WhatsApp mobile number",
             );
             return;
           }
@@ -265,82 +343,92 @@ export function WalkInModal({
             setError("Please select a doctor for this consultation");
             return;
           }
+          if (digitalCollect && !paymentConfirmed) {
+            setError(
+              paymentMode === "upi"
+                ? "Ask the patient to pay on the UPI QR, then tap Payment received."
+                : "Complete the card swipe on your POS, then tap Payment received.",
+            );
+            return;
+          }
+          if (paymentMode === "upi" && upiVpa.trim()) writeDeskUpiVpa(clinicId, upiVpa);
           setError("");
           mutation.mutate();
         }}
       >
-        {/* COMPACT DOCTOR & QUEUE ENGINE STRIP */}
-        <div className="max-md:flex-col max-md:items-stretch max-md:[&>div]:w-full max-md:[&>div:last-child]:justify-between max-md:[&_.text-right]:text-left [&_select]:w-full max-md:[&_select]:min-h-[42px] rounded-2xl border border-teal-500/30 bg-teal-500/10 p-2.5 flex flex-wrap items-center justify-between gap-2.5">
+        <section className="flex flex-col gap-3 rounded-2xl border border-teal-500/30 bg-teal-500/10 p-3 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex min-w-0 flex-1 items-center gap-2.5">
-            <div className="grid size-8 place-items-center rounded-xl bg-teal-600 text-white font-bold font-mono text-xs shadow-xs shrink-0">
+            <div className="grid size-9 shrink-0 place-items-center rounded-xl bg-teal-600 font-mono text-xs font-bold text-white">
               Dr
             </div>
             {activeDoctors.length <= 1 ? (
-              <div>
-                <div className="flex items-center gap-1.5">
-                  <span className="text-xs font-bold text-foreground">
-                    {currentDoctor?.name || "Dr. Mehta"}
+              <div className="min-w-0">
+                <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+                  <span className="truncate text-xs font-semibold text-foreground">
+                    {currentDoctor?.name || "Doctor"}
                   </span>
-                  <span className="rounded-md bg-teal-500/20 text-teal-900 dark:text-teal-200 px-1.5 py-0.5 text-[9px] font-bold">
-                    {currentDoctor?.roomNumber ? `Chamber ${currentDoctor.roomNumber}` : "Room 1"}
+                  <span className="rounded-md bg-teal-500/20 px-1.5 py-0.5 text-[10px] font-semibold text-teal-900 dark:text-teal-200">
+                    {currentDoctor?.roomNumber ? `Chamber ${currentDoctor.roomNumber}` : "OPD"}
                   </span>
                 </div>
-                <p className="text-[10px] text-muted-foreground">
+                <p className="truncate text-[11px] text-muted-foreground">
                   {currentDoctor?.specialty || "General OPD"} · ~{currentDoctor?.avgConsultMinutes || 8} min/patient
                 </p>
               </div>
             ) : (
-              <div className="min-w-0 flex-1">
-                <select
-                  value={selectedDoctorId}
-                  onChange={(e) => setSelectedDoctorId(e.target.value)}
-                  className="field h-8 text-xs bg-card font-bold text-foreground cursor-pointer"
-                  aria-label="Select Doctor for Walk-in"
-                >
-                  {activeDoctors.map((doc: Doctor) => (
-                    <option key={doc.id} value={doc.id}>
-                      {doc.name} — {doc.specialty || "OPD"} {doc.roomNumber ? `(Chamber ${doc.roomNumber})` : ""}
-                    </option>
-                  ))}
-                </select>
-              </div>
+              <select
+                value={selectedDoctorId}
+                onChange={(e) => setSelectedDoctorId(e.target.value)}
+                className="field h-10 min-w-0 flex-1 text-xs font-semibold text-foreground"
+                aria-label="Select doctor for walk-in"
+              >
+                {activeDoctors.map((doc: Doctor) => (
+                  <option key={doc.id} value={doc.id}>
+                    {doc.name} — {doc.specialty || "OPD"}
+                    {doc.roomNumber ? ` (${doc.roomNumber})` : ""}
+                  </option>
+                ))}
+              </select>
             )}
           </div>
 
-          <div className="flex items-center gap-3 shrink-0">
-            <div className="text-right text-[11px]">
+          <div className="flex items-center justify-between gap-3 sm:justify-end">
+            <div className="min-w-0 text-[11px] sm:text-right">
               <p className="text-muted-foreground">
-                In Chamber: <span className="font-bold text-foreground font-mono">{nowServing ? `#${nowServing.tokenNo}` : "None"}</span> · Waiting: <span className="font-bold text-foreground font-mono">{waitingPatients.length}</span>
+                In room{" "}
+                <span className="font-mono font-semibold text-foreground">
+                  {nowServing ? `#${nowServing.tokenNo}` : "None"}
+                </span>
+                {" · "}
+                Waiting{" "}
+                <span className="font-mono font-semibold text-foreground">{waitingPatients.length}</span>
               </p>
-              <p className="text-[10px] text-teal-800/90 dark:text-teal-300 font-medium">
-                Est. wait ~{(waitingPatients.length + 1) * (currentDoctor?.avgConsultMinutes || 8)} mins · No conflict
-              </p>
+              <p className="font-medium text-teal-800/90 dark:text-teal-300">Est. wait ~{estWait} mins</p>
             </div>
-
-            <div className="rounded-xl bg-teal-600 text-white px-3 py-1.5 text-center shadow-xs">
-              <p className="text-[9px] uppercase tracking-wider font-semibold opacity-85">Token</p>
-              <p className="text-base font-black font-mono leading-none">#{nextTokenNo}</p>
+            <div className="shrink-0 rounded-xl bg-teal-600 px-3 py-1.5 text-center text-white shadow-xs">
+              <p className="text-[9px] font-semibold uppercase tracking-wider opacity-85">Token</p>
+              <p className="font-mono text-base font-black leading-none">#{nextTokenNo}</p>
             </div>
           </div>
-        </div>
+        </section>
 
-        {/* DUPLICATE PATIENT WARNING */}
-        {duplicateWaiting && (
-          <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-2 text-xs text-amber-800 dark:text-amber-300 flex items-center gap-2">
-            <AlertCircle className="size-4 shrink-0 text-amber-600" />
+        {duplicateWaiting ? (
+          <div className="flex items-start gap-2 rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-amber-800 dark:text-amber-300">
+            <AlertCircle className="mt-0.5 size-4 shrink-0 text-amber-600" />
             <span>
-              <strong>Duplicate Notice:</strong> Phone matching {cleanPhone.slice(-4)} is already in queue with <strong>Token #{duplicateWaiting.tokenNo}</strong> ({duplicateWaiting.patientName}).
+              Phone ending {cleanPhone.slice(-4)} is already waiting as Token #{duplicateWaiting.tokenNo} (
+              {duplicateWaiting.patientName}).
             </span>
           </div>
-        )}
+        ) : null}
 
-        {/* PATIENT DETAILS FORM */}
-        <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-          {/* Row 1: First Name & Last Name */}
+        <section className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <p className="text-xs font-semibold text-foreground sm:col-span-2">Patient details</p>
+
           <label className="label">
-            First Name *
+            First name *
             <input
-              className="field h-9 text-xs"
+              className="field h-10 text-xs"
               placeholder="e.g. Rahul"
               value={firstName}
               onChange={(event) => setFirstName(event.target.value)}
@@ -349,18 +437,17 @@ export function WalkInModal({
           </label>
 
           <label className="label">
-            Last Name
+            Last name
             <input
-              className="field h-9 text-xs"
+              className="field h-10 text-xs"
               placeholder="e.g. Sharma"
               value={lastName}
               onChange={(event) => setLastName(event.target.value)}
             />
           </label>
 
-          {/* Row 2: Gender & Age */}
           <div>
-            <span className="label mb-1 block">Patient Gender *</span>
+            <span className="label mb-1.5 block">Gender *</span>
             <div className="grid grid-cols-3 gap-1.5">
               {(["male", "female", "other"] as const).map((g) => {
                 const isSelected = gender === g;
@@ -368,15 +455,16 @@ export function WalkInModal({
                   <button
                     key={g}
                     type="button"
-                    aria-pressed={gender === g} onClick={() => setGender(g)}
+                    aria-pressed={isSelected}
+                    onClick={() => setGender(g)}
                     className={cn(
-                      "flex items-center justify-center gap-1 rounded-xl border py-1.5 text-xs font-semibold capitalize transition-all cursor-pointer",
+                      "h-10 rounded-xl border text-xs font-semibold capitalize transition-colors",
                       isSelected
-                        ? "border-primary bg-primary/10 text-primary shadow-2xs ring-1 ring-primary"
-                        : "border-border/70 bg-card/60 text-muted-foreground hover:bg-card hover:text-foreground",
+                        ? "border-primary bg-primary/10 text-primary ring-1 ring-primary"
+                        : "border-border/70 bg-card text-muted-foreground hover:bg-muted hover:text-foreground",
                     )}
                   >
-                    <span>{g === "male" ? "👨 Male" : g === "female" ? "👩 Female" : "🧑 Other"}</span>
+                    {g}
                   </button>
                 );
               })}
@@ -384,9 +472,9 @@ export function WalkInModal({
           </div>
 
           <label className="label">
-            Patient Age (Years) *
+            Age (years) *
             <input
-              className="field h-9 text-xs"
+              className="field h-10 text-xs"
               placeholder="e.g. 28"
               type="number"
               min={1}
@@ -397,18 +485,17 @@ export function WalkInModal({
             />
           </label>
 
-          {/* Row 3: Mobile & Consent */}
           <label className="label">
-            <span className="flex items-center gap-1">
+            <span className="flex items-center gap-1.5">
               <MessageCircle className="size-3 text-emerald-600 dark:text-emerald-400" />
-              {country === "US" ? "Mobile Phone (10 digits) *" : "WhatsApp Mobile (10 digits) *"}
+              {country === "US" ? "Mobile (10 digits) *" : "WhatsApp (10 digits) *"}
             </span>
             <div className="relative">
-              <span className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-xs font-semibold text-muted-foreground">
+              <span className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 font-mono text-xs font-semibold text-muted-foreground">
                 {phoneCountryCode}
               </span>
               <input
-                className="field h-9 text-xs pl-11 font-mono"
+                className="field h-10 pl-11 font-mono text-xs"
                 placeholder={country === "US" ? "5552345678" : "9876543210"}
                 maxLength={10}
                 value={phone}
@@ -418,48 +505,43 @@ export function WalkInModal({
             </div>
           </label>
 
-          <label className="flex items-center gap-2.5 rounded-xl border border-emerald-500/20 bg-emerald-500/5 p-2 text-xs cursor-pointer self-end h-9">
+          <label className="flex h-10 cursor-pointer items-center gap-2.5 self-end rounded-xl border border-emerald-500/20 bg-emerald-500/5 px-3 text-xs">
             <input
-              className="size-4 rounded border-border text-primary focus:ring-primary"
+              className="size-4 shrink-0 rounded border-border text-primary focus:ring-primary"
               type="checkbox"
               checked={consent}
               onChange={(event) => setConsent(event.target.checked)}
             />
-            <span className="font-semibold text-foreground text-[11px] truncate flex items-center gap-1">
-              <MessageCircle className="size-3 text-emerald-600 shrink-0" />
-              Send live queue ticket via WhatsApp
-            </span>
+            <span className="min-w-0 truncate font-semibold text-foreground">Send WhatsApp ticket</span>
           </label>
 
           {age && Number(age) < 18 ? (
             <label className="label sm:col-span-2">
-              Parent or Guardian Name (required under 18)
+              Parent or guardian (required under 18)
               <input
-                className="field h-9 text-xs"
-                placeholder="Parent or Guardian"
+                className="field h-10 text-xs"
+                placeholder="Parent or guardian name"
                 value={guardianName}
                 onChange={(event) => setGuardianName(event.target.value)}
                 required
               />
             </label>
           ) : null}
-        </div>
+        </section>
 
-        {/* OPD CLINICAL PRIORITY & CONSULTATION BILLING */}
-        <div className="rounded-2xl border border-border/80 bg-muted/20 p-3 space-y-3">
-          <div className="flex flex-wrap items-center justify-between gap-2">
+        <section className="flex flex-col gap-3 rounded-2xl border border-border/80 bg-muted/15 p-3.5">
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
             <div>
-              <p className="text-xs font-bold text-foreground">OPD Priority & Fee Collection</p>
-              <p className="text-[10px] text-muted-foreground">Set emergency status and collect consultation charge</p>
+              <p className="text-xs font-semibold text-foreground">Priority & fee</p>
+              <p className="text-[11px] text-muted-foreground">Mark emergency and collect the consult charge</p>
             </div>
-            
-            {/* Priority Selector */}
-            <div className="flex items-center gap-1 bg-card p-1 rounded-xl border border-border/70">
+            <div className="flex w-full items-center gap-1 rounded-xl border border-border/70 bg-card p-1 sm:w-auto">
               <button
                 type="button"
-                aria-pressed={priority === "normal"} onClick={() => setPriority("normal")}
+                aria-pressed={priority === "normal"}
+                onClick={() => setPriority("normal")}
                 className={cn(
-                  "px-2.5 py-1 text-xs font-bold rounded-lg transition-all cursor-pointer",
+                  "h-8 flex-1 rounded-lg px-3 text-xs font-semibold transition-colors sm:flex-none",
                   priority === "normal"
                     ? "bg-muted text-foreground shadow-2xs"
                     : "text-muted-foreground hover:text-foreground",
@@ -469,50 +551,55 @@ export function WalkInModal({
               </button>
               <button
                 type="button"
-                aria-pressed={priority === "emergency"} onClick={() => setPriority("emergency")}
+                aria-pressed={priority === "emergency"}
+                onClick={() => setPriority("emergency")}
                 className={cn(
-                  "px-2.5 py-1 text-xs font-bold rounded-lg transition-all cursor-pointer flex items-center gap-1",
+                  "h-8 flex-1 rounded-lg px-3 text-xs font-semibold transition-colors sm:flex-none",
                   priority === "emergency"
                     ? "bg-rose-500 text-white shadow-2xs"
                     : "text-rose-600 hover:text-rose-700 dark:text-rose-400",
                 )}
               >
-                <span>⚡</span> Emergency
+                Emergency
               </button>
             </div>
           </div>
 
-          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-            {/* Consultation Fee */}
-            <div>
-              <span className="label mb-1 block">Consultation Fee ({currencySymbol})</span>
-              <div className="flex items-center gap-1.5">
-                <div className="relative flex-1">
-                  <span className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-xs font-bold text-muted-foreground">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div className="min-w-0">
+              <span className="label mb-1.5 block">Consultation fee ({currencySymbol})</span>
+              <div className="flex flex-col gap-2">
+                <div className="relative">
+                  <span className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-xs font-bold text-muted-foreground">
                     {currencySymbol}
                   </span>
                   <input
-                    className="field h-8 text-xs pl-7 font-mono font-bold"
+                    className="field h-10 pl-7 font-mono text-xs font-semibold"
                     type="number"
                     min={0}
-                    aria-label="Consultation fee" value={consultationFee}
-                    onChange={(e) => setConsultationFee(e.target.value)}
+                    aria-label="Consultation fee"
+                    value={consultationFee}
+                    onChange={(e) => {
+                      setConsultationFee(e.target.value);
+                      setPaymentConfirmed(false);
+                    }}
                   />
                 </div>
-                <div className="flex items-center gap-1">
+                <div className="flex flex-wrap gap-1.5">
                   {(country === "US" ? ["0", "30", "50", "100"] : ["0", "300", "500", "800"]).map((amt) => (
                     <button
                       key={amt}
                       type="button"
                       onClick={() => {
                         setConsultationFee(amt);
+                        setPaymentConfirmed(false);
                         if (amt === "0") setPaymentStatus("free");
                       }}
                       className={cn(
-                        "px-1.5 py-1 text-[10px] font-bold rounded-md border transition-all cursor-pointer",
+                        "h-8 rounded-lg border px-2.5 text-[11px] font-semibold transition-colors",
                         consultationFee === amt
                           ? "border-primary bg-primary text-primary-foreground"
-                          : "border-border/70 bg-card hover:bg-muted text-muted-foreground",
+                          : "border-border/70 bg-card text-muted-foreground hover:bg-muted hover:text-foreground",
                       )}
                     >
                       {amt === "0" ? "Free" : `${currencySymbol}${amt}`}
@@ -522,30 +609,35 @@ export function WalkInModal({
               </div>
             </div>
 
-            {/* Payment Status & Mode */}
-            <div>
-              <span className="label mb-1 block">Payment Status</span>
-              <div className="flex items-center gap-1.5">
+            <div className="min-w-0">
+              <span className="label mb-1.5 block">Payment</span>
+              <div className="flex flex-col gap-2">
                 <select
-                  aria-label="Payment status" value={paymentStatus}
-                  onChange={(e) => setPaymentStatus(e.target.value as PaymentStatus)}
-                  className="field h-8 text-xs bg-card font-semibold text-foreground cursor-pointer flex-1"
+                  aria-label="Payment status"
+                  value={paymentStatus}
+                  onChange={(e) => {
+                    const next = e.target.value as PaymentStatus;
+                    setPaymentStatus(next);
+                    setPaymentConfirmed(false);
+                    if (next === "free") setConsultationFee("0");
+                  }}
+                  className="field h-10 text-xs font-semibold text-foreground"
                 >
-                  <option value="paid">✅ Paid (Collected)</option>
-                  <option value="pending">⏳ Pending (Pay later)</option>
-                  <option value="free">🎁 Complimentary (Free)</option>
+                  <option value="paid">Paid (collected)</option>
+                  <option value="pending">Pending (pay later)</option>
+                  <option value="free">Complimentary (free)</option>
                 </select>
 
-                {paymentStatus === "paid" && (
-                  <div className="flex items-center gap-1 bg-card p-0.5 rounded-lg border border-border/70">
+                {paymentStatus === "paid" ? (
+                  <div className="grid grid-cols-3 gap-1.5">
                     <button
                       type="button"
-                      onClick={() => setPaymentMode("cash")}
+                      onClick={() => selectPaymentMode("cash")}
                       className={cn(
-                        "px-2 py-1 text-[11px] font-bold rounded-md transition-all cursor-pointer",
+                        "h-9 rounded-lg border text-[11px] font-semibold transition-colors",
                         paymentMode === "cash"
-                          ? "bg-emerald-600 text-white"
-                          : "text-muted-foreground hover:text-foreground",
+                          ? "border-emerald-600 bg-emerald-600 text-white"
+                          : "border-border/70 bg-card text-muted-foreground hover:bg-muted hover:text-foreground",
                       )}
                     >
                       Cash
@@ -554,138 +646,268 @@ export function WalkInModal({
                       <>
                         <button
                           type="button"
-                          disabled={!deskModes.includes("zelle")}
-                          title={!deskModes.includes("zelle") ? "Zelle is on Pro" : "Zelle"}
-                          onClick={() => setPaymentMode("zelle")}
+                          title={deskModes.includes("zelle") ? "Zelle" : "Zelle needs Pro"}
+                          onClick={() => selectPaymentMode("zelle")}
                           className={cn(
-                            "px-2 py-1 text-[11px] font-bold rounded-md transition-all",
-                            !deskModes.includes("zelle")
-                              ? "cursor-not-allowed text-muted-foreground/50"
-                              : "cursor-pointer",
+                            "relative h-9 rounded-lg border text-[11px] font-semibold transition-colors",
+                            !deskModes.includes("zelle") && "border-dashed text-muted-foreground/70",
                             paymentMode === "zelle"
-                              ? "bg-purple-600 text-white"
-                              : "text-muted-foreground hover:text-foreground",
+                              ? "border-purple-600 bg-purple-600 text-white"
+                              : "border-border/70 bg-card text-muted-foreground hover:bg-muted hover:text-foreground",
                           )}
                         >
-                          Zelle
+                          {!deskModes.includes("zelle") ? (
+                            <span className="inline-flex items-center gap-1">
+                              <Lock className="size-3" /> Zelle
+                            </span>
+                          ) : (
+                            "Zelle"
+                          )}
                         </button>
                         <button
                           type="button"
-                          disabled={!deskModes.includes("card")}
-                          title={!deskModes.includes("card") ? "Card is on Enterprise" : "Card"}
-                          onClick={() => setPaymentMode("card")}
+                          title={deskModes.includes("card") ? "Card / POS" : "Card needs Enterprise"}
+                          onClick={() => selectPaymentMode("card")}
                           className={cn(
-                            "px-2 py-1 text-[11px] font-bold rounded-md transition-all",
-                            !deskModes.includes("card")
-                              ? "cursor-not-allowed text-muted-foreground/50"
-                              : "cursor-pointer",
+                            "relative h-9 rounded-lg border text-[11px] font-semibold transition-colors",
+                            !deskModes.includes("card") && "border-dashed text-muted-foreground/70",
                             paymentMode === "card"
-                              ? "bg-indigo-600 text-white"
-                              : "text-muted-foreground hover:text-foreground",
+                              ? "border-indigo-600 bg-indigo-600 text-white"
+                              : "border-border/70 bg-card text-muted-foreground hover:bg-muted hover:text-foreground",
                           )}
                         >
-                          Card
+                          {!deskModes.includes("card") ? (
+                            <span className="inline-flex items-center gap-1">
+                              <Lock className="size-3" /> Card
+                            </span>
+                          ) : (
+                            "Card"
+                          )}
                         </button>
                         <button
                           type="button"
-                          disabled={!deskModes.includes("insurance")}
-                          title={!deskModes.includes("insurance") ? "Insurance is on Enterprise" : "Insurance"}
-                          onClick={() => setPaymentMode("insurance")}
+                          title={deskModes.includes("insurance") ? "Insurance" : "Insurance needs Enterprise"}
+                          onClick={() => selectPaymentMode("insurance")}
                           className={cn(
-                            "px-2 py-1 text-[11px] font-bold rounded-md transition-all",
-                            !deskModes.includes("insurance")
-                              ? "cursor-not-allowed text-muted-foreground/50"
-                              : "cursor-pointer",
+                            "col-span-3 relative h-9 rounded-lg border text-[11px] font-semibold transition-colors",
+                            !deskModes.includes("insurance") && "border-dashed text-muted-foreground/70",
                             paymentMode === "insurance"
-                              ? "bg-sky-600 text-white"
-                              : "text-muted-foreground hover:text-foreground",
+                              ? "border-sky-600 bg-sky-600 text-white"
+                              : "border-border/70 bg-card text-muted-foreground hover:bg-muted hover:text-foreground",
                           )}
                         >
-                          Insurance
+                          {!deskModes.includes("insurance") ? (
+                            <span className="inline-flex items-center gap-1">
+                              <Lock className="size-3" /> Insurance · Enterprise
+                            </span>
+                          ) : (
+                            "Insurance"
+                          )}
                         </button>
                       </>
                     ) : (
                       <>
                         <button
                           type="button"
-                          disabled={!deskModes.includes("upi")}
-                          title={!deskModes.includes("upi") ? "UPI is on Pro" : "UPI"}
-                          onClick={() => setPaymentMode("upi")}
+                          title={deskModes.includes("upi") ? "UPI QR" : "UPI needs Pro"}
+                          onClick={() => selectPaymentMode("upi")}
                           className={cn(
-                            "px-2 py-1 text-[11px] font-bold rounded-md transition-all",
-                            !deskModes.includes("upi")
-                              ? "cursor-not-allowed text-muted-foreground/50"
-                              : "cursor-pointer",
+                            "relative h-9 rounded-lg border text-[11px] font-semibold transition-colors",
+                            !deskModes.includes("upi") && "border-dashed text-muted-foreground/70",
                             paymentMode === "upi"
-                              ? "bg-violet-600 text-white"
-                              : "text-muted-foreground hover:text-foreground",
+                              ? "border-violet-600 bg-violet-600 text-white"
+                              : "border-border/70 bg-card text-muted-foreground hover:bg-muted hover:text-foreground",
                           )}
                         >
-                          UPI
+                          {!deskModes.includes("upi") ? (
+                            <span className="inline-flex items-center gap-1">
+                              <Lock className="size-3" /> UPI
+                            </span>
+                          ) : (
+                            "UPI"
+                          )}
                         </button>
                         <button
                           type="button"
-                          disabled={!deskModes.includes("card")}
-                          title={!deskModes.includes("card") ? "Card is on Enterprise" : "Card"}
-                          onClick={() => setPaymentMode("card")}
+                          title={deskModes.includes("card") ? "Card / POS" : "Card needs Enterprise"}
+                          onClick={() => selectPaymentMode("card")}
                           className={cn(
-                            "px-2 py-1 text-[11px] font-bold rounded-md transition-all",
-                            !deskModes.includes("card")
-                              ? "cursor-not-allowed text-muted-foreground/50"
-                              : "cursor-pointer",
+                            "relative h-9 rounded-lg border text-[11px] font-semibold transition-colors",
+                            !deskModes.includes("card") && "border-dashed text-muted-foreground/70",
                             paymentMode === "card"
-                              ? "bg-indigo-600 text-white"
-                              : "text-muted-foreground hover:text-foreground",
+                              ? "border-indigo-600 bg-indigo-600 text-white"
+                              : "border-border/70 bg-card text-muted-foreground hover:bg-muted hover:text-foreground",
                           )}
                         >
-                          Card
+                          {!deskModes.includes("card") ? (
+                            <span className="inline-flex items-center gap-1">
+                              <Lock className="size-3" /> Card
+                            </span>
+                          ) : (
+                            "Card"
+                          )}
                         </button>
                       </>
                     )}
                   </div>
+                ) : null}
+              </div>
+            </div>
+          </div>
+
+          {paymentStatus === "paid" && paymentMode === "upi" && deskModes.includes("upi") ? (
+            <div className="mt-3 rounded-xl border border-violet-500/30 bg-violet-500/5 p-3.5">
+              <div className="flex items-start gap-2">
+                <QrCode className="mt-0.5 size-4 shrink-0 text-violet-600" />
+                <div className="min-w-0 flex-1">
+                  <p className="text-xs font-semibold text-foreground">UPI payment QR</p>
+                  <p className="mt-0.5 text-[11px] text-muted-foreground">
+                    Patient scans and pays {currencySymbol}
+                    {Number.isFinite(feeAmount) ? feeAmount : 0}. Token opens only after you confirm.
+                  </p>
+                </div>
+              </div>
+
+              <label className="label mt-3">
+                Clinic UPI ID
+                <input
+                  className="field h-10 font-mono text-xs"
+                  placeholder="clinicname@upi"
+                  value={upiVpa}
+                  onChange={(e) => {
+                    setUpiVpa(e.target.value);
+                    setPaymentConfirmed(false);
+                  }}
+                />
+              </label>
+
+              <div className="mt-3 flex flex-col items-center gap-3 sm:flex-row sm:items-start">
+                {upiPayUrl ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={upiQrImageUrl(upiPayUrl)}
+                    alt="UPI payment QR"
+                    className="size-40 rounded-xl border border-border bg-white p-2 shadow-xs"
+                  />
+                ) : (
+                  <div className="flex size-40 flex-col items-center justify-center rounded-xl border border-dashed border-border bg-muted/30 p-3 text-center">
+                    <QrCode className="size-8 text-muted-foreground" />
+                    <p className="mt-2 text-[11px] text-muted-foreground">Enter a valid UPI ID to show the QR</p>
+                  </div>
                 )}
+                <div className="min-w-0 flex-1 space-y-2 text-xs">
+                  <p className="rounded-lg bg-card px-3 py-2 font-mono text-sm font-semibold tabular-nums text-foreground">
+                    {currencySymbol}
+                    {Number.isFinite(feeAmount) ? feeAmount.toFixed(2) : "0.00"}
+                  </p>
+                  <p className="text-muted-foreground">
+                    After the UPI app shows success, tap Payment received. The OPD slip opens only then.
+                  </p>
+                  <Button
+                    type="button"
+                    disabled={!upiPayUrl || paymentConfirmed}
+                    onClick={() => {
+                      if (!upiPayUrl) {
+                        setError("Enter a valid clinic UPI ID (example: clinic@oksbi) to generate the QR.");
+                        return;
+                      }
+                      writeDeskUpiVpa(clinicId, upiVpa);
+                      setPaymentConfirmed(true);
+                      setError("");
+                    }}
+                    className="h-10 w-full text-xs font-semibold sm:w-auto"
+                  >
+                    {paymentConfirmed ? "Payment received" : "Payment received — unlock token"}
+                  </Button>
+                </div>
               </div>
             </div>
-          </div>
-        </div>
+          ) : null}
 
-        {/* QUICK NURSE VITALS TRIAGE (EXPANDABLE) */}
-        <div className="rounded-2xl border border-border/80 bg-card p-2.5">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <span className="text-sm">🩺</span>
-              <div>
-                <p className="text-xs font-bold text-foreground">Nurse Vitals Triage</p>
-                <p className="text-[10px] text-muted-foreground">Optional: BP, Pulse, Weight & Temp before chamber entry</p>
+          {paymentStatus === "paid" && paymentMode === "card" && deskModes.includes("card") ? (
+            <div className="mt-3 rounded-xl border border-indigo-500/30 bg-indigo-500/5 p-3.5">
+              <div className="flex items-start gap-2">
+                <CreditCard className="mt-0.5 size-4 shrink-0 text-indigo-600" />
+                <div className="min-w-0 flex-1">
+                  <p className="text-xs font-semibold text-foreground">Card / POS collection</p>
+                  <p className="mt-0.5 text-[11px] text-muted-foreground">
+                    Charge {currencySymbol}
+                    {Number.isFinite(feeAmount) ? feeAmount : 0} on your card machine, then confirm below.
+                  </p>
+                </div>
               </div>
+              <Button
+                type="button"
+                disabled={paymentConfirmed}
+                onClick={() => {
+                  setPaymentConfirmed(true);
+                  setError("");
+                }}
+                className="mt-3 h-10 w-full text-xs font-semibold sm:w-auto"
+              >
+                {paymentConfirmed ? "Card payment received" : "Payment received — unlock token"}
+              </Button>
             </div>
-            <button
+          ) : null}
+
+          {paymentStatus === "paid" && paymentMode === "zelle" && deskModes.includes("zelle") ? (
+            <div className="mt-3 rounded-xl border border-purple-500/30 bg-purple-500/5 p-3.5">
+              <p className="text-xs font-semibold text-foreground">Zelle collection</p>
+              <p className="mt-0.5 text-[11px] text-muted-foreground">
+                Confirm the Zelle transfer of {currencySymbol}
+                {Number.isFinite(feeAmount) ? feeAmount : 0} before issuing the token.
+              </p>
+              <Button
+                type="button"
+                disabled={paymentConfirmed}
+                onClick={() => {
+                  setPaymentConfirmed(true);
+                  setError("");
+                }}
+                className="mt-3 h-10 w-full text-xs font-semibold sm:w-auto"
+              >
+                {paymentConfirmed ? "Zelle received" : "Payment received — unlock token"}
+              </Button>
+            </div>
+          ) : null}
+        </section>
+
+        <section className="rounded-2xl border border-border/80 bg-card p-3.5">
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+            <div className="min-w-0">
+              <p className="text-xs font-semibold text-foreground">Nurse vitals</p>
+              <p className="text-[11px] text-muted-foreground">Optional BP, pulse, weight, and temperature</p>
+            </div>
+            <Button
               type="button"
+              variant="ghost"
               onClick={() => setShowVitals(!showVitals)}
-              className="text-xs font-bold text-primary hover:underline cursor-pointer"
+              className="h-9 shrink-0 justify-start px-0 text-xs font-semibold text-primary hover:bg-transparent sm:justify-center sm:px-3"
             >
-              {showVitals ? "− Hide Vitals" : "+ Record Vitals Now"}
-            </button>
+              {showVitals ? "Hide vitals" : "+ Record vitals"}
+            </Button>
           </div>
 
-          {showVitals && (
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-2.5 mt-2 border-t border-border/50">
+          {showVitals ? (
+            <div className="mt-3 grid grid-cols-1 gap-3 border-t border-border/50 pt-3 sm:grid-cols-2 lg:grid-cols-4">
               <label className="label">
-                BP (Systolic / Diastolic)
-                <div className="flex items-center gap-1">
+                BP (sys / dia)
+                <div className="flex items-center gap-1.5">
                   <input
-                    className="field h-8 text-xs text-center font-mono"
+                    className="field h-10 text-center font-mono text-xs"
                     placeholder="120"
                     type="number"
-                    aria-label="Systolic blood pressure" value={bpSystolic}
+                    aria-label="Systolic blood pressure"
+                    value={bpSystolic}
                     onChange={(e) => setBpSystolic(e.target.value)}
                   />
-                  <span className="text-muted-foreground font-bold">/</span>
+                  <span className="font-bold text-muted-foreground">/</span>
                   <input
-                    className="field h-8 text-xs text-center font-mono"
+                    className="field h-10 text-center font-mono text-xs"
                     placeholder="80"
                     type="number"
-                    aria-label="Diastolic blood pressure" value={bpDiastolic}
+                    aria-label="Diastolic blood pressure"
+                    value={bpDiastolic}
                     onChange={(e) => setBpDiastolic(e.target.value)}
                   />
                 </div>
@@ -694,10 +916,11 @@ export function WalkInModal({
               <label className="label">
                 Pulse (bpm)
                 <input
-                  className="field h-8 text-xs text-center font-mono"
+                  className="field h-10 text-center font-mono text-xs"
                   placeholder="72"
                   type="number"
-                  aria-label="Pulse" value={pulse}
+                  aria-label="Pulse"
+                  value={pulse}
                   onChange={(e) => setPulse(e.target.value)}
                 />
               </label>
@@ -705,11 +928,12 @@ export function WalkInModal({
               <label className="label">
                 Weight (kg)
                 <input
-                  className="field h-8 text-xs text-center font-mono"
+                  className="field h-10 text-center font-mono text-xs"
                   placeholder="65"
                   type="number"
                   step="0.1"
-                  aria-label="Weight in kilograms" value={weightKg}
+                  aria-label="Weight in kilograms"
+                  value={weightKg}
                   onChange={(e) => setWeightKg(e.target.value)}
                 />
               </label>
@@ -717,39 +941,20 @@ export function WalkInModal({
               <label className="label">
                 Temp (°F)
                 <input
-                  className="field h-8 text-xs text-center font-mono"
+                  className="field h-10 text-center font-mono text-xs"
                   placeholder="98.6"
                   type="number"
                   step="0.1"
-                  aria-label="Temperature in Fahrenheit" value={tempF}
+                  aria-label="Temperature in Fahrenheit"
+                  value={tempF}
                   onChange={(e) => setTempF(e.target.value)}
                 />
               </label>
             </div>
-          )}
-        </div>
+          ) : null}
+        </section>
 
         {error ? <p className="text-xs font-medium text-destructive">{error}</p> : null}
-
-        <div className="flex flex-col gap-2 sm:flex-row sm:justify-end border-t border-border/50 pt-2.5">
-          <Button className="action w-full sm:w-fit h-9 text-xs" type="button" variant="ghost" onClick={onClose}>
-            Cancel
-          </Button>
-          <Button
-            className="action w-full sm:w-fit h-9 text-xs font-semibold bg-primary hover:bg-primary/90 text-primary-foreground shadow-sm cursor-pointer"
-            type="submit"
-            disabled={mutation.isPending || !selectedDoctorId}
-          >
-            {mutation.isPending ? (
-              <span className="flex items-center gap-2">
-                <span className="size-3 animate-spin rounded-full border-2 border-white border-t-transparent" />
-                Issuing Token #{nextTokenNo}…
-              </span>
-            ) : (
-              `Issue Token #${nextTokenNo} & Add to Queue`
-            )}
-          </Button>
-        </div>
       </form>
     </Modal>
   );
