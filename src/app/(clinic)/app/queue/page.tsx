@@ -3,6 +3,11 @@ import { QueuePageSkeleton } from "@/components/ui/modern-loader";
 import { QueueScreen } from "@/features/queue/queue-screen";
 import { ROUTE_ROLES } from "@/lib/roles";
 import { Suspense } from "react";
+import type { Metadata } from "next";
+
+export const metadata: Metadata = {
+  title: "Queue",
+};
 
 export const instant = false;
 

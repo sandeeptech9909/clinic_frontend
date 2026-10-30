@@ -174,10 +174,13 @@ export function ClinicNav({ open, onClose }: { open: boolean; onClose: () => voi
           {visible.map((link) => {
             const active = link.href === "/app" ? pathname === "/app" : pathname === link.href || pathname.startsWith(`${link.href}/`);
             const Icon = link.icon;
+            // Partial Prefetching: default Link prefetches the App Shell.
+            // Live desk routes stay on default (no prefetch={true}) so uncached queue/inbox stream fresh.
             return (
               <Link
                 key={link.href}
                 href={link.href}
+                prefetch={link.href === "/app" || link.href === "/app/settings" || link.href === "/app/doctors" ? true : undefined}
                 aria-current={active ? "page" : undefined}
                 title={link.label}
                 className={cn(

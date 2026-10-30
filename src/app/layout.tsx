@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Fraunces, Geist, Geist_Mono } from "next/font/google";
 import type { ReactNode } from "react";
 import { Providers } from "./providers";
@@ -20,9 +20,22 @@ const fraunces = Fraunces({
 });
 
 export const metadata: Metadata = {
-  title: "ClinicTurn | Clinic Workspace",
-  icons: { icon: "/brand/clinicturn-mark.svg" },
+  metadataBase: new URL(process.env.NEXT_PUBLIC_CLINIC_URL ?? "https://app.clinicturn.com"),
+  title: {
+    default: "ClinicTurn | Clinic Workspace",
+    template: "%s · ClinicTurn",
+  },
   description: "WhatsApp-first appointment queue for small clinics.",
+  icons: { icon: "/brand/clinicturn-mark.svg" },
+  applicationName: "ClinicTurn",
+  robots: { index: false, follow: false },
+};
+
+export const viewport: Viewport = {
+  themeColor: "#0f766e",
+  width: "device-width",
+  initialScale: 1,
+  viewportFit: "cover",
 };
 
 export default function RootLayout({ children }: { children: ReactNode }) {

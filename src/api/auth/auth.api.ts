@@ -127,6 +127,7 @@ export type Session = z.infer<typeof sessionSchema>;
 export const sessionQuery = queryOptions({
   queryKey: ["session"],
   retry: false,
+  staleTime: 5 * 60_000,
   queryFn: async () => {
     if (!getToken()) throw new Error("Sign in");
     return apiRequest({ url: "/auth/me" }, sessionSchema);

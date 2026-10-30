@@ -3,6 +3,11 @@ import { ModernPageLoader } from "@/components/ui/modern-loader";
 import { AppointmentsScreen } from "@/features/appointments/appointments-screen";
 import { ROUTE_ROLES } from "@/lib/roles";
 import { Suspense } from "react";
+import type { Metadata } from "next";
+
+export const metadata: Metadata = {
+  title: "Appointments",
+};
 
 export default function AppointmentsPage() {
   return (

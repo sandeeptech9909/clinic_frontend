@@ -39,7 +39,7 @@ export function VerifyEmailForm() {
     },
     onSuccess: async (result) => {
       setToken(result.token);
-      await queryClient.invalidateQueries({ queryKey: sessionQuery.queryKey });
+      await queryClient.fetchQuery(sessionQuery);
       router.replace("/app");
     },
     onError: (reason) => setError(reason instanceof ApiError ? reason.message : "Could not verify that email."),

@@ -1,5 +1,10 @@
 import { ResetPasswordForm } from "@/features/auth/reset-password-form";
 import { Suspense } from "react";
+import type { Metadata } from "next";
+
+export const metadata: Metadata = {
+  title: "Reset password",
+};
 
 export default function ResetPasswordPage() {
   return (

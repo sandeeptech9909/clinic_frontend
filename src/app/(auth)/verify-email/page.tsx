@@ -1,5 +1,10 @@
 import { VerifyEmailForm } from "@/features/auth/verify-email-form";
 import { Suspense } from "react";
+import type { Metadata } from "next";
+
+export const metadata: Metadata = {
+  title: "Verify email",
+};
 
 export default function VerifyEmailPage() {
   return (

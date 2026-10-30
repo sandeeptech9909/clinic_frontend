@@ -2,6 +2,7 @@
 
 import { sessionQuery } from "@/api/auth/auth.api";
 import { ApiError } from "@/api/client";
+import { invalidateDoctorRosterQueries } from "@/api/desk/invalidate";
 import {
   addLeave,
   createDoctor,
@@ -140,7 +141,7 @@ export function DoctorsScreen() {
   const [copiedLinkDoctorId, setCopiedLinkDoctorId] = useState<string | null>(null);
 
   const refresh = async () => {
-    await queryClient.invalidateQueries({ queryKey: doctorsQuery.queryKey });
+    await invalidateDoctorRosterQueries(queryClient);
   };
 
   const roster = doctors.data ?? [];

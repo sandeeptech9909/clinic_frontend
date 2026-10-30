@@ -14,7 +14,7 @@ import { WalkInModal } from "@/features/queue/walk-in-modal";
 import { Skeleton } from "@/components/ui/skeleton";
 import { isDeskRole, isOwnerRole } from "@/lib/roles";
 import { cn } from "@/lib/utils";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import {
   ArrowRight,
   Plus,
@@ -26,10 +26,11 @@ import { DashboardLiveTable, type PatientRowItem } from "./dashboard-live-table"
 import { dashboardOverviewQuery } from "@/api/dashboard/dashboard.api";
 
 export function DashboardScreen() {
-  const session = useQuery(sessionQuery);
-  const doctors = useQuery(doctorsQuery);
-  const timezone = session.data?.clinic?.timezone || "Asia/Kolkata";
-  const dateFormat = session.data?.clinic?.dateFormat || "DD/MM/YYYY";
+  // Session + roster suspend into the page Suspense boundary (Next App Router).
+  const session = useSuspenseQuery(sessionQuery);
+  const doctors = useSuspenseQuery(doctorsQuery);
+  const timezone = session.data.clinic?.timezone || "Asia/Kolkata";
+  const dateFormat = session.data.clinic?.dateFormat || "DD/MM/YYYY";
   const now = useClinicNow();
   const today = useClinicToday(timezone);
   const overview = useQuery({
@@ -43,12 +44,12 @@ export function DashboardScreen() {
   const [walkInDoctorId, setWalkInDoctorId] = useState<string | null>(null);
   const [tokenCreatedToast, setTokenCreatedToast] = useState<{ tokenNo: number; doctorName: string } | null>(null);
 
-  const role = session.data?.role;
-  const ownId = role === "doctor" ? session.data?.doctorId : null;
+  const role = session.data.role;
+  const ownId = role === "doctor" ? session.data.doctorId : null;
   const desk = isDeskRole(role);
   const owner = isOwnerRole(role);
-  const staffName = mounted ? (session.data?.name ?? "Team") : "Team";
-  const roster = (doctors.data ?? []).filter((doctor) => {
+  const staffName = mounted ? (session.data.name ?? "Team") : "Team";
+  const roster = doctors.data.filter((doctor) => {
     if (ownId) return doctor.id === ownId;
     return doctor.isActive;
   });
@@ -131,8 +132,8 @@ export function DashboardScreen() {
 
   const { setDesk } = useDesk();
   const router = useRouter();
-  const loading = !mounted || (overview.isPending && !overview.data) || (doctors.isPending && !doctors.data);
-  const failed = overview.isError ? overview.error : doctors.isError ? doctors.error : null;
+  const loading = !mounted || (overview.isPending && !overview.data);
+  const failed = overview.isError ? overview.error : null;
 
   useEffect(() => {
     setMounted(true);

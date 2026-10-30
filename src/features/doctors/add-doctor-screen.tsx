@@ -2,6 +2,7 @@
 
 import { sessionQuery } from "@/api/auth/auth.api";
 import { ApiError } from "@/api/client";
+import { invalidateDoctorRosterQueries } from "@/api/desk/invalidate";
 import {
   createDoctor,
   doctorsQuery,
@@ -180,7 +181,7 @@ export function AddDoctorScreen() {
       return created;
     },
     onSuccess: async (created) => {
-      await queryClient.invalidateQueries({ queryKey: doctorsQuery.queryKey });
+      await invalidateDoctorRosterQueries(queryClient);
       if (created?.temporaryPassword) {
         setError(`The email did not send. Doctor login ${created.loginEmail} · password ${created.temporaryPassword}`);
         return;

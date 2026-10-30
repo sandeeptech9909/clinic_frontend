@@ -9,3 +9,13 @@ export function invalidateDeskQueries(queryClient: QueryClient) {
     queryClient.invalidateQueries({ queryKey: ["patient-detail"] }),
   ]);
 }
+
+/** Doctor seat / roster changes also refresh session plan banners. */
+export function invalidateDoctorRosterQueries(queryClient: QueryClient) {
+  return Promise.all([
+    queryClient.invalidateQueries({ queryKey: ["doctors"] }),
+    queryClient.invalidateQueries({ queryKey: ["session"] }),
+    queryClient.invalidateQueries({ queryKey: ["dashboard-overview"] }),
+    queryClient.invalidateQueries({ queryKey: ["queue"] }),
+  ]);
+}

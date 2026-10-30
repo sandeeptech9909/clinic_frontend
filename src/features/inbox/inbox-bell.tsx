@@ -30,7 +30,27 @@ export function InboxBell() {
 
   const markOne = useMutation({
     mutationFn: (id: string) => markInboxRead(id),
-    onSuccess: async () => {
+    onMutate: async (id) => {
+      await queryClient.cancelQueries({ queryKey: inboxQuery.queryKey });
+      const previous = queryClient.getQueryData(inboxQuery.queryKey);
+      queryClient.setQueryData(inboxQuery.queryKey, (current) => {
+        if (!current) return current;
+        const now = new Date().toISOString();
+        const wasUnread = current.items.some((item) => item.id === id && !item.readAt);
+        return {
+          ...current,
+          unreadCount: wasUnread ? Math.max(0, current.unreadCount - 1) : current.unreadCount,
+          items: current.items.map((item) =>
+            item.id === id ? { ...item, readAt: item.readAt ?? now } : item,
+          ),
+        };
+      });
+      return { previous };
+    },
+    onError: (_err, _id, context) => {
+      if (context?.previous) queryClient.setQueryData(inboxQuery.queryKey, context.previous);
+    },
+    onSettled: async () => {
       await queryClient.invalidateQueries({ queryKey: inboxQuery.queryKey });
     },
   });

@@ -2,6 +2,7 @@
 
 import { sessionQuery } from "@/api/auth/auth.api";
 import { ApiError } from "@/api/client";
+import { invalidateDoctorRosterQueries } from "@/api/desk/invalidate";
 import {
   addLeave,
   deleteDoctor,
@@ -206,7 +207,7 @@ export function EditDoctorScreen({ doctorId }: { doctorId: string }) {
       setError("");
       setSavedToast(true);
       setTimeout(() => setSavedToast(false), 3000);
-      await queryClient.invalidateQueries({ queryKey: doctorsQuery.queryKey });
+      await invalidateDoctorRosterQueries(queryClient);
     },
     onError: (reason) => setError(reason instanceof ApiError ? reason.message : "Could not update the doctor profile"),
   });
@@ -215,7 +216,7 @@ export function EditDoctorScreen({ doctorId }: { doctorId: string }) {
     mutationFn: () => addLeave(doctorId, leaveDate),
     onSuccess: async () => {
       setLeaveDate("");
-      await queryClient.invalidateQueries({ queryKey: doctorsQuery.queryKey });
+      await invalidateDoctorRosterQueries(queryClient);
     },
     onError: (err) => setError(err instanceof ApiError ? err.message : "Failed to add leave date"),
   });
@@ -223,7 +224,7 @@ export function EditDoctorScreen({ doctorId }: { doctorId: string }) {
   const removeLeaveMutation = useMutation({
     mutationFn: (dateStr: string) => deleteLeave(doctorId, dateStr),
     onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: doctorsQuery.queryKey });
+      await invalidateDoctorRosterQueries(queryClient);
     },
     onError: (err) => setError(err instanceof ApiError ? err.message : "Failed to remove leave date"),
   });
@@ -231,9 +232,7 @@ export function EditDoctorScreen({ doctorId }: { doctorId: string }) {
   const removeDoctorMutation = useMutation({
     mutationFn: () => deleteDoctor(doctorId),
     onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: doctorsQuery.queryKey });
-      await queryClient.invalidateQueries({ queryKey: ["dashboard-overview"] });
-      await queryClient.invalidateQueries({ queryKey: ["queue"] });
+      await invalidateDoctorRosterQueries(queryClient);
       router.push("/app/doctors");
     },
     onError: (err) => setDeleteError(err instanceof ApiError ? err.message : "Could not delete the doctor"),

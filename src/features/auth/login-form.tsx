@@ -49,7 +49,8 @@ export function LoginForm() {
         // ignore storage errors
       }
       setToken(result.token);
-      await queryClient.invalidateQueries({ queryKey: sessionQuery.queryKey });
+      // Warm session cache before navigating so AuthGate does not flash a loader.
+      await queryClient.fetchQuery(sessionQuery);
       router.replace("/app");
     },
     onError: (reason) => {

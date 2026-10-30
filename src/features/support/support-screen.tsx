@@ -21,7 +21,8 @@ import { cn } from "@/lib/utils";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Crown, LifeBuoy, Lock, MessageSquare, Plus } from "lucide-react";
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useSearchParams } from "next/navigation";
+import { useEffect, useMemo, useState } from "react";
 
 type Filter = "all" | "open" | "waiting" | "resolved";
 
@@ -44,6 +45,9 @@ export function SupportScreen() {
   const role = session.data?.role;
   const canCreate = role === "owner";
 
+  const searchParams = useSearchParams();
+  const deepTicketId = searchParams.get("ticketId")?.trim() ?? "";
+
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState<Filter>("all");
   const [compose, setCompose] = useState(false);
@@ -52,6 +56,12 @@ export function SupportScreen() {
   const [body, setBody] = useState("");
   const [category, setCategory] = useState<SupportCategory>("queue");
   const [reply, setReply] = useState("");
+
+  useEffect(() => {
+    if (!deepTicketId || !tickets.data?.tickets) return;
+    const match = tickets.data.tickets.find((row) => row.id === deepTicketId);
+    if (match) setSelected(match);
+  }, [deepTicketId, tickets.data?.tickets]);
 
   const create = useMutation({
     mutationFn: () => createSupportTicket({ subject, body, category }),
