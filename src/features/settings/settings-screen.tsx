@@ -1431,7 +1431,7 @@ function PlansCompare({
       <div className="flex items-center justify-between gap-3 border-t border-border/70 pt-2.5">
         <p className="min-w-0 text-xs text-muted-foreground">
           On <span className="font-semibold capitalize text-foreground">{current}</span>
-          {subscriptionStatus ? ` · ${subscriptionStatus}` : ""}. ClinicTurn emails you when the request is accepted.
+          {subscriptionStatus ? ` · ${subscriptionStatus}` : ""}. Admin approves 1 month or 1 year — then login unlocks.
           {requested ? ` Waiting on ${requested}.` : null}
           {request.error instanceof ApiError ? ` ${request.error.message}` : null}
         </p>

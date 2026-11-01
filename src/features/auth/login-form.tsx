@@ -2,6 +2,7 @@
 
 import { login, sessionQuery } from "@/api/auth/auth.api";
 import { ApiError, setToken } from "@/api/client";
+import { landingUrl } from "@/lib/apps";
 import { cn } from "@/lib/utils";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Eye, EyeOff } from "lucide-react";
@@ -35,6 +36,16 @@ function classifyLoginError(message: string): FieldErrors {
   if (message.includes("Finish clinic setup") || message.includes("Verify the clinic email")) {
     return { form: "This clinic email still needs its verification link." };
   }
+  if (
+    lower.includes("trial has ended") ||
+    lower.includes("plan period has ended") ||
+    lower.includes("approve a paid plan") ||
+    lower.includes("contact clinicturn admin")
+  ) {
+    return {
+      form: "Your plan or trial has ended. Contact ClinicTurn admin to approve 1 month or 1 year — then you can sign in again.",
+    };
+  }
   if (lower.includes("removed") || lower.includes("suspended") || lower.includes("inactive") || lower.includes("archived")) {
     return { form: message };
   }
@@ -54,6 +65,7 @@ export function LoginForm() {
   const [rememberMe, setRememberMe] = useState(false);
   const [errors, setErrors] = useState<FieldErrors>({});
   const [finishEmail, setFinishEmail] = useState("");
+  const [needsPlanHelp, setNeedsPlanHelp] = useState(false);
 
   useEffect(() => {
     try {
@@ -107,6 +119,13 @@ export function LoginForm() {
       } else {
         setFinishEmail("");
       }
+      const lower = message.toLowerCase();
+      setNeedsPlanHelp(
+        lower.includes("trial has ended") ||
+          lower.includes("plan period has ended") ||
+          lower.includes("approve a paid plan") ||
+          lower.includes("contact clinicturn admin"),
+      );
       setErrors(classifyLoginError(message));
     },
   });
@@ -116,11 +135,13 @@ export function LoginForm() {
     setPassword(role.password);
     setErrors({});
     setFinishEmail("");
+    setNeedsPlanHelp(false);
   };
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     setFinishEmail("");
+    setNeedsPlanHelp(false);
     const next: FieldErrors = {};
     const trimmed = email.trim();
     if (!trimmed) next.email = "Enter your work email.";
@@ -239,6 +260,16 @@ export function LoginForm() {
               >
                 Continue on the registration page
               </Link>
+            ) : null}
+            {needsPlanHelp ? (
+              <a
+                className="mt-2 block font-semibold text-foreground underline"
+                href={`${landingUrl().replace(/\/$/, "")}/#contact`}
+                target="_blank"
+                rel="noreferrer"
+              >
+                Contact ClinicTurn admin
+              </a>
             ) : null}
           </div>
         ) : null}

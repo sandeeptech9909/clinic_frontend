@@ -40,8 +40,11 @@ const sessionSchema = z.object({
       subscriptionStatus: z.enum(["trialing", "active", "past_due", "cancelled"]).default("trialing"),
       trialEndsAt: z.string().nullable().optional(),
       trialDays: z.number().default(60),
+      planExpiresAt: z.string().nullable().optional(),
+      billingPeriodMonths: z.number().nullable().optional(),
       isTrialExpired: z.boolean().default(false),
       trialDaysRemaining: z.number().default(0),
+      planDaysRemaining: z.number().nullable().optional(),
       needsPlanChoice: z.boolean().default(false),
       planRequest: z
         .object({
@@ -120,7 +123,7 @@ export interface RegisterClinicInput {
   dateFormat: "DD/MM/YYYY" | "MM/DD/YYYY";
   timezone: string;
   phoneCountryCode: string;
-  plan?: "starter" | "pro" | "enterprise";
+  plan?: "pro";
 }
 
 export type Session = z.infer<typeof sessionSchema>;

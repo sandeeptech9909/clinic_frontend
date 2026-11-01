@@ -9,9 +9,9 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 
 const choices = [
-  { plan: "starter", title: "Starter", detail: "One doctor. Ask ClinicTurn to confirm it." },
-  { plan: "pro", title: "Pro", detail: "2 months free. Starts as soon as you choose it." },
-  { plan: "enterprise", title: "Enterprise", detail: "Larger clinics. Ask ClinicTurn to confirm it." },
+  { plan: "starter", title: "Starter", detail: "One doctor. No free trial — ask ClinicTurn admin (1 month or 1 year)." },
+  { plan: "pro", title: "Pro", detail: "Only self-serve free option: 2 months. After that, admin approves paid time." },
+  { plan: "enterprise", title: "Enterprise", detail: "Larger clinics. No free trial — ask ClinicTurn admin." },
 ] as const;
 
 export function ChoosePlanScreen() {
@@ -49,7 +49,7 @@ export function ChoosePlanScreen() {
           </Panel>
         ))}
       </div>
-      <p className="text-sm text-muted-foreground">Starter and Enterprise wait for ClinicTurn to accept them. Until then the desk stays on the Pro trial. Choosing Pro emails the trial confirmation to the clinic address.</p>
+      <p className="text-sm text-muted-foreground">Starter and Enterprise wait for admin to approve 1 month or 1 year — login stays locked after a lapsed trial until then. Choosing Pro starts the 2-month free trial.</p>
       {error ? <p role="alert" className="text-sm text-destructive">{error}</p> : null}
     </Page>
   );
