@@ -2,7 +2,7 @@
 
 import { sessionQuery } from "@/api/auth/auth.api";
 import { ApiError, clearToken, getToken } from "@/api/client";
-import { ModernPageLoader } from "@/components/ui/modern-loader";
+import { DashboardPageSkeleton } from "@/components/ui/modern-loader";
 import { useQuery } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import { useEffect, type ReactNode } from "react";
@@ -53,7 +53,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
           </button>
         </div>
       ) : (
-        <ModernPageLoader message="Verifying clinic session…" />
+        <DashboardPageSkeleton />
       )}
       <div className={show ? "contents" : "hidden"} aria-hidden={!show}>
         {children}

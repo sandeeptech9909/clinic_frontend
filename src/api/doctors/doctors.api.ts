@@ -42,6 +42,23 @@ const okSchema = z.object({ ok: z.literal(true) });
 
 export type Doctor = z.infer<typeof doctorSchema>;
 
+/** True when the doctor has a leave row for this ISO date (YYYY-MM-DD). */
+export function isDoctorOnLeave(doctor: Doctor, isoDate: string): boolean {
+  if (!isoDate) return false;
+  const day = isoDate.slice(0, 10);
+  return doctor.leaves.some((leave) => leave.leaveDate.slice(0, 10) === day);
+}
+
+/** Active doctors who are not on leave for the given visit date. */
+export function doctorsAvailableOnDate(doctors: Doctor[], isoDate: string): Doctor[] {
+  return doctors.filter((doctor) => doctor.isActive && !isDoctorOnLeave(doctor, isoDate));
+}
+
+/** Active doctors who are on leave for the given visit date. */
+export function doctorsOnLeaveOnDate(doctors: Doctor[], isoDate: string): Doctor[] {
+  return doctors.filter((doctor) => doctor.isActive && isDoctorOnLeave(doctor, isoDate));
+}
+
 export const doctorsQuery = queryOptions({
   queryKey: ["doctors"],
   queryFn: () => apiRequest({ url: "/doctors" }, z.array(doctorSchema)),

@@ -20,6 +20,7 @@ export const dashboardLaneSchema = z.object({
   nowServing: cardSchema.nullable().catch(null),
   waiting: z.unknown().transform(cardsFromUnknown),
   done: z.unknown().transform(cardsFromUnknown),
+  patientsCheckedTotal: z.number().catch(0),
 });
 
 const servingRowSchema = z.object({
@@ -56,6 +57,7 @@ export const dashboardOverviewSchema = z.object({
     totalToday: z.number().catch(0),
     completionRate: z.number().catch(0),
     avgConsultMinutes: z.number().catch(8),
+    patientsCheckedTotal: z.number().catch(0),
   }),
   serving: z.unknown().transform(servingFromUnknown),
   nextUp: z.unknown().transform(servingFromUnknown),

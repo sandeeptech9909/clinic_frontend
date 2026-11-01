@@ -182,7 +182,19 @@ export function DoctorScreen() {
             </div>
 
             {queue.isPending ? (
-              <Skeleton className="mt-6 h-28 w-44 rounded-2xl" />
+              <div className="mt-6 space-y-3">
+                <Skeleton className="h-12 w-28 rounded-2xl" />
+                <Skeleton className="h-7 w-48" />
+                <div className="flex flex-wrap gap-2">
+                  <Skeleton className="h-7 w-20 rounded-xl" />
+                  <Skeleton className="h-7 w-24 rounded-xl" />
+                  <Skeleton className="h-7 w-28 rounded-xl" />
+                </div>
+                <div className="grid gap-3 md:grid-cols-2">
+                  <Skeleton className="h-28 rounded-2xl" />
+                  <Skeleton className="h-28 rounded-2xl" />
+                </div>
+              </div>
             ) : serving ? (
               <div className="mt-6">
                 <div className="flex items-baseline gap-4">
@@ -520,9 +532,15 @@ export function DoctorScreen() {
               <div className="flex flex-col gap-2.5">
                 {queue.isPending ? (
                   <>
-                    <Skeleton className="h-14 rounded-2xl" />
-                    <Skeleton className="h-14 rounded-2xl" />
-                    <Skeleton className="h-14 rounded-2xl" />
+                    {[0, 1, 2, 3].map((row) => (
+                      <div key={row} className="flex items-center gap-3 rounded-2xl border border-border/70 p-3">
+                        <Skeleton className="h-8 w-12 shrink-0 rounded-lg" />
+                        <div className="min-w-0 flex-1 space-y-1.5">
+                          <Skeleton className="h-4 w-32 max-w-full" />
+                          <Skeleton className="h-3 w-20" />
+                        </div>
+                      </div>
+                    ))}
                   </>
                 ) : queue.isError ? (
                   <div className="flex flex-col items-center justify-center py-8 text-center">

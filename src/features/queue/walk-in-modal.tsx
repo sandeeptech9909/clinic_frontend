@@ -4,7 +4,7 @@ import { sessionQuery } from "@/api/auth/auth.api";
 import { useDesk } from "@/api/desk/desk";
 import { invalidateDeskQueries } from "@/api/desk/invalidate";
 import { ApiError } from "@/api/client";
-import type { Doctor } from "@/api/doctors/doctors.api";
+import { doctorsAvailableOnDate, doctorsOnLeaveOnDate, type Doctor } from "@/api/doctors/doctors.api";
 import {
   addWalkIn,
   queueQuery,
@@ -17,11 +17,12 @@ import { Button } from "@/components/ui/button";
 import { Modal } from "@/components/ui/modal";
 import { allowedDeskModes } from "@/lib/desk-payment";
 import { getClinicToday } from "@/lib/dates";
-import { buildUpiPayUrl, readDeskUpiVpa, upiQrImageUrl, writeDeskUpiVpa } from "@/lib/upi-pay";
+import { UpiQrCode } from "@/components/queue/upi-qr-code";
+import { buildUpiPayUrl, isValidUpiVpa, readDeskUpiVpa, writeDeskUpiVpa } from "@/lib/upi-pay";
 import { cn } from "@/lib/utils";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { AlertCircle, CreditCard, Lock, MessageCircle, QrCode } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 function messageOf(error: unknown) {
   return error instanceof ApiError ? error.message : error instanceof Error ? error.message : "Something went wrong";
@@ -51,19 +52,28 @@ export function WalkInModal({
   const defaultFee = country === "US" ? "50" : "500";
   const deskModes = allowedDeskModes({
     country,
+    plan: clinic?.plan,
     allowDeskUpi: clinic?.allowDeskUpi,
     allowDeskCard: clinic?.allowDeskCard,
   });
   const today = getClinicToday(timezone);
 
-  // Active doctors list
-  const activeDoctors: Doctor[] = useMemo(() => doctors.filter((d: Doctor) => d.isActive), [doctors]);
+  // Active doctors who are not on leave today
+  const activeDoctors: Doctor[] = useMemo(
+    () => doctorsAvailableOnDate(doctors, today),
+    [doctors, today],
+  );
+  const leaveDoctors: Doctor[] = useMemo(
+    () => doctorsOnLeaveOnDate(doctors, today),
+    [doctors, today],
+  );
 
   // Doctor selection state: defaults to 1 doctor if only 1 exists, or defaultDoctorId
   const [selectedDoctorId, setSelectedDoctorId] = useState(() => {
-    if (activeDoctors.length === 1) return activeDoctors[0].id;
-    if (defaultDoctorId && activeDoctors.some((d: Doctor) => d.id === defaultDoctorId)) return defaultDoctorId;
-    return activeDoctors[0]?.id || "";
+    const bookable = doctorsAvailableOnDate(doctors, today);
+    if (bookable.length === 1) return bookable[0].id;
+    if (defaultDoctorId && bookable.some((d: Doctor) => d.id === defaultDoctorId)) return defaultDoctorId;
+    return bookable[0]?.id || "";
   });
 
   const [firstName, setFirstName] = useState("");
@@ -89,27 +99,55 @@ export function WalkInModal({
   const [error, setError] = useState("");
   const clinicId = clinic?.id || "";
 
-  // Reset payment / form gates only when the modal opens — not on doctors refetch mid-UPI.
+  const wasOpenRef = useRef(false);
+
+  // Reset form + payment gates only when the modal opens — not on doctors refetch mid-UPI.
   useEffect(() => {
-    if (!open) return;
+    const justOpened = open && !wasOpenRef.current;
+    wasOpenRef.current = open;
+    if (!justOpened) return;
     setError("");
+    setFirstName("");
+    setLastName("");
+    setGender("male");
+    setPhone("");
+    setAge("");
+    setGuardianName("");
+    setConsent(true);
+    setPriority("normal");
+    setConsultationFee(defaultFee);
+    setShowVitals(false);
+    setBpSystolic("");
+    setBpDiastolic("");
+    setPulse("");
+    setWeightKg("");
+    setTempF("");
+    setSpo2("");
     setPaymentConfirmed(false);
     setPaymentMode("cash");
     setPaymentStatus("paid");
-    setUpiVpa(readDeskUpiVpa(clinicId));
-  }, [open, clinicId]);
-
-  // Keep selected doctor valid while the modal is open.
-  useEffect(() => {
-    if (!open) return;
-    if (activeDoctors.length === 1) {
-      setSelectedDoctorId(activeDoctors[0].id);
+    setUpiVpa(clinic?.deskUpiVpa?.trim() || readDeskUpiVpa(clinicId));
+    if (activeDoctors.length === 0) {
+      setSelectedDoctorId("");
     } else if (defaultDoctorId && activeDoctors.some((d: Doctor) => d.id === defaultDoctorId)) {
       setSelectedDoctorId(defaultDoctorId);
-    } else if (activeDoctors.length > 0 && !activeDoctors.some((d: Doctor) => d.id === selectedDoctorId)) {
-      setSelectedDoctorId(activeDoctors[0].id);
+    } else {
+      setSelectedDoctorId(activeDoctors[0]?.id || "");
     }
-  }, [open, defaultDoctorId, activeDoctors, selectedDoctorId]);
+  }, [open, clinicId, clinic?.deskUpiVpa, defaultDoctorId, activeDoctors, defaultFee]);
+
+  // Keep selection valid while open — do not force defaultDoctorId on every render (blocks switching).
+  useEffect(() => {
+    if (!open) return;
+    setSelectedDoctorId((current) => {
+      if (activeDoctors.length === 0) return "";
+      if (current && activeDoctors.some((d: Doctor) => d.id === current)) return current;
+      if (defaultDoctorId && activeDoctors.some((d: Doctor) => d.id === defaultDoctorId)) {
+        return defaultDoctorId;
+      }
+      return activeDoctors[0]?.id || "";
+    });
+  }, [open, defaultDoctorId, activeDoctors]);
 
   const currentDoctor = useMemo(
     () => activeDoctors.find((d: Doctor) => d.id === selectedDoctorId) || activeDoctors[0],
@@ -270,12 +308,15 @@ export function WalkInModal({
           note: `OPD Token ${nextTokenNo}`,
         })
       : null;
-  const canIssue = Boolean(selectedDoctorId) && (!digitalCollect || paymentConfirmed);
+  const canIssue =
+    Boolean(selectedDoctorId) && activeDoctors.length > 0 && (!digitalCollect || paymentConfirmed);
 
   function selectPaymentMode(mode: PaymentMode) {
     if (!deskModes.includes(mode)) {
-      if (mode === "card" || mode === "insurance") {
-        setError("Card collection needs the Enterprise plan. Use Cash or UPI, or mark payment Pending.");
+      if (mode === "insurance") {
+        setError("Insurance records need the Enterprise plan.");
+      } else if (mode === "card") {
+        setError("Card / POS records need the Pro plan.");
       } else if (mode === "upi" || mode === "zelle") {
         setError(country === "US" ? "Zelle needs the Pro plan." : "UPI needs the Pro plan.");
       } else {
@@ -356,12 +397,38 @@ export function WalkInModal({
           mutation.mutate();
         }}
       >
+        {leaveDoctors.length > 0 && activeDoctors.length > 0 ? (
+          <div className="flex items-start gap-2 rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-amber-950 dark:text-amber-100">
+            <AlertCircle className="mt-0.5 size-4 shrink-0 text-amber-600 dark:text-amber-300" />
+            <p>
+              <span className="font-semibold">
+                {leaveDoctors.length === 1
+                  ? `${leaveDoctors[0].name} is on leave today`
+                  : `${leaveDoctors.map((d) => d.name).join(", ")} are on leave today`}
+              </span>
+              <span className="text-[11px] text-amber-900/80 dark:text-amber-200/80">
+                {" "}
+                — hidden from the walk-in doctor list.
+              </span>
+            </p>
+          </div>
+        ) : null}
+
         <section className="flex flex-col gap-3 rounded-2xl border border-teal-500/30 bg-teal-500/10 p-3 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex min-w-0 flex-1 items-center gap-2.5">
             <div className="grid size-9 shrink-0 place-items-center rounded-xl bg-teal-600 font-mono text-xs font-bold text-white">
               Dr
             </div>
-            {activeDoctors.length <= 1 ? (
+            {activeDoctors.length === 0 ? (
+              <div className="min-w-0">
+                <p className="text-xs font-semibold text-amber-900 dark:text-amber-200">
+                  All doctors are on leave today
+                </p>
+                <p className="truncate text-[11px] text-muted-foreground">
+                  Pick another day or clear leave to issue a token
+                </p>
+              </div>
+            ) : activeDoctors.length === 1 ? (
               <div className="min-w-0">
                 <div className="flex min-w-0 flex-wrap items-center gap-1.5">
                   <span className="truncate text-xs font-semibold text-foreground">
@@ -666,7 +733,7 @@ export function WalkInModal({
                         </button>
                         <button
                           type="button"
-                          title={deskModes.includes("card") ? "Card / POS" : "Card needs Enterprise"}
+                          title={deskModes.includes("card") ? "Card / POS" : "Card needs Pro"}
                           onClick={() => selectPaymentMode("card")}
                           className={cn(
                             "relative h-9 rounded-lg border text-[11px] font-semibold transition-colors",
@@ -729,7 +796,7 @@ export function WalkInModal({
                         </button>
                         <button
                           type="button"
-                          title={deskModes.includes("card") ? "Card / POS" : "Card needs Enterprise"}
+                          title={deskModes.includes("card") ? "Card / POS" : "Card needs Pro"}
                           onClick={() => selectPaymentMode("card")}
                           className={cn(
                             "relative h-9 rounded-lg border text-[11px] font-semibold transition-colors",
@@ -772,43 +839,43 @@ export function WalkInModal({
                 Clinic UPI ID
                 <input
                   className="field h-10 font-mono text-xs"
-                  placeholder="clinicname@upi"
+                  placeholder="yourclinic@oksbi"
                   value={upiVpa}
                   onChange={(e) => {
                     setUpiVpa(e.target.value);
                     setPaymentConfirmed(false);
                   }}
                 />
+                {upiVpa.trim() && !isValidUpiVpa(upiVpa) ? (
+                  <span className="mt-1 block text-[11px] font-medium text-destructive">
+                    Use a real UPI ID like yourclinic@oksbi or name@paytm
+                  </span>
+                ) : (
+                  <span className="mt-1 block text-[11px] text-muted-foreground">
+                    QR is built from this UPI ID + fee. Save it once in Settings for every desk.
+                  </span>
+                )}
               </label>
 
               <div className="mt-3 flex flex-col items-center gap-3 sm:flex-row sm:items-start">
-                {upiPayUrl ? (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img
-                    src={upiQrImageUrl(upiPayUrl)}
-                    alt="UPI payment QR"
-                    className="size-40 rounded-xl border border-border bg-white p-2 shadow-xs"
-                  />
-                ) : (
-                  <div className="flex size-40 flex-col items-center justify-center rounded-xl border border-dashed border-border bg-muted/30 p-3 text-center">
-                    <QrCode className="size-8 text-muted-foreground" />
-                    <p className="mt-2 text-[11px] text-muted-foreground">Enter a valid UPI ID to show the QR</p>
-                  </div>
-                )}
+                <UpiQrCode upiPayUrl={upiPayUrl} size={160} />
                 <div className="min-w-0 flex-1 space-y-2 text-xs">
                   <p className="rounded-lg bg-card px-3 py-2 font-mono text-sm font-semibold tabular-nums text-foreground">
                     {currencySymbol}
                     {Number.isFinite(feeAmount) ? feeAmount.toFixed(2) : "0.00"}
                   </p>
+                  {upiPayUrl ? (
+                    <p className="truncate font-mono text-[11px] text-muted-foreground">{upiVpa.trim()}</p>
+                  ) : null}
                   <p className="text-muted-foreground">
-                    After the UPI app shows success, tap Payment received. The OPD slip opens only then.
+                    Patient scans this QR in GPay / PhonePe / Paytm. After success, tap Payment received.
                   </p>
                   <Button
                     type="button"
                     disabled={!upiPayUrl || paymentConfirmed}
                     onClick={() => {
                       if (!upiPayUrl) {
-                        setError("Enter a valid clinic UPI ID (example: clinic@oksbi) to generate the QR.");
+                        setError("Enter a valid clinic UPI ID (example: yourclinic@oksbi) to generate the QR.");
                         return;
                       }
                       writeDeskUpiVpa(clinicId, upiVpa);

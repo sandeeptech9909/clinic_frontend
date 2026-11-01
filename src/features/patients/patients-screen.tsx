@@ -3,7 +3,7 @@
 import { sessionQuery } from "@/api/auth/auth.api";
 import { useDesk } from "@/api/desk/desk";
 import { invalidateDeskQueries } from "@/api/desk/invalidate";
-import { doctorsQuery } from "@/api/doctors/doctors.api";
+import { doctorsAvailableOnDate, doctorsQuery, type Doctor } from "@/api/doctors/doctors.api";
 import {
   createPatient,
   deletePatient,
@@ -270,10 +270,17 @@ export function PatientsScreen() {
         {/* Middle Body: Scrollable Table Data or States */}
         {patients.isPending ? (
           <div className="flex flex-1 flex-col gap-2.5 p-3">
-            <Skeleton className="h-16 rounded-xl" />
-            <Skeleton className="h-16 rounded-xl" />
-            <Skeleton className="h-16 rounded-xl" />
-            <Skeleton className="h-16 rounded-xl" />
+            {[0, 1, 2, 3, 4, 5].map((row) => (
+              <div key={row} className="flex items-center gap-3 rounded-xl border border-border/70 p-3">
+                <Skeleton className="size-10 shrink-0 rounded-full" />
+                <div className="min-w-0 flex-1 space-y-1.5">
+                  <Skeleton className="h-4 w-44 max-w-full" />
+                  <Skeleton className="h-3 w-32 max-w-[65%]" />
+                </div>
+                <Skeleton className="hidden h-7 w-16 sm:block" />
+                <Skeleton className="h-8 w-20 shrink-0" />
+              </div>
+            ))}
           </div>
         ) : filteredPatients.length === 0 ? (
           <div className="flex flex-1 flex-col items-center justify-center bg-muted/5 p-6 text-center sm:p-8">
@@ -634,12 +641,13 @@ function AddPatientModal({
   open: boolean;
   onClose: () => void;
   onSuccess: (name: string, issuedTokenNo?: number) => void;
-  doctors: Array<{ id: string; name: string; specialty: string | null; isActive: boolean }>;
+  doctors: Doctor[];
 }) {
   const session = useQuery(sessionQuery);
   const clinic = session.data?.clinic;
   const country = clinic?.country || "IN";
   const phoneCountryCode = clinic?.phoneCountryCode || (country === "US" ? "+1" : "+91");
+  const today = getClinicToday(clinic?.timezone || "Asia/Kolkata");
 
   const [firstName, setFirstName] = useState("");
   const [lastName, setLastName] = useState("");
@@ -648,10 +656,21 @@ function AddPatientModal({
   const [phone, setPhone] = useState("");
   const [guardianName, setGuardianName] = useState("");
   const [alsoIssueToken, setAlsoIssueToken] = useState(false);
-  const [selectedDoctorId, setSelectedDoctorId] = useState(doctors[0]?.id || "");
+  const [selectedDoctorId, setSelectedDoctorId] = useState("");
   const [error, setError] = useState<string | null>(null);
 
-  const activeDoctors = useMemo(() => doctors.filter((d) => d.isActive), [doctors]);
+  const activeDoctors = useMemo(() => doctorsAvailableOnDate(doctors, today), [doctors, today]);
+
+  useEffect(() => {
+    if (!open) return;
+    if (activeDoctors.length === 0) {
+      setSelectedDoctorId("");
+      return;
+    }
+    if (!activeDoctors.some((d) => d.id === selectedDoctorId)) {
+      setSelectedDoctorId(activeDoctors[0].id);
+    }
+  }, [open, activeDoctors, selectedDoctorId]);
 
   const mutation = useMutation({
     mutationFn: async () => {
@@ -860,7 +879,7 @@ function AddPatientModal({
             />
             <span className="text-xs font-bold text-foreground flex items-center gap-1.5">
               <Zap className="size-3.5 text-primary" />
-              ⚡ Also generate OPD Walk-in Token right now for today?
+              Also generate OPD walk-in token right now for today?
             </span>
           </label>
 
@@ -871,9 +890,10 @@ function AddPatientModal({
                 aria-label="Select doctor" value={selectedDoctorId}
                 onChange={(e) => setSelectedDoctorId(e.target.value)}
                 className="field h-10 text-xs bg-card"
+                disabled={activeDoctors.length === 0}
               >
                 {activeDoctors.length === 0 ? (
-                  <option value="">No active doctors available</option>
+                  <option value="">All doctors are on leave today</option>
                 ) : (
                   activeDoctors.map((doc) => (
                     <option key={doc.id} value={doc.id}>
@@ -882,6 +902,11 @@ function AddPatientModal({
                   ))
                 )}
               </select>
+              {activeDoctors.length === 0 ? (
+                <p className="mt-1.5 text-[11px] text-amber-800 dark:text-amber-200">
+                  Patient can still be registered. Turn off token issuance or clear leave to issue a token.
+                </p>
+              ) : null}
             </div>
           )}
         </div>
@@ -893,7 +918,7 @@ function AddPatientModal({
           </Button>
           <Button
             type="submit"
-            disabled={mutation.isPending}
+            disabled={mutation.isPending || (alsoIssueToken && activeDoctors.length === 0)}
             className="h-10 px-5 text-xs font-semibold bg-primary text-primary-foreground hover:bg-primary/90 shadow-sm"
           >
             {mutation.isPending
@@ -1047,17 +1072,23 @@ function IssueTokenModal({
   onSuccess,
 }: {
   patient: Patient;
-  doctors: Array<{ id: string; name: string; specialty: string | null; isActive: boolean }>;
+  doctors: Doctor[];
   onClose: () => void;
   onSuccess: (tokenNo: number, doctorName: string, doctorId: string) => void;
 }) {
-  const activeDoctors = useMemo(() => doctors.filter((d) => d.isActive), [doctors]);
-  const [selectedDoctorId, setSelectedDoctorId] = useState(activeDoctors[0]?.id || "");
+  const session = useQuery(sessionQuery);
+  const today = getClinicToday(session.data?.clinic?.timezone || "Asia/Kolkata");
+  const activeDoctors = useMemo(() => doctorsAvailableOnDate(doctors, today), [doctors, today]);
+  const [selectedDoctorId, setSelectedDoctorId] = useState("");
   const [phone, _setPhone] = useState("");
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    if ((!selectedDoctorId || !activeDoctors.some((d) => d.id === selectedDoctorId)) && activeDoctors.length > 0) {
+    if (activeDoctors.length === 0) {
+      setSelectedDoctorId("");
+      return;
+    }
+    if (!selectedDoctorId || !activeDoctors.some((d) => d.id === selectedDoctorId)) {
       setSelectedDoctorId(activeDoctors[0].id);
     }
   }, [activeDoctors, selectedDoctorId]);
@@ -1152,7 +1183,7 @@ function IssueTokenModal({
             className="field h-10 text-sm bg-card"
           >
             {activeDoctors.length === 0 ? (
-              <option value="">No active doctors available</option>
+              <option value="">All doctors are on leave today</option>
             ) : (
               activeDoctors.map((doc) => (
                 <option key={doc.id} value={doc.id}>

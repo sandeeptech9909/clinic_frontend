@@ -117,6 +117,7 @@ export function EditDoctorScreen({ doctorId }: { doctorId: string }) {
   const [photoUrl, setPhotoUrl] = useState("");
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
   const [error, setError] = useState("");
+  const [leaveNotice, setLeaveNotice] = useState("");
   const [savedToast, setSavedToast] = useState(false);
 
   // Leave addition
@@ -214,11 +215,22 @@ export function EditDoctorScreen({ doctorId }: { doctorId: string }) {
 
   const addLeaveMutation = useMutation({
     mutationFn: () => addLeave(doctorId, leaveDate),
-    onSuccess: async () => {
+    onSuccess: async (result) => {
+      const leaveDay = leaveDate;
+      const sent = result?.sent ?? 0;
       setLeaveDate("");
+      setError("");
+      setLeaveNotice(
+        sent > 0
+          ? `Leave marked for ${leaveDay}. WhatsApp leave notice sent to ${sent} booked patient${sent === 1 ? "" : "s"}.`
+          : `Leave marked for ${leaveDay}. No bookings that day — desk inbox alert saved.`,
+      );
       await invalidateDoctorRosterQueries(queryClient);
     },
-    onError: (err) => setError(err instanceof ApiError ? err.message : "Failed to add leave date"),
+    onError: (err) => {
+      setLeaveNotice("");
+      setError(err instanceof ApiError ? err.message : "Failed to add leave date");
+    },
   });
 
   const removeLeaveMutation = useMutation({
@@ -241,16 +253,34 @@ export function EditDoctorScreen({ doctorId }: { doctorId: string }) {
   if (doctors.isPending) {
     return (
       <Page>
-        <div className="flex items-center gap-3 border-b border-border/60 pb-3">
-          <Skeleton className="h-8 w-28 rounded-xl" />
-          <Skeleton className="h-6 w-48 rounded" />
-        </div>
-        <div className="grid grid-cols-1 gap-6 lg:grid-cols-3 mt-4">
-          <div className="space-y-4 lg:col-span-2">
-            <Skeleton className="h-64 rounded-2xl" />
-            <Skeleton className="h-64 rounded-2xl" />
+        <div className="flex flex-col gap-3 pb-1 pt-0.5 sm:flex-row sm:items-start sm:justify-between">
+          <div className="space-y-2">
+            <Skeleton className="h-7 w-44" />
+            <Skeleton className="h-3.5 w-64 max-w-full" />
           </div>
-          <Skeleton className="h-80 rounded-2xl" />
+          <div className="flex gap-2">
+            <Skeleton className="h-10 w-28" />
+            <Skeleton className="h-10 w-24" />
+          </div>
+        </div>
+        <div className="mt-2 grid grid-cols-1 gap-6 lg:grid-cols-3">
+          <div className="space-y-4 lg:col-span-2">
+            <div className="space-y-3 rounded-2xl border border-border bg-card p-4 sm:p-5">
+              <Skeleton className="h-5 w-36" />
+              <Skeleton className="h-11 w-full" />
+              <Skeleton className="h-11 w-full" />
+              <Skeleton className="h-24 w-full rounded-2xl" />
+            </div>
+            <div className="space-y-3 rounded-2xl border border-border bg-card p-4 sm:p-5">
+              <Skeleton className="h-5 w-40" />
+              <Skeleton className="h-40 w-full rounded-2xl" />
+            </div>
+          </div>
+          <div className="space-y-3 rounded-2xl border border-border bg-card p-4 sm:p-5">
+            <Skeleton className="h-5 w-28" />
+            <Skeleton className="h-32 w-full rounded-2xl" />
+            <Skeleton className="h-24 w-full rounded-2xl" />
+          </div>
         </div>
       </Page>
     );
@@ -353,6 +383,12 @@ export function EditDoctorScreen({ doctorId }: { doctorId: string }) {
           <span>{error}</span>
         </div>
       )}
+      {leaveNotice ? (
+        <div className="rounded-2xl border border-amber-500/30 bg-amber-500/10 p-3.5 text-amber-950 dark:text-amber-100 flex items-center gap-2 text-xs">
+          <MessageCircle className="size-4 shrink-0 text-amber-600 dark:text-amber-300" />
+          <span className="font-medium">{leaveNotice}</span>
+        </div>
+      ) : null}
 
       {/* Main 2-Column Responsive Layout */}
       <form

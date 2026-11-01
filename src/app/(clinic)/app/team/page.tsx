@@ -1,6 +1,8 @@
 import { RoleGate } from "@/components/shell/role-gate";
+import { TeamPageSkeleton } from "@/components/ui/modern-loader";
 import { TeamScreen } from "@/features/team/team-screen";
 import { ROUTE_ROLES } from "@/lib/roles";
+import { Suspense } from "react";
 import type { Metadata } from "next";
 
 export const metadata: Metadata = {
@@ -10,7 +12,9 @@ export const metadata: Metadata = {
 export default function TeamPage() {
   return (
     <RoleGate allow={ROUTE_ROLES.team}>
-      <TeamScreen />
+      <Suspense fallback={<TeamPageSkeleton />}>
+        <TeamScreen />
+      </Suspense>
     </RoleGate>
   );
 }

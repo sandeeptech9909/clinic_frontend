@@ -160,9 +160,17 @@ export function MessagesScreen() {
 
         {messages.isPending ? (
           <div className="flex flex-col gap-2 p-4">
-            <Skeleton className="h-10 rounded-lg" />
-            <Skeleton className="h-12 rounded-lg" />
-            <Skeleton className="h-12 rounded-lg" />
+            {[0, 1, 2, 3, 4, 5].map((row) => (
+              <div key={row} className="flex items-center gap-3 rounded-xl border border-border/60 px-3 py-3">
+                <Skeleton className="size-9 shrink-0 rounded-xl" />
+                <div className="min-w-0 flex-1 space-y-1.5">
+                  <Skeleton className="h-4 w-44 max-w-full" />
+                  <Skeleton className="h-3 w-32 max-w-[70%]" />
+                </div>
+                <Skeleton className="h-6 w-16 shrink-0 rounded-lg" />
+                <Skeleton className="hidden h-4 w-20 sm:block" />
+              </div>
+            ))}
           </div>
         ) : filteredList.length === 0 ? (
           <div className="flex flex-1 flex-col items-center justify-center gap-2 px-4 py-16 text-center">

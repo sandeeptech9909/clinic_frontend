@@ -180,9 +180,16 @@ export function SupportScreen() {
 
         {tickets.isPending ? (
           <div className="flex flex-col gap-2 p-4">
-            <Skeleton className="h-10 rounded-lg" />
-            <Skeleton className="h-12 rounded-lg" />
-            <Skeleton className="h-12 rounded-lg" />
+            {[0, 1, 2, 3, 4].map((row) => (
+              <div key={row} className="flex items-start gap-3 rounded-xl border border-border/60 px-3 py-3">
+                <Skeleton className="mt-0.5 size-9 shrink-0 rounded-xl" />
+                <div className="min-w-0 flex-1 space-y-1.5">
+                  <Skeleton className="h-4 w-52 max-w-full" />
+                  <Skeleton className="h-3 w-full max-w-sm" />
+                </div>
+                <Skeleton className="h-6 w-16 shrink-0 rounded-lg" />
+              </div>
+            ))}
           </div>
         ) : tickets.isError ? (
           <div className="px-4 py-10 text-center text-sm text-destructive">

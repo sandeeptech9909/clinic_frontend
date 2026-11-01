@@ -170,7 +170,14 @@ export function finishAppointmentWithFollowUp(
 ) {
   return apiRequest(
     { method: "POST", url: `/appointments/${appointmentId}/finish`, data: body },
-    z.object({ ok: z.literal(true), appointmentId: z.string(), followUpDate: z.string().nullable() }),
+    z.object({
+      ok: z.literal(true),
+      appointmentId: z.string(),
+      followUpDate: z.string().nullable(),
+      nextAppointmentId: z.string().nullable().optional().catch(null),
+      nextTokenNo: z.number().nullable().optional().catch(null),
+      nextBooked: z.boolean().optional().catch(false),
+    }),
   );
 }
 

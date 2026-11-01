@@ -5,6 +5,7 @@ import { ApiError } from "@/api/client";
 import { createReceptionist, receptionistsQuery } from "@/api/staff/staff.api";
 import { ErrorText, Page, PageHeader, Panel } from "@/components/shell/page";
 import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Headset, UserPlus } from "lucide-react";
 import Link from "next/link";
@@ -115,7 +116,16 @@ export function TeamScreen() {
 
       <Panel>
         <h2 className="text-sm font-semibold">Reception logins</h2>
-        {people.isLoading ? <p className="mt-3 text-sm text-muted-foreground">Loading reception…</p> : null}
+        {people.isLoading ? (
+          <div className="mt-3 space-y-3">
+            {[0, 1, 2].map((row) => (
+              <div key={row} className="flex items-center justify-between border-b border-border py-3 last:border-0">
+                <Skeleton className="h-4 w-32" />
+                <Skeleton className="h-4 w-44" />
+              </div>
+            ))}
+          </div>
+        ) : null}
         {people.isError ? (
           <div className="mt-3">
             <ErrorText>{people.error instanceof ApiError ? people.error.message : "Could not load reception logins"}</ErrorText>

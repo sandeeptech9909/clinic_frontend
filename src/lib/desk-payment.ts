@@ -2,6 +2,7 @@ import type { PaymentMode } from "@/api/queue/queue.api";
 
 export function allowedDeskModes(input: {
   country?: "IN" | "US";
+  plan?: "starter" | "pro" | "enterprise";
   allowDeskUpi?: boolean;
   allowDeskCard?: boolean;
 }): PaymentMode[] {
@@ -9,10 +10,8 @@ export function allowedDeskModes(input: {
   const modes: PaymentMode[] = ["cash"];
   if (country === "US") {
     if (input.allowDeskUpi) modes.push("zelle");
-    if (input.allowDeskCard) {
-      modes.push("card");
-      modes.push("insurance");
-    }
+    if (input.allowDeskCard) modes.push("card");
+    if (input.plan === "enterprise") modes.push("insurance");
   } else {
     if (input.allowDeskUpi) modes.push("upi");
     if (input.allowDeskCard) modes.push("card");

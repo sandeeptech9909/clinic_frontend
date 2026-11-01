@@ -28,6 +28,7 @@ const sessionSchema = z.object({
       whatsappBusinessAccountId: z.string().nullable().optional(),
       whatsappDisplayPhone: z.string().nullable().optional(),
       googleReviewUrl: z.string().nullable().optional(),
+      deskUpiVpa: z.string().nullable().optional(),
       logoUrl: z.string().nullable().optional(),
       bannerUrl: z.string().nullable().optional(),
       country: z.enum(["IN", "US"]).default("IN"),

@@ -3,7 +3,12 @@
 import { sessionQuery } from "@/api/auth/auth.api";
 import { useDesk } from "@/api/desk/desk";
 import { invalidateDeskQueries } from "@/api/desk/invalidate";
-import { doctorsQuery, type Doctor } from "@/api/doctors/doctors.api";
+import {
+  doctorsAvailableOnDate,
+  doctorsOnLeaveOnDate,
+  doctorsQuery,
+  type Doctor,
+} from "@/api/doctors/doctors.api";
 import {
   appointmentsQuery,
   bookAppointment,
@@ -12,7 +17,7 @@ import {
   rescheduleAppointment,
   type AppointmentItem,
 } from "@/api/appointments/appointments.api";
-import { patientDetailQuery, type PatientVisit } from "@/api/patients/patients.api";
+import { patientDetailQuery, revealPatient, type PatientVisit } from "@/api/patients/patients.api";
 import { useRevealedPhone } from "@/api/patients/phone";
 import { Page, Panel } from "@/components/shell/page";
 import { Button } from "@/components/ui/button";
@@ -105,22 +110,27 @@ export function AppointmentsScreen() {
 
   const monthAppointmentsList = monthAppointments.data;
 
+  const liveMonthAppointments = useMemo(
+    () => (monthAppointmentsList ?? []).filter((appt) => appt.status !== "rescheduled"),
+    [monthAppointmentsList],
+  );
+
   const countByDate = useMemo(() => {
     const map: Record<string, number> = {};
-    for (const appt of monthAppointmentsList ?? []) {
+    for (const appt of liveMonthAppointments) {
       map[appt.visitDate] = (map[appt.visitDate] || 0) + 1;
     }
     return map;
-  }, [monthAppointmentsList]);
+  }, [liveMonthAppointments]);
 
   const appointmentsByDate = useMemo(() => {
-    const map: Record<string, NonNullable<typeof monthAppointmentsList>> = {};
-    for (const appt of monthAppointmentsList ?? []) {
+    const map: Record<string, typeof liveMonthAppointments> = {};
+    for (const appt of liveMonthAppointments) {
       if (!map[appt.visitDate]) map[appt.visitDate] = [];
       map[appt.visitDate].push(appt);
     }
     return map;
-  }, [monthAppointmentsList]);
+  }, [liveMonthAppointments]);
 
   const handlePrevMonth = () => {
     setViewYearMonth((curr) => {
@@ -200,9 +210,15 @@ export function AppointmentsScreen() {
 
   const rows = useMemo(() => appointments.data ?? [], [appointments.data]);
 
+  // Live desk rows only — never show a visit that was replaced by reschedule.
+  const deskRows = useMemo(
+    () => rows.filter((a) => a.status !== "rescheduled"),
+    [rows],
+  );
+
   // Client side filtering for search & status
   const filteredAppointments = useMemo(() => {
-    let result = [...rows];
+    let result = [...deskRows];
     if (statusFilter !== "all") {
       result = result.filter((a) => a.status === statusFilter);
     }
@@ -217,16 +233,16 @@ export function AppointmentsScreen() {
       );
     }
     return result;
-  }, [rows, statusFilter, searchQuery]);
+  }, [deskRows, statusFilter, searchQuery]);
 
   // KPIs for the selected date
   const stats = useMemo(() => {
-    const total = rows.length;
-    const booked = rows.filter((r) => r.status === "booked").length;
-    const active = rows.filter((r) => r.status === "arrived" || r.status === "in_consultation").length;
-    const completed = rows.filter((r) => r.status === "done").length;
+    const total = deskRows.length;
+    const booked = deskRows.filter((r) => r.status === "booked").length;
+    const active = deskRows.filter((r) => r.status === "arrived" || r.status === "in_consultation").length;
+    const completed = deskRows.filter((r) => r.status === "done").length;
     return { total, booked, active, completed };
-  }, [rows]);
+  }, [deskRows]);
 
   const [viewMode, setViewMode] = useState<"calendar" | "table">("table");
   const [currentPage, setCurrentPage] = useState(1);
@@ -306,7 +322,7 @@ export function AppointmentsScreen() {
       {(
         [
           { mode: "table", label: "Table", icon: Users, count: filteredAppointments.length },
-          { mode: "calendar", label: "Calendar", icon: CalendarDays, count: monthAppointments.data?.length ?? 0 },
+          { mode: "calendar", label: "Calendar", icon: CalendarDays, count: liveMonthAppointments.length },
         ] as const
       ).map(({ mode, label, icon: Icon, count }) => (
         <button
@@ -377,7 +393,7 @@ export function AppointmentsScreen() {
                     className="cursor-pointer bg-transparent pr-1 text-xs font-bold text-foreground outline-none"
                     aria-label="Filter appointments by status"
                   >
-                    <option value="all">All statuses ({rows.length})</option>
+                    <option value="all">All statuses ({deskRows.length})</option>
                     <option value="booked">Booked ({stats.booked})</option>
                     <option value="arrived">Arrived</option>
                     <option value="in_consultation">With doctor ({stats.active})</option>
@@ -418,11 +434,18 @@ export function AppointmentsScreen() {
 
           {/* Middle Body: Scrollable Table Data or States */}
           {appointments.isPending ? (
-            <div className="flex-1 p-4 flex flex-col gap-3">
-              <Skeleton className="h-14 rounded-xl" />
-              <Skeleton className="h-14 rounded-xl" />
-              <Skeleton className="h-14 rounded-xl" />
-              <Skeleton className="h-14 rounded-xl" />
+            <div className="flex flex-1 flex-col gap-2.5 p-3 sm:p-4">
+              {[0, 1, 2, 3, 4, 5].map((row) => (
+                <div key={row} className="flex items-center gap-3 rounded-xl border border-border/70 bg-background/60 p-3">
+                  <Skeleton className="h-10 w-14 shrink-0 rounded-lg" />
+                  <div className="min-w-0 flex-1 space-y-1.5">
+                    <Skeleton className="h-4 w-40 max-w-full" />
+                    <Skeleton className="h-3 w-28 max-w-[70%]" />
+                  </div>
+                  <Skeleton className="hidden h-7 w-20 sm:block" />
+                  <Skeleton className="h-8 w-16 shrink-0" />
+                </div>
+              ))}
             </div>
           ) : filteredAppointments.length === 0 ? (
             <div className="flex-1 flex flex-col items-center justify-center p-8 text-center bg-muted/5">
@@ -517,7 +540,7 @@ export function AppointmentsScreen() {
                   {monthNames[viewYearMonth.month - 1]} {viewYearMonth.year}
                 </h2>
                 <span className="hidden rounded-full border border-primary/20 bg-primary/10 px-2.5 py-0.5 text-[11px] font-bold tabular-nums text-primary sm:inline">
-                  {monthAppointments.data?.length ?? 0} booked
+                  {liveMonthAppointments.length} booked
                 </span>
               </div>
 
@@ -759,13 +782,17 @@ export function AppointmentsScreen() {
           appointment={rescheduleItem}
           doctors={activeDoctors}
           onClose={() => setRescheduleItem(null)}
-          onSuccess={(newDate) => {
+          onSuccess={(newDate, mode) => {
             setRescheduleItem(null);
             setSelectedDate(newDate);
             queryClient.invalidateQueries({ queryKey: ["appointments"] });
             void invalidateDeskQueries(queryClient);
             queryClient.invalidateQueries({ queryKey: ["patient-detail"] });
-            showToast(`Appointment rescheduled to ${newDate} successfully!`);
+            showToast(
+              mode === "next"
+                ? `Next appointment booked for ${newDate}!`
+                : `Appointment rescheduled to ${newDate} successfully!`,
+            );
           }}
         />
       )}
@@ -809,6 +836,8 @@ function AppointmentTableRow({
   onCancel: () => void;
   onSuccessAction: (msg: string) => void;
 }) {
+  const showNextAppointment = canBookNextAppointment(appointment.status);
+  const showReschedule = canRescheduleAppointment(appointment.status);
   const revealed = useRevealedPhone(appointment.patientId);
 
   const estTimeFormatted = useMemo(() => {
@@ -935,7 +964,7 @@ function AppointmentTableRow({
               : "bg-sky-500/10 text-sky-600 dark:text-sky-400 border border-sky-500/20",
           )}
         >
-          {appointment.source === "walkin" ? "Walk-in 🚶" : appointment.source === "whatsapp" ? "WhatsApp 💬" : "Reception 🏢"}
+          {appointment.source === "walkin" ? "Walk-in" : appointment.source === "whatsapp" ? "WhatsApp" : "Reception"}
         </span>
       </td>
 
@@ -963,7 +992,7 @@ function AppointmentTableRow({
 
       {/* Actions */}
       <td className="px-2 py-2 text-right sm:px-4 sm:py-3.5">
-        <div className="inline-flex items-center justify-end gap-1.5">
+        <div className="inline-flex flex-wrap items-center justify-end gap-1.5">
           <button
             type="button"
             onClick={onHistory}
@@ -973,7 +1002,18 @@ function AppointmentTableRow({
             <History className="size-3.5 text-muted-foreground" />
             <span>History</span>
           </button>
-          {canRescheduleAppointment(appointment.status) ? (
+          {showNextAppointment ? (
+            <button
+              type="button"
+              onClick={onReschedule}
+              className="inline-flex h-10 items-center gap-1 rounded-lg border border-primary/30 bg-primary/5 px-2.5 text-[11px] font-semibold text-primary transition-all hover:bg-primary/10"
+              title="Book the patient's next visit — completed visit stays on record"
+            >
+              <CalendarPlus className="size-3.5" />
+              <span>Next appointment</span>
+            </button>
+          ) : null}
+          {showReschedule ? (
             <>
               <button
                 type="button"
@@ -1088,12 +1128,21 @@ function BookAppointmentModal({
   const dateFormat = clinic?.dateFormat || "DD/MM/YYYY";
   const today = getClinicToday(timezone);
 
-  const [selectedDoctorId, setSelectedDoctorId] = useState(
-    initialDoctorId && doctors.some((d) => d.id === initialDoctorId)
-      ? initialDoctorId
-      : doctors[0]?.id || "",
-  );
   const [visitDate, setVisitDate] = useState(initialDate || today);
+  const availableDoctors = useMemo(
+    () => doctorsAvailableOnDate(doctors, visitDate),
+    [doctors, visitDate],
+  );
+  const leaveDoctors = useMemo(
+    () => doctorsOnLeaveOnDate(doctors, visitDate),
+    [doctors, visitDate],
+  );
+
+  const [selectedDoctorId, setSelectedDoctorId] = useState(
+    initialDoctorId && doctorsAvailableOnDate(doctors, initialDate || today).some((d) => d.id === initialDoctorId)
+      ? initialDoctorId
+      : doctorsAvailableOnDate(doctors, initialDate || today)[0]?.id || "",
+  );
   const [startTime, setStartTime] = useState<string>("10:00 AM");
   const [endTime, setEndTime] = useState<string>("10:15 AM");
   const [firstName, setFirstName] = useState("");
@@ -1103,26 +1152,47 @@ function BookAppointmentModal({
   const [phone, setPhone] = useState("");
   const [guardianName, setGuardianName] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const wasOpenRef = useRef(false);
 
-  // Sync state whenever modal opens or doctor/date changes
+  // Initialize only when the modal transitions closed → open (do not reset while open)
   useEffect(() => {
-    if (open) {
-      if (initialDoctorId && doctors.some((d) => d.id === initialDoctorId)) {
-        setSelectedDoctorId(initialDoctorId);
-      } else if (doctors.length > 0 && !doctors.some((d) => d.id === selectedDoctorId)) {
-        setSelectedDoctorId(doctors[0].id);
-      }
-      setVisitDate(initialDate || today);
-      setStartTime("10:00 AM");
-      setEndTime("10:15 AM");
-      setError(null);
-    }
-  }, [open, initialDoctorId, initialDate, doctors, selectedDoctorId, today]);
+    const justOpened = open && !wasOpenRef.current;
+    wasOpenRef.current = open;
+    if (!justOpened) return;
 
-  // Current active doctor
+    const nextDate = initialDate || today;
+    setVisitDate(nextDate);
+    const bookable = doctorsAvailableOnDate(doctors, nextDate);
+    if (initialDoctorId && bookable.some((d) => d.id === initialDoctorId)) {
+      setSelectedDoctorId(initialDoctorId);
+    } else {
+      setSelectedDoctorId(bookable[0]?.id || "");
+    }
+    setStartTime("10:00 AM");
+    setEndTime("10:15 AM");
+    setFirstName("");
+    setLastName("");
+    setGender("male");
+    setAge("");
+    setPhone("");
+    setGuardianName("");
+    setError(null);
+  }, [open, initialDoctorId, initialDate, doctors, today]);
+
+  // Keep selection valid when leave filter / date changes — never force first doctor on user pick
+  useEffect(() => {
+    if (!open) return;
+    setSelectedDoctorId((current) => {
+      if (availableDoctors.length === 0) return "";
+      if (current && availableDoctors.some((d) => d.id === current)) return current;
+      return availableDoctors[0]?.id || "";
+    });
+  }, [open, availableDoctors]);
+
+  // Current bookable doctor for selected visit date
   const currentDoctor = useMemo(
-    () => doctors.find((d) => d.id === selectedDoctorId) || doctors[0],
-    [doctors, selectedDoctorId],
+    () => availableDoctors.find((d) => d.id === selectedDoctorId) || availableDoctors[0],
+    [availableDoctors, selectedDoctorId],
   );
 
   // Fetch all existing booked appointments for this doctor on visitDate (Conflict Engine)
@@ -1144,7 +1214,14 @@ function BookAppointmentModal({
     const targetRange: [number, number] = [startMin, endMin];
 
     for (const appt of dayAppointments.data ?? []) {
-      if (appt.status === "cancelled" || appt.status === "no_show" || !appt.timeSlot) continue;
+      if (
+        appt.status === "cancelled" ||
+        appt.status === "rescheduled" ||
+        appt.status === "no_show" ||
+        !appt.timeSlot
+      ) {
+        continue;
+      }
       const apptRange = parseSlotRange(appt.timeSlot);
       if (apptRange) {
         if (Math.max(targetRange[0], apptRange[0]) < Math.min(targetRange[1], apptRange[1])) {
@@ -1208,7 +1285,12 @@ function BookAppointmentModal({
     },
   });
 
-  const canSubmit = !mutation.isPending && !conflictInfo && endMin > startMin;
+  const canSubmit =
+    !mutation.isPending &&
+    !conflictInfo &&
+    endMin > startMin &&
+    Boolean(selectedDoctorId) &&
+    availableDoctors.length > 0;
 
   return (
     <Modal
@@ -1257,6 +1339,24 @@ function BookAppointmentModal({
           </div>
         ) : null}
 
+        {leaveDoctors.length > 0 ? (
+          <div className="flex items-start gap-2 rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-amber-950 dark:text-amber-100">
+            <AlertCircle className="mt-0.5 size-4 shrink-0 text-amber-600 dark:text-amber-300" />
+            <div className="min-w-0">
+              <p className="font-semibold">
+                {leaveDoctors.length === 1
+                  ? `${leaveDoctors[0].name} is on leave for this date`
+                  : `${leaveDoctors.length} doctors are on leave for this date`}
+              </p>
+              <p className="mt-0.5 text-[11px] text-amber-900/80 dark:text-amber-200/80">
+                {leaveDoctors.length === 1
+                  ? "They are hidden from the doctor list. Pick another doctor or date."
+                  : `${leaveDoctors.map((d) => d.name).join(", ")} — hidden from the doctor list. Pick another doctor or date.`}
+              </p>
+            </div>
+          </div>
+        ) : null}
+
         <section className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <div>
             <label className="mb-1.5 flex items-center justify-between text-xs font-semibold text-foreground">
@@ -1265,11 +1365,20 @@ function BookAppointmentModal({
                 Doctor *
               </span>
               <span className="text-[10px] font-normal text-muted-foreground">
-                {doctors.length <= 1 ? "Assigned" : `${doctors.length} available`}
+                {availableDoctors.length === 0
+                  ? "None on this date"
+                  : availableDoctors.length === 1
+                    ? "Assigned"
+                    : `${availableDoctors.length} available`}
               </span>
             </label>
 
-            {doctors.length <= 1 ? (
+            {availableDoctors.length === 0 ? (
+              <div className="flex h-10 items-center gap-2 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 text-xs font-semibold text-amber-900 dark:text-amber-200">
+                <AlertCircle className="size-3.5 shrink-0" />
+                All doctors are on leave for this date
+              </div>
+            ) : availableDoctors.length === 1 ? (
               <div className="flex h-10 items-center justify-between gap-2 rounded-xl border border-primary/25 bg-primary/5 px-3">
                 <div className="flex min-w-0 items-center gap-2">
                   <div className="grid size-7 shrink-0 place-items-center rounded-lg bg-primary font-mono text-[10px] font-bold text-primary-foreground">
@@ -1293,7 +1402,7 @@ function BookAppointmentModal({
                 className="field h-10 text-xs font-semibold text-foreground"
                 aria-label="Select doctor"
               >
-                {doctors.map((doc) => (
+                {availableDoctors.map((doc) => (
                   <option key={doc.id} value={doc.id}>
                     {doc.name} — {doc.specialty || "OPD"}
                     {doc.roomNumber ? ` (Room ${doc.roomNumber})` : ""}
@@ -1608,11 +1717,16 @@ function AppointmentHistoryModal({
 }
 
 function canRescheduleAppointment(status: string) {
+  // Done visits use "Next appointment" (new booking). Do not move/cancel a completed visit.
   return status === "booked" || status === "arrived" || status === "in_consultation" || status === "no_show";
 }
 
+function canBookNextAppointment(status: string) {
+  return status === "done";
+}
+
 // ------------------------------------------------------------------------------------------------
-// MODAL 2: Reschedule Appointment Modal
+// MODAL 2: Reschedule / Next Appointment Modal
 // ------------------------------------------------------------------------------------------------
 function RescheduleAppointmentModal({
   appointment,
@@ -1623,15 +1737,17 @@ function RescheduleAppointmentModal({
   appointment: AppointmentItem;
   doctors: Doctor[];
   onClose: () => void;
-  onSuccess: (newDate: string) => void;
+  onSuccess: (newDate: string, mode: "reschedule" | "next") => void;
 }) {
   const session = useQuery(sessionQuery);
   const clinic = session.data?.clinic;
   const timezone = clinic?.timezone || "Asia/Kolkata";
   const today = getClinicToday(timezone);
+  const isNextVisit = appointment.status === "done";
   const [newDate, setNewDate] = useState(today);
   const [error, setError] = useState<string | null>(null);
-  const closedVisit = !canRescheduleAppointment(appointment.status);
+  const closedVisit =
+    appointment.status === "cancelled" || appointment.status === "rescheduled";
 
   const availableSlots = useQuery(doctorAvailableDaysQuery(appointment.doctorId));
   const history = useQuery(patientDetailQuery(appointment.patientId));
@@ -1640,30 +1756,65 @@ function RescheduleAppointmentModal({
     mutationFn: async () => {
       setError(null);
       if (closedVisit) {
-        throw new Error(
-          appointment.status === "done"
-            ? "This visit is already completed. Book a new appointment for the next visit."
-            : "This visit can no longer be moved. Book a new appointment instead.",
-        );
+        throw new Error("This visit is closed and cannot be moved. Book a new appointment instead.");
       }
       if (!newDate) throw new Error("Please select a valid date");
       if (newDate < today) throw new Error("Choose today or a future date");
+
+      if (isNextVisit) {
+        // Completed visits stay on record — book a fresh next appointment.
+        const revealed = await revealPatient(appointment.patientId);
+        const phone = revealed.phone.replace(/\D/g, "");
+        if (phone.length < 10) {
+          throw new Error("Could not load patient phone to book the next visit.");
+        }
+        const nameParts = appointment.patientName.trim().split(/\s+/);
+        const firstName =
+          appointment.patientFirstName?.trim() || nameParts[0] || appointment.patientName;
+        const lastName =
+          appointment.patientLastName?.trim() ||
+          (nameParts.length > 1 ? nameParts.slice(1).join(" ") : "");
+        await bookAppointment({
+          doctorId: appointment.doctorId,
+          visitDate: newDate,
+          firstName,
+          lastName,
+          gender: appointment.patientGender ?? null,
+          phone,
+          age: appointment.patientAge ?? null,
+          source: "web",
+          consent: true,
+          // Fresh visit — do not reuse the old slot (avoids false conflicts / wrong times).
+          timeSlot: null,
+        });
+        return { date: newDate, mode: "next" as const };
+      }
+
       await rescheduleAppointment(appointment.id, newDate);
-      return newDate;
+      return { date: newDate, mode: "reschedule" as const };
     },
-    onSuccess: (date) => {
-      onSuccess(date);
+    onSuccess: (result) => {
+      onSuccess(result.date, result.mode);
     },
     onError: (err: any) => {
-      setError(err?.message || "Failed to reschedule. Doctor may be unavailable.");
+      setError(
+        err?.message ||
+          (isNextVisit
+            ? "Failed to book next appointment. Doctor may be unavailable."
+            : "Failed to reschedule. Doctor may be unavailable."),
+      );
     },
   });
 
   return (
     <Modal
       open={true}
-      title="Reschedule Appointment"
-      description={`Move appointment for "${appointment.patientName}" with ${appointment.doctorName}.`}
+      title={isNextVisit ? "Book Next Appointment" : "Reschedule Appointment"}
+      description={
+        isNextVisit
+          ? `Schedule the next visit for "${appointment.patientName}" with ${appointment.doctorName}. The completed visit stays on record.`
+          : `Move appointment for "${appointment.patientName}" with ${appointment.doctorName}.`
+      }
       onClose={onClose}
       size="md"
     >
@@ -1700,11 +1851,16 @@ function RescheduleAppointmentModal({
           </p>
         ) : null}
 
+        {isNextVisit ? (
+          <p className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-xs text-emerald-900 dark:text-emerald-200">
+            This visit is already done. Booking a next appointment keeps the completed visit on the patient history
+            and issues a new token for the selected date.
+          </p>
+        ) : null}
+
         {closedVisit ? (
           <p className="rounded-xl border border-destructive/20 bg-destructive/10 px-3 py-2 text-xs text-destructive">
-            {appointment.status === "done"
-              ? "Completed visits stay on the patient record. Use Book Appointment for the next visit."
-              : "This visit is closed and cannot be moved."}
+            This visit is closed and cannot be moved.
           </p>
         ) : null}
 
@@ -1723,12 +1879,15 @@ function RescheduleAppointmentModal({
         )}
 
         <div>
-          <label className="text-xs font-semibold text-foreground mb-1 block">Select New Visit Date *</label>
+          <label className="text-xs font-semibold text-foreground mb-1 block">
+            {isNextVisit ? "Next visit date *" : "Select new visit date *"}
+          </label>
           <input
             type="date"
             required
             min={today}
-            aria-label="New visit date" value={newDate}
+            aria-label={isNextVisit ? "Next visit date" : "New visit date"}
+            value={newDate}
             onChange={(e) => setNewDate(e.target.value)}
             className="field h-10 text-sm bg-card"
           />
@@ -1757,16 +1916,16 @@ function RescheduleAppointmentModal({
 
         <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-2.5 border-t border-border/60 pt-3">
           <Button type="button" variant="ghost" onClick={onClose} className="h-10 text-xs font-semibold">
-            Keep Existing Date
+            {isNextVisit ? "Not now" : "Keep Existing Date"}
           </Button>
           <Button
             type="submit"
             disabled={closedVisit || mutation.isPending}
             loading={mutation.isPending}
-            loadingText="Rescheduling…"
+            loadingText={isNextVisit ? "Booking…" : "Rescheduling…"}
             className="h-10 px-5 text-xs font-semibold bg-primary text-primary-foreground hover:bg-primary/90 shadow-sm"
           >
-            Confirm New Date
+            {isNextVisit ? "Book Next Appointment" : "Confirm New Date"}
           </Button>
         </div>
       </form>

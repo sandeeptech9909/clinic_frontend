@@ -23,6 +23,7 @@ const typeLabel: Record<InboxType, string> = {
   whatsapp_failed: "WhatsApp",
   support: "Support",
   plan: "Plan",
+  leave: "Leave",
 };
 
 export function InboxScreen() {
@@ -147,9 +148,17 @@ export function InboxScreen() {
 
         {inbox.isPending ? (
           <div className="flex flex-col gap-2 p-4">
-            <Skeleton className="h-10 rounded-lg" />
-            <Skeleton className="h-12 rounded-lg" />
-            <Skeleton className="h-12 rounded-lg" />
+            {[0, 1, 2, 3, 4, 5].map((row) => (
+              <div key={row} className="flex items-start gap-3 rounded-xl border border-border/60 px-3 py-3">
+                <Skeleton className="mt-0.5 size-9 shrink-0 rounded-xl" />
+                <div className="min-w-0 flex-1 space-y-1.5">
+                  <Skeleton className="h-4 w-48 max-w-full" />
+                  <Skeleton className="h-3 w-full max-w-md" />
+                  <Skeleton className="h-3 w-24" />
+                </div>
+                <Skeleton className="h-6 w-14 shrink-0 rounded-lg" />
+              </div>
+            ))}
           </div>
         ) : inbox.isError ? (
           <div className="px-4 py-10 text-center text-sm text-destructive">

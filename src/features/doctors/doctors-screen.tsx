@@ -1028,8 +1028,29 @@ export function DoctorsScreen() {
       {/* Doctors List */}
       {doctors.isPending ? (
         <div className="grid grid-cols-1 gap-5">
-          <Skeleton className="h-64 rounded-3xl" />
-          <Skeleton className="h-64 rounded-3xl" />
+          {[0, 1].map((card) => (
+            <div key={card} className="flex flex-col gap-5 rounded-3xl border border-border bg-card p-4 shadow-xs sm:p-5">
+              <div className="flex flex-wrap items-start justify-between gap-4">
+                <div className="flex items-center gap-3.5">
+                  <Skeleton className="size-12 rounded-2xl" />
+                  <div className="space-y-2">
+                    <Skeleton className="h-5 w-40" />
+                    <Skeleton className="h-3.5 w-28" />
+                  </div>
+                </div>
+                <div className="flex gap-2">
+                  <Skeleton className="h-9 w-20" />
+                  <Skeleton className="h-9 w-20" />
+                </div>
+              </div>
+              <div className="grid gap-3 sm:grid-cols-3">
+                <Skeleton className="h-20 rounded-2xl" />
+                <Skeleton className="h-20 rounded-2xl" />
+                <Skeleton className="h-20 rounded-2xl" />
+              </div>
+              <Skeleton className="h-16 w-full rounded-2xl" />
+            </div>
+          ))}
         </div>
       ) : roster.length === 0 ? (
         <div className="empty">No doctors registered yet. Add your first doctor above.</div>
@@ -1280,7 +1301,11 @@ export function DoctorsScreen() {
                 {/* Schedule and Leave Forms */}
                 <div className="flex flex-col gap-3.5 border-t border-border/60 pt-4">
                 <ScheduleForm doctorId={doctor.id} schedules={doctor.schedules} onSaved={refresh} />
-                <LeaveForm doctorId={doctor.id} onSaved={refresh} />
+                <LeaveForm
+                  doctorId={doctor.id}
+                  onSaved={refresh}
+                  onNotified={(message) => setLoginNote(message)}
+                />
               </div>
             </Panel>
             );
@@ -1387,13 +1412,28 @@ function ScheduleForm({
   );
 }
 
-function LeaveForm({ doctorId, onSaved }: { doctorId: string; onSaved: () => Promise<void> }) {
+function LeaveForm({
+  doctorId,
+  onSaved,
+  onNotified,
+}: {
+  doctorId: string;
+  onSaved: () => Promise<void>;
+  onNotified?: (message: string) => void;
+}) {
   const [date, setDate] = useState("");
   const mutation = useMutation({
     mutationFn: () => addLeave(doctorId, date),
-    onSuccess: async () => {
+    onSuccess: async (result) => {
+      const leaveDay = date;
       setDate("");
       await onSaved();
+      const sent = result?.sent ?? 0;
+      onNotified?.(
+        sent > 0
+          ? `Leave marked for ${leaveDay}. WhatsApp leave notice sent to ${sent} booked patient${sent === 1 ? "" : "s"}.`
+          : `Leave marked for ${leaveDay}. No bookings that day — desk inbox alert saved.`,
+      );
     },
   });
 
@@ -1423,7 +1463,7 @@ function LeaveForm({ doctorId, onSaved }: { doctorId: string; onSaved: () => Pro
         variant="outline"
         disabled={mutation.isPending || !date}
       >
-        Add Leave & Alert Bookings
+        {mutation.isPending ? "Notifying…" : "Add Leave & Alert Bookings"}
       </Button>
     </form>
   );

@@ -14,6 +14,7 @@ const settingsSchema = z.object({
       bookingLink: z.string().optional(),
       plan: z.string().optional(),
       googleReviewUrl: z.string().nullable().optional(),
+      deskUpiVpa: z.string().nullable().optional(),
       logoUrl: z.string().nullable().optional(),
       bannerUrl: z.string().nullable().optional(),
       country: z.enum(["IN", "US"]).optional(),
@@ -33,6 +34,7 @@ export function updateSettings(body: {
   turnAlertAhead: number;
   googleMapsUrl?: string | null;
   googleReviewUrl?: string | null;
+  deskUpiVpa?: string | null;
   operatingHours?: string | null;
   facilities?: string | null;
   emergencyPhone?: string | null;

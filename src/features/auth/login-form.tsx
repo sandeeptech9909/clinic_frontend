@@ -2,6 +2,7 @@
 
 import { login, sessionQuery } from "@/api/auth/auth.api";
 import { ApiError, setToken } from "@/api/client";
+import { cn } from "@/lib/utils";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Eye, EyeOff } from "lucide-react";
 import Link from "next/link";
@@ -11,6 +12,37 @@ import { AUTH_BTN, AUTH_FIELD, AuthFrame } from "./auth-frame";
 import { DevCredentialsHelper, type DevRoleCredential } from "./dev-credentials";
 
 const REMEMBERED_EMAIL_KEY = "clinic-remembered-email";
+const FIELD_ERROR =
+  "!border-destructive bg-destructive/[0.04] focus:!border-destructive focus:!ring-destructive/20 hover:!border-destructive";
+
+type FieldKey = "email" | "password" | "form";
+
+type FieldErrors = Partial<Record<FieldKey, string>>;
+
+function classifyLoginError(message: string): FieldErrors {
+  const lower = message.toLowerCase();
+  if (
+    lower.includes("no account found for this email") ||
+    lower.includes("email is not") ||
+    lower.includes("unknown email") ||
+    lower.includes("not registered")
+  ) {
+    return { email: "No account found for this email." };
+  }
+  if (lower.includes("password is wrong") || lower.includes("wrong password") || lower.includes("incorrect password")) {
+    return { password: "Password is wrong." };
+  }
+  if (message.includes("Finish clinic setup") || message.includes("Verify the clinic email")) {
+    return { form: "This clinic email still needs its verification link." };
+  }
+  if (lower.includes("removed") || lower.includes("suspended") || lower.includes("inactive") || lower.includes("archived")) {
+    return { form: message };
+  }
+  if (lower.includes("reception logins need")) {
+    return { form: message };
+  }
+  return { form: message };
+}
 
 export function LoginForm() {
   const router = useRouter();
@@ -20,7 +52,7 @@ export function LoginForm() {
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [rememberMe, setRememberMe] = useState(false);
-  const [error, setError] = useState("");
+  const [errors, setErrors] = useState<FieldErrors>({});
   const [finishEmail, setFinishEmail] = useState("");
 
   useEffect(() => {
@@ -35,11 +67,25 @@ export function LoginForm() {
     }
   }, []);
 
+  const clearField = (field: FieldKey) => {
+    setErrors((prev) => {
+      if (!prev[field] && !prev.form) return prev;
+      const next = { ...prev };
+      delete next[field];
+      if (field !== "form") delete next.form;
+      return next;
+    });
+  };
+
   const mutation = useMutation({
     mutationFn: () => login(email.trim().toLowerCase(), password),
     onSuccess: async (result) => {
       if (result.staff.role === "superadmin") {
-        setError("This portal is for clinic staff. Superadmin uses a separate console.");
+        setFinishEmail("");
+        setErrors({
+          email: "No account found for this email.",
+          password: undefined,
+        });
         return;
       }
       try {
@@ -54,32 +100,42 @@ export function LoginForm() {
       router.replace("/app");
     },
     onError: (reason) => {
-      const message = reason instanceof ApiError
-        ? reason.message
-        : "Invalid email or password. Please verify your credentials.";
+      const message =
+        reason instanceof ApiError ? reason.message : "Could not sign in. Check your email and password.";
       if (message.includes("Finish clinic setup") || message.includes("Verify the clinic email")) {
         setFinishEmail(email.trim().toLowerCase());
-        setError("This clinic email still needs its verification link.");
-        return;
+      } else {
+        setFinishEmail("");
       }
-      setFinishEmail("");
-      setError(message);
+      setErrors(classifyLoginError(message));
     },
   });
 
   const handleDevRoleSelect = (role: DevRoleCredential) => {
     setEmail(role.email);
     setPassword(role.password);
-    setError("");
+    setErrors({});
+    setFinishEmail("");
   };
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    setError("");
-    if (!email.trim()) return setError("Enter your staff email.");
-    if (!password) return setError("Enter your password.");
+    setFinishEmail("");
+    const next: FieldErrors = {};
+    const trimmed = email.trim();
+    if (!trimmed) next.email = "Enter your work email.";
+    else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmed)) next.email = "Enter a valid email address.";
+    if (!password) next.password = "Enter your password.";
+    if (next.email || next.password) {
+      setErrors(next);
+      return;
+    }
+    setErrors({});
     mutation.mutate();
   };
+
+  const emailInvalid = Boolean(errors.email);
+  const passwordInvalid = Boolean(errors.password);
 
   return (
     <AuthFrame>
@@ -88,32 +144,57 @@ export function LoginForm() {
         Your clinic day, right where you left it. Sign in to your workspace.
       </p>
 
-      <form className="mt-8 space-y-4" onSubmit={handleSubmit}>
+      <form className="mt-8 space-y-4" onSubmit={handleSubmit} noValidate>
         <div>
-          <label htmlFor="login-email" className="mb-2 block text-sm text-muted-foreground">Work email</label>
+          <label
+            htmlFor="login-email"
+            className={cn("mb-2 block text-sm", emailInvalid ? "font-semibold text-destructive" : "text-muted-foreground")}
+          >
+            Work email
+          </label>
           <input
-            className={AUTH_FIELD}
+            className={cn(AUTH_FIELD, emailInvalid && FIELD_ERROR)}
             id="login-email"
             value={email}
             type="email"
             placeholder="you@clinic.com"
             autoComplete="username"
-            onChange={(e) => setEmail(e.target.value)}
+            aria-invalid={emailInvalid}
+            aria-describedby={emailInvalid ? "login-email-error" : undefined}
+            onChange={(e) => {
+              setEmail(e.target.value);
+              clearField("email");
+            }}
             required
           />
+          {errors.email ? (
+            <p id="login-email-error" role="alert" className="mt-1.5 text-xs font-medium text-destructive">
+              {errors.email}
+            </p>
+          ) : null}
         </div>
 
         <div>
-          <label htmlFor="login-password" className="mb-2 block text-sm text-muted-foreground">Password</label>
+          <label
+            htmlFor="login-password"
+            className={cn("mb-2 block text-sm", passwordInvalid ? "font-semibold text-destructive" : "text-muted-foreground")}
+          >
+            Password
+          </label>
           <div className="relative">
             <input
-              className={`${AUTH_FIELD} pr-12`}
+              className={cn(AUTH_FIELD, "pr-12", passwordInvalid && FIELD_ERROR)}
               id="login-password"
               type={showPassword ? "text" : "password"}
               placeholder="••••••••"
               value={password}
               autoComplete="current-password"
-              onChange={(e) => setPassword(e.target.value)}
+              aria-invalid={passwordInvalid}
+              aria-describedby={passwordInvalid ? "login-password-error" : undefined}
+              onChange={(e) => {
+                setPassword(e.target.value);
+                clearField("password");
+              }}
               required
             />
             <button
@@ -126,6 +207,11 @@ export function LoginForm() {
               {showPassword ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
             </button>
           </div>
+          {errors.password ? (
+            <p id="login-password-error" role="alert" className="mt-1.5 text-xs font-medium text-destructive">
+              {errors.password}
+            </p>
+          ) : null}
         </div>
 
         <div className="flex items-center justify-between gap-3">
@@ -143,11 +229,14 @@ export function LoginForm() {
           </Link>
         </div>
 
-        {error ? (
+        {errors.form ? (
           <div role="alert" className="rounded-lg bg-destructive/8 px-3 py-2 text-xs font-medium text-destructive">
-            {error}
+            {errors.form}
             {finishEmail ? (
-              <Link className="mt-2 block font-semibold text-foreground underline" href={`/register?resume=${encodeURIComponent(finishEmail)}`}>
+              <Link
+                className="mt-2 block font-semibold text-foreground underline"
+                href={`/register?resume=${encodeURIComponent(finishEmail)}`}
+              >
                 Continue on the registration page
               </Link>
             ) : null}

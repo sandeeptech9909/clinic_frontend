@@ -120,10 +120,7 @@ export function QueueScreen() {
   const dateFormat = clinic?.dateFormat || "DD/MM/YYYY";
   const today = getClinicToday(timezone);
 
-  // Desk date can stick on a previous day after overnight use — snap back so new tokens appear.
-  useEffect(() => {
-    if (date && date < today) setDate(today);
-  }, [date, today, setDate]);
+  // Overnight desk-date roll is handled in useSelectedDoctor — past dates stay selectable here.
 
   // Filter cards by search query & filterType
   const queryLower = searchQuery.toLowerCase().trim();
@@ -333,10 +330,25 @@ export function QueueScreen() {
 
       {/* 4. Three Kanban Columns (Waiting, In Consultation, Completed) */}
       {queue.isPending ? (
-        <div className="grid flex-1 min-h-0 grid-cols-1 gap-3 lg:grid-cols-3">
-          <Skeleton className="h-full rounded-2xl" />
-          <Skeleton className="h-full rounded-2xl" />
-          <Skeleton className="h-full rounded-2xl" />
+        <div className="grid min-h-0 flex-1 grid-cols-1 gap-3 lg:grid-cols-3">
+          {[0, 1, 2].map((col) => (
+            <div key={col} className="flex flex-col gap-2.5 rounded-2xl border border-border/80 bg-muted/15 p-3">
+              <div className="flex items-center justify-between border-b border-border/50 pb-2.5">
+                <Skeleton className="h-4 w-24" />
+                <Skeleton className="size-6 rounded-full" />
+              </div>
+              {[0, 1, 2].map((card) => (
+                <div key={card} className="space-y-2 rounded-xl border border-border/70 bg-card p-3">
+                  <div className="flex items-center justify-between">
+                    <Skeleton className="h-6 w-12 rounded-lg" />
+                    <Skeleton className="h-4 w-16" />
+                  </div>
+                  <Skeleton className="h-4 w-36" />
+                  <Skeleton className="h-3 w-24" />
+                </div>
+              ))}
+            </div>
+          ))}
         </div>
       ) : (
         <div className="grid shrink-0 gap-3 lg:min-h-0 lg:flex-1 lg:shrink lg:grid-cols-3 items-stretch">
@@ -465,10 +477,12 @@ export function QueueScreen() {
           card={paymentModalCard}
           currencySymbol={currencySymbol}
           country={country}
+          plan={clinic?.plan}
           allowDeskUpi={clinic?.allowDeskUpi}
           allowDeskCard={clinic?.allowDeskCard}
           clinicId={clinic?.id || ""}
           clinicName={clinic?.name || "Clinic"}
+          deskUpiVpa={clinic?.deskUpiVpa}
           onClose={() => setPaymentModalCard(null)}
         />
       )}
@@ -1313,6 +1327,7 @@ function FinishFollowUpModal({
   const [followUpNotes, setFollowUpNotes] = useState("");
   const [activeTab, setActiveTab] = useState<"recall" | "done">("recall");
   const [error, setError] = useState("");
+  const [successNote, setSuccessNote] = useState("");
 
   const session = useQuery(sessionQuery);
   const clinicTz = session.data?.clinic?.timezone || "Asia/Kolkata";
@@ -1322,14 +1337,30 @@ function FinishFollowUpModal({
   }
 
   const finishMutation = useMutation({
-    mutationFn: (withFollowUp: boolean) =>
-      finishAppointmentWithFollowUp(card.id, {
+    mutationFn: (withFollowUp: boolean) => {
+      if (withFollowUp && !followUpDate) {
+        throw new Error("Pick a follow-up date to book the next appointment");
+      }
+      return finishAppointmentWithFollowUp(card.id, {
         followUpDate: withFollowUp && followUpDate ? followUpDate : undefined,
         notes: withFollowUp && followUpNotes ? followUpNotes : undefined,
-      }),
-    onSuccess: async () => {
+      });
+    },
+    onSuccess: async (result) => {
       setError("");
       await invalidateDeskQueries(queryClient);
+      if (result.followUpDate && result.nextBooked && result.nextTokenNo != null) {
+        setSuccessNote(`Visit completed. Next appointment booked for ${result.followUpDate} · Token #${result.nextTokenNo}.`);
+        window.setTimeout(() => onClose(), 1200);
+        return;
+      }
+      if (result.followUpDate && !result.nextBooked) {
+        setSuccessNote(
+          `Visit completed and recall saved for ${result.followUpDate}. Next appointment could not be auto-booked — use Appointments → Next appointment.`,
+        );
+        window.setTimeout(() => onClose(), 1800);
+        return;
+      }
       onClose();
     },
     onError: (reason) => setError(messageOf(reason)),
@@ -1505,6 +1536,11 @@ function FinishFollowUpModal({
         )}
 
         {error ? <ErrorText>{error}</ErrorText> : null}
+        {successNote ? (
+          <p className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-xs font-medium text-emerald-900 dark:text-emerald-200">
+            {successNote}
+          </p>
+        ) : null}
 
         {/* Modal Actions Footer */}
         <div className="flex flex-col sm:flex-row items-center justify-between gap-2.5 border-t border-border/50 pt-3">
@@ -1513,6 +1549,7 @@ function FinishFollowUpModal({
             variant="ghost"
             className="w-full sm:w-auto text-xs font-semibold cursor-pointer"
             onClick={onClose}
+            disabled={finishMutation.isPending || Boolean(successNote)}
           >
             Cancel
           </Button>
@@ -1523,7 +1560,7 @@ function FinishFollowUpModal({
                 <Button
                   type="button"
                   variant="outline"
-                  disabled={finishMutation.isPending}
+                  disabled={finishMutation.isPending || Boolean(successNote)}
                   className="w-full sm:w-auto text-xs font-semibold cursor-pointer rounded-xl border-border/80"
                   onClick={() => finishMutation.mutate(false)}
                 >
@@ -1531,19 +1568,19 @@ function FinishFollowUpModal({
                 </Button>
                 <Button
                   type="button"
-                  disabled={finishMutation.isPending}
+                  disabled={finishMutation.isPending || !followUpDate || Boolean(successNote)}
                   className="w-full sm:w-auto font-semibold bg-emerald-600 hover:bg-emerald-700 text-white shadow-xs text-xs gap-1.5 rounded-xl cursor-pointer"
                   onClick={() => finishMutation.mutate(true)}
                 >
                   {finishMutation.isPending ? (
                     <>
                       <span className="size-3.5 animate-spin rounded-full border-2 border-white border-t-transparent" />
-                      Saving…
+                      Booking next…
                     </>
                   ) : (
                     <>
                       <CalendarCheck className="size-3.5" />
-                      Save Recall & Complete
+                      Complete & Book Next
                     </>
                   )}
                 </Button>

@@ -1,5 +1,5 @@
 import { RoleGate } from "@/components/shell/role-gate";
-import { ModernPageLoader } from "@/components/ui/modern-loader";
+import { PatientsPageSkeleton } from "@/components/ui/modern-loader";
 import { PatientsScreen } from "@/features/patients/patients-screen";
 import { ROUTE_ROLES } from "@/lib/roles";
 import { Suspense } from "react";
@@ -12,7 +12,7 @@ export const metadata: Metadata = {
 export default function PatientsPage() {
   return (
     <RoleGate allow={ROUTE_ROLES.patients}>
-      <Suspense fallback={<ModernPageLoader message="Loading patient records & privacy vault…" />}>
+      <Suspense fallback={<PatientsPageSkeleton />}>
         <PatientsScreen />
       </Suspense>
     </RoleGate>

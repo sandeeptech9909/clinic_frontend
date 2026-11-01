@@ -18,7 +18,8 @@ import { useMemo, useState, type ReactNode } from "react";
 import { ApiError } from "@/api/client";
 import { invalidateDeskQueries } from "@/api/desk/invalidate";
 import { allowedDeskModes } from "@/lib/desk-payment";
-import { buildUpiPayUrl, readDeskUpiVpa, upiQrImageUrl, writeDeskUpiVpa } from "@/lib/upi-pay";
+import { UpiQrCode } from "@/components/queue/upi-qr-code";
+import { buildUpiPayUrl, isValidUpiVpa, readDeskUpiVpa, writeDeskUpiVpa } from "@/lib/upi-pay";
 import { cn } from "@/lib/utils";
 
 type PaymentModalProps = {
@@ -26,10 +27,12 @@ type PaymentModalProps = {
   onClose: () => void;
   currencySymbol?: string;
   country?: "IN" | "US";
+  plan?: "starter" | "pro" | "enterprise";
   allowDeskUpi?: boolean;
   allowDeskCard?: boolean;
   clinicId?: string;
   clinicName?: string;
+  deskUpiVpa?: string | null;
 };
 
 export function PaymentModal({
@@ -37,10 +40,12 @@ export function PaymentModal({
   onClose,
   currencySymbol = "₹",
   country = "IN",
+  plan,
   allowDeskUpi = false,
   allowDeskCard = false,
   clinicId = "",
   clinicName = "Clinic",
+  deskUpiVpa = null,
 }: PaymentModalProps) {
   const queryClient = useQueryClient();
   const defaultFee = country === "US" ? "50" : "500";
@@ -50,11 +55,11 @@ export function PaymentModal({
       : defaultFee,
   );
   const [paymentStatus, setPaymentStatus] = useState<PaymentStatus>(card?.paymentStatus || "paid");
-  const allowedModes = allowedDeskModes({ country, allowDeskUpi, allowDeskCard });
+  const allowedModes = allowedDeskModes({ country, plan, allowDeskUpi, allowDeskCard });
   const initialMode = card?.paymentMode && allowedModes.includes(card.paymentMode) ? card.paymentMode : "cash";
   const [paymentMode, setPaymentMode] = useState<PaymentMode>(initialMode);
   const [paymentConfirmed, setPaymentConfirmed] = useState(initialMode === "cash" || paymentStatus !== "paid");
-  const [upiVpa, setUpiVpa] = useState(() => readDeskUpiVpa(clinicId));
+  const [upiVpa, setUpiVpa] = useState(() => deskUpiVpa?.trim() || readDeskUpiVpa(clinicId));
   const [error, setError] = useState("");
 
   const feePresets = country === "US" ? [25, 50, 75, 100, 150] : [200, 300, 500, 800, 1000];
@@ -210,7 +215,7 @@ export function PaymentModal({
                 <DeskModeButton
                   active={paymentMode === "card"}
                   locked={!allowDeskCard}
-                  lockHint="Enterprise"
+                  lockHint="Pro"
                   onClick={() => selectMode("card")}
                   icon={<CreditCard className="w-4 h-4 mx-auto mb-1 text-indigo-600" />}
                   label="Card / POS"
@@ -227,7 +232,7 @@ export function PaymentModal({
                 />
                 <DeskModeButton
                   active={paymentMode === "insurance"}
-                  locked={!allowDeskCard}
+                  locked={plan !== "enterprise"}
                   lockHint="Enterprise"
                   onClick={() => selectMode("insurance")}
                   icon={<FileCheck2 className="w-4 h-4 mx-auto mb-1 text-teal-600" />}
@@ -257,7 +262,7 @@ export function PaymentModal({
                 <DeskModeButton
                   active={paymentMode === "card"}
                   locked={!allowDeskCard}
-                  lockHint="Enterprise"
+                  lockHint="Pro"
                   onClick={() => selectMode("card")}
                   icon={<CreditCard className="w-4 h-4 mx-auto mb-1 text-indigo-600" />}
                   label="POS / Card"
@@ -265,15 +270,17 @@ export function PaymentModal({
                 />
               </div>
             )}
-            {(!allowDeskUpi || !allowDeskCard) && (
+            {(!allowDeskUpi || !allowDeskCard || (country === "US" && plan !== "enterprise")) && (
               <p className="text-[11px] text-slate-500">
                 {!allowDeskUpi
                   ? country === "US"
-                    ? "Zelle is on Pro. Card and insurance are on Enterprise."
-                    : "UPI is on Pro. Card collection is on Enterprise."
-                  : country === "US"
-                    ? "Card and insurance collection are on Enterprise."
-                    : "Card collection is on Enterprise."}
+                    ? "Zelle and card are on Pro. Insurance is on Enterprise."
+                    : "UPI and card are on Pro."
+                  : country === "US" && plan !== "enterprise"
+                    ? "Insurance records are on Enterprise."
+                    : !allowDeskCard
+                      ? "Card / POS records are on Pro."
+                      : null}
               </p>
             )}
           </div>
@@ -290,28 +297,21 @@ export function PaymentModal({
               Clinic UPI ID
               <input
                 className="mt-1 w-full rounded-xl border border-border bg-card px-3 py-2 font-mono text-xs"
-                placeholder="clinicname@upi"
+                placeholder="yourclinic@oksbi"
                 value={upiVpa}
                 onChange={(e) => {
                   setUpiVpa(e.target.value);
                   setPaymentConfirmed(false);
                 }}
               />
+              {upiVpa.trim() && !isValidUpiVpa(upiVpa) ? (
+                <span className="mt-1 block text-[11px] font-medium text-destructive">
+                  Use a real UPI ID like yourclinic@oksbi
+                </span>
+              ) : null}
             </label>
             <div className="mt-3 flex flex-col items-center gap-3 sm:flex-row sm:items-start">
-              {upiPayUrl ? (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img
-                  src={upiQrImageUrl(upiPayUrl)}
-                  alt="UPI payment QR"
-                  className="size-36 rounded-xl border border-border bg-white p-2 shadow-xs"
-                />
-              ) : (
-                <div className="flex size-36 flex-col items-center justify-center rounded-xl border border-dashed border-border bg-muted/30 p-3 text-center">
-                  <QrCode className="size-8 text-muted-foreground" />
-                  <p className="mt-2 text-[11px] text-muted-foreground">Enter a valid UPI ID</p>
-                </div>
-              )}
+              <UpiQrCode upiPayUrl={upiPayUrl} size={144} />
               <div className="min-w-0 flex-1 space-y-2 text-xs">
                 <Button
                   type="button"

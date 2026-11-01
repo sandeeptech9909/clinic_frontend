@@ -55,6 +55,7 @@ export function DashboardScreen() {
   });
 
   const lanes = useMemo(() => overview.data?.lanes ?? [], [overview.data?.lanes]);
+  const isDoctorLogin = role === "doctor";
   const rows = roster.map((doctor) => {
     const lane = lanes.find((l) => l.doctor.id === doctor.id);
     return {
@@ -62,6 +63,7 @@ export function DashboardScreen() {
       waiting: lane?.waiting.length ?? 0,
       serving: lane?.nowServing ?? null,
       done: lane?.done.length ?? 0,
+      patientsCheckedTotal: lane?.patientsCheckedTotal ?? 0,
       delay: lane?.delayMinutes ?? 0,
       next: lane?.waiting[0] ?? null,
     };
@@ -117,12 +119,16 @@ export function DashboardScreen() {
       card: s.card,
     })) ?? rows.flatMap((r) => (r.serving ? [{ doctor: { id: r.doctor.id, name: r.doctor.name }, card: r.serving }] : []));
 
-  const done = overview.data?.summary.done ?? rows.reduce((s, r) => s + r.done, 0);
+  const doneToday = overview.data?.summary.done ?? rows.reduce((s, r) => s + r.done, 0);
+  const patientsCheckedTotal =
+    overview.data?.summary.patientsCheckedTotal ??
+    rows.reduce((s, r) => s + r.patientsCheckedTotal, 0);
+  const doneKpi = isDoctorLogin ? patientsCheckedTotal : doneToday;
   const late = rows.filter((row) => row.delay > 0);
 
-  const totalToday = overview.data?.summary.totalToday ?? (waiting + serving.length + done);
+  const totalToday = overview.data?.summary.totalToday ?? (waiting + serving.length + doneToday);
   const completionRate =
-    overview.data?.summary.completionRate ?? (totalToday > 0 ? Math.round((done / totalToday) * 100) : 0);
+    overview.data?.summary.completionRate ?? (totalToday > 0 ? Math.round((doneToday / totalToday) * 100) : 0);
 
   const nextUp =
     overview.data?.nextUp.map((item) => ({
@@ -217,16 +223,35 @@ export function DashboardScreen() {
 
       {loading ? (
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-          <Skeleton className="h-24 rounded-xl" />
-          <Skeleton className="h-24 rounded-xl" />
-          <Skeleton className="h-24 rounded-xl" />
-          <Skeleton className="h-24 rounded-xl" />
+          {[0, 1, 2, 3].map((i) => (
+            <div key={i} className="flex flex-col gap-3 rounded-2xl border border-border/80 bg-card p-4 shadow-xs">
+              <div className="flex items-center justify-between">
+                <Skeleton className="h-3 w-16" />
+                <Skeleton className="size-6 rounded-lg" />
+              </div>
+              <Skeleton className="h-7 w-16" />
+              <Skeleton className="h-2.5 w-28" />
+            </div>
+          ))}
         </div>
       ) : (
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
           <KpiCard label="Waiting" value={waiting} hint={waiting > 0 ? `${whatsappWaiting} WhatsApp · ${walkinWaiting} walk-in` : "Lobby is clear"} onClick={() => openQueue(ownId || roster[0]?.id)} />
           <KpiCard label="In room" value={serving.length} hint={serving.length ? `${serving.length} consult${serving.length === 1 ? "" : "s"} now` : "Rooms are free"} live={serving.length > 0} onClick={() => openDoctor(serving[0]?.doctor.id)} />
-          <KpiCard label="Done" value={done} hint={totalToday > 0 ? `${completionRate}% of today` : "No visits yet"} onClick={openDone} />
+          <KpiCard
+            label={isDoctorLogin ? "Checked" : "Done"}
+            value={doneKpi}
+            hint={
+              isDoctorLogin
+                ? patientsCheckedTotal > 0
+                  ? "Total patients checked"
+                  : "No patients checked yet"
+                : totalToday > 0
+                  ? `${completionRate}% of today`
+                  : "No visits yet"
+            }
+            onClick={openDone}
+          />
           <KpiCard label="Delayed" value={late.length} hint={late.length ? `${late.length} lane${late.length === 1 ? "" : "s"} behind` : "On time"} hot={late.length > 0} onClick={() => openQueue(late[0]?.doctor.id)} />
         </div>
       )}
@@ -240,14 +265,24 @@ export function DashboardScreen() {
         <div className="flex items-center justify-between gap-3 border-b border-border px-4 py-3">
           <div>
             <h2 className="text-sm font-semibold">Doctors</h2>
-            <p className="mt-0.5 text-xs text-muted-foreground">Today&apos;s lanes</p>
+            <p className="mt-0.5 text-xs text-muted-foreground">
+              {isDoctorLogin ? "Your lane · lifetime checked" : "Today's lanes"}
+            </p>
           </div>
           <span className="shrink-0 text-xs text-muted-foreground">{rows.length} on roster</span>
         </div>
         {loading ? (
           <div className="space-y-2 p-4">
-            <Skeleton className="h-16 rounded-lg" />
-            <Skeleton className="h-16 rounded-lg" />
+            {[0, 1, 2].map((row) => (
+              <div key={row} className="flex items-center gap-3 rounded-lg border border-border/60 p-3">
+                <Skeleton className="size-9 shrink-0 rounded-xl" />
+                <div className="min-w-0 flex-1 space-y-1.5">
+                  <Skeleton className="h-4 w-36 max-w-full" />
+                  <Skeleton className="h-3 w-24" />
+                </div>
+                <Skeleton className="h-7 w-16 shrink-0" />
+              </div>
+            ))}
           </div>
         ) : rows.length === 0 ? (
           <div className="px-4 py-12 text-center text-sm text-muted-foreground">
@@ -268,19 +303,20 @@ export function DashboardScreen() {
                   <th className="w-[34%] px-4 py-2.5">Doctor</th>
                   <th className="w-[24%] px-4 py-2.5">Now</th>
                   <th className="w-[10%] px-4 py-2.5 text-right">Wait</th>
-                  <th className="w-[10%] px-4 py-2.5 text-right">Done</th>
+                  <th className="w-[10%] px-4 py-2.5 text-right">{isDoctorLogin ? "Checked" : "Done"}</th>
                   <th className="w-[22%] px-4 py-2.5 text-right">Actions</th>
                 </tr>
               </thead>
               <tbody>
-                {rows.map(({ doctor, waiting: w, serving: s, done: d, delay: del, next: n }) => (
+                {rows.map(({ doctor, waiting: w, serving: s, done: d, patientsCheckedTotal: checked, delay: del, next: n }) => (
                   <DoctorLaneRow
                     key={doctor.id}
                     doctor={doctor}
                     today={today}
                     waiting={w}
                     serving={s}
-                    done={d}
+                    done={isDoctorLogin ? checked : d}
+                    doneLabel={isDoctorLogin ? "Checked" : "Done"}
                     delay={del}
                     next={n}
                     onOpen={() => openQueue(doctor.id)}
@@ -323,6 +359,7 @@ function DoctorLaneRow({
   waiting,
   serving,
   done,
+  doneLabel = "Done",
   delay,
   next,
   onOpen,
@@ -334,6 +371,7 @@ function DoctorLaneRow({
   waiting: number;
   serving: QueueCard | null;
   done: number;
+  doneLabel?: string;
   delay: number;
   next: QueueCard | null;
   onOpen: () => void;
@@ -376,7 +414,7 @@ function DoctorLaneRow({
         )}
       </td>
       <td data-label="Waiting" className="px-4 py-3 text-right align-middle font-medium tabular-nums">{waiting}</td>
-      <td data-label="Done" className="px-4 py-3 text-right align-middle tabular-nums text-muted-foreground">{done}</td>
+      <td data-label={doneLabel} className="px-4 py-3 text-right align-middle tabular-nums text-muted-foreground">{done}</td>
       <td data-label="Actions" className="px-4 py-3 align-middle">
         <div className="flex justify-end gap-1.5 whitespace-nowrap">
           {canWalkIn ? (

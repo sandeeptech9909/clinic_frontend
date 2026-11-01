@@ -137,6 +137,7 @@ export function SettingsScreen() {
   const [logoUrl, setLogoUrl] = useState("");
   const [bannerUrl, setBannerUrl] = useState("");
   const [googleReviewUrl, setGoogleReviewUrl] = useState("");
+  const [deskUpiVpa, setDeskUpiVpa] = useState("");
   const [country, setCountry] = useState<"IN" | "US">("IN");
   const [currency, setCurrency] = useState<"INR" | "USD">("INR");
   const [currencySymbol, setCurrencySymbol] = useState("₹");
@@ -163,6 +164,7 @@ export function SettingsScreen() {
     setWhatsappDisplayPhone(clinic.whatsappDisplayPhone ?? "");
     setWhatsappPhoneNumberId(clinic.whatsappPhoneNumberId ?? "");
     setGoogleReviewUrl(clinic.googleReviewUrl ?? "");
+    setDeskUpiVpa(clinic.deskUpiVpa ?? "");
     setLogoUrl(clinic.logoUrl ?? "");
     setBannerUrl(clinic.bannerUrl ?? "");
     setCountry(clinic.country || "IN");
@@ -187,6 +189,7 @@ export function SettingsScreen() {
         whatsappDisplayPhone: clinic?.allowDedicatedWhatsApp ? whatsappDisplayPhone || null : null,
         whatsappPhoneNumberId: clinic?.allowDedicatedWhatsApp ? whatsappPhoneNumberId || null : null,
         googleReviewUrl: clinic?.allowGoogleReview ? googleReviewUrl || null : null,
+        deskUpiVpa: clinic?.allowDeskUpi ? deskUpiVpa || null : null,
         logoUrl: logoUrl || null,
         bannerUrl: bannerUrl || null,
         country,
@@ -249,9 +252,20 @@ export function SettingsScreen() {
     <Page>
       <h1 className="sr-only">Clinic settings</h1>
       {!filled ? (
-        <div className="flex max-w-2xl flex-col gap-4">
-          <Skeleton className="h-32 rounded-3xl" />
-          <Skeleton className="h-64 rounded-3xl" />
+        <div className="grid w-full min-w-0 max-w-6xl grid-cols-1 items-start gap-6 xl:grid-cols-[minmax(0,1.15fr)_minmax(0,0.85fr)]">
+          <div className="flex flex-col gap-4 rounded-xl border border-border bg-card p-4 sm:p-5">
+            <Skeleton className="h-6 w-40" />
+            <Skeleton className="h-11 w-full" />
+            <Skeleton className="h-11 w-full" />
+            <Skeleton className="h-11 w-full" />
+            <Skeleton className="h-36 w-full rounded-2xl" />
+            <Skeleton className="h-24 w-full rounded-2xl" />
+            <Skeleton className="h-11 w-32 self-end" />
+          </div>
+          <div className="flex flex-col gap-4">
+            <Skeleton className="h-56 w-full rounded-3xl" />
+            <Skeleton className="h-48 w-full rounded-3xl" />
+          </div>
         </div>
       ) : (
         <div className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1.15fr)_minmax(0,0.85fr)] w-full min-w-0 max-w-6xl items-start">
@@ -704,6 +718,34 @@ export function SettingsScreen() {
                 </div>
               </div>
 
+              {/* Desk UPI ID — powers walk-in / payment QR */}
+              {clinic?.allowDeskUpi && country === "IN" ? (
+                <div className="rounded-2xl border border-violet-500/25 bg-violet-500/5 p-4 sm:p-5 flex flex-col gap-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <div>
+                      <h4 className="text-sm font-bold text-foreground">Clinic UPI ID for desk QR</h4>
+                      <p className="mt-1 text-xs text-muted-foreground leading-relaxed">
+                        Walk-in and payment screens build a live UPI QR from this ID + the fee amount.
+                        Use the same VPA patients already pay to (GPay / PhonePe / Paytm).
+                      </p>
+                    </div>
+                    <span className="shrink-0 rounded-full bg-violet-500/15 px-2.5 py-0.5 text-[10px] font-bold text-violet-700 dark:text-violet-300">
+                      Pro+
+                    </span>
+                  </div>
+                  <label className="text-xs font-semibold text-foreground">
+                    UPI ID / VPA
+                    <input
+                      className="field mt-1.5 font-mono text-xs"
+                      placeholder="yourclinic@oksbi"
+                      value={deskUpiVpa}
+                      onChange={(e) => setDeskUpiVpa(e.target.value)}
+                      autoComplete="off"
+                    />
+                  </label>
+                </div>
+              ) : null}
+
               {/* Google review flywheel — Pro / Enterprise */}
               {clinic?.allowGoogleReview ? (
                 <div className="rounded-2xl border border-amber-500/25 bg-amber-500/5 p-4 sm:p-5 flex flex-col gap-3">
@@ -1133,7 +1175,7 @@ export function SettingsScreen() {
                     <span>Desk card collection</span>
                   </span>
                   <span className={clinic?.allowDeskCard ? "text-emerald-600 font-bold" : "text-muted-foreground/60"}>
-                    {clinic?.allowDeskCard ? "✓ Active" : "Enterprise"}
+                    {clinic?.allowDeskCard ? "✓ Active" : "Pro"}
                   </span>
                 </div>
 
@@ -1208,12 +1250,12 @@ function planCards(country: "IN" | "US"): Array<{
     country === "US"
       ? {
           starter: "Desk billing: cash only",
-          pro: "Desk billing: cash + Zelle",
+          pro: "Desk billing: cash + Zelle + card",
           enterprise: "Desk billing: cash + Zelle + card + insurance",
         }
       : {
           starter: "Desk billing: cash only",
-          pro: "Desk billing: cash + UPI",
+          pro: "Desk billing: cash + UPI + card",
           enterprise: "Desk billing: cash + UPI + card",
         };
   return [
