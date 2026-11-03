@@ -46,6 +46,15 @@ const sessionSchema = z.object({
       trialDaysRemaining: z.number().default(0),
       planDaysRemaining: z.number().nullable().optional(),
       needsPlanChoice: z.boolean().default(false),
+      automation: z
+        .object({
+          noShowRebook: z.boolean(),
+          refillReminders: z.boolean(),
+          chronicRecalls: z.boolean(),
+          dailySummary: z.boolean(),
+        })
+        .optional(),
+      onlinePaymentAvailable: z.boolean().default(false),
       planRequest: z
         .object({
           plan: z.enum(["starter", "pro", "enterprise"]),

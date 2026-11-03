@@ -1196,7 +1196,9 @@ export function DoctorsScreen() {
                         <p className="text-[11px] text-muted-foreground">
                           {hasDedicatedWhatsApp
                             ? "Patients booking this doctor can connect directly on this WhatsApp line."
-                            : "No personal line set. Upgrading to Pro enables dedicated lines for each doctor."}
+                            : allowDedicatedWhatsApp
+                              ? "No personal line set. Add one from Edit Profile."
+                              : "No personal line set. Upgrading to Pro enables dedicated lines for each doctor."}
                         </p>
                       </div>
                     </div>

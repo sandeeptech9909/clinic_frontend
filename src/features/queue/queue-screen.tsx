@@ -62,7 +62,7 @@ import {
   Workflow,
   X,
 } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 type Lane = "waiting" | "serving" | "done";
 type DropLane = "waiting" | "serving" | "done";

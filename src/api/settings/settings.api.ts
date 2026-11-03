@@ -48,8 +48,20 @@ export function updateSettings(body: {
   dateFormat?: "DD/MM/YYYY" | "MM/DD/YYYY";
   timezone?: string;
   phoneCountryCode?: string;
+  automation?: Partial<ClinicAutomation>;
 }) {
   return apiRequest({ method: "PATCH", url: "/settings", data: body }, settingsSchema);
+}
+
+export type ClinicAutomation = {
+  noShowRebook: boolean;
+  refillReminders: boolean;
+  chronicRecalls: boolean;
+  dailySummary: boolean;
+};
+
+export function createPlanPaymentLink(plan: "starter" | "pro" | "enterprise", months: 1 | 12) {
+  return apiRequest({ method: "POST", url: "/billing/payment-link", data: { plan, months } }, z.object({ url: z.string() }));
 }
 
 const uploadResponseSchema = z.object({

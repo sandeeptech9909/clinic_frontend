@@ -28,6 +28,8 @@ export const patientVisitSchema = z.object({
 });
 
 export const patientDetailSchema = patientSchema.extend({
+  recallEveryMonths: z.number().nullable().optional(),
+  nextRecallDate: z.string().nullable().optional(),
   visits: z.array(patientVisitSchema),
 });
 
@@ -65,6 +67,13 @@ export function createPatient(data: {
   return apiRequest(
     { method: "POST", url: "/patients", data },
     z.object({ id: z.string(), name: z.string(), ok: z.literal(true) }),
+  );
+}
+
+export function setPatientRecall(patientId: string, everyMonths: 1 | 3 | 6 | 12 | null) {
+  return apiRequest(
+    { method: "PATCH", url: `/patients/${patientId}/recall`, data: { everyMonths } },
+    z.object({ ok: z.literal(true) }),
   );
 }
 

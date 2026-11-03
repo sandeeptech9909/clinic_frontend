@@ -100,9 +100,18 @@ export function DoctorScreen() {
     mutationFn: () => sendDelay(doctorId, minutes),
     onSuccess: async () => {
       setError("");
-      await queryClient.invalidateQueries({ queryKey: ["messages"] });
+      await queryClient.invalidateQueries();
     },
     onError: (reason) => setError(reason instanceof ApiError ? reason.message : "Could not send the delay"),
+  });
+
+  const clearDelay = useMutation({
+    mutationFn: () => sendDelay(doctorId, 0),
+    onSuccess: async () => {
+      setError("");
+      await queryClient.invalidateQueries();
+    },
+    onError: (reason) => setError(reason instanceof ApiError ? reason.message : "Could not clear the delay"),
   });
 
   const waitingList = queue.data?.waiting ?? [];
@@ -466,6 +475,18 @@ export function DoctorScreen() {
               <BellRing className="size-4 text-amber-500" />
               <span>Running late</span>
             </Button>
+
+            {(queue.data?.delayMinutes ?? 0) > 0 ? (
+              <Button
+                className="action border-border/80 text-foreground font-medium"
+                type="button"
+                variant="outline"
+                disabled={clearDelay.isPending}
+                onClick={() => clearDelay.mutate()}
+              >
+                Back on time ({queue.data?.delayMinutes} min)
+              </Button>
+            ) : null}
           </div>
         </Panel>
 

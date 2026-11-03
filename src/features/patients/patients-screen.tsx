@@ -12,6 +12,7 @@ import {
   revealPatient,
   type Patient,
   type PatientVisit,
+  setPatientRecall,
 } from "@/api/patients/patients.api";
 import { useRevealedPhone } from "@/api/patients/phone";
 import { addWalkIn } from "@/api/queue/queue.api";
@@ -947,6 +948,13 @@ function PatientHistoryModal({
 }) {
   const detail = useQuery(patientDetailQuery(patientId));
   const data = detail.data;
+  const queryClient = useQueryClient();
+  const recall = useMutation({
+    mutationFn: (months: 1 | 3 | 6 | 12 | null) => setPatientRecall(patientId ?? "", months),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ["patient-detail", patientId] });
+    },
+  });
 
   return (
     <Modal
@@ -993,6 +1001,33 @@ function PatientHistoryModal({
               <span>Issue Token for Today</span>
             </Button>
           </div>
+
+          {/* Periodic recall, for patients who need regular check-ups */}
+          <label className="flex flex-col gap-2 rounded-2xl border border-border/70 bg-card p-4 sm:flex-row sm:items-center sm:justify-between">
+            <span className="min-w-0">
+              <span className="block text-sm font-semibold text-foreground">Check-up recall</span>
+              <span className="block text-xs text-muted-foreground">
+                {data.nextRecallDate
+                  ? `Next WhatsApp reminder on ${data.nextRecallDate}.`
+                  : "Sends a WhatsApp reminder to book, for example for BP or sugar reviews."}
+              </span>
+            </span>
+            <select
+              className="h-9 rounded-xl border border-border bg-background px-3 text-xs font-semibold"
+              value={data.recallEveryMonths ?? ""}
+              disabled={recall.isPending}
+              onChange={(event) => {
+                const value = event.target.value;
+                recall.mutate(value ? (Number(value) as 1 | 3 | 6 | 12) : null);
+              }}
+            >
+              <option value="">Off</option>
+              <option value="1">Every month</option>
+              <option value="3">Every 3 months</option>
+              <option value="6">Every 6 months</option>
+              <option value="12">Every year</option>
+            </select>
+          </label>
 
           {/* Visits Table */}
           <div>

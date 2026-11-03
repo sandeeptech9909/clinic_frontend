@@ -98,7 +98,9 @@ export function AppointmentsScreen() {
 
   // Month appointments for entire month calendar badges
   const monthStart = `${viewYearMonth.year}-${String(viewYearMonth.month).padStart(2, "0")}-01`;
-  const monthEnd = `${viewYearMonth.year}-${String(viewYearMonth.month).padStart(2, "0")}-31`;
+  // Day 0 of the next month is this month's last day. The API rejects dates such as 30 Feb.
+  const lastDayOfMonth = new Date(viewYearMonth.year, viewYearMonth.month, 0).getDate();
+  const monthEnd = `${viewYearMonth.year}-${String(viewYearMonth.month).padStart(2, "0")}-${String(lastDayOfMonth).padStart(2, "0")}`;
 
   const monthAppointments = useQuery(
     appointmentsQuery({

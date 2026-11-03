@@ -3,7 +3,8 @@
 import { changePassword, requestPlanChange, sessionQuery } from "@/api/auth/auth.api";
 import { defaultPlanPrices, formatPlanPrice } from "@/lib/desk-payment";
 import { ApiError, setToken } from "@/api/client";
-import { updateSettings, uploadClinicLogo } from "@/api/settings/settings.api";
+import { createPlanPaymentLink, updateSettings, uploadClinicLogo } from "@/api/settings/settings.api";
+import { AutomationCard } from "./automation-card";
 import { ErrorText, Page, Panel } from "@/components/shell/page";
 import { Button } from "@/components/ui/button";
 import { Modal } from "@/components/ui/modal";
@@ -851,6 +852,8 @@ export function SettingsScreen() {
 
           {/* Right Column: Printable Counter Stand & Subscription Details */}
           <div className="flex flex-col gap-5">
+            <AutomationCard />
+
             {/* Reception Counter QR Card (Printable Acrylic Stand Preview) */}
             <Panel className="flex flex-col gap-4 rounded-3xl border-2 border-emerald-500/20 bg-linear-to-br from-card via-card to-emerald-500/5 p-5 sm:p-6 shadow-sm card-interactive">
               <div className="flex items-center justify-between">
@@ -1231,6 +1234,7 @@ export function SettingsScreen() {
           currencySymbol={clinic?.currencySymbol || "₹"}
           subscriptionStatus={clinic?.subscriptionStatus}
           planPrices={clinic?.planPrices}
+          canPayOnline={clinic?.onlinePaymentAvailable === true}
           onClose={() => setComparingPlans(false)}
         />
       </Modal>
@@ -1317,8 +1321,10 @@ function PlansCompare({
   currencySymbol,
   subscriptionStatus,
   planPrices,
+  canPayOnline,
   onClose,
 }: {
+  canPayOnline: boolean;
   plan?: string;
   requested?: string;
   country: "IN" | "US";
@@ -1334,6 +1340,14 @@ function PlansCompare({
     mutationFn: (next: "starter" | "pro" | "enterprise") => requestPlanChange(next),
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: sessionQuery.queryKey });
+    },
+  });
+
+  const pay = useMutation({
+    mutationFn: (choice: { plan: "starter" | "pro" | "enterprise"; months: 1 | 12 }) =>
+      createPlanPaymentLink(choice.plan, choice.months),
+    onSuccess: (link) => {
+      window.location.assign(link.url);
     },
   });
 
@@ -1423,6 +1437,28 @@ function PlansCompare({
                       : `Ask admin for ${card.title}`}
                 </Button>
               ) : null}
+              {canPayOnline ? (
+                <div className="mt-2 grid grid-cols-2 gap-2">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="h-8 text-[11px] font-semibold"
+                    disabled={pay.isPending}
+                    onClick={() => pay.mutate({ plan: card.id, months: 1 })}
+                  >
+                    Pay 1 month
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="h-8 text-[11px] font-semibold"
+                    disabled={pay.isPending}
+                    onClick={() => pay.mutate({ plan: card.id, months: 12 })}
+                  >
+                    Pay 1 year
+                  </Button>
+                </div>
+              ) : null}
             </div>
           );
         })}
@@ -1434,6 +1470,7 @@ function PlansCompare({
           {subscriptionStatus ? ` · ${subscriptionStatus}` : ""}. Admin approves 1 month or 1 year — then login unlocks.
           {requested ? ` Waiting on ${requested}.` : null}
           {request.error instanceof ApiError ? ` ${request.error.message}` : null}
+          {pay.error instanceof ApiError ? ` ${pay.error.message}` : null}
         </p>
         <Button type="button" className="action shrink-0" onClick={onClose}>
           Done
