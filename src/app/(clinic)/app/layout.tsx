@@ -1,10 +1,9 @@
 import { AuthGate } from "@/components/shell/auth-gate";
 import { ClinicShell } from "@/components/shell/clinic-shell";
 import { ModernPageLoader } from "@/components/ui/modern-loader";
-import { dehydrateClinicSession, readSessionToken } from "@/lib/server/session";
+import { dehydrateClinicSession } from "@/lib/server/session";
 import { HydrationBoundary } from "@tanstack/react-query";
 import type { Metadata } from "next";
-import { redirect } from "next/navigation";
 import { Suspense, type ReactNode } from "react";
 
 export const metadata: Metadata = {
@@ -12,9 +11,9 @@ export const metadata: Metadata = {
 };
 
 /**
- * Outer layout stays instant (Cache Components / PPR).
- * Cookie + session prefetch run inside Suspense so the App Shell can stream.
- * @see https://nextjs.org/docs/app/getting-started/caching
+ * Cookie/session work stays inside Suspense so `/app/*` can partial-prerender
+ * under `cacheComponents`. Do not call `redirect()` here — AuthGate sends
+ * unsigned users to `/login` on the client.
  */
 export default function ClinicLayout({ children }: { children: ReactNode }) {
   return (
@@ -25,9 +24,6 @@ export default function ClinicLayout({ children }: { children: ReactNode }) {
 }
 
 async function ClinicSessionShell({ children }: { children: ReactNode }) {
-  const token = await readSessionToken();
-  if (!token) redirect("/login");
-
   const dehydratedState = await dehydrateClinicSession();
 
   return (

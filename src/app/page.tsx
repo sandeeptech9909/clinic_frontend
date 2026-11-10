@@ -1,5 +1,4 @@
-import { redirect } from "next/navigation";
-
+/** `/` → `/login` is handled in `next.config.ts` redirects (prerender-safe). */
 export default function HomePage() {
-  redirect("/login");
+  return null;
 }

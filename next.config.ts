@@ -12,6 +12,10 @@ const apiOrigin = (process.env.NEXT_PUBLIC_API_URL || "https://api.clinicturn.co
 
 const nextConfig: NextConfig = {
   devIndicators: false,
+  async redirects() {
+    // Keep `/` free of `redirect()` in a Server Component — that blocks prerender under cacheComponents.
+    return [{ source: "/", destination: "/login", permanent: false }];
+  },
   async rewrites() {
     return [{ source: "/backend/:path*", destination: `${apiOrigin}/:path*` }];
   },
