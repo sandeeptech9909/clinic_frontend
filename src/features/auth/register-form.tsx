@@ -48,7 +48,6 @@ export function RegisterForm() {
   const search = useSearchParams();
   const [step, setStep] = useState(0);
 
-  const [country, setCountry] = useState<"IN" | "US">("IN");
   const [clinicName, setClinicName] = useState("");
   const [slug, setSlug] = useState("");
   const [isSlugManual, setIsSlugManual] = useState(false);
@@ -123,26 +122,12 @@ export function RegisterForm() {
     router.replace(`/register?${next.toString()}`, { scroll: false });
   }, [router, search]);
 
-  useEffect(() => {
-    try {
-      const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || "";
-      if (/America|US|New_York|Chicago|Los_Angeles|Denver|Phoenix/.test(tz)) {
-        setCountry("US");
-      }
-    } catch {
-      // keep IN
-    }
-  }, []);
 
   const handlePhoneChange = (val: string) => {
     setError("");
     const trimmed = val.trim();
     let digits = trimmed.replace(/\D/g, "");
-    if (trimmed.startsWith("+1") || (digits.length === 11 && digits.startsWith("1"))) {
-      setCountry("US");
-      digits = digits.replace(/^1/, "");
-    } else if (trimmed.startsWith("+91") || (digits.length >= 12 && digits.startsWith("91"))) {
-      setCountry("IN");
+    if (trimmed.startsWith("+91") || (digits.length >= 12 && digits.startsWith("91"))) {
       digits = digits.replace(/^91/, "");
     } else if (digits.length === 11 && digits.startsWith("0")) {
       digits = digits.slice(1);
@@ -170,12 +155,13 @@ export function RegisterForm() {
     handlePhoneChange(demo.phone);
   };
 
-  const isIndia = country === "IN";
-  const currency = isIndia ? ("INR" as const) : ("USD" as const);
-  const currencySymbol = isIndia ? "₹" : "$";
-  const dateFormat = isIndia ? ("DD/MM/YYYY" as const) : ("MM/DD/YYYY" as const);
-  const timezone = isIndia ? "Asia/Kolkata" : "America/New_York";
-  const phoneCountryCode = isIndia ? "+91" : "+1";
+  // ClinicTurn is for Indian clinics only.
+  const country = "IN" as const;
+  const currency = "INR" as const;
+  const currencySymbol = "₹";
+  const dateFormat = "DD/MM/YYYY" as const;
+  const timezone = "Asia/Kolkata";
+  const phoneCountryCode = "+91";
 
   const mutation = useMutation({
     mutationFn: () => {
@@ -357,14 +343,12 @@ export function RegisterForm() {
           <div>
             <label htmlFor="reg-phone">Clinic mobile number</label>
             <div className="flex gap-2">
-              <button
-                className="h-12 shrink-0 rounded-lg border border-border bg-muted/50 px-3 text-xs font-medium"
-                type="button"
-                onClick={() => setCountry(isIndia ? "US" : "IN")}
-                aria-label={`Country ${isIndia ? "India" : "United States"}. Switch country.`}
+              <span
+                className="inline-flex h-12 shrink-0 items-center rounded-lg border border-border bg-muted/50 px-3 text-xs font-medium"
+                aria-label="India, +91"
               >
-                {isIndia ? "🇮🇳 +91" : "🇺🇸 +1"}
-              </button>
+                🇮🇳 +91
+              </span>
               <input
                 id="reg-phone"
                 className={AUTH_FIELD}
@@ -372,7 +356,7 @@ export function RegisterForm() {
                 type="tel"
                 inputMode="numeric"
                 autoComplete="tel-national"
-                placeholder={isIndia ? "9876543210" : "5552345678"}
+                placeholder="9876543210"
                 onChange={(e) => handlePhoneChange(e.target.value)}
                 required
               />

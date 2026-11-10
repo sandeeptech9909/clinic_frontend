@@ -10,8 +10,8 @@ export function AuthShowcase({
 }) {
   return (
     <div className="relative flex h-full flex-col justify-center p-4 text-foreground sm:p-6 lg:p-8" suppressHydrationWarning>
-      <div className="pointer-events-none absolute -top-20 -left-20 size-80 rounded-full bg-emerald-500/10 blur-3xl" />
-      <div className="pointer-events-none absolute -right-20 -bottom-20 size-80 rounded-full bg-teal-500/10 blur-3xl" />
+      <div className="pointer-events-none absolute -top-20 -left-20 size-80 rounded-full bg-success/10 blur-3xl" />
+      <div className="pointer-events-none absolute -right-20 -bottom-20 size-80 rounded-full bg-primary/10 blur-3xl" />
 
       <div className="relative z-10 max-w-lg space-y-5">
         <div>
@@ -20,7 +20,7 @@ export function AuthShowcase({
               <>
                 Calm waiting rooms.
                 <br />
-                <span className="bg-linear-to-r from-emerald-600 via-teal-600 to-cyan-600 bg-clip-text text-transparent">
+                <span className="bg-linear-to-r from-success via-primary to-info bg-clip-text text-transparent">
                   Zero queue chaos.
                 </span>
               </>
@@ -28,7 +28,7 @@ export function AuthShowcase({
               <>
                 Open your clinic desk
                 <br />
-                <span className="bg-linear-to-r from-emerald-600 via-teal-600 to-cyan-600 bg-clip-text text-transparent">
+                <span className="bg-linear-to-r from-success via-primary to-info bg-clip-text text-transparent">
                   in under 2 minutes.
                 </span>
               </>
@@ -83,10 +83,10 @@ function Feature({
 }) {
   const toneClass =
     tone === "teal"
-      ? "bg-teal-500/10 text-teal-600 border-teal-500/20"
+      ? "bg-primary/10 text-primary border-primary/20"
       : tone === "cyan"
-        ? "bg-cyan-500/10 text-cyan-600 border-cyan-500/20"
-        : "bg-emerald-500/10 text-emerald-600 border-emerald-500/20";
+        ? "bg-info/10 text-info border-info/20"
+        : "bg-success/10 text-success border-success/20";
 
   return (
     <div className="flex items-start gap-3">

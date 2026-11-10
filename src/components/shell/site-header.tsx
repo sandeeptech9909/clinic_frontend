@@ -10,7 +10,7 @@ export function SiteHeader({ active = "none" }: { active?: "signin" | "signup" |
           <ClinicTurnLogo className="size-8 rounded-xl shadow-xs sm:size-9" iconClassName="size-4 sm:size-5" />
           <span className="truncate font-sans text-[15px] font-black tracking-tight text-foreground transition-colors group-hover:text-primary sm:text-base">
             Clinic
-            <span className="bg-linear-to-r from-emerald-600 to-teal-600 bg-clip-text text-transparent">Turn</span>
+            <span className="bg-linear-to-r from-success to-primary bg-clip-text text-transparent">Turn</span>
           </span>
         </Link>
 
@@ -20,7 +20,7 @@ export function SiteHeader({ active = "none" }: { active?: "signin" | "signup" |
             className={cn(
               "rounded-lg px-2.5 py-1.5 text-xs transition-all sm:px-3.5",
               active === "signin"
-                ? "bg-emerald-600 font-bold text-white shadow-2xs"
+                ? "bg-success font-bold text-white shadow-2xs"
                 : "font-semibold text-muted-foreground hover:text-foreground",
             )}
           >
@@ -31,7 +31,7 @@ export function SiteHeader({ active = "none" }: { active?: "signin" | "signup" |
             className={cn(
               "rounded-lg px-2.5 py-1.5 text-xs transition-all sm:px-3.5",
               active === "signup"
-                ? "bg-emerald-600 font-bold text-white shadow-2xs"
+                ? "bg-success font-bold text-white shadow-2xs"
                 : "font-semibold text-muted-foreground hover:text-foreground",
             )}
           >

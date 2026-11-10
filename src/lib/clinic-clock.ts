@@ -36,7 +36,7 @@ export function useClinicToday(timeZone = "Asia/Kolkata"): string {
 
 export function useClinicClockLabel(
   timeZone = "Asia/Kolkata",
-  dateFormat: "DD/MM/YYYY" | "MM/DD/YYYY" = "DD/MM/YYYY",
+  dateFormat: "DD/MM/YYYY" = "DD/MM/YYYY",
 ) {
   const now = useClinicNow();
   return {

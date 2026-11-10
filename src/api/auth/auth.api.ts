@@ -1,6 +1,7 @@
 import { apiRequest, getToken } from "@/api/client";
 import { queryOptions } from "@tanstack/react-query";
 import { z } from "zod";
+import { automationSchema } from "@/api/settings/settings.api";
 
 const sessionSchema = z.object({
   id: z.string(),
@@ -31,10 +32,10 @@ const sessionSchema = z.object({
       deskUpiVpa: z.string().nullable().optional(),
       logoUrl: z.string().nullable().optional(),
       bannerUrl: z.string().nullable().optional(),
-      country: z.enum(["IN", "US"]).default("IN"),
-      currency: z.enum(["INR", "USD"]).default("INR"),
+      country: z.enum(["IN"]).default("IN"),
+      currency: z.enum(["INR"]).default("INR"),
       currencySymbol: z.string().default("₹"),
-      dateFormat: z.enum(["DD/MM/YYYY", "MM/DD/YYYY"]).default("DD/MM/YYYY"),
+      dateFormat: z.enum(["DD/MM/YYYY"]).default("DD/MM/YYYY"),
       timezone: z.string().default("Asia/Kolkata"),
       phoneCountryCode: z.string().default("+91"),
       subscriptionStatus: z.enum(["trialing", "active", "past_due", "cancelled"]).default("trialing"),
@@ -46,14 +47,7 @@ const sessionSchema = z.object({
       trialDaysRemaining: z.number().default(0),
       planDaysRemaining: z.number().nullable().optional(),
       needsPlanChoice: z.boolean().default(false),
-      automation: z
-        .object({
-          noShowRebook: z.boolean(),
-          refillReminders: z.boolean(),
-          chronicRecalls: z.boolean(),
-          dailySummary: z.boolean(),
-        })
-        .optional(),
+      automation: automationSchema.optional(),
       onlinePaymentAvailable: z.boolean().default(false),
       planRequest: z
         .object({
@@ -74,6 +68,7 @@ const sessionSchema = z.object({
       allowStaffInbox: z.boolean().default(false),
       allowReceptionistLogins: z.boolean().default(false),
       monthlyPrice: z.number().default(1999),
+      planMessages: z.object({ starter: z.number(), pro: z.number(), enterprise: z.number() }).optional(),
       planPrices: z
         .object({
           starter: z.number(),
@@ -126,10 +121,10 @@ export interface RegisterClinicInput {
   phone: string;
   specialty?: string;
   address?: string;
-  country: "IN" | "US";
-  currency: "INR" | "USD";
+  country: "IN";
+  currency: "INR";
   currencySymbol: string;
-  dateFormat: "DD/MM/YYYY" | "MM/DD/YYYY";
+  dateFormat: "DD/MM/YYYY";
   timezone: string;
   phoneCountryCode: string;
   plan?: "pro";

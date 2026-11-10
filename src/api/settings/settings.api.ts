@@ -1,4 +1,5 @@
 import { apiRequest } from "@/api/client";
+import { queryOptions } from "@tanstack/react-query";
 import { z } from "zod";
 
 const settingsSchema = z.object({
@@ -17,10 +18,10 @@ const settingsSchema = z.object({
       deskUpiVpa: z.string().nullable().optional(),
       logoUrl: z.string().nullable().optional(),
       bannerUrl: z.string().nullable().optional(),
-      country: z.enum(["IN", "US"]).optional(),
-      currency: z.enum(["INR", "USD"]).optional(),
+      country: z.enum(["IN"]).optional(),
+      currency: z.enum(["INR"]).optional(),
       currencySymbol: z.string().optional(),
-      dateFormat: z.enum(["DD/MM/YYYY", "MM/DD/YYYY"]).optional(),
+      dateFormat: z.enum(["DD/MM/YYYY"]).optional(),
       timezone: z.string().optional(),
       phoneCountryCode: z.string().optional(),
     })
@@ -42,10 +43,10 @@ export function updateSettings(body: {
   whatsappPhoneNumberId?: string | null;
   logoUrl?: string | null;
   bannerUrl?: string | null;
-  country?: "IN" | "US";
-  currency?: "INR" | "USD";
+  country?: "IN";
+  currency?: "INR";
   currencySymbol?: string;
-  dateFormat?: "DD/MM/YYYY" | "MM/DD/YYYY";
+  dateFormat?: "DD/MM/YYYY";
   timezone?: string;
   phoneCountryCode?: string;
   automation?: Partial<ClinicAutomation>;
@@ -53,12 +54,74 @@ export function updateSettings(body: {
   return apiRequest({ method: "PATCH", url: "/settings", data: body }, settingsSchema);
 }
 
-export type ClinicAutomation = {
-  noShowRebook: boolean;
-  refillReminders: boolean;
-  chronicRecalls: boolean;
-  dailySummary: boolean;
-};
+/** Matches AUTOMATION_KEYS on the API: one switch per automatic WhatsApp message, plus the evening email. */
+export const AUTOMATION_KEYS = [
+  "bookingConfirmation",
+  "reminderEvening",
+  "reminderMorning",
+  "turnAlert",
+  "yourTurn",
+  "delayNotice",
+  "leaveNotice",
+  "bookingCancelled",
+  "chamberHandoff",
+  "prescriptionSummary",
+  "npsFeedback",
+  "followUpRecall",
+  "noShowRebook",
+  "refillReminders",
+  "chronicRecalls",
+  "dailySummary",
+] as const;
+
+export type ClinicAutomation = Record<(typeof AUTOMATION_KEYS)[number], boolean>;
+
+export const automationSchema = z.object(
+  Object.fromEntries(AUTOMATION_KEYS.map((key) => [key, z.boolean().default(true)])) as Record<
+    (typeof AUTOMATION_KEYS)[number],
+    z.ZodDefault<z.ZodBoolean>
+  >,
+);
+
+const creditPackIdSchema = z.enum(["credits_1k", "credits_5k", "credits_20k"]);
+
+const creditSummarySchema = z.object({
+  month: z.string(),
+  allowance: z.number(),
+  used: z.number(),
+  planLeft: z.number(),
+  extra: z.number(),
+  extraUsed: z.number(),
+  available: z.number(),
+  blocked: z.number(),
+  usage: z.record(z.string(), z.number()),
+  ledger: z.array(
+    z.object({
+      id: z.string(),
+      kind: z.enum(["purchase", "grant", "adjust"]),
+      credits: z.number(),
+      amountInr: z.number().nullable(),
+      note: z.string().nullable(),
+      by: z.string(),
+      createdAt: z.string(),
+    }),
+  ),
+  packs: z.array(z.object({ id: creditPackIdSchema, credits: z.number(), priceInr: z.number() })),
+  onlinePaymentAvailable: z.boolean(),
+});
+
+export type CreditSummary = z.infer<typeof creditSummarySchema>;
+export type CreditPackId = z.infer<typeof creditPackIdSchema>;
+
+export const creditsQuery = queryOptions({
+  queryKey: ["clinic-credits"],
+  queryFn: () => apiRequest({ url: "/clinic/credits" }, creditSummarySchema),
+  refetchInterval: 60_000,
+});
+
+export function createCreditPaymentLink(packId: CreditPackId) {
+  return apiRequest({ method: "POST", url: "/clinic/credits/payment-link", data: { packId } }, z.object({ url: z.string() }));
+}
 
 export function createPlanPaymentLink(plan: "starter" | "pro" | "enterprise", months: 1 | 12) {
   return apiRequest({ method: "POST", url: "/billing/payment-link", data: { plan, months } }, z.object({ url: z.string() }));
@@ -76,4 +139,72 @@ export function uploadClinicLogo(data: string, mimeType?: string) {
 
 export function uploadClinicBanner(data: string, mimeType?: string) {
   return apiRequest({ method: "POST", url: "/upload/banner", data: { data, mimeType } }, uploadResponseSchema);
+}
+
+const templateStatusRowSchema = z.object({
+  name: z.string(),
+  language: z.string(),
+  category: z.string(),
+  mustHave: z.boolean(),
+  outreach: z.boolean(),
+  trigger: z.string(),
+  body: z.string(),
+  sample: z.string(),
+  metaBody: z.string().nullable(),
+  outdated: z.boolean(),
+  status: z.string(),
+  metaId: z.string().nullable(),
+  rejectedReason: z.string().nullable(),
+  quality: z.string().nullable(),
+});
+
+const templatesListSchema = z.object({
+  scope: z.enum(["shared", "clinic"]),
+  clinicId: z.string().nullable(),
+  clinicName: z.string().nullable(),
+  wabaId: z.string().nullable(),
+  connected: z.boolean(),
+  connectionError: z.string().nullable(),
+  templates: z.array(templateStatusRowSchema),
+  outreachReady: z.boolean(),
+  outreachFlagOn: z.boolean(),
+  missingMustHave: z.number(),
+  missingTotal: z.number(),
+  needsAction: z.number(),
+});
+
+const submitOneTemplateSchema = z.object({
+  ok: z.literal(true),
+  name: z.string(),
+  status: z.string(),
+  action: z.enum(["created", "updated", "unchanged"]),
+  list: templatesListSchema,
+});
+
+const submitMissingTemplatesSchema = z.object({
+  ok: z.literal(true),
+  submitted: z.number(),
+  skipped: z.number(),
+  failed: z.number(),
+  results: z.array(z.object({ name: z.string(), error: z.string().nullable() })),
+  list: templatesListSchema,
+});
+
+export type ClinicWhatsAppTemplatesList = z.infer<typeof templatesListSchema>;
+export type ClinicWhatsAppTemplateRow = z.infer<typeof templateStatusRowSchema>;
+
+export const clinicWhatsAppTemplatesQuery = queryOptions({
+  queryKey: ["clinic-whatsapp-templates"],
+  queryFn: () => apiRequest({ url: "/clinic/whatsapp/templates" }, templatesListSchema),
+});
+
+export function submitClinicWhatsAppTemplate(name: string) {
+  return apiRequest({ method: "POST", url: "/clinic/whatsapp/templates/submit", data: { name } }, submitOneTemplateSchema);
+}
+
+export function submitClinicMissingWhatsAppTemplates(input?: { names?: string[]; mustHaveOnly?: boolean }) {
+  return apiRequest(
+    { method: "POST", url: "/clinic/whatsapp/templates/submit-missing", data: input ?? {} },
+    submitMissingTemplatesSchema,
+  );
 }

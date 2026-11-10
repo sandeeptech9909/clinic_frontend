@@ -360,7 +360,7 @@ export function AppointmentsScreen() {
       <h1 className="sr-only">Appointments</h1>
       {/* Toast Notification */}
       {toastMessage && (
-        <div className="fixed top-16 right-3 left-3 z-50 flex items-center gap-2.5 sm:top-5 sm:right-5 sm:left-auto rounded-2xl border border-emerald-500/20 bg-emerald-500/90 text-white px-4 py-3 shadow-xl backdrop-blur-md animate-in fade-in slide-in-from-top-3">
+        <div className="fixed top-16 right-3 left-3 z-50 flex items-center gap-2.5 sm:top-5 sm:right-5 sm:left-auto rounded-2xl border border-success/20 bg-success/90 text-white px-4 py-3 shadow-xl backdrop-blur-md animate-in fade-in slide-in-from-top-3">
           <CheckCircle2 className="size-5 shrink-0" />
           <p className="text-xs font-semibold">{toastMessage}</p>
         </div>
@@ -712,17 +712,17 @@ export function AppointmentsScreen() {
                           className={cn(
                             "w-full flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[10px] font-medium border truncate transition-all",
                             isDone
-                              ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/20"
+                              ? "bg-success/10 text-success border-success/20"
                               : isActive
-                              ? "bg-blue-500/10 text-blue-700 dark:text-blue-300 border-blue-500/20"
-                              : "bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-500/20",
+                              ? "bg-info/10 text-info border-info/20"
+                              : "bg-warning/10 text-warning border-warning/20",
                           )}
                           title={`Token #${appt.tokenNo} · ${appt.patientName} (${appt.doctorName})`}
                         >
                           <span
                             className={cn(
                               "size-1.5 rounded-full shrink-0",
-                              isDone ? "bg-emerald-500" : isActive ? "bg-blue-500" : "bg-amber-500",
+                              isDone ? "bg-success" : isActive ? "bg-info" : "bg-warning",
                             )}
                           />
                           <span className="font-mono font-bold shrink-0 text-[9px]">
@@ -873,7 +873,7 @@ function AppointmentTableRow({
           <div>
             <p className="hidden font-semibold text-xs text-foreground sm:flex sm:items-center sm:gap-1">
               <Clock className="size-3 text-muted-foreground" />
-              <span>EST ~{estTimeFormatted}</span>
+              <span title="Estimated time">≈ {estTimeFormatted}</span>
             </p>
             <p className="hidden text-[10px] text-muted-foreground sm:block">
               {appointment.estWaitMinutes > 0 ? `+${appointment.estWaitMinutes}m queue time` : "First in chamber"}
@@ -889,9 +889,9 @@ function AppointmentTableRow({
             className={cn(
               "hidden size-9 shrink-0 place-items-center rounded-xl font-display text-xs font-bold ring-1 sm:grid",
               appointment.patientGender === "female"
-                ? "bg-rose-500/10 text-rose-600 dark:text-rose-400 ring-rose-500/20"
+                ? "bg-destructive/10 text-destructive ring-destructive/20"
                 : appointment.patientGender === "male"
-                ? "bg-sky-500/10 text-sky-600 dark:text-sky-400 ring-sky-500/20"
+                ? "bg-info/10 text-info ring-info/20"
                 : "bg-primary/10 text-primary ring-primary/20",
             )}
           >
@@ -932,7 +932,7 @@ function AppointmentTableRow({
                 href={`https://wa.me/${revealed.phone.replace(/\D/g, "")}`}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="size-6 grid place-items-center rounded-md bg-emerald-500/10 text-emerald-600 hover:bg-emerald-500/20 transition-colors"
+                className="size-6 grid place-items-center rounded-md bg-success/10 text-success hover:bg-success/20 transition-colors"
                 title="Chat on WhatsApp"
               >
                 <MessageSquare className="size-3" />
@@ -960,10 +960,10 @@ function AppointmentTableRow({
           className={cn(
             "inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider",
             appointment.source === "walkin"
-              ? "bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20"
+              ? "bg-warning/10 text-warning border border-warning/20"
               : appointment.source === "whatsapp"
-              ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20"
-              : "bg-sky-500/10 text-sky-600 dark:text-sky-400 border border-sky-500/20",
+              ? "bg-success/10 text-success border border-success/20"
+              : "bg-info/10 text-info border border-info/20",
           )}
         >
           {appointment.source === "walkin" ? "Walk-in" : appointment.source === "whatsapp" ? "WhatsApp" : "Reception"}
@@ -976,11 +976,11 @@ function AppointmentTableRow({
           className={cn(
             "inline-block rounded-md px-2 py-0.5 text-[11px] font-semibold capitalize",
             appointment.status === "done"
-              ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
+              ? "bg-success/10 text-success"
               : appointment.status === "in_consultation"
-              ? "bg-sky-500/10 text-sky-600 dark:text-sky-400"
+              ? "bg-info/10 text-info"
               : appointment.status === "arrived"
-              ? "bg-amber-500/10 text-amber-600 dark:text-amber-400"
+              ? "bg-warning/10 text-warning"
               :             appointment.status === "cancelled"
               ? "bg-destructive/10 text-destructive"
               : appointment.status === "rescheduled"
@@ -1125,8 +1125,7 @@ function BookAppointmentModal({
   const session = useQuery(sessionQuery);
   const clinic = session.data?.clinic;
   const timezone = clinic?.timezone || "Asia/Kolkata";
-  const country = clinic?.country || "IN";
-  const phoneCountryCode = clinic?.phoneCountryCode || (country === "US" ? "+1" : "+91");
+  const phoneCountryCode = clinic?.phoneCountryCode || "+91";
   const dateFormat = clinic?.dateFormat || "DD/MM/YYYY";
   const today = getClinicToday(timezone);
 
@@ -1243,11 +1242,7 @@ function BookAppointmentModal({
       setError(null);
       const cleanPhone = phone.replace(/\D/g, "");
       if (cleanPhone.length < 10) {
-        throw new Error(
-          country === "US"
-            ? "Please enter a valid 10-digit mobile number"
-            : "Please enter a valid 10-digit WhatsApp number"
-        );
+        throw new Error("Please enter a valid 10-digit WhatsApp number");
       }
       if (!firstName.trim()) throw new Error("First name is required");
       if (!selectedDoctorId) throw new Error("Please select a doctor to assign the appointment");
@@ -1342,15 +1337,15 @@ function BookAppointmentModal({
         ) : null}
 
         {leaveDoctors.length > 0 ? (
-          <div className="flex items-start gap-2 rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-amber-950 dark:text-amber-100">
-            <AlertCircle className="mt-0.5 size-4 shrink-0 text-amber-600 dark:text-amber-300" />
+          <div className="flex items-start gap-2 rounded-xl border border-warning/30 bg-warning/10 p-3 text-xs text-warning">
+            <AlertCircle className="mt-0.5 size-4 shrink-0 text-warning" />
             <div className="min-w-0">
               <p className="font-semibold">
                 {leaveDoctors.length === 1
                   ? `${leaveDoctors[0].name} is on leave for this date`
                   : `${leaveDoctors.length} doctors are on leave for this date`}
               </p>
-              <p className="mt-0.5 text-[11px] text-amber-900/80 dark:text-amber-200/80">
+              <p className="mt-0.5 text-[11px] text-warning/80">
                 {leaveDoctors.length === 1
                   ? "They are hidden from the doctor list. Pick another doctor or date."
                   : `${leaveDoctors.map((d) => d.name).join(", ")} — hidden from the doctor list. Pick another doctor or date.`}
@@ -1376,7 +1371,7 @@ function BookAppointmentModal({
             </label>
 
             {availableDoctors.length === 0 ? (
-              <div className="flex h-10 items-center gap-2 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 text-xs font-semibold text-amber-900 dark:text-amber-200">
+              <div className="flex h-10 items-center gap-2 rounded-xl border border-warning/30 bg-warning/10 px-3 text-xs font-semibold text-warning">
                 <AlertCircle className="size-3.5 shrink-0" />
                 All doctors are on leave for this date
               </div>
@@ -1504,27 +1499,27 @@ function BookAppointmentModal({
           </div>
 
           {endMin <= startMin ? (
-            <div className="flex items-center gap-2 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-800 dark:text-amber-300">
-              <AlertCircle className="size-4 shrink-0 text-amber-600" />
+            <div className="flex items-center gap-2 rounded-xl border border-warning/30 bg-warning/10 px-3 py-2 text-xs text-warning">
+              <AlertCircle className="size-4 shrink-0 text-warning" />
               <span>End time must be after start time.</span>
             </div>
           ) : conflictInfo ? (
-            <div className="flex items-start gap-2 rounded-xl border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-xs text-rose-800 dark:text-rose-300">
-              <AlertCircle className="mt-0.5 size-4 shrink-0 text-rose-600" />
+            <div className="flex items-start gap-2 rounded-xl border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive">
+              <AlertCircle className="mt-0.5 size-4 shrink-0 text-destructive" />
               <span>
                 Slot overlaps <strong>{conflictInfo.timeSlot}</strong> ({conflictInfo.patientName} · Token #
                 {conflictInfo.tokenNo}). Pick another time.
               </span>
             </div>
           ) : (
-            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-xs text-emerald-800 dark:text-emerald-300">
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-success/30 bg-success/10 px-3 py-2 text-xs text-success">
               <div className="flex items-center gap-1.5 font-medium">
-                <CheckCircle2 className="size-3.5 shrink-0 text-emerald-600" />
+                <CheckCircle2 className="size-3.5 shrink-0 text-success" />
                 <span>
                   Available · <strong>{startTime} – {endTime}</strong> · {durationMins} mins
                 </span>
               </div>
-              <span className="rounded-md bg-emerald-500/20 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-emerald-900 dark:text-emerald-100">
+              <span className="rounded-md bg-success/20 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-success">
                 Free slot
               </span>
             </div>
@@ -1596,8 +1591,8 @@ function BookAppointmentModal({
 
           <label className="label">
             <span className="flex items-center gap-1.5">
-              <MessageCircle className="size-3 text-emerald-600 dark:text-emerald-400" />
-              {country === "US" ? "Mobile (10 digits) *" : "WhatsApp (10 digits) *"}
+              <MessageCircle className="size-3 text-success" />
+              {"WhatsApp (10 digits) *"}
             </span>
             <div className="relative">
               <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 font-mono text-xs font-semibold text-muted-foreground">
@@ -1608,7 +1603,7 @@ function BookAppointmentModal({
                 required
                 maxLength={10}
                 className="field h-10 pl-11 font-mono text-xs"
-                placeholder={country === "US" ? "5552345678" : "9876543210"}
+                placeholder={"9876543210"}
                 value={phone}
                 onChange={(e) => setPhone(e.target.value.replace(/\D/g, ""))}
               />
@@ -1848,13 +1843,13 @@ function RescheduleAppointmentModal({
         </div>
 
         {appointment.status === "no_show" ? (
-          <p className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-900 dark:text-amber-200">
+          <p className="rounded-xl border border-warning/30 bg-warning/10 px-3 py-2 text-xs text-warning">
             This visit was marked no-show. Confirming moves the patient to a new date with a fresh token.
           </p>
         ) : null}
 
         {isNextVisit ? (
-          <p className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-xs text-emerald-900 dark:text-emerald-200">
+          <p className="rounded-xl border border-success/30 bg-success/10 px-3 py-2 text-xs text-success">
             This visit is already done. Booking a next appointment keeps the completed visit on the patient history
             and issues a new token for the selected date.
           </p>

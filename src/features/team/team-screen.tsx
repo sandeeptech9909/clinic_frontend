@@ -50,7 +50,7 @@ export function TeamScreen() {
               <Headset className="size-5" />
             </span>
             <div className="min-w-0">
-              <h2 className="text-sm font-semibold">Reception logins start on Pro</h2>
+              <h2 className="text-[15px] font-bold tracking-[-0.02em]">Reception logins start on Pro</h2>
               <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
                 This clinic is on Starter: one doctor, and the owner runs the front desk. Move to Pro when you want a separate receptionist login.
               </p>
@@ -62,7 +62,7 @@ export function TeamScreen() {
         </Panel>
       ) : (
         <Panel>
-          <h2 className="text-sm font-semibold">Add receptionist</h2>
+          <h2 className="text-[15px] font-bold tracking-[-0.02em]">Add receptionist</h2>
           <p className="mt-1 text-sm text-muted-foreground">They sign in on the clinic app with this email and password.</p>
           <form
             className="mt-4 grid gap-3 sm:grid-cols-2"
@@ -115,7 +115,7 @@ export function TeamScreen() {
       )}
 
       <Panel>
-        <h2 className="text-sm font-semibold">Reception logins</h2>
+        <h2 className="text-[15px] font-bold tracking-[-0.02em]">Reception logins</h2>
         {people.isLoading ? (
           <div className="mt-3 space-y-3">
             {[0, 1, 2].map((row) => (

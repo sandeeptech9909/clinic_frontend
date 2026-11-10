@@ -74,24 +74,24 @@ export function ClinicShell({ children }: { children: ReactNode }) {
         <DoctorWaitingBanner />
 
         {clinic?.status && clinic.status !== "active" && (
-          <div className="flex shrink-0 items-center justify-between gap-3 border-b border-rose-500/30 bg-rose-500/15 px-3 py-2 text-xs font-medium text-rose-700 sm:px-4 dark:text-rose-300">
+          <div className="flex shrink-0 items-center justify-between gap-3 border-b border-destructive/30 bg-destructive/15 px-3 py-2 text-xs font-medium text-destructive sm:px-4">
             <div className="flex min-w-0 items-center gap-2">
-              <ShieldAlert className="size-4 shrink-0 text-rose-600 dark:text-rose-400 animate-pulse" />
+              <ShieldAlert className="size-4 shrink-0 text-destructive animate-pulse" />
               <span className="truncate">
                 <strong className="uppercase">Clinic {clinic.status}:</strong>{" "}
                 {clinic.statusReason || "This clinic account is inactive or suspended. New bookings are paused."}
               </span>
             </div>
-            <span className="shrink-0 rounded bg-rose-500/20 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider">
+            <span className="shrink-0 rounded bg-destructive/20 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider">
               Locked
             </span>
           </div>
         )}
 
         {(clinic?.isTrialExpired || clinic?.subscriptionStatus === "past_due") && (
-          <div className="flex shrink-0 items-center justify-between gap-3 border-b border-rose-500/30 bg-rose-500/15 px-3 py-2 text-xs font-medium text-rose-700 sm:px-4 dark:text-rose-300">
+          <div className="flex shrink-0 items-center justify-between gap-3 border-b border-destructive/30 bg-destructive/15 px-3 py-2 text-xs font-medium text-destructive sm:px-4">
             <div className="flex min-w-0 items-center gap-2">
-              <ShieldAlert className="size-4 shrink-0 text-rose-600 dark:text-rose-400 animate-pulse" />
+              <ShieldAlert className="size-4 shrink-0 text-destructive animate-pulse" />
               <span className="truncate">
                 <strong className="uppercase">Plan ended:</strong>{" "}
                 {owner
@@ -102,12 +102,12 @@ export function ClinicShell({ children }: { children: ReactNode }) {
             {owner ? (
               <Link
                 href="/app/settings"
-                className="shrink-0 rounded-lg bg-rose-600 px-2.5 py-1 text-[11px] font-bold text-white shadow-xs transition-all hover:bg-rose-500"
+                className="shrink-0 rounded-lg bg-destructive px-2.5 py-1 text-[11px] font-bold text-white shadow-xs transition-all hover:bg-destructive"
               >
                 Choose plan →
               </Link>
             ) : (
-              <span className="shrink-0 rounded bg-rose-500/20 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider">
+              <span className="shrink-0 rounded bg-destructive/20 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider">
                 Owner action
               </span>
             )}
@@ -115,9 +115,9 @@ export function ClinicShell({ children }: { children: ReactNode }) {
         )}
 
         {clinic?.isDowngradedExceeded && (
-          <div className="flex shrink-0 items-center justify-between gap-3 border-b border-amber-500/30 bg-amber-500/15 px-3 py-2 text-xs font-medium text-amber-900 sm:px-4 dark:text-amber-100">
+          <div className="flex shrink-0 items-center justify-between gap-3 border-b border-warning/30 bg-warning/15 px-3 py-2 text-xs font-medium text-warning sm:px-4">
             <div className="flex min-w-0 items-center gap-2">
-              <AlertTriangle className="size-4 shrink-0 text-amber-600 dark:text-amber-400" />
+              <AlertTriangle className="size-4 shrink-0 text-warning" />
               <span className="truncate">
                 <strong className="uppercase">Plan downgraded to {clinic.plan}:</strong>{" "}
                 {owner
@@ -128,12 +128,12 @@ export function ClinicShell({ children }: { children: ReactNode }) {
             {owner ? (
               <Link
                 href="/app/doctors"
-                className="shrink-0 rounded-lg bg-amber-500/20 px-2.5 py-1 text-[11px] font-bold text-amber-900 transition-colors hover:bg-amber-500/30 dark:text-amber-100"
+                className="shrink-0 rounded-lg bg-warning/20 px-2.5 py-1 text-[11px] font-bold text-warning transition-colors hover:bg-warning/30"
               >
                 Choose seats →
               </Link>
             ) : (
-              <span className="shrink-0 rounded bg-amber-500/20 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider">
+              <span className="shrink-0 rounded bg-warning/20 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider">
                 Owner action
               </span>
             )}

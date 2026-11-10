@@ -13,7 +13,7 @@ type ThermalReceiptModalProps = {
   clinicName?: string;
   clinicSlug?: string;
   currencySymbol?: string;
-  dateFormat?: "DD/MM/YYYY" | "MM/DD/YYYY";
+  dateFormat?: "DD/MM/YYYY";
   timezone?: string;
   onClose: () => void;
 };
@@ -24,7 +24,6 @@ export function ThermalReceiptModal({
   clinicName = "City Clinic",
   clinicSlug = "clinic",
   currencySymbol = "₹",
-  dateFormat = "DD/MM/YYYY",
   timezone = "Asia/Kolkata",
   onClose,
 }: ThermalReceiptModalProps) {
@@ -132,7 +131,7 @@ export function ThermalReceiptModal({
           <Button
             type="button"
             onClick={handlePrint}
-            className="h-10 shrink-0 gap-2 bg-emerald-600 px-4 font-semibold text-white hover:bg-emerald-700"
+            className="h-10 shrink-0 gap-2 bg-success px-4 font-semibold text-white hover:bg-success"
           >
             <Printer className="size-4" />
             Print
@@ -152,7 +151,7 @@ export function ThermalReceiptModal({
               <h2 className="text-base font-black uppercase tracking-tight">{clinicName}</h2>
               <p className="text-[11px] text-gray-700 font-sans mt-0.5">OPD Token Receipt</p>
               <p className="text-[10px] text-gray-600 mt-0.5">
-                {new Intl.DateTimeFormat(dateFormat === "MM/DD/YYYY" ? "en-US" : "en-IN", {
+                {new Intl.DateTimeFormat("en-IN", {
                   timeZone: timezone,
                   year: "numeric",
                   month: "short",

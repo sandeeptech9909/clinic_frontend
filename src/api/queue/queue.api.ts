@@ -55,7 +55,7 @@ export const cardSchema = z.object({
   consultationFee: z.number().nullable().optional().catch(null),
   paymentStatus: z.enum(["paid", "pending", "free"]).catch("pending").default("pending"),
   paymentMode: z
-    .enum(["cash", "upi", "card", "zelle", "insurance", "other"])
+    .enum(["cash", "upi", "card", "other"])
     .nullable()
     .optional()
     .catch(null),
@@ -91,7 +91,7 @@ export type PrescriptionItem = z.infer<typeof prescriptionItemSchema>;
 export type DigitalRx = z.infer<typeof digitalRxSchema>;
 export type ApptPriority = "normal" | "high" | "emergency";
 export type PaymentStatus = "paid" | "pending" | "free";
-export type PaymentMode = "cash" | "upi" | "card" | "zelle" | "insurance" | "other";
+export type PaymentMode = "cash" | "upi" | "card" | "other";
 
 export function applyVisit(queue: Queue, cardId: string, status: VisitStatus): Queue {
   const source = [queue.nowServing, ...queue.waiting, ...queue.done].find((card) => card?.id === cardId);

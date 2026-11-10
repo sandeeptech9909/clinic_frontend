@@ -92,8 +92,8 @@ export function PlanSeatPickerModal() {
       description={`Your ${clinic?.plan ?? "starter"} plan allows ${maxDoctors} active seat${maxDoctors === 1 ? "" : "s"}. You currently have ${clinic?.activeDoctorCount ?? activeDoctors.length} active. Pick who stays on duty; the rest become inactive.`}
     >
       <div className="flex flex-col gap-4">
-        <div className="flex items-start gap-2.5 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-2.5 text-xs text-amber-950 dark:text-amber-100">
-          <AlertTriangle className="mt-0.5 size-4 shrink-0 text-amber-600" />
+        <div className="flex items-start gap-2.5 rounded-xl border border-warning/30 bg-warning/10 px-3 py-2.5 text-xs text-warning">
+          <AlertTriangle className="mt-0.5 size-4 shrink-0 text-warning" />
           <p className="leading-relaxed">
             After you confirm, setup matches this plan: extra doctors turn inactive, dedicated WhatsApp lines shut off if not included, and gated features (like review pings) stop. Queue, WhatsApp, and TV only use active seats.
           </p>
@@ -111,14 +111,14 @@ export function PlanSeatPickerModal() {
                   className={cn(
                     "flex w-full items-center gap-3 rounded-2xl border px-3.5 py-3 text-left transition-colors",
                     selected
-                      ? "border-emerald-500/50 bg-emerald-500/10 ring-1 ring-emerald-500/25"
+                      ? "border-success/50 bg-success/10 ring-1 ring-success/25"
                       : "border-border/80 bg-muted/20 hover:bg-muted/40",
                   )}
                 >
                   <span
                     className={cn(
                       "grid size-9 shrink-0 place-items-center rounded-xl text-sm font-bold",
-                      selected ? "bg-emerald-600 text-white" : "bg-muted text-muted-foreground",
+                      selected ? "bg-success text-white" : "bg-muted text-muted-foreground",
                     )}
                   >
                     {selected ? <Check className="size-4" /> : <Stethoscope className="size-4" />}
@@ -132,7 +132,7 @@ export function PlanSeatPickerModal() {
                   <span
                     className={cn(
                       "shrink-0 rounded-md px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide",
-                      selected ? "bg-emerald-600 text-white" : "bg-muted text-muted-foreground",
+                      selected ? "bg-success text-white" : "bg-muted text-muted-foreground",
                     )}
                   >
                     {selected ? "Keep active" : "Will inactive"}
@@ -164,7 +164,7 @@ export function PlanSeatPickerModal() {
         <div className="flex justify-end border-t border-border/70 pt-3">
           <Button
             type="button"
-            className="action bg-emerald-600 text-white hover:bg-emerald-500"
+            className="action bg-success text-white hover:bg-success"
             disabled={mutation.isPending || selectedIds.length === 0 || selectedIds.length > maxDoctors}
             onClick={handleConfirm}
           >

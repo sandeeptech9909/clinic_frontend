@@ -11,8 +11,6 @@ import {
   QrCode,
   Lock,
   ShieldCheck,
-  Smartphone,
-  FileCheck2,
 } from "lucide-react";
 import { useMemo, useState, type ReactNode } from "react";
 import { ApiError } from "@/api/client";
@@ -26,7 +24,7 @@ type PaymentModalProps = {
   card: QueueCard | null;
   onClose: () => void;
   currencySymbol?: string;
-  country?: "IN" | "US";
+  country?: "IN";
   plan?: "starter" | "pro" | "enterprise";
   allowDeskUpi?: boolean;
   allowDeskCard?: boolean;
@@ -48,7 +46,7 @@ export function PaymentModal({
   deskUpiVpa = null,
 }: PaymentModalProps) {
   const queryClient = useQueryClient();
-  const defaultFee = country === "US" ? "50" : "500";
+  const defaultFee = "500";
   const [fee, setFee] = useState<string>(
     card?.consultationFee !== null && card?.consultationFee !== undefined
       ? String(card.consultationFee)
@@ -62,10 +60,10 @@ export function PaymentModal({
   const [upiVpa, setUpiVpa] = useState(() => deskUpiVpa?.trim() || readDeskUpiVpa(clinicId));
   const [error, setError] = useState("");
 
-  const feePresets = country === "US" ? [25, 50, 75, 100, 150] : [200, 300, 500, 800, 1000];
+  const feePresets = [200, 300, 500, 800, 1000];
   const feeAmount = Number(fee);
   const needsConfirm =
-    paymentStatus === "paid" && (paymentMode === "upi" || paymentMode === "card" || paymentMode === "zelle");
+    paymentStatus === "paid" && (paymentMode === "upi" || paymentMode === "card");
 
   const upiPayUrl = useMemo(
     () =>
@@ -113,27 +111,27 @@ export function PaymentModal({
   return (
     <Modal open={Boolean(card)} onClose={onClose} title="OPD Consultation Billing">
       <div className="space-y-5">
-        <div className="flex items-center justify-between p-3 rounded-xl bg-slate-100 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/60">
+        <div className="flex items-center justify-between p-3 rounded-xl bg-muted border border-border">
           <div>
-            <div className="text-sm font-bold text-slate-900 dark:text-white">{card.patientName}</div>
-            <div className="text-xs text-slate-500">
+            <div className="text-sm font-bold text-foreground dark:text-white">{card.patientName}</div>
+            <div className="text-xs text-muted-foreground">
               Token #{card.tokenNo} · {card.phoneMasked || "No phone"}
             </div>
           </div>
-          <span className="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300 text-xs font-semibold">
+          <span className="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-success/15 text-success text-xs font-semibold">
             <span className="font-bold">{currencySymbol}</span>
-            Billing Desk ({country === "US" ? "USA" : "India"})
+            Billing Desk ({"India"})
           </span>
         </div>
 
         {error && (
-          <div className="p-3 text-xs text-red-600 bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900/60 rounded-xl">
+          <div className="p-3 text-xs text-destructive bg-destructive/10 border border-destructive/30 rounded-xl">
             {error}
           </div>
         )}
 
         <div className="space-y-2">
-          <label className="text-xs font-semibold text-slate-600 dark:text-slate-300">Consultation Fee</label>
+          <label className="text-xs font-semibold text-muted-foreground">Consultation Fee</label>
           <div className="flex flex-wrap gap-1.5">
             {feePresets.map((preset) => (
               <button
@@ -146,8 +144,8 @@ export function PaymentModal({
                 className={cn(
                   "rounded-lg border px-2.5 py-1 text-xs font-semibold transition-colors",
                   fee === String(preset)
-                    ? "border-emerald-600 bg-emerald-50 text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-200"
-                    : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300",
+                    ? "border-success bg-success/10 text-success"
+                    : "border-border bg-white text-muted-foreground hover:bg-muted",
                 )}
               >
                 {currencySymbol}
@@ -156,14 +154,14 @@ export function PaymentModal({
             ))}
           </div>
           <div className="relative">
-            <span className="absolute left-3 top-1/2 -translate-y-1/2 text-sm font-bold text-slate-400">
+            <span className="absolute left-3 top-1/2 -translate-y-1/2 text-sm font-bold text-muted-foreground">
               {currencySymbol}
             </span>
             <input
               type="number"
               min="0"
               step="1"
-              className="w-full rounded-xl border border-slate-200 bg-white py-2.5 pl-8 pr-3 text-sm font-semibold dark:border-slate-700 dark:bg-slate-900"
+              className="w-full rounded-xl border border-border bg-white py-2.5 pl-8 pr-3 text-sm font-semibold"
               value={fee}
               onChange={(e) => {
                 setFee(e.target.value);
@@ -174,7 +172,7 @@ export function PaymentModal({
         </div>
 
         <div className="space-y-2">
-          <label className="text-xs font-semibold text-slate-600 dark:text-slate-300">Payment Status</label>
+          <label className="text-xs font-semibold text-muted-foreground">Payment Status</label>
           <div className="grid grid-cols-3 gap-2">
             {(["paid", "pending", "free"] as PaymentStatus[]).map((status) => (
               <button
@@ -187,8 +185,8 @@ export function PaymentModal({
                 className={cn(
                   "rounded-xl border px-2 py-2 text-xs font-semibold capitalize",
                   paymentStatus === status
-                    ? "border-emerald-600 bg-emerald-50 text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-200"
-                    : "border-slate-200 bg-white text-slate-600 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300",
+                    ? "border-success bg-success/10 text-success"
+                    : "border-border bg-white text-muted-foreground",
                 )}
               >
                 {status}
@@ -199,65 +197,26 @@ export function PaymentModal({
 
         {paymentStatus === "paid" && (
           <div className="space-y-2">
-            <label className="text-xs font-semibold text-slate-600 dark:text-slate-300 flex items-center gap-1.5">
+            <label className="text-xs font-semibold text-muted-foreground flex items-center gap-1.5">
               <ShieldCheck className="size-3.5" /> Collection Mode
             </label>
-            {country === "US" ? (
-              <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+            <div className="grid grid-cols-3 gap-2">
                 <DeskModeButton
                   active={paymentMode === "cash"}
                   locked={false}
                   onClick={() => selectMode("cash")}
-                  icon={<Banknote className="w-4 h-4 mx-auto mb-1 text-emerald-600" />}
-                  label="Cash ($)"
-                  activeClass="border-emerald-600 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-200 font-bold"
-                />
-                <DeskModeButton
-                  active={paymentMode === "card"}
-                  locked={!allowDeskCard}
-                  lockHint="Pro"
-                  onClick={() => selectMode("card")}
-                  icon={<CreditCard className="w-4 h-4 mx-auto mb-1 text-indigo-600" />}
-                  label="Card / POS"
-                  activeClass="border-indigo-600 bg-indigo-50 dark:bg-indigo-950/40 text-indigo-800 dark:text-indigo-200 font-bold"
-                />
-                <DeskModeButton
-                  active={paymentMode === "zelle"}
-                  locked={!allowDeskUpi}
-                  lockHint="Pro"
-                  onClick={() => selectMode("zelle")}
-                  icon={<Smartphone className="w-4 h-4 mx-auto mb-1 text-purple-600" />}
-                  label="Zelle / Digital"
-                  activeClass="border-purple-600 bg-purple-50 dark:bg-purple-950/40 text-purple-800 dark:text-purple-200 font-bold"
-                />
-                <DeskModeButton
-                  active={paymentMode === "insurance"}
-                  locked={plan !== "enterprise"}
-                  lockHint="Enterprise"
-                  onClick={() => selectMode("insurance")}
-                  icon={<FileCheck2 className="w-4 h-4 mx-auto mb-1 text-teal-600" />}
-                  label="Copay / Ins."
-                  activeClass="border-teal-600 bg-teal-50 dark:bg-teal-950/40 text-teal-800 dark:text-teal-200 font-bold"
-                />
-              </div>
-            ) : (
-              <div className="grid grid-cols-3 gap-2">
-                <DeskModeButton
-                  active={paymentMode === "cash"}
-                  locked={false}
-                  onClick={() => selectMode("cash")}
-                  icon={<Banknote className="w-4 h-4 mx-auto mb-1 text-emerald-600" />}
+                  icon={<Banknote className="w-4 h-4 mx-auto mb-1 text-success" />}
                   label="Cash"
-                  activeClass="border-emerald-600 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-200 font-bold"
+                  activeClass="border-success bg-success/10 text-success font-bold"
                 />
                 <DeskModeButton
                   active={paymentMode === "upi"}
                   locked={!allowDeskUpi}
                   lockHint="Pro"
                   onClick={() => selectMode("upi")}
-                  icon={<QrCode className="w-4 h-4 mx-auto mb-1 text-cyan-600" />}
+                  icon={<QrCode className="w-4 h-4 mx-auto mb-1 text-info" />}
                   label="UPI (QR / App)"
-                  activeClass="border-cyan-600 bg-cyan-50 dark:bg-cyan-950/40 text-cyan-800 dark:text-cyan-200 font-bold"
+                  activeClass="border-info bg-info/10 text-info font-bold"
                 />
                 <DeskModeButton
                   active={paymentMode === "card"}
@@ -269,16 +228,11 @@ export function PaymentModal({
                   activeClass="border-indigo-600 bg-indigo-50 dark:bg-indigo-950/40 text-indigo-800 dark:text-indigo-200 font-bold"
                 />
               </div>
-            )}
-            {(!allowDeskUpi || !allowDeskCard || (country === "US" && plan !== "enterprise")) && (
-              <p className="text-[11px] text-slate-500">
+            {(!allowDeskUpi || !allowDeskCard) && (
+              <p className="text-[11px] text-muted-foreground">
                 {!allowDeskUpi
-                  ? country === "US"
-                    ? "Zelle and card are on Pro. Insurance is on Enterprise."
-                    : "UPI and card are on Pro."
-                  : country === "US" && plan !== "enterprise"
-                    ? "Insurance records are on Enterprise."
-                    : !allowDeskCard
+                  ? "UPI and card are on Pro."
+                  : !allowDeskCard
                       ? "Card / POS records are on Pro."
                       : null}
               </p>
@@ -287,7 +241,7 @@ export function PaymentModal({
         )}
 
         {paymentStatus === "paid" && paymentMode === "upi" && allowDeskUpi ? (
-          <div className="rounded-xl border border-cyan-500/30 bg-cyan-500/5 p-3.5">
+          <div className="rounded-xl border border-info/30 bg-info/5 p-3.5">
             <p className="text-xs font-semibold text-foreground">UPI payment QR</p>
             <p className="mt-0.5 text-[11px] text-muted-foreground">
               Patient scans and pays {currencySymbol}
@@ -355,28 +309,8 @@ export function PaymentModal({
           </div>
         ) : null}
 
-        {paymentStatus === "paid" && paymentMode === "zelle" && allowDeskUpi ? (
-          <div className="rounded-xl border border-purple-500/30 bg-purple-500/5 p-3.5">
-            <p className="text-xs font-semibold text-foreground">Zelle / digital collection</p>
-            <p className="mt-0.5 text-[11px] text-muted-foreground">
-              Confirm the transfer of {currencySymbol}
-              {Number.isFinite(feeAmount) ? feeAmount : 0} before saving.
-            </p>
-            <Button
-              type="button"
-              className="mt-3 h-10 text-xs font-semibold"
-              disabled={paymentConfirmed}
-              onClick={() => {
-                setPaymentConfirmed(true);
-                setError("");
-              }}
-            >
-              {paymentConfirmed ? "Transfer confirmed" : "Confirm transfer received"}
-            </Button>
-          </div>
-        ) : null}
 
-        <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-200 dark:border-slate-800">
+        <div className="flex items-center justify-end gap-2 pt-3 border-t border-border">
           <Button type="button" variant="ghost" onClick={onClose} disabled={saveMutation.isPending}>
             Cancel
           </Button>
@@ -384,7 +318,7 @@ export function PaymentModal({
             type="button"
             onClick={() => saveMutation.mutate()}
             disabled={saveMutation.isPending || (needsConfirm && !paymentConfirmed)}
-            className="gap-2 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold shadow-md"
+            className="gap-2 bg-success hover:bg-success text-white font-semibold shadow-md"
           >
             {saveMutation.isPending ? "Recording..." : "Save Payment"}
           </Button>
@@ -419,13 +353,13 @@ function DeskModeButton({
       className={cn(
         "relative rounded-xl border px-2 py-2.5 text-[11px] transition-colors",
         locked
-          ? "cursor-not-allowed border-slate-200 bg-slate-50 text-slate-400 opacity-70 dark:border-slate-800 dark:bg-slate-900"
+          ? "cursor-not-allowed border-border bg-muted text-muted-foreground opacity-70"
           : active
             ? activeClass
-            : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300",
+            : "border-border bg-white text-muted-foreground hover:bg-muted",
       )}
     >
-      {locked ? <Lock className="absolute right-1.5 top-1.5 size-3 text-slate-400" /> : null}
+      {locked ? <Lock className="absolute right-1.5 top-1.5 size-3 text-muted-foreground" /> : null}
       {icon}
       <span className="block leading-tight">{label}</span>
       {locked && lockHint ? <span className="mt-0.5 block text-[9px] font-semibold uppercase">{lockHint}</span> : null}

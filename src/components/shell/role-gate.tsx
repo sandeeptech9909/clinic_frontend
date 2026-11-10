@@ -43,7 +43,7 @@ export function RoleGate({
   if (!allowed) {
     return (
       <div className="mx-auto flex w-full max-w-lg flex-1 flex-col items-center justify-center gap-3 p-8 text-center">
-        <span className="grid size-12 place-items-center rounded-2xl border border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300">
+        <span className="grid size-12 place-items-center rounded-2xl border border-warning/30 bg-warning/10 text-warning">
           <ShieldAlert className="size-5" />
         </span>
         <h2 className="font-display text-xl font-semibold tracking-tight">Page not available for your role</h2>

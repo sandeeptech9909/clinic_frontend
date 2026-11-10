@@ -4,7 +4,7 @@ import { sessionQuery } from "@/api/auth/auth.api";
 import { useClinicClockLabel } from "@/lib/clinic-clock";
 import { useQuery } from "@tanstack/react-query";
 import { InboxBell } from "@/features/inbox/inbox-bell";
-import { Clock, Menu } from "lucide-react";
+import { Menu } from "lucide-react";
 import { usePathname } from "next/navigation";
 import { useEffect } from "react";
 
@@ -18,6 +18,8 @@ const pages = [
   { href: "/app/messages", label: "Messages" },
   { href: "/app/inbox", label: "Inbox" },
   { href: "/app/support", label: "Support" },
+  { href: "/app/team", label: "Reception" },
+  { href: "/app/choose-plan", label: "Choose plan" },
   { href: "/app", label: "Dashboard" },
 ];
 
@@ -62,7 +64,7 @@ export function ClinicHeader({ onMenu }: { onMenu: () => void }) {
   }, [clinicName, pageLabel]);
 
   return (
-    <header className="sticky top-0 z-30 flex h-16 w-full shrink-0 items-center border-b border-border bg-card">
+    <header className="sticky top-0 z-30 flex h-16 w-full shrink-0 items-center border-b border-border/70 bg-card/85 backdrop-blur-xl supports-[backdrop-filter]:bg-card/75">
       <div className="mx-auto flex h-full w-full min-w-0 max-w-[1600px] items-center justify-between gap-3 px-4 sm:px-6 min-[1600px]:px-8">
         <div className="flex min-w-0 flex-1 items-center gap-3">
           <button
@@ -75,10 +77,10 @@ export function ClinicHeader({ onMenu }: { onMenu: () => void }) {
           </button>
 
           <div className="min-w-0">
-            <p className="truncate text-sm font-semibold text-foreground sm:text-base" suppressHydrationWarning>
+            <p className="truncate text-[15px] font-bold tracking-[-0.02em] text-foreground sm:text-base" suppressHydrationWarning>
               {pageLabel}
             </p>
-            <p className="truncate text-[11px] text-muted-foreground" suppressHydrationWarning>
+            <p className="truncate text-[11.5px] text-muted-foreground" suppressHydrationWarning>
               {clinicName || "Clinic"}
               {address ? ` · ${address}` : ""}
             </p>
@@ -86,8 +88,11 @@ export function ClinicHeader({ onMenu }: { onMenu: () => void }) {
         </div>
 
         <div className="flex shrink-0 items-center gap-3">
-          <div className="hidden items-center gap-2 sm:flex">
-            <Clock className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
+          <div className="hidden items-center gap-2 rounded-full border border-border/80 bg-muted/50 px-3 py-1.5 sm:flex">
+            <span aria-hidden className="relative flex size-2">
+              <span className="absolute inline-flex size-full animate-ping rounded-full bg-success/50 motion-reduce:hidden" />
+              <span className="relative inline-flex size-2 rounded-full bg-success" />
+            </span>
             <p className="text-xs tabular-nums text-foreground" suppressHydrationWarning>
               <span className="font-medium">{clock.time}</span>
               <span className="hidden text-muted-foreground md:inline">
@@ -97,12 +102,10 @@ export function ClinicHeader({ onMenu }: { onMenu: () => void }) {
             </p>
           </div>
 
-          <div className="hidden h-7 w-px bg-border sm:block" />
-
           <InboxBell />
 
           <div className="flex items-center gap-2.5">
-            <span className="grid size-9 place-items-center rounded-lg bg-primary text-xs font-semibold text-primary-foreground">
+            <span className="grid size-9 place-items-center rounded-full bg-gradient-to-br from-primary to-[oklch(0.42_0.08_195)] text-[13px] font-bold text-primary-foreground ring-2 ring-card shadow-brand">
               <span suppressHydrationWarning>{staffName.slice(0, 1)}</span>
             </span>
             <div className="hidden min-w-0 max-w-40 md:block">

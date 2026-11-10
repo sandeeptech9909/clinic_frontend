@@ -91,7 +91,7 @@ export function EditDoctorScreen({ doctorId }: { doctorId: string }) {
 
   const clinic = session.data?.clinic;
   const clinicSlug = clinic?.slug || "clinic";
-  const currencySymbol = clinic?.currencySymbol || (clinic?.currency === "USD" ? "$" : "₹");
+  const currencySymbol = "₹";
   const allowDedicatedWhatsApp = clinic?.allowDedicatedWhatsApp === true;
   const isOwner = session.data?.role === "owner";
 
@@ -330,7 +330,7 @@ export function EditDoctorScreen({ doctorId }: { doctorId: string }) {
 
         <div className="flex items-center gap-2">
           {savedToast && (
-            <span className="inline-flex items-center gap-1 text-xs font-bold text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 px-2.5 py-1 rounded-xl">
+            <span className="inline-flex items-center gap-1 text-xs font-bold text-success bg-success/10 border border-success/20 px-2.5 py-1 rounded-xl">
               <CheckCircle2 className="size-3.5" />
               <span>Changes Saved!</span>
             </span>
@@ -384,8 +384,8 @@ export function EditDoctorScreen({ doctorId }: { doctorId: string }) {
         </div>
       )}
       {leaveNotice ? (
-        <div className="rounded-2xl border border-amber-500/30 bg-amber-500/10 p-3.5 text-amber-950 dark:text-amber-100 flex items-center gap-2 text-xs">
-          <MessageCircle className="size-4 shrink-0 text-amber-600 dark:text-amber-300" />
+        <div className="rounded-2xl border border-warning/30 bg-warning/10 p-3.5 text-warning flex items-center gap-2 text-xs">
+          <MessageCircle className="size-4 shrink-0 text-warning" />
           <span className="font-medium">{leaveNotice}</span>
         </div>
       ) : null}
@@ -424,7 +424,7 @@ export function EditDoctorScreen({ doctorId }: { doctorId: string }) {
                   className={cn(
                     "rounded-full px-2 py-0.5 text-[11px] font-bold border",
                     isActive
-                      ? "bg-emerald-500/10 text-emerald-600 border-emerald-500/20"
+                      ? "bg-success/10 text-success border-success/20"
                       : "bg-muted text-muted-foreground border-border",
                   )}
                 >
@@ -593,8 +593,8 @@ export function EditDoctorScreen({ doctorId }: { doctorId: string }) {
                       className="field pl-8 text-xs font-mono font-medium"
                       type="number"
                       min={0}
-                      step={clinic?.country === "US" ? 5 : 50}
-                      placeholder={clinic?.country === "US" ? "e.g. 50" : "e.g. 500"}
+                      step={50}
+                      placeholder={"e.g. 500"}
                       value={consultationFee}
                       onChange={(e) => setConsultationFee(e.target.value)}
                     />
@@ -611,8 +611,8 @@ export function EditDoctorScreen({ doctorId }: { doctorId: string }) {
                       className="field pl-8 text-xs font-mono font-medium"
                       type="number"
                       min={0}
-                      step={clinic?.country === "US" ? 5 : 50}
-                      placeholder={clinic?.country === "US" ? "e.g. 30" : "e.g. 300"}
+                      step={50}
+                      placeholder={"e.g. 300"}
                       value={followUpFee}
                       onChange={(e) => setFollowUpFee(e.target.value)}
                     />
@@ -760,7 +760,7 @@ export function EditDoctorScreen({ doctorId }: { doctorId: string }) {
           {/* WhatsApp Direct Routing Panel */}
           <Panel className="p-5 space-y-4">
             <div className="flex items-center gap-2 border-b border-border/60 pb-3">
-              <MessageCircle className="size-4 text-emerald-600" />
+              <MessageCircle className="size-4 text-success" />
               <div>
                 <h3 className="font-display text-sm font-bold text-foreground">WhatsApp Routing</h3>
                 <p className="text-[11px] text-muted-foreground">
@@ -795,9 +795,9 @@ export function EditDoctorScreen({ doctorId }: { doctorId: string }) {
             )}
 
             {/* Direct Booking Link Preview */}
-            <div className="rounded-xl border border-emerald-500/20 bg-emerald-500/5 p-3 text-xs space-y-1">
-              <div className="flex items-center gap-1 font-semibold text-emerald-700 dark:text-emerald-300 text-[11px]">
-                <Sparkles className="size-3 text-emerald-600" />
+            <div className="rounded-xl border border-success/20 bg-success/5 p-3 text-xs space-y-1">
+              <div className="flex items-center gap-1 font-semibold text-success text-[11px]">
+                <Sparkles className="size-3 text-success" />
                 <span>Direct WhatsApp Booking Command</span>
               </div>
               <p className="font-mono text-[11px] text-foreground bg-background/80 p-1.5 rounded border border-border/60 break-all select-all">

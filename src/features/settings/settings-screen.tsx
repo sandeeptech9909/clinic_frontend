@@ -5,6 +5,8 @@ import { defaultPlanPrices, formatPlanPrice } from "@/lib/desk-payment";
 import { ApiError, setToken } from "@/api/client";
 import { createPlanPaymentLink, updateSettings, uploadClinicLogo } from "@/api/settings/settings.api";
 import { AutomationCard } from "./automation-card";
+import { CreditsCard } from "./credits-card";
+import { WhatsAppTemplatesCard } from "./whatsapp-templates-card";
 import { ErrorText, Page, Panel } from "@/components/shell/page";
 import { Button } from "@/components/ui/button";
 import { Modal } from "@/components/ui/modal";
@@ -18,12 +20,10 @@ import {
   Check,
   CheckCircle2,
   ChevronRight,
-  Clock,
   Copy,
   Crown,
   ExternalLink,
   FileText,
-  Globe,
   Image as ImageIcon,
   Info,
   KeyRound,
@@ -47,7 +47,7 @@ import {
 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 
-function parsePhoneInput(raw: string, country: "IN" | "US" = "IN") {
+function parsePhoneInput(raw: string) {
   const trimmed = raw.trim();
   if (!trimmed) {
     return { formatted: "", rawDigits: "", isValid: false, message: "Enter 10-digit mobile number" };
@@ -72,32 +72,6 @@ function parsePhoneInput(raw: string, country: "IN" | "US" = "IN") {
   }
 
   const digits = trimmed.replace(/\D/g, "");
-  if (country === "US") {
-    if (digits.length === 10) {
-      return {
-        formatted: `+1 (${digits.slice(0, 3)}) ${digits.slice(3, 6)}-${digits.slice(6)}`,
-        rawDigits: `1${digits}`,
-        isValid: true,
-        message: `Valid US phone: +1 (${digits.slice(0, 3)}) ${digits.slice(3, 6)}-${digits.slice(6)}`,
-      };
-    }
-    if (digits.length === 11 && digits.startsWith("1")) {
-      const local = digits.slice(1);
-      return {
-        formatted: `+1 (${local.slice(0, 3)}) ${local.slice(3, 6)}-${local.slice(6)}`,
-        rawDigits: digits,
-        isValid: true,
-        message: `Valid US phone: +1 (${local.slice(0, 3)}) ${local.slice(3, 6)}-${local.slice(6)}`,
-      };
-    }
-    return {
-      formatted: trimmed,
-      rawDigits: digits,
-      isValid: false,
-      message: `Entered ${digits.length} digits. US phone must have 10 digits (e.g. 555-234-5678)`,
-    };
-  }
-
   if (digits.length === 10) {
     return {
       formatted: `+91 ${digits.slice(0, 5)} ${digits.slice(5)}`,
@@ -139,12 +113,13 @@ export function SettingsScreen() {
   const [bannerUrl, setBannerUrl] = useState("");
   const [googleReviewUrl, setGoogleReviewUrl] = useState("");
   const [deskUpiVpa, setDeskUpiVpa] = useState("");
-  const [country, setCountry] = useState<"IN" | "US">("IN");
-  const [currency, setCurrency] = useState<"INR" | "USD">("INR");
-  const [currencySymbol, setCurrencySymbol] = useState("₹");
-  const [dateFormat, setDateFormat] = useState<"DD/MM/YYYY" | "MM/DD/YYYY">("DD/MM/YYYY");
-  const [timezone, setTimezone] = useState("Asia/Kolkata");
-  const [phoneCountryCode, setPhoneCountryCode] = useState("+91");
+  // India only: these are fixed, and saved as-is so older clinics are corrected on their next save.
+  const country = "IN" as const;
+  const currency = "INR" as const;
+  const currencySymbol = "₹";
+  const dateFormat = "DD/MM/YYYY" as const;
+  const timezone = "Asia/Kolkata";
+  const phoneCountryCode = "+91";
   const [uploadingLogo, setUploadingLogo] = useState(false);
   const [filled, setFilled] = useState(false);
   const [saved, setSaved] = useState(false);
@@ -168,16 +143,10 @@ export function SettingsScreen() {
     setDeskUpiVpa(clinic.deskUpiVpa ?? "");
     setLogoUrl(clinic.logoUrl ?? "");
     setBannerUrl(clinic.bannerUrl ?? "");
-    setCountry(clinic.country || "IN");
-    setCurrency(clinic.currency || "INR");
-    setCurrencySymbol(clinic.currencySymbol || (clinic.currency === "USD" ? "$" : "₹"));
-    setDateFormat(clinic.dateFormat || "DD/MM/YYYY");
-    setTimezone(clinic.timezone || "Asia/Kolkata");
-    setPhoneCountryCode(clinic.phoneCountryCode || (clinic.country === "US" ? "+1" : "+91"));
     setFilled(true);
   }, [clinic, filled]);
 
-  const phoneInfo = useMemo(() => parsePhoneInput(phone, country), [phone, country]);
+  const phoneInfo = useMemo(() => parsePhoneInput(phone), [phone]);
 
   const [error, setError] = useState("");
   const save = useMutation({
@@ -297,7 +266,7 @@ export function SettingsScreen() {
                   <img
                     src={logoUrl}
                     alt={name || "Clinic Logo"}
-                    className="size-20 rounded-2xl object-contain border-2 border-primary/30 bg-white dark:bg-slate-900 p-1 shadow-md"
+                    className="size-20 rounded-2xl object-contain border-2 border-primary/30 bg-white p-1 shadow-md"
                   />
                 ) : (
                   <div className="grid size-20 place-items-center rounded-2xl border-2 border-dashed border-primary/30 bg-background/80 text-muted-foreground">
@@ -392,145 +361,11 @@ export function SettingsScreen() {
                 </div>
               </label>
 
-              {/* REGION, CURRENCY & TIMEZONE CARD */}
-              <div className="rounded-2xl border-2 border-primary/20 bg-primary/5 p-4 sm:p-5 flex flex-col gap-4">
-                <div className="flex items-start justify-between gap-3">
-                  <div className="flex items-center gap-2">
-                    <div className="grid size-8 place-items-center rounded-xl bg-primary text-primary-foreground shadow-xs">
-                      <Globe className="size-4" />
-                    </div>
-                    <div>
-                      <span className="text-sm font-bold text-foreground flex items-center gap-1.5">
-                        Country, Currency & Timezone
-                      </span>
-                      <p className="text-[11px] text-muted-foreground">
-                        Configure clinic market region, date format, and timezone
-                      </p>
-                    </div>
-                  </div>
-                  <span className="shrink-0 rounded-full border border-primary/30 bg-primary/10 px-2.5 py-0.5 text-[10px] font-bold text-primary">
-                    {country === "US" ? "🇺🇸 USA Market" : "🇮🇳 India Market"}
-                  </span>
-                </div>
-
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                  {/* Country Selector */}
-                  <div>
-                    <span className="label mb-1.5 block">Market Country *</span>
-                    <div className="grid grid-cols-2 gap-2">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setCountry("IN");
-                          setCurrency("INR");
-                          setCurrencySymbol("₹");
-                          setDateFormat("DD/MM/YYYY");
-                          setPhoneCountryCode("+91");
-                          setTimezone("Asia/Kolkata");
-                        }}
-                        className={cn(
-                          "flex items-center justify-center gap-1.5 rounded-xl border py-2 text-xs font-bold transition-all cursor-pointer",
-                          country === "IN"
-                            ? "border-primary bg-primary/15 text-primary ring-2 ring-primary/20 shadow-xs"
-                            : "border-border/80 bg-card/60 text-muted-foreground hover:bg-card hover:text-foreground"
-                        )}
-                      >
-                        <span className="text-base">🇮🇳</span>
-                        <span>India (INR ₹)</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setCountry("US");
-                          setCurrency("USD");
-                          setCurrencySymbol("$");
-                          setDateFormat("MM/DD/YYYY");
-                          setPhoneCountryCode("+1");
-                          if (timezone === "Asia/Kolkata") setTimezone("America/New_York");
-                        }}
-                        className={cn(
-                          "flex items-center justify-center gap-1.5 rounded-xl border py-2 text-xs font-bold transition-all cursor-pointer",
-                          country === "US"
-                            ? "border-primary bg-primary/15 text-primary ring-2 ring-primary/20 shadow-xs"
-                            : "border-border/80 bg-card/60 text-muted-foreground hover:bg-card hover:text-foreground"
-                        )}
-                      >
-                        <span className="text-base">🇺🇸</span>
-                        <span>USA (USD $)</span>
-                      </button>
-                    </div>
-                  </div>
-
-                  {/* Timezone Selector */}
-                  <div>
-                    <label className="label">
-                      <span className="flex items-center gap-1">
-                        <Clock className="size-3.5 text-primary" />
-                        Clinic Timezone *
-                      </span>
-                      <select
-                        value={timezone}
-                        onChange={(e) => setTimezone(e.target.value)}
-                        className="field text-xs font-medium cursor-pointer"
-                      >
-                        {country === "US" ? (
-                          <>
-                            <option value="America/New_York">Eastern Time (ET) — New York / Miami</option>
-                            <option value="America/Chicago">Central Time (CT) — Chicago / Dallas</option>
-                            <option value="America/Denver">Mountain Time (MT) — Denver / Salt Lake</option>
-                            <option value="America/Phoenix">Mountain Time (No DST) — Phoenix / Arizona</option>
-                            <option value="America/Los_Angeles">Pacific Time (PT) — Los Angeles / Seattle</option>
-                          </>
-                        ) : (
-                          <>
-                            <option value="Asia/Kolkata">India Standard Time (IST) — Asia/Kolkata (UTC+5:30)</option>
-                          </>
-                        )}
-                      </select>
-                    </label>
-                  </div>
-
-                  {/* Currency & Symbol */}
-                  <div>
-                    <label className="label">
-                      Currency Code & Symbol
-                      <div className="grid grid-cols-2 gap-2">
-                        <input
-                          className="field text-xs font-mono font-bold bg-muted/40"
-                          value={currency}
-                          disabled
-                        />
-                        <input
-                          className="field text-xs font-mono font-bold text-center bg-muted/40"
-                          aria-label="Currency symbol" value={currencySymbol}
-                          disabled
-                        />
-                      </div>
-                    </label>
-                  </div>
-
-                  {/* Date Format */}
-                  <div>
-                    <label className="label">
-                      Date Display Format *
-                      <select
-                        value={dateFormat}
-                        onChange={(e) => setDateFormat(e.target.value as "DD/MM/YYYY" | "MM/DD/YYYY")}
-                        className="field text-xs font-medium cursor-pointer"
-                      >
-                        <option value="DD/MM/YYYY">DD/MM/YYYY (e.g. 22/10/2026 — India Standard)</option>
-                        <option value="MM/DD/YYYY">MM/DD/YYYY (e.g. 10/22/2026 — US Standard)</option>
-                      </select>
-                    </label>
-                  </div>
-                </div>
-              </div>
-
               {/* DEDICATED 1-NUMBER OFFICIAL CLINIC WHATSAPP SECTION */}
-              <div className="rounded-2xl border-2 border-emerald-500/25 bg-emerald-500/5 p-4 sm:p-5 flex flex-col gap-3.5">
+              <div className="rounded-2xl border-2 border-success/25 bg-success/5 p-4 sm:p-5 flex flex-col gap-3.5">
                 <div className="flex items-start justify-between gap-3">
                   <div className="flex items-center gap-2">
-                    <div className="grid size-8 place-items-center rounded-xl bg-emerald-600 text-white shadow-xs">
+                    <div className="grid size-8 place-items-center rounded-xl bg-success text-white shadow-xs">
                       <MessageCircle className="size-4" />
                     </div>
                     <div>
@@ -542,7 +377,7 @@ export function SettingsScreen() {
                       </p>
                     </div>
                   </div>
-                  <span className="shrink-0 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-0.5 text-[10px] font-bold text-emerald-700 dark:text-emerald-300">
+                  <span className="shrink-0 rounded-full border border-success/30 bg-success/10 px-2.5 py-0.5 text-[10px] font-bold text-success">
                     1 Number Setup
                   </span>
                 </div>
@@ -550,7 +385,7 @@ export function SettingsScreen() {
                 <div className="flex flex-col gap-2">
                   <div className="flex items-stretch gap-2">
                     <div className="flex items-center gap-1.5 rounded-xl border border-border/80 bg-background/80 px-3 py-2 text-xs font-semibold text-foreground select-none">
-                      <span className="text-base">{country === "US" ? "🇺🇸" : "🇮🇳"}</span>
+                      <span className="text-base">{"🇮🇳"}</span>
                       <span>{phoneCountryCode}</span>
                     </div>
 
@@ -560,9 +395,9 @@ export function SettingsScreen() {
                         className={cn(
                           "field pl-10 pr-4 font-mono font-medium",
                           phoneInfo.isValid
-                            ? "border-emerald-500/50 focus:border-emerald-500"
+                            ? "border-success/50 focus:border-success"
                             : phone.length > 0
-                            ? "border-amber-500/50 focus:border-amber-500"
+                            ? "border-warning/50 focus:border-warning"
                             : ""
                         )}
                         placeholder="e.g. 9876543210 or +919876543210"
@@ -576,7 +411,7 @@ export function SettingsScreen() {
                         href={testWaUrl}
                         target="_blank"
                         rel="noreferrer"
-                        className="flex items-center gap-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 px-3.5 py-2 text-xs font-semibold text-white shadow-xs transition-colors shrink-0"
+                        className="flex items-center gap-1.5 rounded-xl bg-success hover:bg-success px-3.5 py-2 text-xs font-semibold text-white shadow-xs transition-colors shrink-0"
                         title="Open WhatsApp on this number"
                       >
                         <ExternalLink className="size-3.5" />
@@ -591,9 +426,9 @@ export function SettingsScreen() {
                       className={cn(
                         "flex items-center gap-1.5 font-medium text-[11px]",
                         phoneInfo.isValid
-                          ? "text-emerald-600 dark:text-emerald-400 font-semibold"
+                          ? "text-success font-semibold"
                           : phone.length > 0
-                          ? "text-amber-600 dark:text-amber-400"
+                          ? "text-warning"
                           : "text-muted-foreground"
                       )}
                     >
@@ -625,15 +460,15 @@ export function SettingsScreen() {
 
                 {/* WhatsApp Channel Mode Card */}
                 {clinic?.allowDedicatedWhatsApp ? (
-                  <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3.5 flex flex-col gap-3">
+                  <div className="rounded-xl border border-success/30 bg-success/10 p-3.5 flex flex-col gap-3">
                     <div className="flex items-center justify-between">
                       <div className="flex items-center gap-2">
-                        <Sparkles className="size-4 text-emerald-600 dark:text-emerald-400" />
+                        <Sparkles className="size-4 text-success" />
                         <span className="text-xs font-bold text-foreground">
                           Dedicated WhatsApp Business Line (Pro/Enterprise)
                         </span>
                       </div>
-                      <span className="rounded-full bg-emerald-500/20 px-2 py-0.5 text-[10px] font-bold text-emerald-700 dark:text-emerald-300">
+                      <span className="rounded-full bg-success/20 px-2 py-0.5 text-[10px] font-bold text-success">
                         Zero Prefix Needed
                       </span>
                     </div>
@@ -665,13 +500,13 @@ export function SettingsScreen() {
                     </div>
                   </div>
                 ) : (
-                  <div className="rounded-xl border border-blue-500/20 bg-blue-500/5 p-3 text-[11px] text-muted-foreground flex flex-col gap-1.5">
+                  <div className="rounded-xl border border-info/20 bg-info/5 p-3 text-[11px] text-muted-foreground flex flex-col gap-1.5">
                     <div className="flex items-center justify-between">
                       <div className="flex items-center gap-1.5 font-semibold text-foreground">
-                        <Sparkles className="size-3.5 text-blue-600 dark:text-blue-400" />
+                        <Sparkles className="size-3.5 text-info" />
                         <span>Shared Platform Channel (Starter Tier)</span>
                       </div>
-                      <span className="rounded-full bg-blue-500/15 border border-blue-500/30 px-2 py-0.5 text-[10px] font-bold text-blue-700 dark:text-blue-300">
+                      <span className="rounded-full bg-info/15 border border-info/30 px-2 py-0.5 text-[10px] font-bold text-info">
                         100% Free / Zero Setup
                       </span>
                     </div>
@@ -720,7 +555,7 @@ export function SettingsScreen() {
               </div>
 
               {/* Desk UPI ID — powers walk-in / payment QR */}
-              {clinic?.allowDeskUpi && country === "IN" ? (
+              {clinic?.allowDeskUpi ? (
                 <div className="rounded-2xl border border-violet-500/25 bg-violet-500/5 p-4 sm:p-5 flex flex-col gap-3">
                   <div className="flex items-center justify-between gap-2">
                     <div>
@@ -749,15 +584,15 @@ export function SettingsScreen() {
 
               {/* Google review flywheel — Pro / Enterprise */}
               {clinic?.allowGoogleReview ? (
-                <div className="rounded-2xl border border-amber-500/25 bg-amber-500/5 p-4 sm:p-5 flex flex-col gap-3">
+                <div className="rounded-2xl border border-warning/25 bg-warning/5 p-4 sm:p-5 flex flex-col gap-3">
                   <div className="flex items-center justify-between">
                     <div className="flex items-center gap-2">
-                      <Star className="size-4 text-amber-500 fill-amber-500" />
+                      <Star className="size-4 text-warning fill-warning" />
                       <h4 className="text-sm font-bold text-foreground">
                         5-Star Google Maps Reputation Engine
                       </h4>
                     </div>
-                    <span className="rounded-full bg-amber-500/20 px-2.5 py-0.5 text-[10px] font-bold text-amber-700 dark:text-amber-300">
+                    <span className="rounded-full bg-warning/20 px-2.5 py-0.5 text-[10px] font-bold text-warning">
                       Rating Shield Active
                     </span>
                   </div>
@@ -787,7 +622,7 @@ export function SettingsScreen() {
                           href={googleReviewUrl}
                           target="_blank"
                           rel="noreferrer"
-                          className="inline-flex items-center gap-1 px-3 py-2 rounded-xl bg-amber-500/15 border border-amber-500/30 text-amber-800 dark:text-amber-300 text-xs font-semibold hover:bg-amber-500/25 transition-colors shrink-0"
+                          className="inline-flex items-center gap-1 px-3 py-2 rounded-xl bg-warning/15 border border-warning/30 text-warning text-xs font-semibold hover:bg-warning/25 transition-colors shrink-0"
                         >
                           <ExternalLink className="size-3.5" />
                           <span>Test Link</span>
@@ -823,7 +658,7 @@ export function SettingsScreen() {
             <div className="flex items-center justify-between border-t border-border/60 pt-4">
               <div>
                 {saved ? (
-                  <span className="flex items-center gap-1.5 text-xs font-semibold text-emerald-600 dark:text-emerald-400">
+                  <span className="flex items-center gap-1.5 text-xs font-semibold text-success">
                     <Check className="size-4" />
                     Clinic settings & WhatsApp number saved!
                   </span>
@@ -852,16 +687,17 @@ export function SettingsScreen() {
 
           {/* Right Column: Printable Counter Stand & Subscription Details */}
           <div className="flex flex-col gap-5">
+            <CreditsCard />
             <AutomationCard />
 
             {/* Reception Counter QR Card (Printable Acrylic Stand Preview) */}
-            <Panel className="flex flex-col gap-4 rounded-3xl border-2 border-emerald-500/20 bg-linear-to-br from-card via-card to-emerald-500/5 p-5 sm:p-6 shadow-sm card-interactive">
+            <Panel className="flex flex-col gap-4 rounded-3xl border-2 border-success/20 bg-linear-to-br from-card via-card to-success/5 p-5 sm:p-6 shadow-sm card-interactive">
               <div className="flex items-center justify-between">
-                <span className="flex items-center gap-2 text-xs font-bold tracking-wider uppercase text-emerald-600 dark:text-emerald-400">
+                <span className="flex items-center gap-2 text-xs font-bold tracking-wider uppercase text-success">
                   <QrCode className="size-4" />
                   Reception Counter QR Stand
                 </span>
-                <span className="rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-[10px] font-bold text-emerald-700 dark:text-emerald-300">
+                <span className="rounded-full border border-success/30 bg-success/10 px-2 py-0.5 text-[10px] font-bold text-success">
                   Ready to Print
                 </span>
               </div>
@@ -881,7 +717,7 @@ export function SettingsScreen() {
                 </p>
 
                 {/* QR Code Graphic */}
-                <div className="mt-3.5 relative grid size-44 place-items-center rounded-2xl border-2 border-emerald-500/30 bg-white p-2.5 shadow-xs">
+                <div className="mt-3.5 relative grid size-44 place-items-center rounded-2xl border-2 border-success/30 bg-white p-2.5 shadow-xs">
                   {qrCodeApiUrl && !qrImgError ? (
                     <img
                       src={qrCodeApiUrl}
@@ -890,8 +726,8 @@ export function SettingsScreen() {
                       onError={() => setQrImgError(true)}
                     />
                   ) : (
-                    <div className="flex flex-col items-center justify-center gap-2 text-center p-2 text-slate-800">
-                      <QrCode className="size-16 text-emerald-600" />
+                    <div className="flex flex-col items-center justify-center gap-2 text-center p-2 text-foreground">
+                      <QrCode className="size-16 text-success" />
                       <span className="text-[10px] font-mono font-bold">
                         BOOK {clinic?.slug || "clinic"}
                       </span>
@@ -899,7 +735,7 @@ export function SettingsScreen() {
                   )}
                 </div>
 
-                <div className="mt-3 flex items-center gap-1.5 rounded-full bg-emerald-500/10 border border-emerald-500/20 px-3 py-1 text-[11px] font-bold text-emerald-700 dark:text-emerald-300">
+                <div className="mt-3 flex items-center gap-1.5 rounded-full bg-success/10 border border-success/20 px-3 py-1 text-[11px] font-bold text-success">
                   <Smartphone className="size-3" />
                   <span>
                     WhatsApp:{" "}
@@ -913,7 +749,7 @@ export function SettingsScreen() {
 
                 <p className="mt-2 text-[10px] font-medium text-muted-foreground">
                   {clinic?.whatsappChannelType === "dedicated" ? (
-                    <span className="font-semibold text-emerald-600 dark:text-emerald-400">
+                    <span className="font-semibold text-success">
                       🟢 Dedicated Clinic Line (Direct conversation, no prefix required)
                     </span>
                   ) : (
@@ -943,7 +779,7 @@ export function SettingsScreen() {
                 >
                   {copied ? (
                     <>
-                      <Check className="size-3.5 text-emerald-500" />
+                      <Check className="size-3.5 text-success" />
                       <span>Copied!</span>
                     </>
                   ) : (
@@ -959,7 +795,7 @@ export function SettingsScreen() {
                     href={currentBookingUrl}
                     target="_blank"
                     rel="noreferrer"
-                    className="flex items-center gap-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 px-3 py-2 text-xs font-semibold text-white transition-colors"
+                    className="flex items-center gap-1.5 rounded-xl bg-success hover:bg-success px-3 py-2 text-xs font-semibold text-white transition-colors"
                     title="Preview the booking flow in WhatsApp"
                   >
                     <ExternalLink className="size-3.5" />
@@ -978,6 +814,11 @@ export function SettingsScreen() {
                   <span>Print Stand</span>
                 </Button>
               </div>
+
+              <WhatsAppTemplatesCard
+                dedicated={clinic?.whatsappChannelType === "dedicated"}
+                hasWaba={Boolean(clinic?.whatsappBusinessAccountId?.trim())}
+              />
             </Panel>
 
             <Panel className="flex flex-col gap-4 rounded-3xl border-border/80 bg-card p-5 sm:p-6 card-interactive">
@@ -1035,7 +876,7 @@ export function SettingsScreen() {
                     {passwordChange.error instanceof ApiError ? passwordChange.error.message : "Could not change password"}
                   </ErrorText>
                 ) : null}
-                {passwordSaved ? <p className="text-xs font-semibold text-emerald-600">Password updated.</p> : null}
+                {passwordSaved ? <p className="text-xs font-semibold text-success">Password updated.</p> : null}
                 <Button type="submit" className="action self-start text-xs font-semibold" disabled={passwordChange.isPending}>
                   {passwordChange.isPending ? "Updating…" : "Update password"}
                 </Button>
@@ -1074,11 +915,11 @@ export function SettingsScreen() {
                   <span className="font-semibold text-foreground">Operational Status</span>
                   <span className={cn(
                     "inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider border",
-                    clinic?.status === "active" ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400" :
-                    clinic?.status === "inactive" ? "border-amber-500/30 bg-amber-500/10 text-amber-600 dark:text-amber-400" :
-                    "border-rose-500/30 bg-rose-500/10 text-rose-600 dark:text-rose-400"
+                    clinic?.status === "active" ? "border-success/30 bg-success/10 text-success" :
+                    clinic?.status === "inactive" ? "border-warning/30 bg-warning/10 text-warning" :
+                    "border-destructive/30 bg-destructive/10 text-destructive"
                   )}>
-                    <span className={cn("size-1.5 rounded-full", clinic?.status === "active" ? "bg-emerald-500" : clinic?.status === "inactive" ? "bg-amber-500" : "bg-rose-500")} />
+                    <span className={cn("size-1.5 rounded-full", clinic?.status === "active" ? "bg-success" : clinic?.status === "inactive" ? "bg-warning" : "bg-destructive")} />
                     {clinic?.status || "active"}
                   </span>
                 </div>
@@ -1089,12 +930,12 @@ export function SettingsScreen() {
                 )}
                 <div className="flex items-center justify-between text-xs border-t border-border/50 pt-2">
                   <span className="font-semibold text-foreground">Doctor Practice Limit</span>
-                  <span className={cn("font-mono font-bold text-xs", clinic?.isDowngradedExceeded ? "text-rose-600 dark:text-rose-400" : "text-primary")}>
+                  <span className={cn("font-mono font-bold text-xs", clinic?.isDowngradedExceeded ? "text-destructive" : "text-primary")}>
                     {clinic?.activeDoctorCount ?? 1} / {clinic?.maxDoctors ?? 1} Active Seats
                   </span>
                 </div>
                 {clinic?.isDowngradedExceeded && (
-                  <div className="rounded-lg bg-amber-500/15 border border-amber-500/30 p-2 text-[10px] text-amber-900 dark:text-amber-100 font-medium">
+                  <div className="rounded-lg bg-warning/15 border border-warning/30 p-2 text-[10px] text-warning font-medium">
                     ⚠️ Plan limit exceeded: Please deactivate {(clinic?.activeDoctorCount ?? 0) - (clinic?.maxDoctors ?? 1)} doctor(s) or upgrade to restore compliance.
                   </div>
                 )}
@@ -1114,90 +955,90 @@ export function SettingsScreen() {
 
                 <div className="flex items-center justify-between py-1 border-b border-border/40">
                   <span className="flex items-center gap-1.5 text-foreground font-medium">
-                    <MessageCircle className="size-3.5 text-emerald-500" />
+                    <MessageCircle className="size-3.5 text-success" />
                     <span>Dedicated WhatsApp line</span>
                   </span>
-                  <span className={clinic?.allowDedicatedWhatsApp ? "text-emerald-600 font-bold" : "text-muted-foreground/60"}>
+                  <span className={clinic?.allowDedicatedWhatsApp ? "text-success font-bold" : "text-muted-foreground/60"}>
                     {clinic?.allowDedicatedWhatsApp ? "✓ Active" : "Pro / Enterprise"}
                   </span>
                 </div>
 
                 <div className="flex items-center justify-between py-1 border-b border-border/40">
                   <span className="flex items-center gap-1.5 text-foreground font-medium">
-                    <Zap className="size-3.5 text-emerald-500" />
+                    <Zap className="size-3.5 text-success" />
                     <span>Waiting-room TV display</span>
                   </span>
-                  <span className={clinic?.allowTvDisplay ? "text-emerald-600 font-bold" : "text-muted-foreground/60"}>
+                  <span className={clinic?.allowTvDisplay ? "text-success font-bold" : "text-muted-foreground/60"}>
                     {clinic?.allowTvDisplay ? "✓ Active" : "Pro / Enterprise"}
                   </span>
                 </div>
 
                 <div className="flex items-center justify-between py-1 border-b border-border/40">
                   <span className="flex items-center gap-1.5 text-foreground font-medium">
-                    <MessageCircle className="size-3.5 text-emerald-500" />
+                    <MessageCircle className="size-3.5 text-success" />
                     <span>WhatsApp message log</span>
                   </span>
-                  <span className={clinic?.allowDedicatedWhatsApp ? "text-emerald-600 font-bold" : "text-muted-foreground/60"}>
+                  <span className={clinic?.allowDedicatedWhatsApp ? "text-success font-bold" : "text-muted-foreground/60"}>
                     {clinic?.allowDedicatedWhatsApp ? "✓ Active" : "Pro / Enterprise"}
                   </span>
                 </div>
 
                 <div className="flex items-center justify-between py-1 border-b border-border/40">
                   <span className="flex items-center gap-1.5 text-foreground font-medium">
-                    <Star className="size-3.5 text-emerald-500" />
+                    <Star className="size-3.5 text-success" />
                     <span>Google review link</span>
                   </span>
-                  <span className={clinic?.allowGoogleReview ? "text-emerald-600 font-bold" : "text-muted-foreground/60"}>
+                  <span className={clinic?.allowGoogleReview ? "text-success font-bold" : "text-muted-foreground/60"}>
                     {clinic?.allowGoogleReview ? "✓ Active" : "Pro / Enterprise"}
                   </span>
                 </div>
 
                 <div className="flex items-center justify-between py-1 border-b border-border/40">
                   <span className="flex items-center gap-1.5 text-foreground font-medium">
-                    <Inbox className="size-3.5 text-emerald-500" />
+                    <Inbox className="size-3.5 text-success" />
                     <span>Staff inbox & alerts</span>
                   </span>
-                  <span className={clinic?.allowStaffInbox ? "text-emerald-600 font-bold" : "text-muted-foreground/60"}>
+                  <span className={clinic?.allowStaffInbox ? "text-success font-bold" : "text-muted-foreground/60"}>
                     {clinic?.allowStaffInbox ? "✓ Active" : "Pro / Enterprise"}
                   </span>
                 </div>
 
                 <div className="flex items-center justify-between py-1 border-b border-border/40">
                   <span className="flex items-center gap-1.5 text-foreground font-medium">
-                    <CreditCard className="size-3.5 text-emerald-500" />
-                    <span>Desk UPI / Zelle records</span>
+                    <CreditCard className="size-3.5 text-success" />
+                    <span>Desk UPI records</span>
                   </span>
-                  <span className={clinic?.allowDeskUpi ? "text-emerald-600 font-bold" : "text-muted-foreground/60"}>
+                  <span className={clinic?.allowDeskUpi ? "text-success font-bold" : "text-muted-foreground/60"}>
                     {clinic?.allowDeskUpi ? "✓ Active" : "Pro / Enterprise"}
                   </span>
                 </div>
 
                 <div className="flex items-center justify-between py-1 border-b border-border/40">
                   <span className="flex items-center gap-1.5 text-foreground font-medium">
-                    <CreditCard className="size-3.5 text-emerald-500" />
+                    <CreditCard className="size-3.5 text-success" />
                     <span>Desk card collection</span>
                   </span>
-                  <span className={clinic?.allowDeskCard ? "text-emerald-600 font-bold" : "text-muted-foreground/60"}>
+                  <span className={clinic?.allowDeskCard ? "text-success font-bold" : "text-muted-foreground/60"}>
                     {clinic?.allowDeskCard ? "✓ Active" : "Pro"}
                   </span>
                 </div>
 
                 <div className="flex items-center justify-between py-1 border-b border-border/40">
                   <span className="flex items-center gap-1.5 text-foreground font-medium">
-                    <LifeBuoy className="size-3.5 text-emerald-500" />
+                    <LifeBuoy className="size-3.5 text-success" />
                     <span>Priority support tickets</span>
                   </span>
-                  <span className={clinic?.allowPrioritySupport ? "text-emerald-600 font-bold" : "text-muted-foreground/60"}>
+                  <span className={clinic?.allowPrioritySupport ? "text-success font-bold" : "text-muted-foreground/60"}>
                     {clinic?.allowPrioritySupport ? "✓ Active" : "Enterprise"}
                   </span>
                 </div>
 
                 <div className="flex items-center justify-between py-1">
                   <span className="flex items-center gap-1.5 text-foreground font-medium">
-                    <FileText className="size-3.5 text-emerald-500" />
+                    <FileText className="size-3.5 text-success" />
                     <span>Digital Rx (clinic records)</span>
                   </span>
-                  <span className={clinic?.allowDigitalRx !== false ? "text-emerald-600 font-bold" : "text-muted-foreground/60"}>
+                  <span className={clinic?.allowDigitalRx !== false ? "text-success font-bold" : "text-muted-foreground/60"}>
                     {clinic?.allowDigitalRx !== false ? "✓ Active" : "Not on this plan"}
                   </span>
                 </div>
@@ -1231,9 +1072,10 @@ export function SettingsScreen() {
           plan={clinic?.plan}
           requested={clinic?.planRequest?.plan}
           country={clinic?.country || "IN"}
-          currencySymbol={clinic?.currencySymbol || "₹"}
+          currencySymbol={"₹"}
           subscriptionStatus={clinic?.subscriptionStatus}
           planPrices={clinic?.planPrices}
+          planMessages={clinic?.planMessages}
           canPayOnline={clinic?.onlinePaymentAvailable === true}
           onClose={() => setComparingPlans(false)}
         />
@@ -1242,7 +1084,7 @@ export function SettingsScreen() {
   );
 }
 
-function planCards(country: "IN" | "US"): Array<{
+function planCards(messages: { starter: number; pro: number; enterprise: number }): Array<{
   id: "starter" | "pro" | "enterprise";
   title: string;
   blurb: string;
@@ -1250,18 +1092,11 @@ function planCards(country: "IN" | "US"): Array<{
   accent: "muted" | "primary" | "purple";
   features: string[];
 }> {
-  const desk =
-    country === "US"
-      ? {
-          starter: "Desk billing: cash only",
-          pro: "Desk billing: cash + Zelle + card",
-          enterprise: "Desk billing: cash + Zelle + card + insurance",
-        }
-      : {
-          starter: "Desk billing: cash only",
-          pro: "Desk billing: cash + UPI + card",
-          enterprise: "Desk billing: cash + UPI + card",
-        };
+  const desk = {
+    starter: "Desk billing: cash only",
+    pro: "Desk billing: cash + UPI + card",
+    enterprise: "Desk billing: cash + UPI + card",
+  };
   return [
     {
       id: "starter",
@@ -1270,6 +1105,7 @@ function planCards(country: "IN" | "US"): Array<{
       accent: "muted",
       features: [
         "1 doctor seat",
+        `${messages.starter.toLocaleString("en-IN")} WhatsApp messages / month`,
         "Shared platform WhatsApp number",
         "QR + BOOK token booking",
         "FIFO live queue",
@@ -1285,6 +1121,7 @@ function planCards(country: "IN" | "US"): Array<{
       accent: "primary",
       features: [
         "Up to 5 doctor seats",
+        `${messages.pro.toLocaleString("en-IN")} WhatsApp messages / month`,
         "Dedicated WhatsApp line",
         "WhatsApp message log",
         "Waiting-room TV display",
@@ -1301,6 +1138,7 @@ function planCards(country: "IN" | "US"): Array<{
       accent: "purple",
       features: [
         "Up to 50 doctor seats",
+        `${messages.enterprise.toLocaleString("en-IN")} WhatsApp messages / month`,
         "Dedicated WhatsApp line",
         "WhatsApp message log",
         "Waiting-room TV display",
@@ -1317,24 +1155,25 @@ function planCards(country: "IN" | "US"): Array<{
 function PlansCompare({
   plan,
   requested,
-  country,
   currencySymbol,
   subscriptionStatus,
   planPrices,
+  planMessages,
   canPayOnline,
   onClose,
 }: {
   canPayOnline: boolean;
   plan?: string;
   requested?: string;
-  country: "IN" | "US";
+  country: "IN";
   currencySymbol: string;
   subscriptionStatus?: string;
   planPrices?: { starter: number; pro: number; enterprise: number };
+  planMessages?: { starter: number; pro: number; enterprise: number };
   onClose: () => void;
 }) {
   const current = (plan || "starter") as "starter" | "pro" | "enterprise";
-  const prices = planPrices ?? defaultPlanPrices(country);
+  const prices = planPrices ?? defaultPlanPrices();
   const queryClient = useQueryClient();
   const request = useMutation({
     mutationFn: (next: "starter" | "pro" | "enterprise") => requestPlanChange(next),
@@ -1354,9 +1193,9 @@ function PlansCompare({
   return (
     <div className="flex flex-col gap-3">
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-        {planCards(country).map((card) => {
+        {planCards(planMessages ?? { starter: 1000, pro: 5000, enterprise: 25000 }).map((card) => {
           const active = current === card.id;
-          const price = formatPlanPrice(prices[card.id], currencySymbol, country);
+          const price = formatPlanPrice(prices[card.id], currencySymbol);
           const trialing = active && card.id === "pro" && subscriptionStatus === "trialing";
           return (
             <div

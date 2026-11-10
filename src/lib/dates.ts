@@ -24,7 +24,7 @@ export function weekdayOf(isoDate: string): number {
 
 export function formatClinicDate(
   isoDate: string,
-  dateFormat: "DD/MM/YYYY" | "MM/DD/YYYY" = "DD/MM/YYYY",
+  _dateFormat: "DD/MM/YYYY" = "DD/MM/YYYY",
   options?: { monthName?: boolean; includeWeekday?: boolean }
 ): string {
   if (!isoDate) return "";
@@ -36,7 +36,7 @@ export function formatClinicDate(
 
   if (options?.monthName) {
     const date = new Date(Date.UTC(year, month - 1, day));
-    const locale = dateFormat === "MM/DD/YYYY" ? "en-US" : "en-IN";
+    const locale = "en-IN";
     return new Intl.DateTimeFormat(locale, {
       timeZone: "UTC",
       weekday: options.includeWeekday ? "short" : undefined,
@@ -50,19 +50,16 @@ export function formatClinicDate(
   const mm = String(month).padStart(2, "0");
   const yyyy = String(year);
 
-  if (dateFormat === "MM/DD/YYYY") {
-    return `${mm}/${dd}/${yyyy}`;
-  }
   return `${dd}/${mm}/${yyyy}`;
 }
 
 export function formatDateLabel(
   isoDate: string,
-  dateFormat: "DD/MM/YYYY" | "MM/DD/YYYY" = "DD/MM/YYYY"
+  _dateFormat: "DD/MM/YYYY" = "DD/MM/YYYY"
 ): string {
   const [year, month, day] = isoDate.split("-").map(Number);
   const date = new Date(Date.UTC(year ?? 0, (month ?? 1) - 1, day ?? 1));
-  const locale = dateFormat === "MM/DD/YYYY" ? "en-US" : "en-IN";
+  const locale = "en-IN";
   return new Intl.DateTimeFormat(locale, {
     timeZone: "UTC",
     weekday: "short",
@@ -92,10 +89,10 @@ export function formatClinicLiveTime(date: Date, timeZone = "Asia/Kolkata"): str
 export function formatClinicLiveDate(
   date: Date,
   timeZone = "Asia/Kolkata",
-  dateFormat: "DD/MM/YYYY" | "MM/DD/YYYY" = "DD/MM/YYYY"
+  _dateFormat: "DD/MM/YYYY" = "DD/MM/YYYY"
 ): string {
   try {
-    const locale = dateFormat === "MM/DD/YYYY" ? "en-US" : "en-IN";
+    const locale = "en-IN";
     return new Intl.DateTimeFormat(locale, {
       timeZone,
       weekday: "short",

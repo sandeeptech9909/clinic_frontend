@@ -9,9 +9,9 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 
 const choices = [
-  { plan: "starter", title: "Starter", detail: "One doctor. No free trial — ask ClinicTurn admin (1 month or 1 year)." },
-  { plan: "pro", title: "Pro", detail: "Only self-serve free option: 2 months. After that, admin approves paid time." },
-  { plan: "enterprise", title: "Enterprise", detail: "Larger clinics. No free trial — ask ClinicTurn admin." },
+  { plan: "starter", title: "Starter", seats: "1 doctor", detail: "No free trial; ClinicTurn switches it on for 1 month or 1 year." },
+  { plan: "pro", title: "Pro", seats: "Up to 5 doctors", detail: "Free for 2 months, then a paid plan." },
+  { plan: "enterprise", title: "Enterprise", seats: "Up to 50 doctors", detail: "No free trial; ask ClinicTurn." },
 ] as const;
 
 export function ChoosePlanScreen() {
@@ -21,7 +21,7 @@ export function ChoosePlanScreen() {
   const [error, setError] = useState("");
   const clinic = session.data?.clinic;
   const prices = clinic?.planPrices;
-  const symbol = clinic?.currencySymbol || "₹";
+  const symbol = "₹";
 
   const choose = useMutation({
     mutationFn: (plan: "starter" | "pro" | "enterprise") => choosePlan(plan),
@@ -34,12 +34,16 @@ export function ChoosePlanScreen() {
 
   return (
     <Page className="gap-4">
-      <PageHeader title="Choose a plan" detail="The clinic is empty until you add doctors from the desk." />
+      <PageHeader title="Choose a plan" detail="Pick the plan that fits your clinic. Pro is free for 2 months; Starter and Enterprise are switched on by ClinicTurn." />
       <div className="grid gap-3 md:grid-cols-3">
         {choices.map((choice) => (
           <Panel key={choice.plan} className="flex flex-col gap-3 p-4">
             <div>
               <h2 className="text-lg font-semibold">{choice.title}</h2>
+              <p className="mt-1 text-sm font-medium text-foreground">
+                {choice.seats}
+                {clinic?.planMessages ? ` · ${clinic.planMessages[choice.plan].toLocaleString("en-IN")} WhatsApp messages a month` : ""}
+              </p>
               <p className="mt-1 text-sm text-muted-foreground">{choice.detail}</p>
               {prices ? <p className="mt-2 text-sm font-medium">{symbol}{prices[choice.plan].toLocaleString()} / month</p> : null}
             </div>

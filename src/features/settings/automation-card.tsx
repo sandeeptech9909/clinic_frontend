@@ -2,34 +2,63 @@
 
 import { sessionQuery } from "@/api/auth/auth.api";
 import { ApiError } from "@/api/client";
-import { updateSettings, type ClinicAutomation } from "@/api/settings/settings.api";
+import { creditsQuery, updateSettings, type ClinicAutomation } from "@/api/settings/settings.api";
+import { cn } from "@/lib/utils";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Lock, MessageCircle } from "lucide-react";
 
-const SWITCHES: Array<{ key: keyof ClinicAutomation; title: string; detail: string }> = [
+type Switch = {
+  key: keyof ClinicAutomation;
+  title: string;
+  detail: string;
+  /** Meta template name, to show how many went out this month. */
+  template?: string;
+  /** Plan flag the message needs; the switch shows locked without it. */
+  needs?: "allowGoogleReview";
+};
+
+const GROUPS: Array<{ title: string; note?: string; items: Switch[] }> = [
   {
-    key: "dailySummary",
-    title: "Evening summary email",
-    detail: "Patients seen, no-shows, and fees collected, sent to the owner at 8 pm.",
+    title: "Booking",
+    items: [
+      { key: "bookingConfirmation", template: "booking_confirmation", title: "Booking confirmed", detail: "Token number and date, right after a booking." },
+      { key: "bookingCancelled", template: "booking_cancelled", title: "Cancelled by clinic", detail: "When the desk cancels a booking. Patients can reply REBOOK." },
+      { key: "leaveNotice", template: "leave_notice", title: "Doctor on leave", detail: "Booked patients are asked to pick another day." },
+    ],
   },
   {
-    key: "noShowRebook",
-    title: "Missed visit message",
-    detail: "Asks patients who did not come if they want a new day. They reply REBOOK.",
+    title: "Visit day",
+    items: [
+      { key: "reminderEvening", template: "reminder_evening", title: "Evening reminder", detail: "6 pm the day before the visit." },
+      { key: "reminderMorning", template: "reminder_morning", title: "Morning reminder", detail: "About an hour before the doctor's first shift, with the live queue link." },
+      { key: "turnAlert", template: "turn_alert", title: "Turn alert", detail: "When only a few patients are ahead. Set how many in Clinic profile." },
+      { key: "yourTurn", template: "your_turn", title: "It's your turn", detail: "When the patient is called into the room." },
+      { key: "delayNotice", template: "delay_notice", title: "Running late", detail: "When the desk marks the doctor late." },
+      { key: "chamberHandoff", template: "chamber_handoff", title: "Referred to another doctor", detail: "New doctor and priority token after a handoff." },
+    ],
   },
   {
-    key: "refillReminders",
-    title: "Medicine refill reminder",
-    detail: "Sent 3 days before a prescribed course of 14 days or more runs out.",
+    title: "After the visit",
+    items: [
+      { key: "prescriptionSummary", template: "prescription_summary", title: "Prescription", detail: "Medicines, advice and the PDF link when the doctor taps Save & Send Rx." },
+      { key: "npsFeedback", template: "nps_feedback", title: "Google review request", detail: "After a finished visit, with your review link.", needs: "allowGoogleReview" },
+      { key: "followUpRecall", template: "follow_up_recall", title: "Follow-up due", detail: "On the follow-up date the doctor set." },
+    ],
   },
   {
-    key: "chronicRecalls",
-    title: "Periodic check-up recall",
-    detail: "For patients you set a recall on, from their record on the Patients page.",
+    title: "Bring patients back",
+    note: "Sent 9 am to 8 pm. Patients can reply STOP to end them.",
+    items: [
+      { key: "noShowRebook", template: "no_show_rebook", title: "Missed visit", detail: "Asks patients who did not come to pick a new day." },
+      { key: "refillReminders", template: "refill_reminder", title: "Medicine refill", detail: "3 days before a course of 14 days or more runs out." },
+      { key: "chronicRecalls", template: "chronic_recall", title: "Periodic check-up", detail: "For patients you set a recall on, from the Patients page." },
+    ],
   },
 ];
 
 export function AutomationCard() {
   const session = useQuery(sessionQuery);
+  const credits = useQuery({ ...creditsQuery, enabled: session.data?.role === "owner" });
   const queryClient = useQueryClient();
   const clinic = session.data?.clinic;
   const save = useMutation({
@@ -49,35 +78,120 @@ export function AutomationCard() {
   });
   if (!clinic?.automation) return null;
   const automation = clinic.automation;
+  const usage = credits.data?.usage ?? {};
+  const onCount = GROUPS.flatMap((group) => group.items).filter((item) => automation[item.key]).length;
+  const total = GROUPS.flatMap((group) => group.items).length;
 
   return (
-    <div className="flex flex-col gap-3 rounded-xl border border-border bg-card p-4 sm:p-5">
-      <div>
-        <h3 className="text-base font-semibold text-foreground">Automatic messages</h3>
-        <p className="mt-0.5 text-xs text-muted-foreground">
-          Patient messages go out between 9 am and 8 pm. A patient can reply STOP to end them.
-        </p>
+    <section id="whatsapp-messages" className="flex scroll-mt-24 flex-col gap-4 rounded-2xl border border-border/80 bg-card p-4 shadow-card sm:p-5">
+      <div className="flex items-start gap-3">
+        <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-success/12 text-success">
+          <MessageCircle className="size-5" />
+        </span>
+        <div className="min-w-0">
+          <h3 className="text-[15px] font-bold tracking-[-0.02em] text-foreground">WhatsApp messages</h3>
+          <p className="mt-0.5 text-xs leading-relaxed text-muted-foreground">
+            Choose what your clinic sends on its own. {onCount} of {total} are on. Each message sent uses 1 credit; replies to a
+            patient&apos;s own message are free.
+          </p>
+        </div>
       </div>
-      {SWITCHES.map((item) => (
-        <label key={item.key} className="flex cursor-pointer items-start gap-3 rounded-lg border border-border/70 p-3">
-          <input
-            type="checkbox"
-            className="mt-0.5 size-4 accent-primary"
-            checked={automation[item.key]}
-            disabled={save.isPending}
-            onChange={(event) => save.mutate({ [item.key]: event.target.checked })}
-          />
-          <span className="min-w-0">
-            <span className="block text-sm font-medium text-foreground">{item.title}</span>
-            <span className="block text-xs text-muted-foreground">{item.detail}</span>
-          </span>
-        </label>
+
+      {GROUPS.map((group) => (
+        <div key={group.title} className="flex flex-col gap-1.5">
+          <div className="flex items-baseline justify-between gap-2 px-0.5">
+            <p className="text-[11px] font-semibold uppercase tracking-[0.1em] text-muted-foreground">{group.title}</p>
+            {group.note ? <p className="text-[10.5px] text-muted-foreground">{group.note}</p> : null}
+          </div>
+          <div className="divide-y divide-border/70 overflow-hidden rounded-xl border border-border/80">
+            {group.items.map((item) => {
+              const locked = item.needs ? !clinic[item.needs] : false;
+              const on = automation[item.key] && !locked;
+              const sent = item.template ? (usage[item.template] ?? 0) : 0;
+              return (
+                <div key={item.key} className={cn("flex items-center gap-3 bg-card px-3 py-2.5", !on && "bg-muted/30")}>
+                  <div className="min-w-0 flex-1">
+                    <p className="flex flex-wrap items-center gap-1.5 text-[13.5px] font-semibold text-foreground">
+                      {item.title}
+                      {locked ? (
+                        <span className="inline-flex items-center gap-1 rounded-full bg-muted px-1.5 py-px text-[10px] font-semibold text-muted-foreground">
+                          <Lock className="size-2.5" /> Pro
+                        </span>
+                      ) : null}
+                      {sent > 0 ? (
+                        <span className="rounded-full bg-primary/10 px-1.5 py-px text-[10px] font-semibold text-primary tabular-nums">
+                          {sent} this month
+                        </span>
+                      ) : null}
+                    </p>
+                    <p className="text-xs leading-snug text-muted-foreground">{item.detail}</p>
+                  </div>
+                  <Toggle
+                    label={item.title}
+                    checked={on}
+                    disabled={save.isPending || locked}
+                    onChange={(next) => save.mutate({ [item.key]: next })}
+                  />
+                </div>
+              );
+            })}
+          </div>
+        </div>
       ))}
+
+      <div className="flex items-center gap-3 rounded-xl border border-border/80 px-3 py-2.5">
+        <div className="min-w-0 flex-1">
+          <p className="text-[13.5px] font-semibold text-foreground">Evening summary email</p>
+          <p className="text-xs text-muted-foreground">Patients seen, no-shows and fees, to the owner at 8 pm. Free.</p>
+        </div>
+        <Toggle
+          label="Evening summary email"
+          checked={automation.dailySummary}
+          disabled={save.isPending}
+          onChange={(next) => save.mutate({ dailySummary: next })}
+        />
+      </div>
+
       {save.error ? (
         <p className="text-xs text-destructive">
           {save.error instanceof ApiError ? save.error.message : "That change could not be saved."}
         </p>
       ) : null}
-    </div>
+    </section>
+  );
+}
+
+function Toggle({
+  label,
+  checked,
+  disabled,
+  onChange,
+}: {
+  label: string;
+  checked: boolean;
+  disabled?: boolean;
+  onChange: (next: boolean) => void;
+}) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={checked}
+      aria-label={label}
+      disabled={disabled}
+      onClick={() => onChange(!checked)}
+      className={cn(
+        "relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full border transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:cursor-not-allowed disabled:opacity-50",
+        checked ? "border-primary bg-primary" : "border-border bg-muted",
+      )}
+    >
+      <span
+        aria-hidden="true"
+        className={cn(
+          "inline-block size-[18px] rounded-full bg-white shadow-sm transition-transform duration-200 motion-reduce:transition-none",
+          checked ? "translate-x-[22px]" : "translate-x-[2px]",
+        )}
+      />
+    </button>
   );
 }

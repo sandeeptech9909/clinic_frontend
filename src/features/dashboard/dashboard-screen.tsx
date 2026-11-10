@@ -17,7 +17,11 @@ import { cn } from "@/lib/utils";
 import { useQuery, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import {
   ArrowRight,
+  CheckCircle2,
+  Clock3,
+  Hourglass,
   Plus,
+  Stethoscope,
   X,
 } from "lucide-react";
 import { useRouter } from "next/navigation";
@@ -185,17 +189,18 @@ export function DashboardScreen() {
       {failed ? <ErrorText>{messageOf(failed)}</ErrorText> : null}
 
       {tokenCreatedToast ? (
-        <div className="flex items-center justify-between gap-2 rounded-xl border border-emerald-500/25 bg-emerald-500/10 px-3.5 py-2.5 text-sm text-emerald-800 dark:text-emerald-200">
+        <div className="flex items-center justify-between gap-2 rounded-xl border border-success/25 bg-success/10 px-3.5 py-2.5 text-sm text-success">
           <p>
             Token <strong>#{tokenCreatedToast.tokenNo}</strong> issued for {tokenCreatedToast.doctorName}.
           </p>
-          <button type="button" onClick={() => setTokenCreatedToast(null)} className="rounded-md p-1 hover:bg-emerald-500/20" aria-label="Dismiss">
+          <button type="button" onClick={() => setTokenCreatedToast(null)} className="rounded-md p-1 hover:bg-success/20" aria-label="Dismiss">
             <X className="size-4" />
           </button>
         </div>
       ) : null}
 
       <PageHeader
+        hero
         title={`${greeting}, ${staffName}`}
         detail={`${dateFormatted} · ${roster.length} doctor${roster.length === 1 ? "" : "s"} on duty`}
         action={
@@ -224,7 +229,7 @@ export function DashboardScreen() {
       {loading ? (
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
           {[0, 1, 2, 3].map((i) => (
-            <div key={i} className="flex flex-col gap-3 rounded-2xl border border-border/80 bg-card p-4 shadow-xs">
+            <div key={i} className="flex flex-col gap-3 rounded-2xl border border-border/80 bg-card p-4 shadow-card">
               <div className="flex items-center justify-between">
                 <Skeleton className="h-3 w-16" />
                 <Skeleton className="size-6 rounded-lg" />
@@ -236,10 +241,12 @@ export function DashboardScreen() {
         </div>
       ) : (
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-          <KpiCard label="Waiting" value={waiting} hint={waiting > 0 ? `${whatsappWaiting} WhatsApp · ${walkinWaiting} walk-in` : "Lobby is clear"} onClick={() => openQueue(ownId || roster[0]?.id)} />
-          <KpiCard label="In room" value={serving.length} hint={serving.length ? `${serving.length} consult${serving.length === 1 ? "" : "s"} now` : "Rooms are free"} live={serving.length > 0} onClick={() => openDoctor(serving[0]?.doctor.id)} />
+          <KpiCard label="Waiting" icon={Hourglass} tone="warning" value={waiting} hint={waiting > 0 ? `${whatsappWaiting} WhatsApp · ${walkinWaiting} walk-in` : "Lobby is clear"} onClick={() => openQueue(ownId || roster[0]?.id)} />
+          <KpiCard label="In room" icon={Stethoscope} tone="primary" value={serving.length} hint={serving.length ? `${serving.length} consult${serving.length === 1 ? "" : "s"} now` : "Rooms are free"} live={serving.length > 0} onClick={() => openDoctor(serving[0]?.doctor.id)} />
           <KpiCard
             label={isDoctorLogin ? "Checked" : "Done"}
+            icon={CheckCircle2}
+            tone="success"
             value={doneKpi}
             hint={
               isDoctorLogin
@@ -252,7 +259,7 @@ export function DashboardScreen() {
             }
             onClick={openDone}
           />
-          <KpiCard label="Delayed" value={late.length} hint={late.length ? `${late.length} lane${late.length === 1 ? "" : "s"} behind` : "On time"} hot={late.length > 0} onClick={() => openQueue(late[0]?.doctor.id)} />
+          <KpiCard label="Delayed" icon={Clock3} tone="muted" value={late.length} hint={late.length ? `${late.length} lane${late.length === 1 ? "" : "s"} behind` : "On time"} hot={late.length > 0} onClick={() => openQueue(late[0]?.doctor.id)} />
         </div>
       )}
 
@@ -264,7 +271,7 @@ export function DashboardScreen() {
       <Panel className="overflow-hidden p-0">
         <div className="flex items-center justify-between gap-3 border-b border-border px-4 py-3">
           <div>
-            <h2 className="text-sm font-semibold">Doctors</h2>
+            <h2 className="text-[15px] font-bold tracking-[-0.02em]">Doctors</h2>
             <p className="mt-0.5 text-xs text-muted-foreground">
               {isDoctorLogin ? "Your lane · lifetime checked" : "Today's lanes"}
             </p>
@@ -447,10 +454,20 @@ function DoctorLaneRow({
   );
 }
 
+const KPI_TONES = {
+  warning: "bg-warning/12 text-warning",
+  primary: "bg-primary/12 text-primary",
+  success: "bg-success/12 text-success",
+  destructive: "bg-destructive/12 text-destructive",
+  muted: "bg-muted text-muted-foreground",
+} as const;
+
 function KpiCard({
   label,
   value,
   hint,
+  icon: Icon,
+  tone,
   live = false,
   hot = false,
   onClick,
@@ -458,6 +475,8 @@ function KpiCard({
   label: string;
   value: number;
   hint?: string;
+  icon: typeof Clock3;
+  tone: keyof typeof KPI_TONES;
   live?: boolean;
   hot?: boolean;
   onClick: () => void;
@@ -468,17 +487,26 @@ function KpiCard({
       onClick={onClick}
       aria-label={`Open ${label}`}
       className={cn(
-        "rounded-xl border bg-card px-3.5 py-3.5 text-left transition-colors hover:bg-muted/50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring sm:px-4",
-        hot ? "border-destructive/35 bg-destructive/5" : "border-border",
-        live && "border-primary/30",
+        "group relative overflow-hidden rounded-2xl border bg-card px-4 py-4 text-left shadow-card transition-[transform,box-shadow,border-color] duration-200 hover:-translate-y-0.5 hover:shadow-pop focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring motion-reduce:hover:translate-y-0 sm:px-5",
+        hot ? "border-destructive/35" : live ? "border-primary/35" : "border-border/80",
       )}
     >
-      <div className="flex items-center justify-between gap-2">
-        <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">{label}</p>
-        {live ? <span className="size-1.5 rounded-full bg-primary" /> : null}
+      <div className="flex items-start justify-between gap-2">
+        <p className="flex items-center gap-1.5 text-[12.5px] font-semibold text-muted-foreground">
+          {label}
+          {live ? (
+            <span className="inline-flex items-center gap-1 rounded-full bg-primary/12 px-1.5 py-px text-[10px] font-bold text-primary">
+              <span className="size-1.5 animate-pulse rounded-full bg-primary motion-reduce:animate-none" />
+              Live
+            </span>
+          ) : null}
+        </p>
+        <span className={cn("grid size-9 shrink-0 place-items-center rounded-xl transition-transform group-hover:scale-105", KPI_TONES[hot ? "destructive" : tone])}>
+          <Icon className="size-[18px]" />
+        </span>
       </div>
-      <p className="mt-2 text-[28px] font-semibold leading-none tabular-nums tracking-tight">{value}</p>
-      {hint ? <p className="mt-2 truncate text-[11px] text-muted-foreground">{hint}</p> : null}
+      <p className="mt-1 text-[32px] font-bold leading-none tracking-[-0.04em] tabular-nums">{value}</p>
+      {hint ? <p className="mt-2.5 truncate text-xs text-muted-foreground">{hint}</p> : null}
     </button>
   );
 }
@@ -497,7 +525,7 @@ function RoomBoard({
   return (
     <Panel className="flex min-h-48 flex-col">
       <button type="button" onClick={onOpenCard} className="flex w-full items-center justify-between gap-2 rounded-lg text-left hover:bg-muted/40">
-        <h2 className="text-sm font-semibold">Now in room</h2>
+        <h2 className="text-[15px] font-bold tracking-[-0.02em]">Now in room</h2>
         <span className="text-xs text-muted-foreground">{serving.length}</span>
       </button>
       {pending ? (
@@ -541,7 +569,7 @@ function NextBoard({
   return (
     <Panel className="flex min-h-48 flex-col">
       <button type="button" onClick={onOpenCard} className="flex w-full items-center justify-between gap-2 rounded-lg text-left hover:bg-muted/40">
-        <h2 className="text-sm font-semibold">Up next</h2>
+        <h2 className="text-[15px] font-bold tracking-[-0.02em]">Up next</h2>
         <span className="text-xs text-muted-foreground">{nextUp.length}</span>
       </button>
       {pending ? (
@@ -621,10 +649,10 @@ function getGreeting(timeZone = "Asia/Kolkata", now = new Date()) {
 function formatDashboardDate(
   now: Date,
   timeZone = "Asia/Kolkata",
-  dateFormat: "DD/MM/YYYY" | "MM/DD/YYYY" = "DD/MM/YYYY",
+  _dateFormat: "DD/MM/YYYY" = "DD/MM/YYYY",
 ) {
   try {
-    const locale = dateFormat === "MM/DD/YYYY" ? "en-US" : "en-IN";
+    const locale = "en-IN";
     return new Intl.DateTimeFormat(locale, {
       timeZone,
       weekday: "short",

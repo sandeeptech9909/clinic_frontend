@@ -115,7 +115,7 @@ export function QueueScreen() {
   const clinic = session.data?.clinic;
   const clinicSlug = clinic?.slug || "clinic";
   const country = clinic?.country || "IN";
-  const currencySymbol = clinic?.currencySymbol || (clinic?.currency === "USD" ? "$" : "₹");
+  const currencySymbol = "₹";
   const timezone = clinic?.timezone || "Asia/Kolkata";
   const dateFormat = clinic?.dateFormat || "DD/MM/YYYY";
   const today = getClinicToday(timezone);
@@ -219,14 +219,14 @@ export function QueueScreen() {
         className="shrink-0 rounded-xl border border-border bg-card p-2 sm:p-2.5"
         search={searchQuery}
         onSearch={setSearchQuery}
-        placeholder="Search patient, token or phone"
+        placeholder="Search patients"
         filterTitle="Filter queue"
         activeCount={filterType !== "all" ? 1 : 0}
         onReset={() => setFilterType("all")}
         quick={
           <>
             <div className="flex min-w-0 items-center gap-1.5 rounded-xl border border-border/70 bg-card px-2.5 py-1 text-xs font-semibold shadow-2xs">
-              <Stethoscope className="size-3.5 shrink-0 text-teal-600" />
+              <Stethoscope className="size-3.5 shrink-0 text-primary" />
               <select
                 className="min-w-0 max-w-40 cursor-pointer truncate bg-transparent pr-1 text-xs font-bold text-foreground outline-none sm:max-w-none"
                 value={selected}
@@ -290,11 +290,11 @@ export function QueueScreen() {
                 href={smartTvUrl}
                 target="_blank"
                 rel="noreferrer"
-                className="inline-flex items-center gap-1.5 rounded-xl border border-teal-500/30 bg-teal-500/10 px-2.5 py-1.5 text-xs font-bold text-teal-800 shadow-2xs transition-colors hover:bg-teal-500/20 dark:text-teal-300"
+                className="inline-flex items-center gap-1.5 rounded-xl border border-primary/30 bg-primary/10 px-2.5 py-1.5 text-xs font-bold text-primary shadow-2xs transition-colors hover:bg-primary/20"
               >
-                <Tv className="size-3.5 text-teal-600 dark:text-teal-400" />
+                <Tv className="size-3.5 text-primary" />
                 <span>Waiting-room TV</span>
-                <ExternalLink className="size-3 text-teal-600/70" />
+                <ExternalLink className="size-3 text-primary/70" />
               </a>
             )}
             {publicTvUrl && (
@@ -355,9 +355,9 @@ export function QueueScreen() {
           {/* Waiting Column */}
           <Column
             title="Waiting"
-            subtitle="Checked in"
-            badgeColor="bg-amber-500/10 text-amber-800 dark:text-amber-400 border-amber-500/25"
-            topBorder="border-t-4 border-t-amber-500"
+            subtitle="Booked and arrived"
+            badgeColor="bg-warning/10 text-warning border-warning/25"
+            topBorder="border-t(-4) border-t-warning"
             lane="waiting"
             cards={filteredWaiting}
             drag={drag}
@@ -370,8 +370,8 @@ export function QueueScreen() {
           <Column
             title="Now"
             subtitle="In consultation"
-            badgeColor="bg-teal-500/15 text-teal-800 dark:text-teal-300 border-teal-500/30"
-            topBorder="border-t-4 border-t-teal-600"
+            badgeColor="bg-primary/15 text-primary border-primary/30"
+            topBorder="border-t(-4) border-t-primary"
             lane="serving"
             isServingLane
             cards={filteredServing}
@@ -385,8 +385,8 @@ export function QueueScreen() {
           <Column
             title="Done"
             subtitle="Finished today"
-            badgeColor="bg-emerald-500/10 text-emerald-800 dark:text-emerald-400 border-emerald-500/25"
-            topBorder="border-t-4 border-t-emerald-600"
+            badgeColor="bg-success/10 text-success border-success/25"
+            topBorder="border-t(-4) border-t-success"
             lane="done"
             cards={filteredDone}
             drag={drag}
@@ -551,7 +551,7 @@ function Column({
         "flex min-h-60 max-h-[60dvh] flex-col gap-2 rounded-2xl border bg-card p-2.5 select-none lg:h-full lg:min-h-0 lg:max-h-none lg:flex-1",
         topBorder,
         isServingLane
-          ? "border-teal-500/40 bg-linear-to-b from-teal-500/5 via-card to-card"
+          ? "border-primary/40 bg-linear-to-b from-primary/5 via-card to-card"
           : "border-border/80",
         hot && "ring-2 ring-primary border-primary bg-primary/10 scale-[1.008] shadow-md",
       )}
@@ -561,8 +561,8 @@ function Column({
         <div className="flex items-center gap-2">
           {isServingLane ? (
             <span className="relative flex size-2.5">
-              <span className="pulse-ring-active absolute inline-flex h-full w-full rounded-full bg-teal-500" />
-              <span className="relative inline-flex size-2.5 rounded-full bg-teal-600" />
+              <span className="pulse-ring-active absolute inline-flex h-full w-full rounded-full bg-primary" />
+              <span className="relative inline-flex size-2.5 rounded-full bg-primary" />
             </span>
           ) : (
             <span className="size-2 rounded-full bg-muted-foreground/40" />
@@ -623,8 +623,7 @@ function ModernQueueCard({
 }) {
   const pointerDownPos = useRef<{ x: number; y: number } | null>(null);
   const dragTriggered = useRef(false);
-  const session = useQuery(sessionQuery);
-  const currencySymbol = session.data?.clinic?.currencySymbol || (session.data?.clinic?.currency === "USD" ? "$" : "₹");
+  const currencySymbol = "₹";
 
   return (
     <article
@@ -671,12 +670,12 @@ function ModernQueueCard({
         isDragging
           ? "opacity-35 scale-95 border-dashed border-primary bg-primary/5"
           : card.priority === "emergency"
-          ? "border-red-500/60 bg-red-500/5 ring-1 ring-red-500/30"
+          ? "border-destructive/60 bg-destructive/5 ring-1 ring-destructive/30"
           : card.isHold
-          ? "border-amber-500/60 bg-amber-500/5 ring-1 ring-amber-500/30"
+          ? "border-warning/60 bg-warning/5 ring-1 ring-warning/30"
           : isServing
-          ? "border-teal-500/50 bg-linear-to-r from-card via-card to-teal-500/10 ring-1 ring-teal-500/30 shadow-xs hover:shadow-sm"
-          : "border-border/70 bg-card hover:border-teal-500/40 hover:shadow-2xs",
+          ? "border-primary/50 bg-linear-to-r from-card via-card to-primary/10 ring-1 ring-primary/30 shadow-xs hover:shadow-sm"
+          : "border-border/70 bg-card hover:border-primary/40 hover:shadow-2xs",
       )}
     >
       {/* Left: Token Badge & Patient Info */}
@@ -686,18 +685,18 @@ function ModernQueueCard({
           className={cn(
             "grid size-11 shrink-0 place-items-center rounded-xl font-display font-black leading-none tabular-nums shadow-2xs",
             card.priority === "emergency"
-              ? "bg-red-600 text-white ring-2 ring-red-500/50 text-base animate-pulse font-black"
+              ? "bg-destructive text-white ring-2 ring-destructive/50 text-base animate-pulse font-black"
               : card.priority === "high"
               ? "bg-purple-600 text-white ring-2 ring-purple-500/40 text-base font-black"
               : card.isHold
-              ? "bg-amber-500/20 text-amber-900 dark:text-amber-300 border border-amber-500/40 text-base"
+              ? "bg-warning/20 text-warning border border-warning/40 text-base"
               : isServing
-              ? "bg-teal-600 text-white ring-2 ring-teal-500/30 text-lg"
+              ? "bg-primary text-white ring-2 ring-primary/30 text-lg"
               : card.status === "arrived"
-              ? "bg-teal-500/15 text-teal-800 dark:text-teal-300 text-base"
+              ? "bg-primary/15 text-primary text-base"
               : card.status === "done"
               ? "bg-muted text-muted-foreground text-sm"
-              : "bg-amber-500/10 text-amber-900 dark:text-amber-300 border border-amber-500/20 text-base",
+              : "bg-warning/10 text-warning border border-warning/20 text-base",
           )}
         >
           <span>#{card.tokenNo}</span>
@@ -706,11 +705,11 @@ function ModernQueueCard({
         {/* Patient Details */}
         <div className="min-w-0">
           <div className="flex items-center gap-1.5 flex-wrap">
-            <p className="truncate font-semibold text-foreground text-xs sm:text-sm group-hover:text-teal-700 dark:group-hover:text-teal-300 transition-colors">
+            <p className="truncate font-semibold text-foreground text-xs sm:text-sm group-hover:text-primary transition-colors">
               {card.patientName}
             </p>
             {card.priority === "emergency" && (
-              <span className="inline-flex items-center gap-0.5 rounded-md bg-red-500/20 text-red-700 dark:text-red-300 font-black px-1.5 py-0.5 text-[9px] uppercase tracking-wide">
+              <span className="inline-flex items-center gap-0.5 rounded-md bg-destructive/20 text-destructive font-black px-1.5 py-0.5 text-[9px] uppercase tracking-wide">
                 ⚡ Emergency
               </span>
             )}
@@ -720,7 +719,7 @@ function ModernQueueCard({
               </span>
             )}
             {card.isHold && (
-              <span className="inline-flex items-center gap-0.5 rounded-md bg-amber-500/20 text-amber-800 dark:text-amber-300 font-bold px-1.5 py-0.5 text-[9px]">
+              <span className="inline-flex items-center gap-0.5 rounded-md bg-warning/20 text-warning font-bold px-1.5 py-0.5 text-[9px]">
                 <Pause className="size-2" />
                 <span>{card.holdReason || "Hold"}</span>
               </span>
@@ -738,7 +737,7 @@ function ModernQueueCard({
             {card.age ? <span>·</span> : null}
 
             {card.source === "whatsapp" ? (
-              <span className="inline-flex items-center gap-0.5 text-emerald-600 dark:text-emerald-400 font-semibold">
+              <span className="inline-flex items-center gap-0.5 text-success font-semibold">
                 <MessageCircle className="size-2.5" />
                 <span>WA</span>
               </span>
@@ -758,10 +757,10 @@ function ModernQueueCard({
                 <span className={cn(
                   "inline-flex items-center gap-0.5 rounded-md px-1.5 py-0.5 text-[10px] font-semibold",
                   card.paymentStatus === "paid"
-                    ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30"
+                    ? "bg-success/15 text-success border border-success/30"
                     : card.paymentStatus === "free"
                     ? "bg-purple-500/15 text-purple-700 dark:text-purple-300"
-                    : "bg-amber-500/15 text-amber-800 dark:text-amber-300 border border-amber-500/30"
+                    : "bg-warning/15 text-warning border border-warning/30"
                 )}>
                   <span>{currencySymbol}{card.consultationFee} {card.paymentStatus === "paid" ? "Paid" : card.paymentStatus === "free" ? "Free" : "Due"}</span>
                 </span>
@@ -771,7 +770,7 @@ function ModernQueueCard({
             {card.vitals && (card.vitals.bpSystolic || card.vitals.pulse) ? (
               <>
                 <span>·</span>
-                <span className="inline-flex items-center gap-0.5 rounded-md bg-blue-500/15 text-blue-700 dark:text-blue-300 font-medium px-1.5 py-0.5 text-[10px]">
+                <span className="inline-flex items-center gap-0.5 rounded-md bg-info/15 text-info font-medium px-1.5 py-0.5 text-[10px]">
                   <Activity className="size-2.5" />
                   <span>{card.vitals.bpSystolic ? `${card.vitals.bpSystolic}/${card.vitals.bpDiastolic || ""}` : `${card.vitals.pulse}bpm`}</span>
                 </span>
@@ -781,7 +780,7 @@ function ModernQueueCard({
             {card.digitalRx && card.digitalRx.medicines.length > 0 ? (
               <>
                 <span>·</span>
-                <span className="inline-flex items-center gap-0.5 rounded-md bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 font-bold px-1.5 py-0.5 text-[10px]">
+                <span className="inline-flex items-center gap-0.5 rounded-md bg-success/15 text-success font-bold px-1.5 py-0.5 text-[10px]">
                   <Pill className="size-2.5" />
                   <span>{card.digitalRx.medicines.length} Meds</span>
                 </span>
@@ -791,7 +790,7 @@ function ModernQueueCard({
             {card.followUpDate ? (
               <>
                 <span>·</span>
-                <span className="inline-flex items-center gap-1 rounded-md bg-emerald-500/15 border border-emerald-500/30 px-1.5 py-0.5 text-[10px] font-bold text-emerald-700 dark:text-emerald-300">
+                <span className="inline-flex items-center gap-1 rounded-md bg-success/15 border border-success/30 px-1.5 py-0.5 text-[10px] font-bold text-success">
                   <Calendar className="size-2.5" />
                   <span>{card.followUpDate}</span>
                 </span>
@@ -810,7 +809,7 @@ function ModernQueueCard({
               e.stopPropagation();
               onPrint(card);
             }}
-            className="grid min-h-10 min-w-10 place-items-center rounded-md text-muted-foreground/70 hover:text-emerald-700 dark:hover:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 transition-colors cursor-pointer"
+            className="grid min-h-10 min-w-10 place-items-center rounded-md text-muted-foreground/70 hover:text-success hover:bg-success/10 transition-colors cursor-pointer"
             title="Print OPD Token Slip"
           >
             <Printer className="size-3.5" />
@@ -818,22 +817,30 @@ function ModernQueueCard({
         )}
 
         {isServing ? (
-          <span className="inline-flex items-center gap-1.5 rounded-lg bg-teal-500/15 border border-teal-500/30 px-2.5 py-1 text-xs font-bold text-teal-800 dark:text-teal-300 shadow-2xs">
+          <span className="inline-flex items-center gap-1.5 rounded-lg bg-primary/15 border border-primary/30 px-2.5 py-1 text-xs font-bold text-primary shadow-2xs">
             <span className="relative flex size-2">
-              <span className="pulse-ring-active absolute inline-flex h-full w-full rounded-full bg-teal-500" />
-              <span className="relative inline-flex size-2 rounded-full bg-teal-600" />
+              <span className="pulse-ring-active absolute inline-flex h-full w-full rounded-full bg-primary" />
+              <span className="relative inline-flex size-2 rounded-full bg-primary" />
             </span>
             <span>In Room</span>
           </span>
         ) : card.status === "done" ? (
-          <span className="inline-flex items-center gap-1 rounded-lg bg-emerald-500/15 border border-emerald-500/30 px-2.5 py-1 text-xs font-bold text-emerald-800 dark:text-emerald-300">
+          <span className="inline-flex items-center gap-1 rounded-lg bg-success/15 border border-success/30 px-2.5 py-1 text-xs font-bold text-success">
             <CheckCircle2 className="size-3.5" />
             <span>Done</span>
+          </span>
+        ) : card.status === "no_show" ? (
+          <span className="inline-flex items-center rounded-lg bg-warning/15 border border-warning/30 px-2.5 py-1 text-xs font-bold text-warning">
+            No-show
+          </span>
+        ) : card.status === "cancelled" ? (
+          <span className="inline-flex items-center rounded-lg bg-muted border border-border px-2.5 py-1 text-xs font-semibold text-muted-foreground line-through decoration-muted-foreground/60">
+            Cancelled
           </span>
         ) : (
           <span className="inline-flex items-center gap-1 rounded-lg bg-muted/80 border border-border/80 px-2 py-1 text-xs font-medium text-muted-foreground group-hover:border-primary/40 group-hover:text-foreground transition-colors">
             <GripVertical className="size-3 text-muted-foreground/60" />
-            <span>{card.status === "booked" ? "Booked" : "Waiting"}</span>
+            <span>{card.status === "booked" ? "Booked" : "Arrived"}</span>
           </span>
         )}
       </div>
@@ -864,7 +871,7 @@ function CardModal({
 }) {
   const queryClient = useQueryClient();
   const session = useQuery(sessionQuery);
-  const currencySymbol = session.data?.clinic?.currencySymbol || (session.data?.clinic?.currency === "USD" ? "$" : "₹");
+  const currencySymbol = "₹";
   const allowDigitalRx = session.data?.clinic?.allowDigitalRx !== false;
   const [visitDate, setVisitDate] = useState("");
   const [confirm, setConfirm] = useState<Extract<VisitStatus, "no_show" | "cancelled"> | null>(null);
@@ -1027,7 +1034,7 @@ function CardModal({
                     )}`}
                     target="_blank"
                     rel="noreferrer"
-                    className="flex items-center gap-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white px-2.5 py-1 text-[11px] font-bold shadow-2xs transition-all cursor-pointer"
+                    className="flex items-center gap-1 rounded-lg bg-success hover:bg-success text-white px-2.5 py-1 text-[11px] font-bold shadow-2xs transition-all cursor-pointer"
                   >
                     <MessageCircle className="size-3" />
                     <span>WhatsApp</span>
@@ -1056,13 +1063,13 @@ function CardModal({
 
           {/* Follow-Up Card if already assigned */}
           {card.followUpDate ? (
-            <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/5 p-3 text-xs">
+            <div className="rounded-xl border border-success/30 bg-success/5 p-3 text-xs">
               <div className="flex items-center justify-between">
-                <span className="font-semibold text-emerald-800 dark:text-emerald-300 flex items-center gap-1.5">
+                <span className="font-semibold text-success flex items-center gap-1.5">
                   <Calendar className="size-3.5" />
                   Follow-Up Scheduled: {card.followUpDate}
                 </span>
-                <span className="rounded-md bg-emerald-500/20 px-2 py-0.5 text-[10px] font-bold text-emerald-700 dark:text-emerald-300 uppercase">
+                <span className="rounded-md bg-success/20 px-2 py-0.5 text-[10px] font-bold text-success uppercase">
                   {card.followUpStatus || "Scheduled"}
                 </span>
               </div>
@@ -1093,13 +1100,13 @@ function CardModal({
                 className={cn(
                   "p-2.5 rounded-xl border text-center transition-all cursor-pointer flex flex-col items-center justify-center gap-1",
                   card.priority === "emergency"
-                    ? "border-red-500 bg-red-500/15 text-red-700 dark:text-red-300 font-bold"
+                    ? "border-destructive bg-destructive/15 text-destructive font-bold"
                     : card.priority === "high"
                     ? "border-purple-500 bg-purple-500/15 text-purple-700 dark:text-purple-300 font-bold"
                     : "border-border/80 bg-card text-foreground hover:bg-muted"
                 )}
               >
-                <AlertTriangle className={cn("size-4", card.priority === "emergency" ? "text-red-600 animate-pulse" : "text-amber-500")} />
+                <AlertTriangle className={cn("size-4", card.priority === "emergency" ? "text-destructive animate-pulse" : "text-warning")} />
                 <span className="text-[11px] font-bold">
                   {card.priority === "emergency" ? "⚡ Emergency" : card.priority === "high" ? "VIP Priority" : "Priority: Normal"}
                 </span>
@@ -1113,11 +1120,11 @@ function CardModal({
                 className={cn(
                   "p-2.5 rounded-xl border text-center transition-all cursor-pointer flex flex-col items-center justify-center gap-1",
                   card.isHold
-                    ? "border-amber-500 bg-amber-500/15 text-amber-800 dark:text-amber-300 font-bold"
+                    ? "border-warning bg-warning/15 text-warning font-bold"
                     : "border-border/80 bg-card text-foreground hover:bg-muted"
                 )}
               >
-                {card.isHold ? <Play className="size-4 text-emerald-600" /> : <Pause className="size-4 text-amber-500" />}
+                {card.isHold ? <Play className="size-4 text-success" /> : <Pause className="size-4 text-warning" />}
                 <span className="text-[11px] font-bold">
                   {card.isHold ? "▶️ Resume Call" : "⏸️ Hold / Park"}
                 </span>
@@ -1127,9 +1134,9 @@ function CardModal({
               <button
                 type="button"
                 onClick={() => onOpenVitals?.(card)}
-                className="p-2.5 rounded-xl border border-border/80 bg-card text-foreground hover:bg-blue-500/10 hover:border-blue-500/40 text-center transition-all cursor-pointer flex flex-col items-center justify-center gap-1"
+                className="p-2.5 rounded-xl border border-border/80 bg-card text-foreground hover:bg-info/10 hover:border-info/40 text-center transition-all cursor-pointer flex flex-col items-center justify-center gap-1"
               >
-                <Activity className="size-4 text-blue-500" />
+                <Activity className="size-4 text-info" />
                 <span className="text-[11px] font-bold">
                   {card.vitals ? "🩺 Edit Vitals" : "🩺 Log Vitals"}
                 </span>
@@ -1139,9 +1146,9 @@ function CardModal({
               <button
                 type="button"
                 onClick={() => onOpenPayment?.(card)}
-                className="p-2.5 rounded-xl border border-border/80 bg-card text-foreground hover:bg-emerald-500/10 hover:border-emerald-500/40 text-center transition-all cursor-pointer flex flex-col items-center justify-center gap-1"
+                className="p-2.5 rounded-xl border border-border/80 bg-card text-foreground hover:bg-success/10 hover:border-success/40 text-center transition-all cursor-pointer flex flex-col items-center justify-center gap-1"
               >
-                <span className="font-bold text-sm text-emerald-500">{currencySymbol}</span>
+                <span className="font-bold text-sm text-success">{currencySymbol}</span>
                 <span className="text-[11px] font-bold">
                   {card.paymentStatus === "paid" ? `${currencySymbol}${card.consultationFee || 0} Paid` : `${currencySymbol} OPD Billing`}
                 </span>
@@ -1155,9 +1162,9 @@ function CardModal({
                 type="button"
                 variant="outline"
                 onClick={() => onOpenPrescription(card)}
-                className="h-9 text-xs font-semibold border-emerald-500/40 text-emerald-800 dark:text-emerald-300 hover:bg-emerald-500/10 gap-1.5"
+                className="h-9 text-xs font-semibold border-success/40 text-success hover:bg-success/10 gap-1.5"
               >
-                <Pill className="size-3.5 text-emerald-600" />
+                <Pill className="size-3.5 text-success" />
                 <span>{card.digitalRx ? "Digital Rx Prescription" : "+ 1-Min Digital Rx"}</span>
               </Button>
               ) : null}
@@ -1167,7 +1174,7 @@ function CardModal({
                 onClick={() => onOpenPrint?.(card)}
                 className="h-9 text-xs font-semibold border-border/80 hover:bg-muted gap-1.5"
               >
-                <Printer className="size-3.5 text-slate-600 dark:text-slate-400" />
+                <Printer className="size-3.5 text-muted-foreground" />
                 <span>Print Token Slip</span>
               </Button>
             </div>
@@ -1175,15 +1182,15 @@ function CardModal({
 
           {/* Active Consultation Fast Actions */}
           {isServing ? (
-            <div className="flex flex-col gap-2 rounded-2xl border border-teal-500/30 bg-teal-500/5 p-3.5">
-              <span className="text-xs font-bold text-teal-900 dark:text-teal-200">
+            <div className="flex flex-col gap-2 rounded-2xl border border-primary/30 bg-primary/5 p-3.5">
+              <span className="text-xs font-bold text-primary">
                 Doctor Consultation Actions
               </span>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 mt-0.5">
                 {onOpenFinish ? (
                   <Button
                     type="button"
-                    className="font-semibold bg-emerald-600 hover:bg-emerald-700 text-white shadow-2xs text-xs h-9 gap-1.5"
+                    className="font-semibold bg-success hover:bg-success text-white shadow-2xs text-xs h-9 gap-1.5"
                     onClick={() => onOpenFinish(card)}
                   >
                     <CheckCircle2 className="size-3.5" />
@@ -1194,7 +1201,7 @@ function CardModal({
                   <Button
                     type="button"
                     variant="outline"
-                    className="font-semibold border-teal-500/40 text-teal-800 dark:text-teal-300 hover:bg-teal-500/10 text-xs h-9 gap-1.5"
+                    className="font-semibold border-primary/40 text-primary hover:bg-primary/10 text-xs h-9 gap-1.5"
                     onClick={() => onOpenHandoff(card)}
                   >
                     <Workflow className="size-3.5" />
@@ -1220,7 +1227,7 @@ function CardModal({
                     className="h-8 text-xs gap-1 font-medium border-border/80 hover:bg-muted shrink-0"
                     onClick={() => onOpenHandoff(card)}
                   >
-                    <Workflow className="size-3 text-teal-600" />
+                    <Workflow className="size-3 text-primary" />
                     <span>Refer</span>
                   </Button>
                 </div>
@@ -1290,7 +1297,7 @@ function CardModal({
           {canMarkTerminal ? (
             <div className="flex flex-col gap-2 border-t border-border/60 pt-3 sm:flex-row sm:justify-end">
               <Button
-                className="h-9 px-3 text-xs text-amber-600 hover:bg-amber-500/10"
+                className="h-9 px-3 text-xs text-warning hover:bg-warning/10"
                 type="button"
                 variant="ghost"
                 onClick={() => setConfirm("no_show")}
@@ -1376,13 +1383,13 @@ function FinishFollowUpModal({
     >
       <div className="flex flex-col gap-3.5">
         {/* Top Header: Patient Summary Pill */}
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-teal-500/25 bg-teal-500/5 px-3.5 py-2 text-xs">
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-primary/25 bg-primary/5 px-3.5 py-2 text-xs">
           <div className="flex items-center gap-2">
             <span className="font-bold text-foreground text-sm font-mono">Token #{card.tokenNo}</span>
             <span className="font-semibold text-foreground">{card.patientName}</span>
             <span className="text-muted-foreground">({card.age ? `${card.age}y · ` : ""}{card.phoneMasked})</span>
           </div>
-          <span className="rounded-full bg-teal-600/15 border border-teal-600/30 text-teal-800 dark:text-teal-300 px-2.5 py-0.5 text-[11px] font-bold">
+          <span className="rounded-full bg-primary/15 border border-primary/30 text-primary px-2.5 py-0.5 text-[11px] font-bold">
             Doctor Chamber · In Consultation
           </span>
         </div>
@@ -1409,11 +1416,11 @@ function FinishFollowUpModal({
             className={cn(
               "flex items-center justify-center gap-2 rounded-xl py-2 px-3 text-xs font-bold transition-all cursor-pointer",
               activeTab === "done"
-                ? "bg-card text-emerald-600 dark:text-emerald-400 shadow-2xs border border-border/60"
+                ? "bg-card text-success shadow-2xs border border-border/60"
                 : "text-muted-foreground hover:text-foreground",
             )}
           >
-            <CheckCircle2 className="size-4 text-emerald-600" />
+            <CheckCircle2 className="size-4 text-success" />
             <span>2. Consultation Done (Direct Discharge)</span>
           </button>
         </div>
@@ -1448,7 +1455,7 @@ function FinishFollowUpModal({
                       followUpDate &&
                         followUpDate ===
                           new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10)
-                        ? "bg-teal-600 text-white border-teal-600 shadow-2xs"
+                        ? "bg-primary text-white border-primary shadow-2xs"
                         : "border-border/70 bg-muted/30 hover:bg-muted text-foreground",
                     )}
                   >
@@ -1462,7 +1469,7 @@ function FinishFollowUpModal({
                       followUpDate &&
                         followUpDate ===
                           new Date(Date.now() + 15 * 86400000).toISOString().slice(0, 10)
-                        ? "bg-teal-600 text-white border-teal-600 shadow-2xs"
+                        ? "bg-primary text-white border-primary shadow-2xs"
                         : "border-border/70 bg-muted/30 hover:bg-muted text-foreground",
                     )}
                   >
@@ -1476,7 +1483,7 @@ function FinishFollowUpModal({
                       followUpDate &&
                         followUpDate ===
                           new Date(Date.now() + 30 * 86400000).toISOString().slice(0, 10)
-                        ? "bg-teal-600 text-white border-teal-600 shadow-2xs"
+                        ? "bg-primary text-white border-primary shadow-2xs"
                         : "border-border/70 bg-muted/30 hover:bg-muted text-foreground",
                     )}
                   >
@@ -1501,7 +1508,7 @@ function FinishFollowUpModal({
             <div className="flex flex-col justify-between gap-2 rounded-2xl border border-border/80 bg-card p-3 shadow-2xs">
               <label className="text-xs font-bold text-foreground flex items-center justify-between">
                 <span className="flex items-center gap-1.5">
-                  <FileText className="size-3.5 text-teal-600" />
+                  <FileText className="size-3.5 text-primary" />
                   Clinical Advice & Digital Rx
                 </span>
                 <span className="text-[10px] text-muted-foreground">WhatsApp Delivery</span>
@@ -1515,15 +1522,15 @@ function FinishFollowUpModal({
               />
 
               <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground pt-1">
-                <MessageCircle className="size-3.5 text-emerald-600 shrink-0" />
+                <MessageCircle className="size-3.5 text-success shrink-0" />
                 <span>Patient automatically receives instructions & recall notification.</span>
               </div>
             </div>
           </div>
         ) : (
           /* Mode 2: Direct Done Confirmation View */
-          <div className="rounded-2xl border border-emerald-500/30 bg-emerald-500/5 p-4 text-center flex flex-col items-center justify-center gap-2">
-            <div className="grid size-10 place-items-center rounded-2xl bg-emerald-500/15 text-emerald-600">
+          <div className="rounded-2xl border border-success/30 bg-success/5 p-4 text-center flex flex-col items-center justify-center gap-2">
+            <div className="grid size-10 place-items-center rounded-2xl bg-success/15 text-success">
               <CheckCircle2 className="size-6" />
             </div>
             <div>
@@ -1537,7 +1544,7 @@ function FinishFollowUpModal({
 
         {error ? <ErrorText>{error}</ErrorText> : null}
         {successNote ? (
-          <p className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-xs font-medium text-emerald-900 dark:text-emerald-200">
+          <p className="rounded-xl border border-success/30 bg-success/10 px-3 py-2 text-xs font-medium text-success">
             {successNote}
           </p>
         ) : null}
@@ -1569,7 +1576,7 @@ function FinishFollowUpModal({
                 <Button
                   type="button"
                   disabled={finishMutation.isPending || !followUpDate || Boolean(successNote)}
-                  className="w-full sm:w-auto font-semibold bg-emerald-600 hover:bg-emerald-700 text-white shadow-xs text-xs gap-1.5 rounded-xl cursor-pointer"
+                  className="w-full sm:w-auto font-semibold bg-success hover:bg-success text-white shadow-xs text-xs gap-1.5 rounded-xl cursor-pointer"
                   onClick={() => finishMutation.mutate(true)}
                 >
                   {finishMutation.isPending ? (
@@ -1589,7 +1596,7 @@ function FinishFollowUpModal({
               <Button
                 type="button"
                 disabled={finishMutation.isPending}
-                className="w-full sm:w-auto font-semibold bg-emerald-600 hover:bg-emerald-700 text-white shadow-xs text-xs gap-1.5 rounded-xl cursor-pointer"
+                className="w-full sm:w-auto font-semibold bg-success hover:bg-success text-white shadow-xs text-xs gap-1.5 rounded-xl cursor-pointer"
                 onClick={() => finishMutation.mutate(false)}
               >
                 {finishMutation.isPending ? (
@@ -1667,7 +1674,7 @@ function HandoffModal({
             <span className="font-bold text-foreground">Token #{card.tokenNo} · {card.patientName}</span>
             <p className="text-muted-foreground mt-0.5">{card.phoneMasked}</p>
           </div>
-          <span className="rounded-md bg-amber-500/10 text-amber-800 dark:text-amber-300 border border-amber-500/20 px-2 py-0.5 text-xs font-semibold">
+          <span className="rounded-md bg-warning/10 text-warning border border-warning/20 px-2 py-0.5 text-xs font-semibold">
             Chamber Transfer
           </span>
         </div>
@@ -1693,12 +1700,12 @@ function HandoffModal({
                     className={cn(
                       "flex items-center justify-between p-2.5 rounded-xl border text-left transition-all",
                       isSelected
-                        ? "border-teal-600 bg-teal-500/10 ring-1 ring-teal-500/30"
+                        ? "border-primary bg-primary/10 ring-1 ring-primary/30"
                         : "border-border/70 bg-card hover:bg-muted/40",
                     )}
                   >
                     <div className="flex items-center gap-2.5">
-                      <div className="grid size-8 place-items-center rounded-lg bg-teal-500/15 text-teal-700 dark:text-teal-300 font-bold text-xs">
+                      <div className="grid size-8 place-items-center rounded-lg bg-primary/15 text-primary font-bold text-xs">
                         {doc.name.replace(/^(Dr\.?|Doctor)\s*/i, "").slice(0, 2).toUpperCase()}
                       </div>
                       <div>
@@ -1709,7 +1716,7 @@ function HandoffModal({
                       </div>
                     </div>
                     {isSelected ? (
-                      <Check className="size-4 text-teal-600 shrink-0" />
+                      <Check className="size-4 text-primary shrink-0" />
                     ) : null}
                   </button>
                 );
@@ -1719,8 +1726,8 @@ function HandoffModal({
         </div>
 
         {/* Priority Badge */}
-        <div className="flex items-center gap-2.5 rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-xs">
-          <Sparkles className="size-4 text-amber-600 shrink-0" />
+        <div className="flex items-center gap-2.5 rounded-xl border border-warning/30 bg-warning/10 p-3 text-xs">
+          <Sparkles className="size-4 text-warning shrink-0" />
           <p className="text-muted-foreground">
             <strong className="text-foreground">Priority Fast-Track Token:</strong> Patient will automatically receive a high-priority token for {selectedDoctor?.name ?? "the destination doctor"} so they don't have to wait from the back.
           </p>
@@ -1798,7 +1805,7 @@ function DragGhost({ card, x, y }: { card: QueueCard; x: number; y: number }) {
     >
       <div className="flex items-center gap-2">
         <span className="font-display text-3xl font-extrabold leading-none tabular-nums">#{card.tokenNo}</span>
-        <span className="size-2 rounded-full bg-emerald-400 animate-pulse" />
+        <span className="size-2 rounded-full bg-success/70 animate-pulse" />
       </div>
       <p className="mt-1 max-w-44 truncate text-xs font-semibold">{card.patientName}</p>
     </div>

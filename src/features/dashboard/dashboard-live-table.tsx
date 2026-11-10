@@ -203,7 +203,7 @@ export function DashboardLiveTable({
                           "inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-medium",
                           isServing && "bg-primary/10 text-primary",
                           isDone && "bg-muted text-muted-foreground",
-                          !isServing && !isDone && "bg-amber-500/10 text-amber-800 dark:text-amber-300",
+                          !isServing && !isDone && "bg-warning/10 text-warning",
                         )}
                       >
                         {isServing ? "In room" : isDone ? "Done" : p.position === 0 ? "Next" : `Wait #${p.position + 1}`}

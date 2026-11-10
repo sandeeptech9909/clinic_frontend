@@ -43,7 +43,7 @@ export function DoctorScreen() {
   const clinic = session.data?.clinic;
   const timezone = clinic?.timezone || "Asia/Kolkata";
   const dateFormat = clinic?.dateFormat || "DD/MM/YYYY";
-  const currencySymbol = clinic?.currencySymbol || (clinic?.currency === "USD" ? "$" : "₹");
+  const currencySymbol = "₹";
   const allowDigitalRx = clinic?.allowDigitalRx !== false;
   const locked = session.data?.role === "doctor" ? session.data.doctorId : null;
   const { doctorId, setDoctorId } = useSelectedDoctor(locked, doctors.data?.[0]?.id ?? "", timezone);
@@ -175,7 +175,7 @@ export function DoctorScreen() {
                     className={cn(
                       "flex items-center gap-1.5 rounded-xl border px-3 py-1 font-mono text-xs font-bold shadow-2xs transition-colors",
                       isOvertime
-                        ? "border-amber-500/40 bg-amber-500/15 text-amber-700 dark:text-amber-300"
+                        ? "border-warning/40 bg-warning/15 text-warning"
                         : "border-primary/30 bg-primary/10 text-primary"
                     )}
                   >
@@ -217,8 +217,8 @@ export function DoctorScreen() {
                 </h3>
 
                 {serving.priority === "emergency" && (
-                  <div className="mt-3 flex items-center gap-2 p-3 rounded-xl bg-red-500/15 border border-red-500/30 text-red-700 dark:text-red-300 font-bold text-xs">
-                    <AlertTriangle className="size-4 text-red-600 animate-bounce shrink-0" />
+                  <div className="mt-3 flex items-center gap-2 p-3 rounded-xl bg-destructive/15 border border-destructive/30 text-destructive font-bold text-xs">
+                    <AlertTriangle className="size-4 text-destructive animate-bounce shrink-0" />
                     <span>⚡ EMERGENCY CASE · Attending patient with top priority bump</span>
                   </div>
                 )}
@@ -238,7 +238,7 @@ export function DoctorScreen() {
                     Waited {serving.waitLabel} in lobby
                   </span>
                   <span>•</span>
-                  <span className="flex items-center gap-1.5 text-xs font-medium text-emerald-600 dark:text-emerald-400">
+                  <span className="flex items-center gap-1.5 text-xs font-medium text-success">
                     <MessageCircle className="size-3.5" />
                     WhatsApp Connected
                   </span>
@@ -250,7 +250,7 @@ export function DoctorScreen() {
                   <div className="rounded-2xl border border-border/80 bg-card p-3.5 shadow-2xs">
                     <div className="flex items-center justify-between mb-2">
                       <div className="flex items-center gap-1.5 text-xs font-bold text-foreground">
-                        <Activity className="size-3.5 text-rose-500" />
+                        <Activity className="size-3.5 text-destructive" />
                         <span>Patient Vitals</span>
                       </div>
                       <button
@@ -265,7 +265,7 @@ export function DoctorScreen() {
                     {serving.vitals && Object.values(serving.vitals).some((v) => v !== null && v !== undefined) ? (
                       <div className="grid grid-cols-3 gap-2 text-xs">
                         {serving.vitals.bpSystolic && (
-                          <div className="p-2 rounded-xl bg-rose-500/10 border border-rose-500/20">
+                          <div className="p-2 rounded-xl bg-destructive/10 border border-destructive/20">
                             <span className="text-[10px] text-muted-foreground block">BP</span>
                             <span className="font-bold text-foreground">
                               {serving.vitals.bpSystolic}/{serving.vitals.bpDiastolic || "-"}
@@ -274,26 +274,26 @@ export function DoctorScreen() {
                           </div>
                         )}
                         {serving.vitals.pulse && (
-                          <div className="p-2 rounded-xl bg-red-500/10 border border-red-500/20">
+                          <div className="p-2 rounded-xl bg-destructive/10 border border-destructive/20">
                             <span className="text-[10px] text-muted-foreground block">Pulse</span>
                             <span className="font-bold text-foreground">{serving.vitals.pulse}</span>
                             <span className="text-[9px] text-muted-foreground ml-0.5">bpm</span>
                           </div>
                         )}
                         {serving.vitals.spo2 && (
-                          <div className="p-2 rounded-xl bg-cyan-500/10 border border-cyan-500/20">
+                          <div className="p-2 rounded-xl bg-info/10 border border-info/20">
                             <span className="text-[10px] text-muted-foreground block">SpO2</span>
                             <span className="font-bold text-foreground">{serving.vitals.spo2}%</span>
                           </div>
                         )}
                         {serving.vitals.temperatureF && (
-                          <div className="p-2 rounded-xl bg-amber-500/10 border border-amber-500/20">
+                          <div className="p-2 rounded-xl bg-warning/10 border border-warning/20">
                             <span className="text-[10px] text-muted-foreground block">Temp</span>
                             <span className="font-bold text-foreground">{serving.vitals.temperatureF}°F</span>
                           </div>
                         )}
                         {serving.vitals.weightKg && (
-                          <div className="p-2 rounded-xl bg-emerald-500/10 border border-emerald-500/20">
+                          <div className="p-2 rounded-xl bg-success/10 border border-success/20">
                             <span className="text-[10px] text-muted-foreground block">Weight</span>
                             <span className="font-bold text-foreground">{serving.vitals.weightKg} kg</span>
                           </div>
@@ -312,13 +312,13 @@ export function DoctorScreen() {
                     <div>
                       <div className="flex items-center justify-between mb-2">
                         <div className="flex items-center gap-1.5 text-xs font-bold text-foreground">
-                          <Pill className="size-3.5 text-emerald-500" />
+                          <Pill className="size-3.5 text-success" />
                           <span>Digital Rx & Advice</span>
                         </div>
                         <button
                           type="button"
                           onClick={() => setPrescriptionOpen(true)}
-                          className="text-[11px] font-semibold text-emerald-600 dark:text-emerald-400 hover:underline cursor-pointer"
+                          className="text-[11px] font-semibold text-success hover:underline cursor-pointer"
                         >
                           {serving.digitalRx ? "Edit Rx" : "+ Prescribe"}
                         </button>
@@ -345,7 +345,7 @@ export function DoctorScreen() {
                         type="button"
                         size="sm"
                         onClick={() => setPrescriptionOpen(true)}
-                        className="flex-1 h-8 text-xs font-semibold bg-emerald-600 hover:bg-emerald-700 text-white gap-1.5"
+                        className="flex-1 h-8 text-xs font-semibold bg-success hover:bg-success text-white gap-1.5"
                       >
                         <Pill className="size-3.5" />
                         <span>{serving.digitalRx ? "Review Prescription" : "1-Min Digital Rx"}</span>
@@ -398,7 +398,7 @@ export function DoctorScreen() {
                         }}
                         className="flex items-center gap-1 text-[11px] font-semibold text-primary hover:underline"
                       >
-                        {notesCopied ? <Check className="size-3 text-emerald-600" /> : <Copy className="size-3" />}
+                        {notesCopied ? <Check className="size-3 text-success" /> : <Copy className="size-3" />}
                         <span>{notesCopied ? "Copied" : "Copy Notes"}</span>
                       </button>
                     )}
@@ -472,7 +472,7 @@ export function DoctorScreen() {
               variant="outline"
               onClick={() => setDelayOpen(true)}
             >
-              <BellRing className="size-4 text-amber-500" />
+              <BellRing className="size-4 text-warning" />
               <span>Running late</span>
             </Button>
 
@@ -494,15 +494,15 @@ export function DoctorScreen() {
         <div className="flex flex-col gap-5">
           {/* Next Patient Peek Spotlight */}
           {nextPatient && (
-            <div className="glass-card relative overflow-hidden rounded-2xl border border-amber-500/25 bg-amber-500/5 p-4 shadow-xs">
+            <div className="glass-card relative overflow-hidden rounded-2xl border border-warning/25 bg-warning/5 p-4 shadow-xs">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2">
-                  <span className="flex size-2 rounded-full bg-amber-500 animate-ping" />
-                  <p className="text-[11px] font-semibold tracking-wider text-amber-900 dark:text-amber-300 uppercase">
+                  <span className="flex size-2 rounded-full bg-warning animate-ping" />
+                  <p className="text-[11px] font-semibold tracking-wider text-warning uppercase">
                     Up Next Outside Room
                   </p>
                 </div>
-                <span className="font-display text-xl font-bold text-amber-700 dark:text-amber-400 tabular-nums">
+                <span className="font-display text-xl font-bold text-warning tabular-nums">
                   #{nextPatient.tokenNo}
                 </span>
               </div>
@@ -518,7 +518,7 @@ export function DoctorScreen() {
                     ].filter(Boolean).join(" • ")}
                   </p>
                 </div>
-                <div className="rounded-xl border border-amber-500/20 bg-background/80 px-2.5 py-1 text-[11px] font-semibold text-foreground">
+                <div className="rounded-xl border border-warning/20 bg-background/80 px-2.5 py-1 text-[11px] font-semibold text-foreground">
                   Ready at door
                 </div>
               </div>
@@ -565,7 +565,7 @@ export function DoctorScreen() {
                   </>
                 ) : queue.isError ? (
                   <div className="flex flex-col items-center justify-center py-8 text-center">
-                    <AlertTriangle className="size-7 text-amber-500" />
+                    <AlertTriangle className="size-7 text-warning" />
                     <p className="mt-2 text-sm font-semibold text-foreground">Could not load the queue</p>
                     <p className="mt-1 text-xs text-muted-foreground">Refresh or open Queue board once, then come back.</p>
                     <Button
@@ -579,7 +579,7 @@ export function DoctorScreen() {
                   </div>
                 ) : upcoming.length === 0 ? (
                   <div className="flex flex-col items-center justify-center py-10 text-center">
-                    <CheckCircle2 className="size-8 text-emerald-500/70" />
+                    <CheckCircle2 className="size-8 text-success/70" />
                     <p className="mt-3 text-sm font-semibold text-foreground">Waiting list is clear</p>
                     <p className="mt-1 text-xs text-muted-foreground">
                       {doneToday > 0
@@ -683,8 +683,8 @@ export function DoctorScreen() {
           </label>
 
           {/* WhatsApp Preview */}
-          <div className="rounded-2xl border border-emerald-500/20 bg-emerald-500/5 p-3.5 text-xs">
-            <span className="font-semibold text-emerald-700 dark:text-emerald-300 flex items-center gap-1.5">
+          <div className="rounded-2xl border border-success/20 bg-success/5 p-3.5 text-xs">
+            <span className="font-semibold text-success flex items-center gap-1.5">
               <MessageCircle className="size-4" />
               WhatsApp Message Preview:
             </span>
@@ -700,7 +700,7 @@ export function DoctorScreen() {
               Cancel
             </Button>
             <Button
-              className="action w-full sm:w-fit font-semibold bg-amber-600 hover:bg-amber-700 text-white shadow-sm"
+              className="action w-full sm:w-fit font-semibold bg-warning hover:bg-warning text-white shadow-sm"
               type="submit"
               disabled={delay.isPending}
             >

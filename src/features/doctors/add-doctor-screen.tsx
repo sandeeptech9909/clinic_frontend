@@ -89,7 +89,7 @@ export function AddDoctorScreen() {
   const clinic = session.data?.clinic;
   const clinicPlan = clinic?.plan || "starter";
   const clinicSlug = clinic?.slug || "clinic";
-  const currencySymbol = clinic?.currencySymbol || (clinic?.currency === "USD" ? "$" : "₹");
+  const currencySymbol = "₹";
   const allowDedicatedWhatsApp = clinic?.allowDedicatedWhatsApp === true;
 
   const [name, setName] = useState("");
@@ -221,7 +221,7 @@ export function AddDoctorScreen() {
       />
 
       {isLimitReached ? (
-        <div className="flex flex-col gap-2 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3.5 py-3 text-sm text-amber-900 sm:flex-row sm:items-center sm:justify-between dark:text-amber-100">
+        <div className="flex flex-col gap-2 rounded-xl border border-warning/30 bg-warning/10 px-3.5 py-3 text-sm text-warning sm:flex-row sm:items-center sm:justify-between">
           <p>
             {clinicPlan} allows {maxDoctors} doctor{maxDoctors === 1 ? "" : "s"}. Ask admin to move this clinic to Pro to add more.
           </p>
@@ -534,7 +534,7 @@ function SectionTitle({ icon, title, detail }: { icon: ReactNode; title: string;
     <div className="flex items-start gap-2 border-b border-border pb-3">
       {icon}
       <div>
-        <h2 className="text-sm font-semibold">{title}</h2>
+        <h2 className="text-[15px] font-bold tracking-[-0.02em]">{title}</h2>
         <p className="text-xs text-muted-foreground">{detail}</p>
       </div>
     </div>

@@ -69,7 +69,7 @@ export function DashboardAnalyticsChart({
           </div>
 
           <div className="flex items-center gap-2">
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-500/10 border border-amber-500/20 px-2.5 py-0.5 text-[11px] font-bold text-amber-600 dark:text-amber-400">
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-warning/10 border border-warning/20 px-2.5 py-0.5 text-[11px] font-bold text-warning">
               <TrendingUp className="size-3" />
               Peak Rush: 10:00 AM & 05:00 PM
             </span>
@@ -96,7 +96,7 @@ export function DashboardAnalyticsChart({
                       className={cn(
                         "w-full rounded-lg transition-all duration-500 relative",
                         slot.isPeak
-                          ? "bg-linear-to-t from-primary via-primary/85 to-sky-400 shadow-sm shadow-primary/30"
+                          ? "bg-linear-to-t from-primary via-primary/85 to-info/70 shadow-sm shadow-primary/30"
                           : "bg-linear-to-t from-primary/60 to-primary/40 group-hover:from-primary/80 group-hover:to-primary/60",
                       )}
                       style={{ height: `${Math.max(12, heightPct)}%` }}
@@ -124,11 +124,11 @@ export function DashboardAnalyticsChart({
             Avg Wait Time: <strong className="text-foreground">~12 mins</strong>
           </span>
           <span className="flex items-center gap-1.5 font-medium">
-            <Activity className="size-3.5 text-emerald-500" />
+            <Activity className="size-3.5 text-success" />
             Peak Throughput: <strong className="text-foreground">6.4 visits/hour</strong>
           </span>
           <span className="flex items-center gap-1.5 font-medium">
-            <Zap className="size-3.5 text-amber-500" />
+            <Zap className="size-3.5 text-warning" />
             Zero-Delay Queue Active
           </span>
         </div>
@@ -147,14 +147,14 @@ export function DashboardAnalyticsChart({
           <div className="space-y-1.5">
             <div className="flex items-center justify-between text-xs">
               <span className="font-semibold text-foreground flex items-center gap-1.5">
-                <span className="size-2 rounded-full bg-emerald-500" />
+                <span className="size-2 rounded-full bg-success" />
                 WhatsApp Bot / Alerts
               </span>
               <span className="font-mono font-bold text-foreground">{whatsappPct}%</span>
             </div>
             <div className="h-2 w-full rounded-full bg-muted overflow-hidden">
               <div
-                className="h-full rounded-full bg-emerald-500 transition-all duration-500"
+                className="h-full rounded-full bg-success transition-all duration-500"
                 style={{ width: `${whatsappPct}%` }}
               />
             </div>
@@ -183,14 +183,14 @@ export function DashboardAnalyticsChart({
           <div className="space-y-1.5">
             <div className="flex items-center justify-between text-xs">
               <span className="font-semibold text-foreground flex items-center gap-1.5">
-                <span className="size-2 rounded-full bg-sky-500" />
+                <span className="size-2 rounded-full bg-info" />
                 Web / Scheduled
               </span>
               <span className="font-mono font-bold text-foreground">{webPct}%</span>
             </div>
             <div className="h-2 w-full rounded-full bg-muted overflow-hidden">
               <div
-                className="h-full rounded-full bg-sky-500 transition-all duration-500"
+                className="h-full rounded-full bg-info transition-all duration-500"
                 style={{ width: `${webPct}%` }}
               />
             </div>
@@ -199,11 +199,11 @@ export function DashboardAnalyticsChart({
         </div>
 
         {/* Operational Efficiency Tag */}
-        <div className="rounded-2xl border border-emerald-500/20 bg-emerald-500/10 p-3 flex items-center gap-2.5">
-          <div className="size-7 rounded-xl bg-emerald-500 text-white grid place-items-center shrink-0 text-xs font-bold">
+        <div className="rounded-2xl border border-success/20 bg-success/10 p-3 flex items-center gap-2.5">
+          <div className="size-7 rounded-xl bg-success text-white grid place-items-center shrink-0 text-xs font-bold">
             ✓
           </div>
-          <div className="text-[11px] text-emerald-900 dark:text-emerald-100">
+          <div className="text-[11px] text-success">
             <p className="font-bold">Clinic Efficiency at 94%</p>
             <p className="opacity-80">9 out of 10 patients received turn alerts within 2 minutes</p>
           </div>

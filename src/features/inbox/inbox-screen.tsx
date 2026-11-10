@@ -34,7 +34,7 @@ export function InboxScreen() {
   const allowed = clinic?.allowStaffInbox === true;
   const inbox = useQuery({ ...inboxQuery, enabled: allowed, refetchInterval: 30_000, refetchIntervalInBackground: false });
   const timezone = clinic?.timezone || "Asia/Kolkata";
-  const dateFormat: "DD/MM/YYYY" | "MM/DD/YYYY" = clinic?.dateFormat || "DD/MM/YYYY";
+  const dateFormat: "DD/MM/YYYY" = clinic?.dateFormat || "DD/MM/YYYY";
   const role = session.data?.role;
   const canUpgrade = role === "owner";
 
@@ -203,7 +203,7 @@ function InboxRow({
 }: {
   item: InboxItem;
   timezone: string;
-  dateFormat: "DD/MM/YYYY" | "MM/DD/YYYY";
+  dateFormat: "DD/MM/YYYY";
   onOpen: () => void;
 }) {
   return (
@@ -239,7 +239,7 @@ function InboxRow({
   );
 }
 
-function formatWhen(iso: string, timezone: string, dateFormat: "DD/MM/YYYY" | "MM/DD/YYYY") {
+function formatWhen(iso: string, timezone: string, dateFormat: "DD/MM/YYYY") {
   const today = getClinicToday(timezone);
   const day = iso.slice(0, 10);
   const time = formatClinicLiveTime(new Date(iso), timezone);

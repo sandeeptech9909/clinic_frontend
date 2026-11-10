@@ -39,18 +39,26 @@ type NavLink = {
   roles: Array<"owner" | "receptionist" | "doctor">;
   /** When set, link only shows if that clinic plan flag is true (PLAN_LIMITS). */
   require?: "dedicatedWhatsApp" | "staffInbox" | "prioritySupport";
+  section: "today" | "patients" | "clinic";
 };
 
+const SECTIONS: Array<{ id: NavLink["section"]; label: string }> = [
+  { id: "today", label: "Today" },
+  { id: "patients", label: "Patients" },
+  { id: "clinic", label: "Clinic" },
+];
+
 const links: NavLink[] = [
-  { href: "/app", label: "Dashboard", icon: LayoutDashboard, roles: ["owner", "receptionist", "doctor"] },
-  { href: "/app/queue", label: "Queue", icon: LayoutList, roles: ["owner", "receptionist", "doctor"] },
-  { href: "/app/appointments", label: "Appointments", icon: CalendarDays, roles: ["owner", "receptionist"] },
-  { href: "/app/doctor", label: "Doctor Desk", icon: Stethoscope, roles: ["owner", "receptionist", "doctor"] },
-  { href: "/app/patients", label: "Patients", icon: Users, roles: ["owner", "receptionist"] },
-  { href: "/app/doctors", label: "Doctors", icon: UserRound, roles: ["owner"] },
-  { href: "/app/team", label: "Reception", icon: Headset, roles: ["owner"] },
-  { href: "/app/settings", label: "Settings", icon: Settings, roles: ["owner"] },
+  { section: "today", href: "/app", label: "Dashboard", icon: LayoutDashboard, roles: ["owner", "receptionist", "doctor"] },
+  { section: "today", href: "/app/queue", label: "Queue", icon: LayoutList, roles: ["owner", "receptionist", "doctor"] },
+  { section: "today", href: "/app/appointments", label: "Appointments", icon: CalendarDays, roles: ["owner", "receptionist"] },
+  { section: "today", href: "/app/doctor", label: "Doctor Desk", icon: Stethoscope, roles: ["owner", "receptionist", "doctor"] },
+  { section: "patients", href: "/app/patients", label: "Patients", icon: Users, roles: ["owner", "receptionist"] },
+  { section: "clinic", href: "/app/doctors", label: "Doctors", icon: UserRound, roles: ["owner"] },
+  { section: "clinic", href: "/app/team", label: "Reception", icon: Headset, roles: ["owner"] },
+  { section: "clinic", href: "/app/settings", label: "Settings", icon: Settings, roles: ["owner"] },
   {
+    section: "patients",
     href: "/app/messages",
     label: "Messages",
     icon: MessageSquare,
@@ -58,6 +66,7 @@ const links: NavLink[] = [
     require: "dedicatedWhatsApp",
   },
   {
+    section: "patients",
     href: "/app/inbox",
     label: "Inbox",
     icon: Inbox,
@@ -65,6 +74,7 @@ const links: NavLink[] = [
     require: "staffInbox",
   },
   {
+    section: "clinic",
     href: "/app/support",
     label: "Support",
     icon: LifeBuoy,
@@ -170,30 +180,55 @@ export function ClinicNav({ open, onClose }: { open: boolean; onClose: () => voi
           </div>
         )}
 
-        <nav aria-label="Clinic pages" className="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto px-3 py-4">
-          {visible.map((link) => {
-            const active = link.href === "/app" ? pathname === "/app" : pathname === link.href || pathname.startsWith(`${link.href}/`);
-            const Icon = link.icon;
-            // Partial Prefetching: default Link prefetches the App Shell.
-            // Live desk routes stay on default (no prefetch={true}) so uncached queue/inbox stream fresh.
+        <nav aria-label="Clinic pages" className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-3 py-4">
+          {SECTIONS.map((section) => {
+            const items = visible.filter((link) => link.section === section.id);
+            if (items.length === 0) return null;
             return (
-              <Link
-                key={link.href}
-                href={link.href}
-                prefetch={link.href === "/app" || link.href === "/app/settings" || link.href === "/app/doctors" ? true : undefined}
-                aria-current={active ? "page" : undefined}
-                title={link.label}
-                className={cn(
-                  "relative flex min-h-11 items-center gap-2.5 rounded-xl px-2.5 py-2.5 text-sm font-medium transition-colors md:min-h-[42px] md:text-[13px] focus-visible:outline-2 focus-visible:outline-ring focus-visible:outline-offset-2",
-                  collapsed && "md:justify-center md:px-0",
-                  active
-                    ? "bg-primary/10 font-semibold text-primary ring-1 ring-inset ring-primary/10"
-                    : "text-muted-foreground hover:bg-muted hover:text-foreground",
-                )}
-              >
-                <Icon className="size-4 shrink-0" />
-                <span className={cn("truncate", collapsed && "md:hidden")}>{link.label}</span>
-              </Link>
+              <div key={section.id} className="flex flex-col gap-0.5">
+                <p
+                  className={cn(
+                    "px-2.5 pb-1.5 text-[10.5px] font-semibold uppercase tracking-[0.12em] text-muted-foreground/70",
+                    collapsed && "md:hidden",
+                  )}
+                >
+                  {section.label}
+                </p>
+                {items.map((link) => {
+                  const active =
+                    link.href === "/app" ? pathname === "/app" : pathname === link.href || pathname.startsWith(`${link.href}/`);
+                  const Icon = link.icon;
+                  // Partial Prefetching: default Link prefetches the App Shell.
+                  // Live desk routes stay on default (no prefetch={true}) so uncached queue/inbox stream fresh.
+                  return (
+                    <Link
+                      key={link.href}
+                      href={link.href}
+                      prefetch={link.href === "/app" || link.href === "/app/settings" || link.href === "/app/doctors" ? true : undefined}
+                      aria-current={active ? "page" : undefined}
+                      title={link.label}
+                      className={cn(
+                        "group/nav relative flex min-h-11 items-center gap-3 rounded-[10px] px-2.5 py-2 text-sm font-medium transition-colors md:min-h-10 md:text-[13.5px] focus-visible:outline-2 focus-visible:outline-ring focus-visible:outline-offset-2",
+                        collapsed && "md:justify-center md:px-0",
+                        active
+                          ? "bg-primary/10 font-semibold text-primary"
+                          : "text-foreground/70 hover:bg-muted hover:text-foreground",
+                      )}
+                    >
+                      {active ? <span aria-hidden="true" className="absolute inset-y-2 -left-3 w-[3px] rounded-r-full bg-primary" /> : null}
+                      <span
+                        className={cn(
+                          "grid size-7 shrink-0 place-items-center rounded-lg transition-colors",
+                          active ? "bg-primary text-primary-foreground shadow-brand" : "text-muted-foreground group-hover/nav:text-foreground",
+                        )}
+                      >
+                        <Icon className="size-[15px]" />
+                      </span>
+                      <span className={cn("truncate", collapsed && "md:hidden")}>{link.label}</span>
+                    </Link>
+                  );
+                })}
+              </div>
             );
           })}
         </nav>
@@ -254,10 +289,10 @@ function BrandMark({ name, logoUrl }: { name: string; logoUrl?: string | null })
 function BrandCopy({ name, plan }: { name: string; plan: string }) {
   return (
     <span className="min-w-0 overflow-hidden">
-      <span className="block truncate text-sm font-semibold leading-tight" suppressHydrationWarning>
+      <span className="block truncate text-[14px] font-bold leading-tight tracking-[-0.02em]" suppressHydrationWarning>
         {name}
       </span>
-      <span className="mt-0.5 block truncate text-[11px] text-muted-foreground" suppressHydrationWarning>
+      <span className="mt-1 inline-flex items-center gap-1 rounded-full bg-primary/10 px-1.5 py-px text-[10px] font-semibold text-primary" suppressHydrationWarning>
         {planLabel(plan)} plan
       </span>
     </span>

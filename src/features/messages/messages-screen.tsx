@@ -337,7 +337,7 @@ function typeLabel(template: string | null, direction: string) {
 function formatMessageWhen(
   iso: string,
   timezone: string,
-  dateFormat: "DD/MM/YYYY" | "MM/DD/YYYY",
+  dateFormat: "DD/MM/YYYY",
 ) {
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return "—";

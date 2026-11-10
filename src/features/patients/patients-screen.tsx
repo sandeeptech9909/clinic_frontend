@@ -189,7 +189,7 @@ export function PatientsScreen() {
       <h1 className="sr-only">Patient directory</h1>
       {/* Toast Notification */}
       {toastMessage && (
-        <div className="fixed top-16 right-3 left-3 z-50 flex items-center gap-2.5 sm:top-5 sm:right-5 sm:left-auto rounded-2xl border border-emerald-500/20 bg-emerald-500/90 text-white px-4 py-3 shadow-xl backdrop-blur-md animate-in fade-in slide-in-from-top-3">
+        <div className="fixed top-16 right-3 left-3 z-50 flex items-center gap-2.5 sm:top-5 sm:right-5 sm:left-auto rounded-2xl border border-success/20 bg-success/90 text-white px-4 py-3 shadow-xl backdrop-blur-md animate-in fade-in slide-in-from-top-3">
           <CheckCircle2 className="size-5 shrink-0" />
           <p className="text-xs font-semibold">{toastMessage}</p>
         </div>
@@ -460,10 +460,10 @@ function PatientTableRow({
   // Avatar initial color based on gender
   const avatarStyle = useMemo(() => {
     if (patient.gender === "female") {
-      return "from-rose-500/20 to-pink-500/10 text-rose-600 dark:text-rose-400 ring-rose-500/20";
+      return "from-destructive/20 to-pink-500/10 text-destructive ring-destructive/20";
     }
     if (patient.gender === "male") {
-      return "from-sky-500/20 to-blue-500/10 text-sky-600 dark:text-sky-400 ring-sky-500/20";
+      return "from-info/20 to-info/10 text-info ring-info/20";
     }
     return "from-primary/20 to-primary/10 text-primary ring-primary/20";
   }, [patient.gender]);
@@ -520,11 +520,11 @@ function PatientTableRow({
         <div className="flex items-center gap-2">
           {/* Gender pill */}
           {patient.gender === "male" ? (
-            <span className="inline-flex items-center gap-1 rounded-md bg-sky-500/10 border border-sky-500/20 px-2 py-0.5 text-[11px] font-semibold text-sky-600 dark:text-sky-400">
+            <span className="inline-flex items-center gap-1 rounded-md bg-info/10 border border-info/20 px-2 py-0.5 text-[11px] font-semibold text-info">
               👨 Male
             </span>
           ) : patient.gender === "female" ? (
-            <span className="inline-flex items-center gap-1 rounded-md bg-rose-500/10 border border-rose-500/20 px-2 py-0.5 text-[11px] font-semibold text-rose-600 dark:text-rose-400">
+            <span className="inline-flex items-center gap-1 rounded-md bg-destructive/10 border border-destructive/20 px-2 py-0.5 text-[11px] font-semibold text-destructive">
               👩 Female
             </span>
           ) : patient.gender === "other" ? (
@@ -548,14 +548,14 @@ function PatientTableRow({
           {revealed.phone ? (
             <div className="flex items-center gap-2">
               <span className="font-mono text-xs font-semibold text-foreground flex items-center gap-1">
-                <Phone className="size-3 text-emerald-500" />
+                <Phone className="size-3 text-success" />
                 {revealed.phone}
               </span>
               <a
                 href={`https://wa.me/${revealed.phone.replace(/\D/g, "")}`}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex items-center gap-1 rounded-lg bg-emerald-500/15 border border-emerald-500/30 px-2 py-0.5 text-[11px] font-bold text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/25 transition-colors"
+                className="inline-flex items-center gap-1 rounded-lg bg-success/15 border border-success/30 px-2 py-0.5 text-[11px] font-bold text-success hover:bg-success/25 transition-colors"
                 title="Open WhatsApp Chat"
               >
                 <MessageSquare className="size-3" />
@@ -646,8 +646,7 @@ function AddPatientModal({
 }) {
   const session = useQuery(sessionQuery);
   const clinic = session.data?.clinic;
-  const country = clinic?.country || "IN";
-  const phoneCountryCode = clinic?.phoneCountryCode || (country === "US" ? "+1" : "+91");
+  const phoneCountryCode = clinic?.phoneCountryCode || "+91";
   const today = getClinicToday(clinic?.timezone || "Asia/Kolkata");
 
   const [firstName, setFirstName] = useState("");
@@ -678,11 +677,7 @@ function AddPatientModal({
       setError(null);
       const cleanPhone = phone.replace(/\D/g, "");
       if (cleanPhone.length < 10) {
-        throw new Error(
-          country === "US"
-            ? "Please enter a valid 10-digit US mobile number"
-            : "Please enter a valid 10-digit WhatsApp mobile number"
-        );
+        throw new Error("Please enter a valid 10-digit WhatsApp mobile number");
       }
       if (!firstName.trim()) {
         throw new Error("First name is required");
@@ -787,7 +782,7 @@ function AddPatientModal({
                 className={cn(
                   "h-10 rounded-xl text-xs font-semibold border flex items-center justify-center gap-1 transition-all",
                   gender === "male"
-                    ? "bg-sky-500/15 border-sky-500/40 text-sky-600 dark:text-sky-400 shadow-2xs font-bold"
+                    ? "bg-info/15 border-info/40 text-info shadow-2xs font-bold"
                     : "border-border/80 bg-card text-muted-foreground hover:bg-muted",
                 )}
               >
@@ -799,7 +794,7 @@ function AddPatientModal({
                 className={cn(
                   "h-10 rounded-xl text-xs font-semibold border flex items-center justify-center gap-1 transition-all",
                   gender === "female"
-                    ? "bg-rose-500/15 border-rose-500/40 text-rose-600 dark:text-rose-400 shadow-2xs font-bold"
+                    ? "bg-destructive/15 border-destructive/40 text-destructive shadow-2xs font-bold"
                     : "border-border/80 bg-card text-muted-foreground hover:bg-muted",
                 )}
               >
@@ -838,8 +833,8 @@ function AddPatientModal({
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
             <label className="text-xs font-semibold text-foreground mb-1 flex items-center justify-between">
-              <span>{country === "US" ? "Mobile Phone *" : "WhatsApp Mobile *"}</span>
-              <span className="text-[11px] text-emerald-600 dark:text-emerald-400 font-normal">Auto {phoneCountryCode}</span>
+              <span>{"WhatsApp Mobile *"}</span>
+              <span className="text-[11px] text-success font-normal">Auto {phoneCountryCode}</span>
             </label>
             <div className="relative">
               <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-xs font-mono font-bold text-muted-foreground">
@@ -850,7 +845,7 @@ function AddPatientModal({
                 required
                 maxLength={10}
                 className="field pl-12 h-10 text-sm font-mono"
-                placeholder={country === "US" ? "5552345678" : "9876543210"}
+                placeholder={"9876543210"}
                 aria-label="Mobile phone" value={phone}
                 onChange={(e) => setPhone(e.target.value.replace(/\D/g, ""))}
               />
@@ -904,7 +899,7 @@ function AddPatientModal({
                 )}
               </select>
               {activeDoctors.length === 0 ? (
-                <p className="mt-1.5 text-[11px] text-amber-800 dark:text-amber-200">
+                <p className="mt-1.5 text-[11px] text-warning">
                   Patient can still be registered. Turn off token issuance or clear leave to issue a token.
                 </p>
               ) : null}
@@ -1071,13 +1066,13 @@ function PatientHistoryModal({
                             className={cn(
                               "inline-block rounded-md px-2 py-0.5 text-[11px] font-semibold capitalize",
                               v.status === "completed" || v.status === "done"
-                                ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
+                                ? "bg-success/10 text-success"
                                 : v.status === "rescheduled"
                                 ? "bg-primary/10 text-primary"
                                 : v.status === "in_consultation"
-                                ? "bg-sky-500/10 text-sky-600 dark:text-sky-400"
+                                ? "bg-info/10 text-info"
                                 : v.status === "waiting" || v.status === "booked" || v.status === "arrived"
-                                ? "bg-amber-500/10 text-amber-600 dark:text-amber-400"
+                                ? "bg-warning/10 text-warning"
                                 : "bg-muted text-muted-foreground",
                             )}
                           >

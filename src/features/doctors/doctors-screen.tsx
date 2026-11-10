@@ -93,7 +93,7 @@ export function DoctorsScreen() {
   const clinic = session.data?.clinic;
   const clinicPlan = clinic?.plan || "starter";
   const clinicSlug = clinic?.slug || "clinic";
-  const currencySymbol = clinic?.currencySymbol || (clinic?.currency === "USD" ? "$" : "₹");
+  const currencySymbol = "₹";
   const allowDedicatedWhatsApp = clinic?.allowDedicatedWhatsApp === true;
   const isOwner = session.data?.role === "owner";
 
@@ -293,23 +293,23 @@ export function DoctorsScreen() {
     <Page>
       {/* Plan Downgrade Doctor Limit Exceeded Banner */}
       {isDowngradedExceeded && (
-        <div className="rounded-2xl border-2 border-amber-500/40 bg-amber-500/10 p-4 shadow-sm flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-amber-900 dark:text-amber-100">
+        <div className="rounded-2xl border-2 border-warning/40 bg-warning/10 p-4 shadow-sm flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-warning">
           <div className="flex items-center gap-3 min-w-0">
-            <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-amber-500/20 text-amber-600 dark:text-amber-400">
+            <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-warning/20 text-warning">
               <AlertTriangle className="size-5" />
             </span>
             <div className="min-w-0">
               <h3 className="font-bold text-sm leading-tight">
                 Plan downgraded: choose who stays active ({activeCount} active / max {maxDoctors})
               </h3>
-              <p className="text-xs text-amber-800/80 dark:text-amber-200/80 mt-1 leading-relaxed">
+              <p className="text-xs text-warning/80 mt-1 leading-relaxed">
                 Your <strong>{clinicPlan.toUpperCase()}</strong> plan allows <strong>{maxDoctors}</strong> active
                 doctor seat{maxDoctors === 1 ? "" : "s"}. Use the popup to pick who stays on duty — the rest turn
                 inactive and queue/WhatsApp only use active seats.
               </p>
             </div>
           </div>
-          <span className="shrink-0 rounded-full border border-amber-500/40 bg-amber-500/20 text-amber-900 dark:text-amber-100 px-3 py-1 text-xs font-bold shadow-2xs">
+          <span className="shrink-0 rounded-full border border-warning/40 bg-warning/20 text-warning px-3 py-1 text-xs font-bold shadow-2xs">
             Choose in popup
           </span>
         </div>
@@ -387,7 +387,7 @@ export function DoctorsScreen() {
         </div>
 
         {isLimitReached && (
-          <div className="mt-3 flex items-center gap-2 rounded-xl border border-amber-500/20 bg-amber-500/10 px-3 py-2 text-xs text-amber-800 dark:text-amber-300">
+          <div className="mt-3 flex items-center gap-2 rounded-xl border border-warning/20 bg-warning/10 px-3 py-2 text-xs text-warning">
             <HelpCircle className="size-4 shrink-0" />
             <span>
               Doctor roster limit reached for your <strong>{clinicPlan}</strong> plan ({roster.length}/{maxDoctors} doctors). Delete a doctor or upgrade the plan to add another seat. Active now: {activeCount}.
@@ -587,10 +587,10 @@ export function DoctorsScreen() {
               <label className="label">
                 Consultation Fee ({currencySymbol})
                 <input
-                  className="field font-semibold text-emerald-600 dark:text-emerald-400"
+                  className="field font-semibold text-success"
                   type="number"
                   min={0}
-                  placeholder={clinic?.country === "US" ? "e.g. 50" : "e.g. 500"}
+                  placeholder={"e.g. 500"}
                   value={consultationFee}
                   onChange={(e) => setConsultationFee(e.target.value)}
                 />
@@ -602,7 +602,7 @@ export function DoctorsScreen() {
                   className="field"
                   type="number"
                   min={0}
-                  placeholder={clinic?.country === "US" ? "e.g. 30" : "e.g. 300"}
+                  placeholder={"e.g. 300"}
                   value={followUpFee}
                   onChange={(e) => setFollowUpFee(e.target.value)}
                 />
@@ -644,9 +644,9 @@ export function DoctorsScreen() {
 
           {/* Doctor WhatsApp — Pro / Enterprise */}
           {allowDedicatedWhatsApp ? (
-            <div className="rounded-2xl border border-emerald-500/20 bg-emerald-500/5 p-3.5 space-y-2">
-              <div className="flex items-center gap-1.5 text-xs font-bold text-emerald-800 dark:text-emerald-300">
-                <MessageCircle className="size-4 text-emerald-600 dark:text-emerald-400" />
+            <div className="rounded-2xl border border-success/20 bg-success/5 p-3.5 space-y-2">
+              <div className="flex items-center gap-1.5 text-xs font-bold text-success">
+                <MessageCircle className="size-4 text-success" />
                 <span>Doctor WhatsApp Number (Clinic-Wise Routing)</span>
               </div>
 
@@ -859,10 +859,10 @@ export function DoctorsScreen() {
                 <label className="label">
                   Consultation Fee ({currencySymbol})
                   <input
-                    className="field font-semibold text-emerald-600 dark:text-emerald-400"
+                    className="field font-semibold text-success"
                     type="number"
                     min={0}
-                    placeholder={clinic?.country === "US" ? "e.g. 50" : "e.g. 500"}
+                    placeholder={"e.g. 500"}
                     value={editConsultationFee}
                     onChange={(e) => setEditConsultationFee(e.target.value)}
                   />
@@ -874,7 +874,7 @@ export function DoctorsScreen() {
                     className="field"
                     type="number"
                     min={0}
-                    placeholder={clinic?.country === "US" ? "e.g. 30" : "e.g. 300"}
+                    placeholder={"e.g. 300"}
                     value={editFollowUpFee}
                     onChange={(e) => setEditFollowUpFee(e.target.value)}
                   />
@@ -915,9 +915,9 @@ export function DoctorsScreen() {
             </div>
 
             {allowDedicatedWhatsApp ? (
-              <div className="rounded-2xl border border-emerald-500/20 bg-emerald-500/5 p-3.5 space-y-2">
-                <div className="flex items-center gap-1.5 text-xs font-bold text-emerald-800 dark:text-emerald-300">
-                  <MessageCircle className="size-4 text-emerald-600 dark:text-emerald-400" />
+              <div className="rounded-2xl border border-success/20 bg-success/5 p-3.5 space-y-2">
+                <div className="flex items-center gap-1.5 text-xs font-bold text-success">
+                  <MessageCircle className="size-4 text-success" />
                   <span>Doctor WhatsApp Number</span>
                 </div>
                 <p className="text-[11px] text-muted-foreground leading-relaxed">
@@ -1081,7 +1081,7 @@ export function DoctorsScreen() {
                         </span>
                       )}
                       {doctor.isActive ? (
-                        <span className="absolute -bottom-0.5 -right-0.5 size-3 rounded-full bg-emerald-500 ring-2 ring-card animate-pulse" />
+                        <span className="absolute -bottom-0.5 -right-0.5 size-3 rounded-full bg-success ring-2 ring-card animate-pulse" />
                       ) : null}
                     </div>
 
@@ -1115,7 +1115,7 @@ export function DoctorsScreen() {
                           </span>
                         ) : null}
                         {doctor.consultationFee !== undefined && doctor.consultationFee !== null ? (
-                          <span className="rounded-md border border-emerald-500/20 bg-emerald-500/10 px-2 py-0.5 font-bold text-emerald-700 dark:text-emerald-400">
+                          <span className="rounded-md border border-success/20 bg-success/10 px-2 py-0.5 font-bold text-success">
                             Fee: {currencySymbol}{doctor.consultationFee}
                           </span>
                         ) : null}
@@ -1164,7 +1164,7 @@ export function DoctorsScreen() {
                       className={cn(
                         "rounded-full border px-3 py-1 text-xs font-semibold",
                         doctor.isActive
-                          ? "border-emerald-500/20 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
+                          ? "border-success/20 bg-success/10 text-success"
                           : "border-muted bg-muted/60 text-muted-foreground",
                       )}
                     >
@@ -1174,17 +1174,17 @@ export function DoctorsScreen() {
                 </div>
 
                 {/* WhatsApp Consultation Channel Card for this Doctor */}
-                <div className="rounded-2xl border border-emerald-500/20 bg-linear-to-r from-emerald-500/5 to-transparent p-3.5">
+                <div className="rounded-2xl border border-success/20 bg-linear-to-r from-success/5 to-transparent p-3.5">
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <div className="flex items-center gap-2.5 min-w-0">
-                      <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-emerald-500/15 text-emerald-600 dark:text-emerald-400">
+                      <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-success/15 text-success">
                         <MessageCircle className="size-4" />
                       </span>
                       <div className="min-w-0">
                         <p className="text-xs font-bold text-foreground flex items-center gap-1.5">
                           <span>Doctor WhatsApp Channel:</span>
                           {hasDedicatedWhatsApp ? (
-                            <span className="font-mono text-emerald-700 dark:text-emerald-300 font-semibold">
+                            <span className="font-mono text-success font-semibold">
                               {doctor.whatsappPhone}
                             </span>
                           ) : (
@@ -1209,7 +1209,7 @@ export function DoctorsScreen() {
                           href={testUrl}
                           target="_blank"
                           rel="noreferrer"
-                          className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-3 py-1.5 text-xs font-semibold text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/20 transition-colors shadow-2xs"
+                          className="inline-flex items-center gap-1.5 rounded-xl border border-success/30 bg-success/10 px-3 py-1.5 text-xs font-semibold text-success hover:bg-success/20 transition-colors shadow-2xs"
                         >
                           <MessageCircle className="size-3.5" />
                           <span>Test WhatsApp</span>
@@ -1225,7 +1225,7 @@ export function DoctorsScreen() {
                       >
                         {copiedLinkDoctorId === doctor.id ? (
                           <>
-                            <Check className="size-3.5 text-emerald-500" />
+                            <Check className="size-3.5 text-success" />
                             <span>Copied!</span>
                           </>
                         ) : (

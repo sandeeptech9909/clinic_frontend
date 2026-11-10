@@ -41,7 +41,7 @@ export function SupportScreen() {
   const allowed = clinic?.allowPrioritySupport === true;
   const tickets = useQuery({ ...supportTicketsQuery, enabled: allowed });
   const timezone = clinic?.timezone || "Asia/Kolkata";
-  const dateFormat: "DD/MM/YYYY" | "MM/DD/YYYY" = clinic?.dateFormat || "DD/MM/YYYY";
+  const dateFormat: "DD/MM/YYYY" = clinic?.dateFormat || "DD/MM/YYYY";
   const role = session.data?.role;
   const canCreate = role === "owner";
 
@@ -366,7 +366,7 @@ function Thread({
 }: {
   ticket: SupportTicket;
   timezone: string;
-  dateFormat: "DD/MM/YYYY" | "MM/DD/YYYY";
+  dateFormat: "DD/MM/YYYY";
 }) {
   return (
     <div className="flex flex-col gap-2.5">
@@ -404,7 +404,7 @@ function Bubble({ name, when, body, mine }: { name: string; when: string; body: 
 function StatusPill({ status }: { status: SupportStatus }) {
   const tone =
     status === "open"
-      ? "bg-amber-500/15 text-amber-700 dark:text-amber-300"
+      ? "bg-warning/15 text-warning"
       : status === "waiting"
         ? "bg-primary/10 text-primary"
         : "bg-muted text-muted-foreground";
@@ -419,7 +419,7 @@ function categoryLabel(category: SupportCategory) {
   return categories.find((item) => item.id === category)?.label ?? category;
 }
 
-function formatWhen(iso: string, timezone: string, dateFormat: "DD/MM/YYYY" | "MM/DD/YYYY") {
+function formatWhen(iso: string, timezone: string, dateFormat: "DD/MM/YYYY") {
   const today = getClinicToday(timezone);
   const day = iso.slice(0, 10);
   const time = formatClinicLiveTime(new Date(iso), timezone);

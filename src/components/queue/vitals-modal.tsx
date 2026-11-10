@@ -53,22 +53,22 @@ export function VitalsModal({ card, onClose }: VitalsModalProps) {
     <Modal open={Boolean(card)} onClose={onClose} title="Patient Vitals Triage">
       <div className="space-y-5">
         {/* Patient banner */}
-        <div className="flex items-center justify-between p-3 rounded-xl bg-slate-100 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/60">
+        <div className="flex items-center justify-between p-3 rounded-xl bg-muted border border-border">
           <div>
-            <div className="text-sm font-bold text-slate-900 dark:text-white">
+            <div className="text-sm font-bold text-foreground dark:text-white">
               {card.patientName}
             </div>
-            <div className="text-xs text-slate-500">
+            <div className="text-xs text-muted-foreground">
               Token #{card.tokenNo} · {card.age ? `${card.age} yrs` : "Age -"} · {card.gender || "Sex -"}
             </div>
           </div>
-          <span className="px-2.5 py-1 rounded-full bg-blue-100 text-blue-700 dark:bg-blue-900/40 dark:text-blue-300 text-xs font-semibold">
+          <span className="px-2.5 py-1 rounded-full bg-info/15 text-info text-xs font-semibold">
             Triage Desk
           </span>
         </div>
 
         {error && (
-          <div role="alert" className="p-3 text-xs text-red-600 bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900/60 rounded-xl">
+          <div role="alert" className="p-3 text-xs text-destructive bg-destructive/10 border border-destructive/30 rounded-xl">
             {error}
           </div>
         )}
@@ -76,8 +76,8 @@ export function VitalsModal({ card, onClose }: VitalsModalProps) {
         {/* Vitals Form Grid */}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           {/* Blood Pressure */}
-          <div className="p-3.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 space-y-2">
-            <div className="flex items-center gap-2 text-xs font-semibold text-rose-600 dark:text-rose-400">
+          <div className="p-3.5 rounded-xl border border-border bg-white space-y-2">
+            <div className="flex items-center gap-2 text-xs font-semibold text-destructive">
               <Heart className="w-4 h-4" />
               <span>Blood Pressure (BP)</span>
             </div>
@@ -88,24 +88,24 @@ export function VitalsModal({ card, onClose }: VitalsModalProps) {
                 placeholder="120"
                 value={systolic}
                 onChange={(e) => setSystolic(e.target.value)}
-                className="w-full px-3 py-2 text-sm font-semibold rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 focus:outline-hidden focus:ring-2 focus:ring-rose-500"
+                className="w-full px-3 py-2 text-sm font-semibold rounded-lg border border-border bg-muted focus:outline-hidden focus:ring-2 focus:ring-destructive"
               />
-              <span className="text-slate-400 font-bold">/</span>
+              <span className="text-muted-foreground font-bold">/</span>
               <input
                 type="number"
                 aria-label="Diastolic blood pressure (mmHg)"
                 placeholder="80"
                 value={diastolic}
                 onChange={(e) => setDiastolic(e.target.value)}
-                className="w-full px-3 py-2 text-sm font-semibold rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 focus:outline-hidden focus:ring-2 focus:ring-rose-500"
+                className="w-full px-3 py-2 text-sm font-semibold rounded-lg border border-border bg-muted focus:outline-hidden focus:ring-2 focus:ring-destructive"
               />
-              <span className="text-xs text-slate-400 font-medium">mmHg</span>
+              <span className="text-xs text-muted-foreground font-medium">mmHg</span>
             </div>
           </div>
 
           {/* Pulse Rate */}
-          <div className="p-3.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 space-y-2">
-            <div className="flex items-center gap-2 text-xs font-semibold text-red-500">
+          <div className="p-3.5 rounded-xl border border-border bg-white space-y-2">
+            <div className="flex items-center gap-2 text-xs font-semibold text-destructive">
               <Activity className="w-4 h-4" />
               <span>Pulse / Heart Rate</span>
             </div>
@@ -116,15 +116,15 @@ export function VitalsModal({ card, onClose }: VitalsModalProps) {
                 placeholder="72"
                 value={pulse}
                 onChange={(e) => setPulse(e.target.value)}
-                className="w-full px-3 py-2 text-sm font-semibold rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 focus:outline-hidden focus:ring-2 focus:ring-red-500"
+                className="w-full px-3 py-2 text-sm font-semibold rounded-lg border border-border bg-muted focus:outline-hidden focus:ring-2 focus:ring-destructive"
               />
-              <span className="text-xs text-slate-400 font-medium">bpm</span>
+              <span className="text-xs text-muted-foreground font-medium">bpm</span>
             </div>
           </div>
 
           {/* Temperature */}
-          <div className="p-3.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 space-y-2">
-            <div className="flex items-center gap-2 text-xs font-semibold text-amber-500">
+          <div className="p-3.5 rounded-xl border border-border bg-white space-y-2">
+            <div className="flex items-center gap-2 text-xs font-semibold text-warning">
               <Thermometer className="w-4 h-4" />
               <span>Temperature</span>
             </div>
@@ -136,15 +136,15 @@ export function VitalsModal({ card, onClose }: VitalsModalProps) {
                 placeholder="98.6"
                 value={temperature}
                 onChange={(e) => setTemperature(e.target.value)}
-                className="w-full px-3 py-2 text-sm font-semibold rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 focus:outline-hidden focus:ring-2 focus:ring-amber-500"
+                className="w-full px-3 py-2 text-sm font-semibold rounded-lg border border-border bg-muted focus:outline-hidden focus:ring-2 focus:ring-warning"
               />
-              <span className="text-xs text-slate-400 font-medium">°F</span>
+              <span className="text-xs text-muted-foreground font-medium">°F</span>
             </div>
           </div>
 
           {/* Blood Oxygen SpO2 */}
-          <div className="p-3.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 space-y-2">
-            <div className="flex items-center gap-2 text-xs font-semibold text-cyan-600 dark:text-cyan-400">
+          <div className="p-3.5 rounded-xl border border-border bg-white space-y-2">
+            <div className="flex items-center gap-2 text-xs font-semibold text-info">
               <Wind className="w-4 h-4" />
               <span>Blood Oxygen (SpO2)</span>
             </div>
@@ -155,15 +155,15 @@ export function VitalsModal({ card, onClose }: VitalsModalProps) {
                 placeholder="98"
                 value={spo2}
                 onChange={(e) => setSpo2(e.target.value)}
-                className="w-full px-3 py-2 text-sm font-semibold rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 focus:outline-hidden focus:ring-2 focus:ring-cyan-500"
+                className="w-full px-3 py-2 text-sm font-semibold rounded-lg border border-border bg-muted focus:outline-hidden focus:ring-2 focus:ring-info"
               />
-              <span className="text-xs text-slate-400 font-medium">%</span>
+              <span className="text-xs text-muted-foreground font-medium">%</span>
             </div>
           </div>
 
           {/* Weight */}
-          <div className="p-3.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 space-y-2 sm:col-span-2">
-            <div className="flex items-center gap-2 text-xs font-semibold text-emerald-600 dark:text-emerald-400">
+          <div className="p-3.5 rounded-xl border border-border bg-white space-y-2 sm:col-span-2">
+            <div className="flex items-center gap-2 text-xs font-semibold text-success">
               <Weight className="w-4 h-4" />
               <span>Body Weight</span>
             </div>
@@ -175,15 +175,15 @@ export function VitalsModal({ card, onClose }: VitalsModalProps) {
                 placeholder="65.5"
                 value={weight}
                 onChange={(e) => setWeight(e.target.value)}
-                className="w-full px-3 py-2 text-sm font-semibold rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 focus:outline-hidden focus:ring-2 focus:ring-emerald-500"
+                className="w-full px-3 py-2 text-sm font-semibold rounded-lg border border-border bg-muted focus:outline-hidden focus:ring-2 focus:ring-success"
               />
-              <span className="text-xs text-slate-400 font-medium">kg</span>
+              <span className="text-xs text-muted-foreground font-medium">kg</span>
             </div>
           </div>
         </div>
 
         {/* Modal actions */}
-        <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-200 dark:border-slate-800">
+        <div className="flex items-center justify-end gap-2 pt-3 border-t border-border">
           <Button type="button" variant="ghost" onClick={onClose} disabled={saveMutation.isPending}>
             Cancel
           </Button>
@@ -191,7 +191,7 @@ export function VitalsModal({ card, onClose }: VitalsModalProps) {
             type="button"
             onClick={() => saveMutation.mutate()}
             disabled={saveMutation.isPending}
-            className="gap-2 bg-blue-600 hover:bg-blue-700 text-white font-semibold shadow-md"
+            className="gap-2 bg-info hover:bg-info text-white font-semibold shadow-md"
           >
             <Save className="w-4 h-4" />
             {saveMutation.isPending ? "Saving..." : "Save Vitals"}

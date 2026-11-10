@@ -46,10 +46,10 @@ export function WalkInModal({
   const session = useQuery(sessionQuery);
   const clinic = session.data?.clinic;
   const country = clinic?.country || "IN";
-  const currencySymbol = clinic?.currencySymbol || (clinic?.currency === "USD" ? "$" : "₹");
+  const currencySymbol = "₹";
   const timezone = clinic?.timezone || "Asia/Kolkata";
-  const phoneCountryCode = clinic?.phoneCountryCode || (country === "US" ? "+1" : "+91");
-  const defaultFee = country === "US" ? "50" : "500";
+  const phoneCountryCode = clinic?.phoneCountryCode || "+91";
+  const defaultFee = "500";
   const deskModes = allowedDeskModes({
     country,
     plan: clinic?.plan,
@@ -243,9 +243,7 @@ export function WalkInModal({
           ? res.status
           : "booked") as QueueCard["status"],
         phoneMasked: phone
-          ? (country === "US"
-              ? `+1 (•••) •••-${phone.slice(-4)}`
-              : `+91 ${phone.slice(0, 2)}******${phone.slice(-2)}`)
+          ? `+91 ${phone.slice(0, 2)}******${phone.slice(-2)}`
           : null,
         patientId: res.patientId,
         position: waitingPatients.length + 1,
@@ -298,7 +296,7 @@ export function WalkInModal({
     paymentStatus === "paid" &&
     Number.isFinite(feeAmount) &&
     feeAmount > 0 &&
-    (paymentMode === "upi" || paymentMode === "card" || paymentMode === "zelle");
+    (paymentMode === "upi" || paymentMode === "card");
   const upiPayUrl =
     paymentMode === "upi"
       ? buildUpiPayUrl({
@@ -313,12 +311,10 @@ export function WalkInModal({
 
   function selectPaymentMode(mode: PaymentMode) {
     if (!deskModes.includes(mode)) {
-      if (mode === "insurance") {
-        setError("Insurance records need the Enterprise plan.");
-      } else if (mode === "card") {
+      if (mode === "card") {
         setError("Card / POS records need the Pro plan.");
-      } else if (mode === "upi" || mode === "zelle") {
-        setError(country === "US" ? "Zelle needs the Pro plan." : "UPI needs the Pro plan.");
+      } else if (mode === "upi") {
+        setError("UPI needs the Pro plan.");
       } else {
         setError("That payment mode is not on this clinic plan.");
       }
@@ -374,9 +370,7 @@ export function WalkInModal({
           }
           if (cleanPhone.length !== 10) {
             setError(
-              country === "US"
-                ? "Please enter a valid 10-digit US mobile number"
-                : "Please enter a valid 10-digit WhatsApp mobile number",
+              "Please enter a valid 10-digit WhatsApp mobile number",
             );
             return;
           }
@@ -398,15 +392,15 @@ export function WalkInModal({
         }}
       >
         {leaveDoctors.length > 0 && activeDoctors.length > 0 ? (
-          <div className="flex items-start gap-2 rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-amber-950 dark:text-amber-100">
-            <AlertCircle className="mt-0.5 size-4 shrink-0 text-amber-600 dark:text-amber-300" />
+          <div className="flex items-start gap-2 rounded-xl border border-warning/30 bg-warning/10 p-3 text-xs text-warning">
+            <AlertCircle className="mt-0.5 size-4 shrink-0 text-warning" />
             <p>
               <span className="font-semibold">
                 {leaveDoctors.length === 1
                   ? `${leaveDoctors[0].name} is on leave today`
                   : `${leaveDoctors.map((d) => d.name).join(", ")} are on leave today`}
               </span>
-              <span className="text-[11px] text-amber-900/80 dark:text-amber-200/80">
+              <span className="text-[11px] text-warning/80">
                 {" "}
                 — hidden from the walk-in doctor list.
               </span>
@@ -414,14 +408,14 @@ export function WalkInModal({
           </div>
         ) : null}
 
-        <section className="flex flex-col gap-3 rounded-2xl border border-teal-500/30 bg-teal-500/10 p-3 sm:flex-row sm:items-center sm:justify-between">
+        <section className="flex flex-col gap-3 rounded-2xl border border-primary/30 bg-primary/10 p-3 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex min-w-0 flex-1 items-center gap-2.5">
-            <div className="grid size-9 shrink-0 place-items-center rounded-xl bg-teal-600 font-mono text-xs font-bold text-white">
+            <div className="grid size-9 shrink-0 place-items-center rounded-xl bg-primary font-mono text-xs font-bold text-white">
               Dr
             </div>
             {activeDoctors.length === 0 ? (
               <div className="min-w-0">
-                <p className="text-xs font-semibold text-amber-900 dark:text-amber-200">
+                <p className="text-xs font-semibold text-warning">
                   All doctors are on leave today
                 </p>
                 <p className="truncate text-[11px] text-muted-foreground">
@@ -434,7 +428,7 @@ export function WalkInModal({
                   <span className="truncate text-xs font-semibold text-foreground">
                     {currentDoctor?.name || "Doctor"}
                   </span>
-                  <span className="rounded-md bg-teal-500/20 px-1.5 py-0.5 text-[10px] font-semibold text-teal-900 dark:text-teal-200">
+                  <span className="rounded-md bg-primary/20 px-1.5 py-0.5 text-[10px] font-semibold text-primary">
                     {currentDoctor?.roomNumber ? `Chamber ${currentDoctor.roomNumber}` : "OPD"}
                   </span>
                 </div>
@@ -470,9 +464,9 @@ export function WalkInModal({
                 Waiting{" "}
                 <span className="font-mono font-semibold text-foreground">{waitingPatients.length}</span>
               </p>
-              <p className="font-medium text-teal-800/90 dark:text-teal-300">Est. wait ~{estWait} mins</p>
+              <p className="font-medium text-primary/90">Est. wait ~{estWait} mins</p>
             </div>
-            <div className="shrink-0 rounded-xl bg-teal-600 px-3 py-1.5 text-center text-white shadow-xs">
+            <div className="shrink-0 rounded-xl bg-primary px-3 py-1.5 text-center text-white shadow-xs">
               <p className="text-[9px] font-semibold uppercase tracking-wider opacity-85">Token</p>
               <p className="font-mono text-base font-black leading-none">#{nextTokenNo}</p>
             </div>
@@ -480,8 +474,8 @@ export function WalkInModal({
         </section>
 
         {duplicateWaiting ? (
-          <div className="flex items-start gap-2 rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-amber-800 dark:text-amber-300">
-            <AlertCircle className="mt-0.5 size-4 shrink-0 text-amber-600" />
+          <div className="flex items-start gap-2 rounded-xl border border-warning/30 bg-warning/10 p-3 text-xs text-warning">
+            <AlertCircle className="mt-0.5 size-4 shrink-0 text-warning" />
             <span>
               Phone ending {cleanPhone.slice(-4)} is already waiting as Token #{duplicateWaiting.tokenNo} (
               {duplicateWaiting.patientName}).
@@ -554,8 +548,8 @@ export function WalkInModal({
 
           <label className="label">
             <span className="flex items-center gap-1.5">
-              <MessageCircle className="size-3 text-emerald-600 dark:text-emerald-400" />
-              {country === "US" ? "Mobile (10 digits) *" : "WhatsApp (10 digits) *"}
+              <MessageCircle className="size-3 text-success" />
+              {"WhatsApp (10 digits) *"}
             </span>
             <div className="relative">
               <span className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 font-mono text-xs font-semibold text-muted-foreground">
@@ -563,7 +557,7 @@ export function WalkInModal({
               </span>
               <input
                 className="field h-10 pl-11 font-mono text-xs"
-                placeholder={country === "US" ? "5552345678" : "9876543210"}
+                placeholder={"9876543210"}
                 maxLength={10}
                 value={phone}
                 onChange={(event) => setPhone(event.target.value.replace(/\D/g, ""))}
@@ -572,7 +566,7 @@ export function WalkInModal({
             </div>
           </label>
 
-          <label className="flex h-10 cursor-pointer items-center gap-2.5 self-end rounded-xl border border-emerald-500/20 bg-emerald-500/5 px-3 text-xs">
+          <label className="flex h-10 cursor-pointer items-center gap-2.5 self-end rounded-xl border border-success/20 bg-success/5 px-3 text-xs">
             <input
               className="size-4 shrink-0 rounded border-border text-primary focus:ring-primary"
               type="checkbox"
@@ -623,8 +617,8 @@ export function WalkInModal({
                 className={cn(
                   "h-8 flex-1 rounded-lg px-3 text-xs font-semibold transition-colors sm:flex-none",
                   priority === "emergency"
-                    ? "bg-rose-500 text-white shadow-2xs"
-                    : "text-rose-600 hover:text-rose-700 dark:text-rose-400",
+                    ? "bg-destructive text-white shadow-2xs"
+                    : "text-destructive hover:text-destructive",
                 )}
               >
                 Emergency
@@ -653,7 +647,7 @@ export function WalkInModal({
                   />
                 </div>
                 <div className="flex flex-wrap gap-1.5">
-                  {(country === "US" ? ["0", "30", "50", "100"] : ["0", "300", "500", "800"]).map((amt) => (
+                  {["0", "300", "500", "800"].map((amt) => (
                     <button
                       key={amt}
                       type="button"
@@ -703,77 +697,13 @@ export function WalkInModal({
                       className={cn(
                         "h-9 rounded-lg border text-[11px] font-semibold transition-colors",
                         paymentMode === "cash"
-                          ? "border-emerald-600 bg-emerald-600 text-white"
+                          ? "border-success bg-success text-white"
                           : "border-border/70 bg-card text-muted-foreground hover:bg-muted hover:text-foreground",
                       )}
                     >
                       Cash
                     </button>
-                    {country === "US" ? (
-                      <>
-                        <button
-                          type="button"
-                          title={deskModes.includes("zelle") ? "Zelle" : "Zelle needs Pro"}
-                          onClick={() => selectPaymentMode("zelle")}
-                          className={cn(
-                            "relative h-9 rounded-lg border text-[11px] font-semibold transition-colors",
-                            !deskModes.includes("zelle") && "border-dashed text-muted-foreground/70",
-                            paymentMode === "zelle"
-                              ? "border-purple-600 bg-purple-600 text-white"
-                              : "border-border/70 bg-card text-muted-foreground hover:bg-muted hover:text-foreground",
-                          )}
-                        >
-                          {!deskModes.includes("zelle") ? (
-                            <span className="inline-flex items-center gap-1">
-                              <Lock className="size-3" /> Zelle
-                            </span>
-                          ) : (
-                            "Zelle"
-                          )}
-                        </button>
-                        <button
-                          type="button"
-                          title={deskModes.includes("card") ? "Card / POS" : "Card needs Pro"}
-                          onClick={() => selectPaymentMode("card")}
-                          className={cn(
-                            "relative h-9 rounded-lg border text-[11px] font-semibold transition-colors",
-                            !deskModes.includes("card") && "border-dashed text-muted-foreground/70",
-                            paymentMode === "card"
-                              ? "border-indigo-600 bg-indigo-600 text-white"
-                              : "border-border/70 bg-card text-muted-foreground hover:bg-muted hover:text-foreground",
-                          )}
-                        >
-                          {!deskModes.includes("card") ? (
-                            <span className="inline-flex items-center gap-1">
-                              <Lock className="size-3" /> Card
-                            </span>
-                          ) : (
-                            "Card"
-                          )}
-                        </button>
-                        <button
-                          type="button"
-                          title={deskModes.includes("insurance") ? "Insurance" : "Insurance needs Enterprise"}
-                          onClick={() => selectPaymentMode("insurance")}
-                          className={cn(
-                            "col-span-3 relative h-9 rounded-lg border text-[11px] font-semibold transition-colors",
-                            !deskModes.includes("insurance") && "border-dashed text-muted-foreground/70",
-                            paymentMode === "insurance"
-                              ? "border-sky-600 bg-sky-600 text-white"
-                              : "border-border/70 bg-card text-muted-foreground hover:bg-muted hover:text-foreground",
-                          )}
-                        >
-                          {!deskModes.includes("insurance") ? (
-                            <span className="inline-flex items-center gap-1">
-                              <Lock className="size-3" /> Insurance · Enterprise
-                            </span>
-                          ) : (
-                            "Insurance"
-                          )}
-                        </button>
-                      </>
-                    ) : (
-                      <>
+                    <>
                         <button
                           type="button"
                           title={deskModes.includes("upi") ? "UPI QR" : "UPI needs Pro"}
@@ -815,7 +745,6 @@ export function WalkInModal({
                           )}
                         </button>
                       </>
-                    )}
                   </div>
                 ) : null}
               </div>
@@ -917,26 +846,6 @@ export function WalkInModal({
             </div>
           ) : null}
 
-          {paymentStatus === "paid" && paymentMode === "zelle" && deskModes.includes("zelle") ? (
-            <div className="mt-3 rounded-xl border border-purple-500/30 bg-purple-500/5 p-3.5">
-              <p className="text-xs font-semibold text-foreground">Zelle collection</p>
-              <p className="mt-0.5 text-[11px] text-muted-foreground">
-                Confirm the Zelle transfer of {currencySymbol}
-                {Number.isFinite(feeAmount) ? feeAmount : 0} before issuing the token.
-              </p>
-              <Button
-                type="button"
-                disabled={paymentConfirmed}
-                onClick={() => {
-                  setPaymentConfirmed(true);
-                  setError("");
-                }}
-                className="mt-3 h-10 w-full text-xs font-semibold sm:w-auto"
-              >
-                {paymentConfirmed ? "Zelle received" : "Payment received — unlock token"}
-              </Button>
-            </div>
-          ) : null}
         </section>
 
         <section className="rounded-2xl border border-border/80 bg-card p-3.5">
