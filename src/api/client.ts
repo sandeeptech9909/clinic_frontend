@@ -1,42 +1,34 @@
 import axios, { AxiosError, type AxiosRequestConfig } from "axios";
 import type { ZodType } from "zod";
 
-const tokenKey = "clinic-token";
+/** Non-secret marker only — the real session token is HttpOnly from the API. */
+const markerKey = "clinic-auth";
+const legacyTokenKey = "clinic-token";
 
 export function getApiBaseUrl() {
   const remote = (process.env.NEXT_PUBLIC_API_URL ?? "https://api.clinicturn.com").replace(/\/$/, "");
   // The browser calls this app, and Next forwards /backend to the API.
-  // A direct browser call to the API is dropped when this page's origin is not on the API allow list, so the mail request never starts.
   if (typeof window !== "undefined") return "/backend";
   return remote;
 }
 
-/**
- * Read session token from browser cookie.
- * Includes legacy migration from localStorage if a previous session exists.
- */
+/** True when a session marker exists (HttpOnly token is not readable from JS). */
 export function getToken(): string | null {
   if (typeof document === "undefined") return null;
 
-  // 1. Read from Cookie
-  const match = document.cookie.match(new RegExp(`(?:^|;\\s*)${tokenKey}=([^;]+)`));
-  if (match) {
-    try {
-      return decodeURIComponent(match[1]);
-    } catch {
-      return match[1];
-    }
-  }
+  const match = document.cookie.match(new RegExp(`(?:^|;\\s*)${markerKey}=([^;]+)`));
+  if (match) return "1";
 
-  // 2. Migration fallback: if token was stored in localStorage previously, migrate to cookie & remove
+  // Legacy: migrate old readable token / localStorage into a marker only (API cookie is HttpOnly now).
   if (typeof window !== "undefined") {
     try {
-      const legacyToken = window.localStorage.getItem(tokenKey);
-      if (legacyToken) {
-        setToken(legacyToken);
-        window.localStorage.removeItem(tokenKey);
+      const legacyCookie = document.cookie.match(new RegExp(`(?:^|;\\s*)${legacyTokenKey}=([^;]+)`));
+      const legacyToken = window.localStorage.getItem(legacyTokenKey);
+      if (legacyCookie || legacyToken) {
+        setToken("legacy");
+        window.localStorage.removeItem(legacyTokenKey);
         window.localStorage.removeItem("clinic-session-cache");
-        return legacyToken;
+        return "1";
       }
     } catch {}
   }
@@ -44,38 +36,36 @@ export function getToken(): string | null {
   return null;
 }
 
-/**
- * Store session token in browser cookie for 7 days (the token lifetime), , SameSite=Lax, Path=/.
- * Also purges localStorage to ensure no tokens remain in local storage.
- */
-export function setToken(token: string) {
+/** Mark the SPA session; the API Set-Cookie HttpOnly token is the real credential. */
+export function setToken(_token: string) {
   if (typeof document === "undefined") return;
 
-  const maxAge = 60 * 60 * 24 * 7; // 7 days in seconds, matching the token lifetime on the API
+  const maxAge = 60 * 60 * 24 * 7;
   const isSecure = typeof window !== "undefined" && window.location.protocol === "https:";
-  document.cookie = `${tokenKey}=${encodeURIComponent(token)}; path=/; max-age=${maxAge}; SameSite=Lax; ${isSecure ? "Secure;" : ""}`;
+  document.cookie = `${markerKey}=1; path=/; max-age=${maxAge}; SameSite=Lax; ${isSecure ? "Secure;" : ""}`;
+  // Strip any legacy readable session cookie.
+  document.cookie = `${legacyTokenKey}=; path=/; max-age=0; expires=Thu, 01 Jan 1970 00:00:00 GMT; SameSite=Lax;`;
 
-  // Purge any legacy localStorage entries
   if (typeof window !== "undefined") {
     try {
-      window.localStorage.removeItem(tokenKey);
+      window.localStorage.removeItem(legacyTokenKey);
       window.localStorage.removeItem("clinic-session-cache");
     } catch {}
   }
 }
 
-/**
- * Remove session cookie and purge any residual caches.
- */
+/** Clear SPA marker and ask the API to clear the HttpOnly session cookie. */
 export function clearToken() {
   if (typeof document !== "undefined") {
-    document.cookie = `${tokenKey}=; path=/; max-age=0; expires=Thu, 01 Jan 1970 00:00:00 GMT; SameSite=Lax;`;
+    document.cookie = `${markerKey}=; path=/; max-age=0; expires=Thu, 01 Jan 1970 00:00:00 GMT; SameSite=Lax;`;
+    document.cookie = `${legacyTokenKey}=; path=/; max-age=0; expires=Thu, 01 Jan 1970 00:00:00 GMT; SameSite=Lax;`;
   }
   if (typeof window !== "undefined") {
     try {
-      window.localStorage.removeItem(tokenKey);
+      window.localStorage.removeItem(legacyTokenKey);
       window.localStorage.removeItem("clinic-session-cache");
     } catch {}
+    void api.post("/auth/logout").catch(() => undefined);
   }
 }
 
@@ -103,12 +93,6 @@ export const api = axios.create({
   baseURL: getApiBaseUrl(),
   headers: { "Content-Type": "application/json" },
   withCredentials: true,
-});
-
-api.interceptors.request.use((config) => {
-  const token = getToken();
-  if (token) config.headers.set("Authorization", `Bearer ${token}`);
-  return config;
 });
 
 api.interceptors.response.use(

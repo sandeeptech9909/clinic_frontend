@@ -1,4 +1,4 @@
-import { apiRequest, getToken } from "@/api/client";
+import { apiRequest } from "@/api/client";
 import { queryOptions } from "@tanstack/react-query";
 import { z } from "zod";
 import { automationSchema } from "@/api/settings/settings.api";
@@ -137,7 +137,7 @@ export const sessionQuery = queryOptions({
   retry: false,
   staleTime: 5 * 60_000,
   queryFn: async () => {
-    if (!getToken()) throw new Error("Sign in");
+    // Marker is optional; HttpOnly cookie alone can authenticate via /backend proxy.
     return apiRequest({ url: "/auth/me" }, sessionSchema);
   },
 });

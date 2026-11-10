@@ -18,12 +18,13 @@ export function AuthGate({ children }: { children: ReactNode }) {
     session.error instanceof ApiError && (session.error.status === 401 || session.error.status === 403);
 
   useEffect(() => {
-    if (typeof window !== "undefined" && !getToken()) {
+    // Prefer /auth/me over the non-secret marker. Marker alone is only a fast-path hint.
+    if (typeof window !== "undefined" && !getToken() && session.isFetched && !session.data) {
       router.replace("/login");
       return;
     }
     // Only a rejected session signs the user out. A dropped connection or a server error
-    // must not discard a valid token.
+    // must not discard a valid session.
     if (authRejected) {
       clearToken();
       router.replace("/login");
@@ -32,7 +33,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
       clearToken();
       router.replace("/login");
     }
-  }, [authRejected, role, router]);
+  }, [authRejected, role, router, session.data, session.isFetched]);
 
   const show = Boolean(session.data) && role !== "superadmin";
   const unreachable = session.isError && !authRejected;
