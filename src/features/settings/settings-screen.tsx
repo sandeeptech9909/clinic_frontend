@@ -1,5 +1,6 @@
 "use client";
 
+import { PasswordRules, passwordIssue } from "@/components/ui/password-rules";
 import { changePassword, requestPlanChange, sessionQuery } from "@/api/auth/auth.api";
 import { defaultPlanPrices, formatPlanPrice } from "@/lib/desk-payment";
 import { ApiError, setToken } from "@/api/client";
@@ -181,6 +182,8 @@ export function SettingsScreen() {
   const passwordChange = useMutation({
     mutationFn: () => {
       if (nextPassword !== confirmPassword) throw new ApiError("New passwords do not match", 400);
+      const issue = passwordIssue(nextPassword);
+      if (issue) throw new ApiError(`New password needs: ${issue.toLowerCase()}`, 400);
       return changePassword(currentPassword, nextPassword);
     },
     onSuccess: (result) => {
@@ -858,6 +861,7 @@ export function SettingsScreen() {
                     className="h-9 rounded-xl border border-border/80 bg-background px-3 text-sm font-normal"
                     required
                   />
+                  {nextPassword ? <PasswordRules password={nextPassword} className="mt-1 font-normal" /> : null}
                 </label>
                 <label className="flex flex-col gap-1 text-xs font-semibold">
                   Confirm new password

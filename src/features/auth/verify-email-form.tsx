@@ -8,18 +8,8 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { AUTH_BTN, AUTH_FIELD, AuthFrame } from "./auth-frame";
+import { PasswordRules, passwordIssue } from "@/components/ui/password-rules";
 
-const PASSWORD_RULES = [
-  { label: "8 or more characters", test: (value: string) => value.length >= 8 && value.length <= 128 },
-  { label: "One lowercase letter", test: (value: string) => /[a-z]/.test(value) },
-  { label: "One uppercase letter", test: (value: string) => /[A-Z]/.test(value) },
-  { label: "One number", test: (value: string) => /[0-9]/.test(value) },
-  { label: "One symbol, such as ! or @", test: (value: string) => /[^A-Za-z0-9]/.test(value) },
-] as const;
-
-function passwordIssue(password: string) {
-  return PASSWORD_RULES.find((rule) => !rule.test(password))?.label ?? null;
-}
 
 export function VerifyEmailForm() {
   const router = useRouter();
@@ -82,16 +72,7 @@ export function VerifyEmailForm() {
                 {show ? <EyeOff size={17} /> : <Eye size={17} />}
               </button>
             </div>
-            <ul className="mt-3 space-y-1 text-xs" aria-label="Password format">
-              {PASSWORD_RULES.map((rule) => {
-                const ok = rule.test(password);
-                return (
-                  <li key={rule.label} className={ok ? "text-[#0f766e]" : "text-muted-foreground"}>
-                    {ok ? "✓" : "•"} {rule.label}
-                  </li>
-                );
-              })}
-            </ul>
+            <PasswordRules password={password} className="mt-3" />
           </div>
           <div>
             <label htmlFor="verify-confirm" className="mb-2 block text-sm text-muted-foreground">Confirm password</label>

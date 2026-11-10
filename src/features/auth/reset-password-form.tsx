@@ -1,5 +1,6 @@
 "use client";
 
+import { PasswordRules, passwordIssue } from "@/components/ui/password-rules";
 import { resetPassword, sessionQuery } from "@/api/auth/auth.api";
 import { ApiError, setToken } from "@/api/client";
 import { AUTH_BTN, AUTH_FIELD, AuthFrame } from "./auth-frame";
@@ -18,6 +19,8 @@ export function ResetPasswordForm() {
   const mutation = useMutation({
     mutationFn: () => {
       if (password !== confirm) throw new ApiError("New passwords do not match", 400);
+      const issue = passwordIssue(password);
+      if (issue) throw new ApiError(`Password needs: ${issue.toLowerCase()}`, 400);
       return resetPassword(token, password);
     },
     onSuccess: async (result) => {
@@ -62,6 +65,7 @@ export function ResetPasswordForm() {
               onChange={(event) => setPassword(event.target.value)}
               required
             />
+            <PasswordRules password={password} className="mt-3" />
           </div>
           <div>
             <label htmlFor="confirm-password" className="mb-2 block text-sm text-muted-foreground">Confirm password</label>
