@@ -17,7 +17,12 @@ import {
   rescheduleAppointment,
   type AppointmentItem,
 } from "@/api/appointments/appointments.api";
-import { patientDetailQuery, revealPatient, type PatientVisit } from "@/api/patients/patients.api";
+import {
+  patientDetailQuery,
+  revealPatient,
+  type PatientByPhone,
+  type PatientVisit,
+} from "@/api/patients/patients.api";
 import { useRevealedPhone } from "@/api/patients/phone";
 import { Page, Panel } from "@/components/shell/page";
 import { Button } from "@/components/ui/button";
@@ -25,6 +30,12 @@ import { ListToolbar } from "@/components/ui/list-toolbar";
 import { Modal } from "@/components/ui/modal";
 import { PaginationBar } from "@/components/ui/pagination-bar";
 import { Skeleton } from "@/components/ui/skeleton";
+import { PhonePatientLookup, prefillFromPatient } from "@/features/patients/phone-patient-lookup";
+import {
+  findOpenVisitDuplicate,
+  hasHouseholdVisits,
+  typedNameMatchesPatient,
+} from "@/features/patients/patient-match";
 import { useClinicToday } from "@/lib/clinic-clock";
 import { addDays, formatDateLabel, formatTimeFromMinutes, getClinicToday } from "@/lib/dates";
 import { cn } from "@/lib/utils";
@@ -1152,6 +1163,9 @@ function BookAppointmentModal({
   const [age, setAge] = useState("");
   const [phone, setPhone] = useState("");
   const [guardianName, setGuardianName] = useState("");
+  const [selectedPatient, setSelectedPatient] = useState<PatientByPhone | null>(null);
+  const selectedPatientId = selectedPatient?.id ?? null;
+  const [forceNewPatient, setForceNewPatient] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const wasOpenRef = useRef(false);
 
@@ -1177,6 +1191,7 @@ function BookAppointmentModal({
     setAge("");
     setPhone("");
     setGuardianName("");
+    setSelectedPatient(null);
     setError(null);
   }, [open, initialDoctorId, initialDate, doctors, today]);
 
@@ -1237,6 +1252,19 @@ function BookAppointmentModal({
     return null;
   }, [startTime, endTime, startMin, endMin, dayAppointments.data]);
 
+  // Same person already holding an open visit with this doctor on this date (matched by id when selected).
+  const duplicateVisit = useMemo(() => {
+    const open = (dayAppointments.data ?? [])
+      .filter((appt) => appt.status === "booked" || appt.status === "arrived" || appt.status === "in_consultation")
+      .map((appt) => ({ ...appt, phoneMasked: appt.patientPhoneMasked ?? null }));
+    return findOpenVisitDuplicate(open, {
+      selectedPatientId,
+      cleanPhone: phone.replace(/\D/g, ""),
+      firstName,
+      lastName,
+    });
+  }, [dayAppointments.data, selectedPatientId, phone, firstName, lastName]);
+
   const mutation = useMutation({
     mutationFn: async () => {
       setError(null);
@@ -1260,6 +1288,8 @@ function BookAppointmentModal({
 
       const res = await bookAppointment({
         doctorId: selectedDoctorId,
+        patientId: selectedPatientId,
+        forceNewPatient: !selectedPatientId && forceNewPatient ? true : undefined,
         visitDate,
         timeSlot: finalTimeSlot,
         firstName: firstName.trim(),
@@ -1281,6 +1311,58 @@ function BookAppointmentModal({
       setError(err?.message || "Failed to book appointment. Check slot availability.");
     },
   });
+
+  function handlePhoneChange(value: string) {
+    const next = value.replace(/\D/g, "");
+    setPhone(next);
+    // A different number means a different family — drop any person picked from the old one.
+    if (selectedPatient && next !== phone) {
+      setSelectedPatient(null);
+      setForceNewPatient(false);
+      setAge("");
+      setGuardianName("");
+      setGender("male");
+    }
+  }
+
+  /** Editing the name away from the selected patient means someone else — clear the selection, keep what was typed. */
+  function handleNameChange(field: "first" | "last", value: string) {
+    const nextFirst = field === "first" ? value : firstName;
+    const nextLast = field === "last" ? value : lastName;
+    if (field === "first") setFirstName(value);
+    else setLastName(value);
+    if (selectedPatient && !typedNameMatchesPatient(nextFirst, nextLast, selectedPatient)) {
+      setSelectedPatient(null);
+      setForceNewPatient(false);
+      setAge("");
+      setGuardianName("");
+      setGender("male");
+    }
+  }
+
+  function handleLookupSelect(patient: PatientByPhone | null, opts?: { clearForm?: boolean }) {
+    setError(null);
+    if (!patient) {
+      if (opts?.clearForm !== false && selectedPatient) {
+        setFirstName("");
+        setLastName("");
+        setGender("male");
+        setAge("");
+        setGuardianName("");
+      }
+      setForceNewPatient(opts?.clearForm !== false);
+      setSelectedPatient(null);
+      return;
+    }
+    const fields = prefillFromPatient(patient);
+    setForceNewPatient(false);
+    setSelectedPatient(patient);
+    setFirstName(fields.firstName);
+    setLastName(fields.lastName);
+    setGender(fields.gender);
+    setAge(fields.age);
+    setGuardianName(fields.guardianName);
+  }
 
   const canSubmit =
     !mutation.isPending &&
@@ -1526,6 +1608,17 @@ function BookAppointmentModal({
           )}
         </section>
 
+        {duplicateVisit ? (
+          <div className="flex items-start gap-2 rounded-xl border border-warning/30 bg-warning/10 p-3 text-xs text-warning">
+            <AlertCircle className="mt-0.5 size-4 shrink-0 text-warning" />
+            <span>
+              <span className="font-semibold">{duplicateVisit.patientName}</span> already has an open visit with this
+              doctor on this date (Token #{duplicateVisit.tokenNo}). Booking again will be rejected — finish or cancel
+              it first.
+            </span>
+          </div>
+        ) : null}
+
         <section className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <p className="sm:col-span-2 text-xs font-semibold text-foreground">Patient details</p>
 
@@ -1537,7 +1630,7 @@ function BookAppointmentModal({
               className="field h-10 text-xs"
               placeholder="e.g. Ramesh"
               value={firstName}
-              onChange={(e) => setFirstName(e.target.value)}
+              onChange={(e) => handleNameChange("first", e.target.value)}
             />
           </label>
           <label className="label">
@@ -1547,7 +1640,7 @@ function BookAppointmentModal({
               className="field h-10 text-xs"
               placeholder="e.g. Patel"
               value={lastName}
-              onChange={(e) => setLastName(e.target.value)}
+              onChange={(e) => handleNameChange("last", e.target.value)}
             />
           </label>
 
@@ -1604,11 +1697,22 @@ function BookAppointmentModal({
                 maxLength={10}
                 className="field h-10 pl-11 font-mono text-xs"
                 placeholder={"9876543210"}
+                inputMode="numeric"
                 value={phone}
-                onChange={(e) => setPhone(e.target.value.replace(/\D/g, ""))}
+                onChange={(e) => handlePhoneChange(e.target.value)}
               />
             </div>
           </label>
+
+          <PhonePatientLookup
+            className="sm:col-span-2"
+            phone={phone}
+            phoneCountryCode={phoneCountryCode}
+            selectedPatientId={selectedPatientId}
+            onSelect={handleLookupSelect}
+            disabled={mutation.isPending}
+            autoSelectSingle={!firstName.trim() && !lastName.trim()}
+          />
 
           <label className="label">
             Guardian (optional)
@@ -1650,6 +1754,7 @@ function AppointmentHistoryModal({
 }) {
   const detail = useQuery(patientDetailQuery(appointment.patientId));
   const visits = detail.data?.visits ?? [];
+  const mixedPeople = hasHouseholdVisits(visits, appointment.patientId);
 
   return (
     <Modal
@@ -1666,6 +1771,11 @@ function AppointmentHistoryModal({
             {appointment.patientPhoneMasked} · same mobile number, including older bookings
           </p>
         </div>
+        {mixedPeople ? (
+          <p className="rounded-xl border border-amber-200/80 bg-amber-50 px-3 py-2 text-[11px] font-medium text-amber-900 dark:border-amber-900/40 dark:bg-amber-950/40 dark:text-amber-100">
+            Shared mobile — other people on this number are labelled by name below.
+          </p>
+        ) : null}
         {detail.isPending ? (
           <Skeleton className="h-24 rounded-2xl" />
         ) : visits.length === 0 ? (
@@ -1688,6 +1798,14 @@ function AppointmentHistoryModal({
                   <tr key={`${visit.visitDate}-${visit.tokenNo}-${index}`}>
                     <td className="px-3 py-2.5 font-mono text-muted-foreground">
                       <div>{visit.visitDate}</div>
+                      {mixedPeople &&
+                      visit.patientName &&
+                      (visit.patientId ?? appointment.patientId) !== appointment.patientId ? (
+                        <p className="mt-0.5 font-sans text-[11px] font-semibold text-foreground">
+                          {visit.patientName}
+                          <span className="ml-1 font-medium text-muted-foreground">(same number)</span>
+                        </p>
+                      ) : null}
                       {visitLogLine(visit) ? (
                         <p className="mt-0.5 max-w-[240px] font-sans text-[10px] font-medium normal-case tracking-normal">
                           {visitLogLine(visit)}
@@ -1773,6 +1891,7 @@ function RescheduleAppointmentModal({
           (nameParts.length > 1 ? nameParts.slice(1).join(" ") : "");
         await bookAppointment({
           doctorId: appointment.doctorId,
+          patientId: appointment.patientId,
           visitDate: newDate,
           firstName,
           lastName,

@@ -66,6 +66,10 @@ export function doctorAvailableDaysQuery(doctorId: string) {
 
 export function bookAppointment(data: {
   doctorId: string;
+  /** Existing patient on this phone (family / sibling). */
+  patientId?: string | null;
+  /** Desk chose "New person" — skip fuzzy name merge. */
+  forceNewPatient?: boolean;
   visitDate: string;
   name?: string;
   firstName?: string;

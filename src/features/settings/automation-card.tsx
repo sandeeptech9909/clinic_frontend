@@ -21,7 +21,7 @@ const GROUPS: Array<{ title: string; note?: string; items: Switch[] }> = [
   {
     title: "Booking",
     items: [
-      { key: "bookingConfirmation", template: "booking_confirmation", title: "Booking confirmed", detail: "Token number and date, right after a booking." },
+      { key: "bookingConfirmation", template: "booking_confirmation_v2", title: "Booking confirmed", detail: "Queue number and date, right after a booking." },
       { key: "bookingCancelled", template: "booking_cancelled", title: "Cancelled by clinic", detail: "When the desk cancels a booking. Patients can reply REBOOK." },
       { key: "leaveNotice", template: "leave_notice", title: "Doctor on leave", detail: "Booked patients are asked to pick another day." },
     ],
@@ -29,12 +29,12 @@ const GROUPS: Array<{ title: string; note?: string; items: Switch[] }> = [
   {
     title: "Visit day",
     items: [
-      { key: "reminderEvening", template: "reminder_evening", title: "Evening reminder", detail: "6 pm the day before the visit." },
-      { key: "reminderMorning", template: "reminder_morning", title: "Morning reminder", detail: "About an hour before the doctor's first shift, with the live queue link." },
+      { key: "reminderEvening", template: "reminder_evening_v2", title: "Evening reminder", detail: "6 pm the day before the visit." },
+      { key: "reminderMorning", template: "reminder_morning_v2", title: "Morning reminder", detail: "About an hour before the doctor's first shift, with the live queue link." },
       { key: "turnAlert", template: "turn_alert", title: "Turn alert", detail: "When only a few patients are ahead. Set how many in Clinic profile." },
       { key: "yourTurn", template: "your_turn", title: "It's your turn", detail: "When the patient is called into the room." },
-      { key: "delayNotice", template: "delay_notice", title: "Running late", detail: "When the desk marks the doctor late." },
-      { key: "chamberHandoff", template: "chamber_handoff", title: "Referred to another doctor", detail: "New doctor and priority token after a handoff." },
+      { key: "delayNotice", template: "delay_notice_v2", title: "Running late", detail: "When the desk marks the doctor late." },
+      { key: "chamberHandoff", template: "chamber_handoff_v2", title: "Referred to another doctor", detail: "New doctor and queue number after a handoff." },
     ],
   },
   {

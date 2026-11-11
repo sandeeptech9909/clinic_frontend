@@ -15,6 +15,9 @@ import {
 } from "@/api/queue/queue.api";
 import { Button } from "@/components/ui/button";
 import { Modal } from "@/components/ui/modal";
+import type { PatientByPhone } from "@/api/patients/patients.api";
+import { PhonePatientLookup, prefillFromPatient } from "@/features/patients/phone-patient-lookup";
+import { findOpenVisitDuplicate, typedNameMatchesPatient } from "@/features/patients/patient-match";
 import { allowedDeskModes } from "@/lib/desk-payment";
 import { getClinicToday } from "@/lib/dates";
 import { UpiQrCode } from "@/components/queue/upi-qr-code";
@@ -82,6 +85,10 @@ export function WalkInModal({
   const [phone, setPhone] = useState("");
   const [age, setAge] = useState("");
   const [guardianName, setGuardianName] = useState("");
+  const [selectedPatient, setSelectedPatient] = useState<PatientByPhone | null>(null);
+  const selectedPatientId = selectedPatient?.id ?? null;
+  /** Desk explicitly chose "New person on this number" — skip fuzzy merge on the server. */
+  const [forceNewPatient, setForceNewPatient] = useState(false);
   const [consent, setConsent] = useState(true);
   const [priority, setPriority] = useState<ApptPriority>("normal");
   const [consultationFee, setConsultationFee] = useState(defaultFee);
@@ -113,6 +120,8 @@ export function WalkInModal({
     setPhone("");
     setAge("");
     setGuardianName("");
+    setSelectedPatient(null);
+    setForceNewPatient(false);
     setConsent(true);
     setPriority("normal");
     setConsultationFee(defaultFee);
@@ -174,13 +183,19 @@ export function WalkInModal({
     return Math.max(0, ...allTokens) + 1;
   }, [todayQueue.data, nowServing, waitingPatients]);
 
-  // Duplicate Check: Check if phone already in active queue today for this doctor
+  // Duplicate check: is this person already in today's line for the selected doctor?
+  // A selected patient matches by id (family members share a number); otherwise number + name.
   const cleanPhone = phone.replace(/\D/g, "");
-  const duplicateWaiting = useMemo(() => {
-    if (cleanPhone.length < 8) return null;
-    const lastFour = cleanPhone.slice(-4);
-    return waitingPatients.find((c) => c.phoneMasked && c.phoneMasked.includes(lastFour));
-  }, [waitingPatients, cleanPhone]);
+  const duplicateWaiting = useMemo(
+    () =>
+      findOpenVisitDuplicate(nowServing ? [nowServing, ...waitingPatients] : waitingPatients, {
+        selectedPatientId,
+        cleanPhone,
+        firstName,
+        lastName,
+      }),
+    [nowServing, waitingPatients, selectedPatientId, cleanPhone, firstName, lastName],
+  );
 
   const mutation = useMutation({
     mutationFn: () => {
@@ -202,6 +217,8 @@ export function WalkInModal({
       const fee = Number(consultationFee);
       return addWalkIn({
         doctorId: selectedDoctorId,
+        patientId: selectedPatientId,
+        forceNewPatient: !selectedPatientId && forceNewPatient ? true : undefined,
         firstName: firstName.trim(),
         lastName: lastName.trim(),
         name: fullName,
@@ -264,6 +281,8 @@ export function WalkInModal({
       setPhone("");
       setAge("");
       setGuardianName("");
+      setSelectedPatient(null);
+      setForceNewPatient(false);
       setConsent(true);
       setPriority("normal");
       setConsultationFee(defaultFee);
@@ -308,6 +327,59 @@ export function WalkInModal({
       : null;
   const canIssue =
     Boolean(selectedDoctorId) && activeDoctors.length > 0 && (!digitalCollect || paymentConfirmed);
+
+  function handlePhoneChange(value: string) {
+    const next = value.replace(/\D/g, "");
+    setPhone(next);
+    // A different number means a different family — drop any person picked from the old one.
+    if (selectedPatient && next !== phone) {
+      setSelectedPatient(null);
+      setForceNewPatient(false);
+      setAge("");
+      setGuardianName("");
+      setGender("male");
+    }
+  }
+
+  /** Editing the name away from the selected patient means someone else — clear the selection, keep what was typed. */
+  function handleNameChange(field: "first" | "last", value: string) {
+    const nextFirst = field === "first" ? value : firstName;
+    const nextLast = field === "last" ? value : lastName;
+    if (field === "first") setFirstName(value);
+    else setLastName(value);
+    if (selectedPatient && !typedNameMatchesPatient(nextFirst, nextLast, selectedPatient)) {
+      setSelectedPatient(null);
+      setForceNewPatient(false);
+      setAge("");
+      setGuardianName("");
+      setGender("male");
+    }
+  }
+
+  function handleLookupSelect(patient: PatientByPhone | null, opts?: { clearForm?: boolean }) {
+    setError("");
+    if (!patient) {
+      // Explicit "New person" clears sibling details; a stale id drop keeps what was typed.
+      if (opts?.clearForm !== false && selectedPatient) {
+        setFirstName("");
+        setLastName("");
+        setGender("male");
+        setAge("");
+        setGuardianName("");
+      }
+      setForceNewPatient(opts?.clearForm !== false);
+      setSelectedPatient(null);
+      return;
+    }
+    const fields = prefillFromPatient(patient);
+    setForceNewPatient(false);
+    setSelectedPatient(patient);
+    setFirstName(fields.firstName);
+    setLastName(fields.lastName);
+    setGender(fields.gender);
+    setAge(fields.age);
+    setGuardianName(fields.guardianName);
+  }
 
   function selectPaymentMode(mode: PaymentMode) {
     if (!deskModes.includes(mode)) {
@@ -477,8 +549,11 @@ export function WalkInModal({
           <div className="flex items-start gap-2 rounded-xl border border-warning/30 bg-warning/10 p-3 text-xs text-warning">
             <AlertCircle className="mt-0.5 size-4 shrink-0 text-warning" />
             <span>
-              Phone ending {cleanPhone.slice(-4)} is already waiting as Token #{duplicateWaiting.tokenNo} (
-              {duplicateWaiting.patientName}).
+              <span className="font-semibold">{duplicateWaiting.patientName}</span>{" "}
+              {duplicateWaiting.status === "in_consultation"
+                ? `is with the doctor now (Token #${duplicateWaiting.tokenNo}).`
+                : `is already waiting today as Token #${duplicateWaiting.tokenNo}.`}{" "}
+              Issuing another token for this patient will be rejected — finish or cancel that visit first.
             </span>
           </div>
         ) : null}
@@ -492,7 +567,7 @@ export function WalkInModal({
               className="field h-10 text-xs"
               placeholder="e.g. Rahul"
               value={firstName}
-              onChange={(event) => setFirstName(event.target.value)}
+              onChange={(event) => handleNameChange("first", event.target.value)}
               required
             />
           </label>
@@ -503,7 +578,7 @@ export function WalkInModal({
               className="field h-10 text-xs"
               placeholder="e.g. Sharma"
               value={lastName}
-              onChange={(event) => setLastName(event.target.value)}
+              onChange={(event) => handleNameChange("last", event.target.value)}
             />
           </label>
 
@@ -560,7 +635,8 @@ export function WalkInModal({
                 placeholder={"9876543210"}
                 maxLength={10}
                 value={phone}
-                onChange={(event) => setPhone(event.target.value.replace(/\D/g, ""))}
+                inputMode="numeric"
+                onChange={(event) => handlePhoneChange(event.target.value)}
                 required
               />
             </div>
@@ -575,6 +651,16 @@ export function WalkInModal({
             />
             <span className="min-w-0 truncate font-semibold text-foreground">Send WhatsApp ticket</span>
           </label>
+
+          <PhonePatientLookup
+            className="sm:col-span-2"
+            phone={phone}
+            phoneCountryCode={phoneCountryCode}
+            selectedPatientId={selectedPatientId}
+            onSelect={handleLookupSelect}
+            disabled={mutation.isPending}
+            autoSelectSingle={!firstName.trim() && !lastName.trim()}
+          />
 
           {age && Number(age) < 18 ? (
             <label className="label sm:col-span-2">

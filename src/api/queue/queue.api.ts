@@ -143,6 +143,10 @@ export function rescheduleAppointment(appointmentId: string, visitDate: string) 
 
 export function addWalkIn(body: {
   doctorId: string;
+  /** Existing patient on this phone (family / sibling). Omit to match or create by phone + name. */
+  patientId?: string | null;
+  /** Desk chose "New person" — skip fuzzy name merge. */
+  forceNewPatient?: boolean;
   name?: string;
   firstName?: string;
   lastName?: string;

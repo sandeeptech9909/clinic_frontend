@@ -11,12 +11,19 @@ import {
   patientsQuery,
   revealPatient,
   type Patient,
+  type PatientByPhone,
   type PatientVisit,
   setPatientRecall,
 } from "@/api/patients/patients.api";
 import { useRevealedPhone } from "@/api/patients/phone";
-import { addWalkIn } from "@/api/queue/queue.api";
+import { addWalkIn, queueQuery } from "@/api/queue/queue.api";
+import {
+  findOpenVisitDuplicate,
+  hasHouseholdVisits,
+  typedNameMatchesPatient,
+} from "@/features/patients/patient-match";
 import { getClinicToday } from "@/lib/dates";
+import { PhonePatientLookup, prefillFromPatient } from "@/features/patients/phone-patient-lookup";
 import { Page, Panel } from "@/components/shell/page";
 import { Button } from "@/components/ui/button";
 import { ListToolbar } from "@/components/ui/list-toolbar";
@@ -24,8 +31,9 @@ import { Modal } from "@/components/ui/modal";
 import { PaginationBar } from "@/components/ui/pagination-bar";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
+  AlertCircle,
   CheckCircle2,
   Clock,
   Download,
@@ -58,7 +66,15 @@ export function PatientsScreen() {
   const [sortOption, setSortOption] = useState<SortOption>("default");
 
   // Query server for patients
-  const patients = useQuery(patientsQuery(submitted));
+  const patients = useQuery({ ...patientsQuery(submitted), placeholderData: keepPreviousData });
+
+  // Search as you type: the server query follows the input after a short pause (Enter still searches now).
+  useEffect(() => {
+    const next = query.trim();
+    if (next === submitted) return;
+    const timer = window.setTimeout(() => setSubmitted(next), 350);
+    return () => window.clearTimeout(timer);
+  }, [query, submitted]);
   const rows = useMemo(() => patients.data ?? [], [patients.data]);
   const isOwner = session.data?.role === "owner";
 
@@ -98,7 +114,7 @@ export function PatientsScreen() {
     let result = [...rows];
 
     // Local instant query filter (if typing before submit)
-    if (query.trim() && query !== submitted) {
+    if (query.trim() && query.trim() !== submitted) {
       const q = query.trim().toLowerCase();
       result = result.filter(
         (p) =>
@@ -203,7 +219,7 @@ export function PatientsScreen() {
             setQuery(value);
             if (!value) setSubmitted("");
           }}
-          onSubmit={() => setSubmitted(query)}
+          onSubmit={() => setSubmitted(query.trim())}
           placeholder="Search by name or phone"
           filterTitle="Filter patients"
           activeCount={(genderFilter !== "all" ? 1 : 0) + (sortOption !== "default" ? 1 : 0)}
@@ -363,12 +379,18 @@ export function PatientsScreen() {
       <AddPatientModal
         open={isAddModalOpen}
         onClose={() => setIsAddModalOpen(false)}
-        onSuccess={(name, issuedTokenNo) => {
+        onSuccess={(name, issuedTokenNo, existing) => {
           setIsAddModalOpen(false);
           queryClient.invalidateQueries({ queryKey: ["patients"] });
           void invalidateDeskQueries(queryClient);
           if (issuedTokenNo) {
-            showToast(`Patient registered! Token #${issuedTokenNo} issued for today.`);
+            showToast(
+              existing
+                ? `"${name}" is already registered. Token #${issuedTokenNo} issued for today.`
+                : `Patient registered! Token #${issuedTokenNo} issued for today.`,
+            );
+          } else if (existing) {
+            showToast(`"${name}" is already registered on this number. No duplicate was created.`);
           } else {
             showToast(`Patient "${name}" registered successfully.`);
           }
@@ -641,7 +663,7 @@ function AddPatientModal({
 }: {
   open: boolean;
   onClose: () => void;
-  onSuccess: (name: string, issuedTokenNo?: number) => void;
+  onSuccess: (name: string, issuedTokenNo?: number, existing?: boolean) => void;
   doctors: Doctor[];
 }) {
   const session = useQuery(sessionQuery);
@@ -655,6 +677,8 @@ function AddPatientModal({
   const [age, setAge] = useState("");
   const [phone, setPhone] = useState("");
   const [guardianName, setGuardianName] = useState("");
+  const [selectedPatient, setSelectedPatient] = useState<PatientByPhone | null>(null);
+  const [forceNewPatient, setForceNewPatient] = useState(false);
   const [alsoIssueToken, setAlsoIssueToken] = useState(false);
   const [selectedDoctorId, setSelectedDoctorId] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -672,6 +696,23 @@ function AddPatientModal({
     }
   }, [open, activeDoctors, selectedDoctorId]);
 
+  // Only look at today's line when a token is going to be issued.
+  const todayQueue = useQuery({
+    ...queueQuery(selectedDoctorId, today),
+    enabled: open && alsoIssueToken && Boolean(selectedDoctorId),
+    refetchInterval: false,
+  });
+  const duplicateWaiting = useMemo(() => {
+    if (!alsoIssueToken || !todayQueue.data) return null;
+    const { nowServing, waiting } = todayQueue.data;
+    return findOpenVisitDuplicate(nowServing ? [nowServing, ...waiting] : waiting, {
+      selectedPatientId: selectedPatient?.id ?? null,
+      cleanPhone: phone.replace(/\D/g, ""),
+      firstName,
+      lastName,
+    });
+  }, [alsoIssueToken, todayQueue.data, selectedPatient, phone, firstName, lastName]);
+
   const mutation = useMutation({
     mutationFn: async () => {
       setError(null);
@@ -683,19 +724,26 @@ function AddPatientModal({
         throw new Error("First name is required");
       }
 
+      // createPatient reuses exact/likely matches (no duplicate) and can fill a missing guardian.
+      // When the desk picked a person, pass patientId so a fuzzy sibling match cannot steal the id.
       const patientResult = await createPatient({
-        firstName: firstName.trim(),
-        lastName: lastName.trim(),
+        firstName: firstName.trim() || selectedPatient?.firstName || selectedPatient?.name || "",
+        lastName: lastName.trim() || selectedPatient?.lastName || "",
         gender,
-        age: age ? Number.parseInt(age, 10) : null,
+        age: age ? Number.parseInt(age, 10) : selectedPatient?.age ?? null,
         phone: cleanPhone,
-        guardianName: guardianName.trim() || null,
+        patientId: selectedPatient?.id ?? null,
+        forceNewPatient: !selectedPatient && forceNewPatient ? true : undefined,
+        guardianName: guardianName.trim() || selectedPatient?.guardianName || null,
       });
+      const resolvedPatientId = patientResult.id;
 
       let tokenNo: number | undefined;
       if (alsoIssueToken && selectedDoctorId) {
         const walkInRes = await addWalkIn({
           doctorId: selectedDoctorId,
+          patientId: resolvedPatientId,
+          forceNewPatient: undefined,
           firstName: firstName.trim(),
           lastName: lastName.trim(),
           gender,
@@ -707,22 +755,76 @@ function AddPatientModal({
         tokenNo = walkInRes.tokenNo;
       }
 
-      return { name: patientResult.name, tokenNo };
+      return { name: patientResult.name, tokenNo, existing: Boolean(patientResult.existing) };
     },
     onSuccess: (res) => {
       // Reset form
       setFirstName("");
       setLastName("");
+      setGender("male");
       setAge("");
       setPhone("");
       setGuardianName("");
+      setSelectedPatient(null);
+      setForceNewPatient(false);
       setAlsoIssueToken(false);
-      onSuccess(res.name, res.tokenNo);
+      onSuccess(res.name, res.tokenNo, res.existing);
     },
     onError: (err: any) => {
       setError(err?.message || "Failed to register patient. Please check the inputs.");
     },
   });
+
+  function handlePhoneChange(value: string) {
+    const next = value.replace(/\D/g, "");
+    setPhone(next);
+    if (selectedPatient && next !== phone) {
+      setSelectedPatient(null);
+      setForceNewPatient(false);
+      setAge("");
+      setGuardianName("");
+      setGender("male");
+    }
+  }
+
+  /** Editing the name away from the selected patient means someone else — clear the selection, keep what was typed. */
+  function handleNameChange(field: "first" | "last", value: string) {
+    const nextFirst = field === "first" ? value : firstName;
+    const nextLast = field === "last" ? value : lastName;
+    if (field === "first") setFirstName(value);
+    else setLastName(value);
+    if (selectedPatient && !typedNameMatchesPatient(nextFirst, nextLast, selectedPatient)) {
+      setSelectedPatient(null);
+      setForceNewPatient(false);
+      setAge("");
+      setGuardianName("");
+      setGender("male");
+    }
+  }
+
+  function handleLookupSelect(patient: PatientByPhone | null, opts?: { clearForm?: boolean }) {
+    setError(null);
+    if (!patient) {
+      if (opts?.clearForm !== false && selectedPatient) {
+        setFirstName("");
+        setLastName("");
+        setGender("male");
+        setAge("");
+        setGuardianName("");
+      }
+      setForceNewPatient(opts?.clearForm !== false);
+      setSelectedPatient(null);
+      return;
+    }
+    const fields = prefillFromPatient(patient);
+    setForceNewPatient(false);
+    setSelectedPatient(patient);
+    setFirstName(fields.firstName);
+    setLastName(fields.lastName);
+    setGender(fields.gender);
+    setAge(fields.age);
+    setGuardianName(fields.guardianName);
+  }
 
   return (
     <Modal
@@ -756,7 +858,7 @@ function AddPatientModal({
               className="field h-10 text-sm"
               placeholder="e.g. Rahul"
               aria-label="First name" value={firstName}
-              onChange={(e) => setFirstName(e.target.value)}
+              onChange={(e) => handleNameChange("first", e.target.value)}
             />
           </div>
           <div>
@@ -766,7 +868,7 @@ function AddPatientModal({
               className="field h-10 text-sm"
               placeholder="e.g. Sharma"
               aria-label="Last name" value={lastName}
-              onChange={(e) => setLastName(e.target.value)}
+              onChange={(e) => handleNameChange("last", e.target.value)}
             />
           </div>
         </div>
@@ -846,8 +948,9 @@ function AddPatientModal({
                 maxLength={10}
                 className="field pl-12 h-10 text-sm font-mono"
                 placeholder={"9876543210"}
+                inputMode="numeric"
                 aria-label="Mobile phone" value={phone}
-                onChange={(e) => setPhone(e.target.value.replace(/\D/g, ""))}
+                onChange={(e) => handlePhoneChange(e.target.value)}
               />
             </div>
           </div>
@@ -863,6 +966,41 @@ function AddPatientModal({
             />
           </div>
         </div>
+
+        <PhonePatientLookup
+          phone={phone}
+          phoneCountryCode={phoneCountryCode}
+          selectedPatientId={selectedPatient?.id ?? null}
+          onSelect={handleLookupSelect}
+          disabled={mutation.isPending}
+          autoSelectSingle={!firstName.trim() && !lastName.trim()}
+        />
+
+        {selectedPatient ? (
+          <div className="flex items-start gap-2 rounded-xl border border-primary/25 bg-primary/10 p-3 text-xs text-primary">
+            <CheckCircle2 className="mt-0.5 size-4 shrink-0" />
+            <p>
+              <span className="font-semibold">Existing patient: {selectedPatient.name}.</span>{" "}
+              <span className="text-primary/80">
+                No new record will be created
+                {alsoIssueToken ? "; the token goes to this patient." : ". Tick the token option to queue them today."}
+              </span>
+            </p>
+          </div>
+        ) : null}
+
+        {duplicateWaiting ? (
+          <div className="flex items-start gap-2 rounded-xl border border-warning/30 bg-warning/10 p-3 text-xs text-warning">
+            <AlertCircle className="mt-0.5 size-4 shrink-0 text-warning" />
+            <span>
+              <span className="font-semibold">{duplicateWaiting.patientName}</span>{" "}
+              {duplicateWaiting.status === "in_consultation"
+                ? `is with the doctor now (Token #${duplicateWaiting.tokenNo}).`
+                : `is already waiting today as Token #${duplicateWaiting.tokenNo}.`}{" "}
+              Issuing another token will be rejected — finish or cancel that visit first.
+            </span>
+          </div>
+        ) : null}
 
         {/* Immediate Token Issuance Option */}
         <div className="rounded-2xl border border-primary/20 bg-primary/5 p-3.5 flex flex-col gap-2.5">
@@ -918,7 +1056,13 @@ function AddPatientModal({
             className="h-10 px-5 text-xs font-semibold bg-primary text-primary-foreground hover:bg-primary/90 shadow-sm"
           >
             {mutation.isPending
-              ? "Registering…"
+              ? selectedPatient
+                ? "Saving…"
+                : "Registering…"
+              : selectedPatient
+              ? alsoIssueToken
+                ? "Use Patient & Generate Token"
+                : "Use Existing Patient"
               : alsoIssueToken
               ? "Register & Generate Token"
               : "Register Patient"}
@@ -943,6 +1087,10 @@ function PatientHistoryModal({
 }) {
   const detail = useQuery(patientDetailQuery(patientId));
   const data = detail.data;
+  const mixedPeople = useMemo(() => {
+    if (!data) return false;
+    return hasHouseholdVisits(data.visits, data.id);
+  }, [data]);
   const queryClient = useQueryClient();
   const recall = useMutation({
     mutationFn: (months: 1 | 3 | 6 | 12 | null) => setPatientRecall(patientId ?? "", months),
@@ -983,6 +1131,7 @@ function PatientHistoryModal({
                   )}
                   {data.age && <span>· {data.age} yrs</span>}
                   <span>· {data.phoneMasked}</span>
+                  {data.guardianName ? <span>· Guardian: {data.guardianName}</span> : null}
                 </div>
               </div>
             </div>
@@ -1031,6 +1180,12 @@ function PatientHistoryModal({
               <span>Past Visits ({data.visits.length})</span>
             </h4>
 
+            {mixedPeople ? (
+              <p className="mb-2 rounded-xl border border-amber-200/80 bg-amber-50 px-3 py-2 text-[11px] font-medium text-amber-900 dark:border-amber-900/40 dark:bg-amber-950/40 dark:text-amber-100">
+                This mobile is shared. Visits for other people on the same number are labelled with their name.
+              </p>
+            ) : null}
+
             {data.visits.length === 0 ? (
               <div className="rounded-2xl border border-dashed border-border/80 p-8 text-center text-xs text-muted-foreground">
                 No previous visits recorded for this patient yet.
@@ -1053,6 +1208,12 @@ function PatientHistoryModal({
                         <td className="py-2.5 px-3 text-center font-mono font-bold text-muted-foreground">{i + 1}</td>
                         <td className="py-2.5 px-4 font-mono text-muted-foreground">
                           <div>{v.visitDate}</div>
+                          {mixedPeople && v.patientName && (v.patientId ?? data.id) !== data.id ? (
+                            <p className="mt-0.5 font-sans text-[11px] font-semibold text-foreground">
+                              {v.patientName}
+                              <span className="ml-1 font-medium text-muted-foreground">(same number)</span>
+                            </p>
+                          ) : null}
                           <VisitLogNote visit={v} />
                         </td>
                         <td className="py-2.5 px-4 font-medium text-foreground">{v.doctorName || "Doctor"}</td>
@@ -1148,6 +1309,7 @@ function IssueTokenModal({
 
       const res = await addWalkIn({
         doctorId: selectedDoctorId,
+        patientId: patient.id,
         firstName: patient.firstName || patient.name.split(" ")[0] || "Patient",
         lastName: patient.lastName || patient.name.split(" ").slice(1).join(" ") || "",
         gender: patient.gender,

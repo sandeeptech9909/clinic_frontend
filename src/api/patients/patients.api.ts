@@ -18,6 +18,8 @@ export const patientVisitSchema = z.object({
   status: z.string(),
   doctorName: z.string(),
   source: z.string().optional(),
+  patientId: z.string().optional(),
+  patientName: z.string().optional(),
   timeSlot: z.string().nullable().optional(),
   consultationFee: z.number().nullable().optional(),
   paymentStatus: z.string().nullable().optional(),
@@ -28,9 +30,22 @@ export const patientVisitSchema = z.object({
 });
 
 export const patientDetailSchema = patientSchema.extend({
+  guardianName: z.string().nullable().optional(),
   recallEveryMonths: z.number().nullable().optional(),
   nextRecallDate: z.string().nullable().optional(),
   visits: z.array(patientVisitSchema),
+});
+
+export const patientByPhoneSchema = patientSchema.extend({
+  guardianName: z.string().nullable().optional(),
+  visitCount: z.number().catch(0),
+  lastVisit: patientVisitSchema.nullable().optional().catch(null),
+});
+
+export const patientsByPhoneSchema = z.object({
+  matched: z.boolean(),
+  count: z.number(),
+  patients: z.array(patientByPhoneSchema),
 });
 
 const phoneSchema = z.object({ phone: z.string() });
@@ -39,11 +54,24 @@ const okSchema = z.object({ ok: z.literal(true) });
 export type Patient = z.infer<typeof patientSchema>;
 export type PatientDetail = z.infer<typeof patientDetailSchema>;
 export type PatientVisit = z.infer<typeof patientVisitSchema>;
+export type PatientByPhone = z.infer<typeof patientByPhoneSchema>;
+export type PatientsByPhone = z.infer<typeof patientsByPhoneSchema>;
 
 export function patientsQuery(query: string) {
   return queryOptions({
     queryKey: ["patients", query],
     queryFn: () => apiRequest({ url: "/patients", params: { q: query } }, z.array(patientSchema)),
+  });
+}
+
+/** Desk lookup: who is already registered on this mobile (siblings / family). */
+export function patientsByPhoneQuery(phone: string) {
+  const digits = phone.replace(/\D/g, "");
+  return queryOptions({
+    queryKey: ["patients", "by-phone", digits],
+    enabled: digits.length >= 10,
+    staleTime: 15_000,
+    queryFn: () => apiRequest({ url: "/patients/by-phone", params: { phone: digits } }, patientsByPhoneSchema),
   });
 }
 
@@ -61,12 +89,14 @@ export function createPatient(data: {
   name?: string;
   gender?: "male" | "female" | "other" | null;
   phone: string;
+  patientId?: string | null;
+  forceNewPatient?: boolean;
   age?: number | null;
   guardianName?: string | null;
 }) {
   return apiRequest(
     { method: "POST", url: "/patients", data },
-    z.object({ id: z.string(), name: z.string(), ok: z.literal(true) }),
+    z.object({ id: z.string(), name: z.string(), ok: z.literal(true), existing: z.boolean().optional() }),
   );
 }
 
