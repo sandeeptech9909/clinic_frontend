@@ -1,5 +1,8 @@
 import Link from "next/link";
 
+/** Keep `/_not-found` static under cacheComponents. */
+export const instant = false;
+
 export default function NotFound() {
   return (
     <div className="flex min-h-dvh flex-col items-center justify-center gap-3 px-6 text-center">
