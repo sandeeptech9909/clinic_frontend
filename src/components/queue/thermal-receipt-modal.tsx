@@ -10,6 +10,7 @@ import { landingUrl } from "@/lib/apps";
 type ThermalReceiptModalProps = {
   card: QueueCard | null;
   doctorName?: string;
+  doctorId?: string;
   clinicName?: string;
   clinicSlug?: string;
   currencySymbol?: string;
@@ -21,6 +22,7 @@ type ThermalReceiptModalProps = {
 export function ThermalReceiptModal({
   card,
   doctorName = "Doctor",
+  doctorId,
   clinicName = "City Clinic",
   clinicSlug = "clinic",
   currencySymbol = "₹",
@@ -61,7 +63,10 @@ export function ThermalReceiptModal({
     window.print();
   };
 
-  const trackUrl = `${landingUrl()}/q/${clinicSlug}?token=${card.tokenNo}`;
+  // Include doctorId so the live page opens the same lane as this token (WhatsApp links already do).
+  const trackUrl = doctorId
+    ? `${landingUrl()}/q/${clinicSlug}/${doctorId}?token=${card.tokenNo}`
+    : `${landingUrl()}/q/${clinicSlug}?token=${card.tokenNo}`;
 
   const qrImageUrl = `https://api.qrserver.com/v1/create-qr-code/?size=140x140&margin=0&data=${encodeURIComponent(trackUrl)}`;
 

@@ -14,20 +14,28 @@ export type PatientRowItem = QueueCard & {
     name: string;
     roomNumber?: string | null;
   };
-  stage: "serving" | "waiting" | "done";
+  stage: "serving" | "waiting" | "done" | "cancelled" | "no_show";
 };
+
+type StatusFilter = "all" | "serving" | "waiting" | "done" | "whatsapp" | "walkin";
 
 export function DashboardLiveTable({
   patients = [],
   doctors = [],
   onOpenDesk,
+  statusFilter: controlledFilter,
+  onStatusFilterChange,
 }: {
   patients: PatientRowItem[];
   doctors: Array<{ id: string; name: string }>;
   onOpenDesk: (doctorId: string, stage: PatientRowItem["stage"]) => void;
+  statusFilter?: StatusFilter;
+  onStatusFilterChange?: (next: StatusFilter) => void;
 }) {
   const [search, setSearch] = useState("");
-  const [statusFilter, setStatusFilter] = useState<"all" | "serving" | "waiting" | "done" | "whatsapp" | "walkin">("all");
+  const [uncontrolledFilter, setUncontrolledFilter] = useState<StatusFilter>("all");
+  const statusFilter = controlledFilter ?? uncontrolledFilter;
+  const setStatusFilter = onStatusFilterChange ?? setUncontrolledFilter;
   const [selectedDoctorId, setSelectedDoctorId] = useState<string>("all");
 
   const filteredPatients = useMemo(() => {
@@ -61,16 +69,19 @@ export function DashboardLiveTable({
     };
   }, [patients]);
 
-  const pills: Array<{ key: typeof statusFilter; label: string; count: number }> = [
+  const pills: Array<{ key: StatusFilter; label: string; count: number }> = [
     { key: "all", label: "All", count: counts.all },
     { key: "waiting", label: "Waiting", count: counts.waiting },
     { key: "serving", label: "In room", count: counts.serving },
-    { key: "done", label: "Done", count: counts.done },
+    { key: "done", label: "Checked", count: counts.done },
     { key: "whatsapp", label: "WhatsApp", count: counts.whatsapp },
   ];
 
   return (
-    <div className="flex flex-col overflow-hidden rounded-2xl border border-border/80 bg-card shadow-card">
+    <div
+      id="todays-patients"
+      className="flex scroll-mt-24 flex-col overflow-hidden rounded-2xl border border-border/80 bg-card shadow-card"
+    >
       <div className="flex flex-col gap-3 border-b border-border/70 p-4 sm:p-5">
         <div className="flex items-center justify-between gap-2">
           <div>
@@ -157,6 +168,8 @@ export function DashboardLiveTable({
               {filteredPatients.map((p) => {
                 const isServing = p.stage === "serving";
                 const isDone = p.stage === "done";
+                const isCancelled = p.stage === "cancelled";
+                const isNoShow = p.stage === "no_show";
                 return (
                   <tr
                     key={p.id}
@@ -228,7 +241,11 @@ export function DashboardLiveTable({
                       {isServing ? (
                         <StatusDot tone="ok" label="In Room" pulse />
                       ) : isDone ? (
-                        <StatusDot tone="neutral" label="Done" />
+                        <StatusDot tone="neutral" label="Checked" />
+                      ) : isCancelled ? (
+                        <StatusDot tone="neutral" label="Cancelled" />
+                      ) : isNoShow ? (
+                        <StatusDot tone="warn" label="No-show" />
                       ) : p.position === 0 ? (
                         <StatusDot tone="warn" label="Next Up" pulse />
                       ) : (

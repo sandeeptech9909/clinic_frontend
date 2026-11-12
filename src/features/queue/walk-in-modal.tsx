@@ -17,9 +17,16 @@ import { Button } from "@/components/ui/button";
 import { Modal } from "@/components/ui/modal";
 import type { PatientByPhone } from "@/api/patients/patients.api";
 import { PhonePatientLookup, prefillFromPatient } from "@/features/patients/phone-patient-lookup";
+import {
+  GUARDIAN_REQUIRED_MESSAGE,
+  isMinorAge,
+  needsGuardianName,
+  parseAgeYears,
+} from "@/features/patients/guardian";
 import { findOpenVisitDuplicate, typedNameMatchesPatient } from "@/features/patients/patient-match";
 import { allowedDeskModes } from "@/lib/desk-payment";
 import { getClinicToday } from "@/lib/dates";
+import { WhatsAppTicketStatus } from "@/features/settings/whatsapp-ticket-status";
 import { UpiQrCode } from "@/components/queue/upi-qr-code";
 import { buildUpiPayUrl, isValidUpiVpa, readDeskUpiVpa, writeDeskUpiVpa } from "@/lib/upi-pay";
 import { cn } from "@/lib/utils";
@@ -202,7 +209,16 @@ export function WalkInModal({
       const clean = phone.replace(/\D/g, "");
       const fullName = `${firstName.trim()} ${lastName.trim()}`.trim();
       if (!selectedDoctorId) throw new Error("Please select a doctor to register the walk-in patient");
-      
+      if (
+        needsGuardianName({
+          age,
+          guardianName,
+          onFileGuardianName: selectedPatient?.guardianName,
+        })
+      ) {
+        throw new Error(GUARDIAN_REQUIRED_MESSAGE);
+      }
+
       const vitalsData = showVitals && (bpSystolic || bpDiastolic || pulse || weightKg || tempF || spo2)
         ? {
             bpSystolic: bpSystolic ? Number(bpSystolic) : null,
@@ -224,7 +240,7 @@ export function WalkInModal({
         name: fullName,
         gender,
         phone: clean,
-        age: age ? Number.parseInt(age, 10) : null,
+        age: parseAgeYears(age),
         guardianName: guardianName.trim() || null,
         consent,
         priority,
@@ -652,6 +668,8 @@ export function WalkInModal({
             <span className="min-w-0 truncate font-semibold text-foreground">Send WhatsApp ticket</span>
           </label>
 
+          {consent ? <WhatsAppTicketStatus className="sm:col-span-2" /> : null}
+
           <PhonePatientLookup
             className="sm:col-span-2"
             phone={phone}
@@ -662,15 +680,16 @@ export function WalkInModal({
             autoSelectSingle={!firstName.trim() && !lastName.trim()}
           />
 
-          {age && Number(age) < 18 ? (
+          {isMinorAge(age) ? (
             <label className="label sm:col-span-2">
-              Parent or guardian (required under 18)
+              Parent or guardian (required under 18) *
               <input
                 className="field h-10 text-xs"
                 placeholder="Parent or guardian name"
                 value={guardianName}
                 onChange={(event) => setGuardianName(event.target.value)}
                 required
+                aria-required
               />
             </label>
           ) : null}

@@ -2,10 +2,16 @@
 
 import { sessionQuery } from "@/api/auth/auth.api";
 import { ApiError } from "@/api/client";
-import { creditsQuery, updateSettings, type ClinicAutomation } from "@/api/settings/settings.api";
+import {
+  clinicWhatsAppTemplatesQuery,
+  creditsQuery,
+  updateSettings,
+  type ClinicAutomation,
+} from "@/api/settings/settings.api";
 import { cn } from "@/lib/utils";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Lock, MessageCircle } from "lucide-react";
+import { TEMPLATE_TONE_PILL, findTemplateRow, templateStatusInfo } from "./whatsapp-template-status";
 
 type Switch = {
   key: keyof ClinicAutomation;
@@ -21,7 +27,7 @@ const GROUPS: Array<{ title: string; note?: string; items: Switch[] }> = [
   {
     title: "Booking",
     items: [
-      { key: "bookingConfirmation", template: "booking_confirmation_v2", title: "Booking confirmed", detail: "Queue number and date, right after a booking." },
+      { key: "bookingConfirmation", template: "visit_booked", title: "Booking confirmed", detail: "Queue number and date, right after a booking." },
       { key: "bookingCancelled", template: "booking_cancelled", title: "Cancelled by clinic", detail: "When the desk cancels a booking. Patients can reply REBOOK." },
       { key: "leaveNotice", template: "leave_notice", title: "Doctor on leave", detail: "Booked patients are asked to pick another day." },
     ],
@@ -29,12 +35,12 @@ const GROUPS: Array<{ title: string; note?: string; items: Switch[] }> = [
   {
     title: "Visit day",
     items: [
-      { key: "reminderEvening", template: "reminder_evening_v2", title: "Evening reminder", detail: "6 pm the day before the visit." },
-      { key: "reminderMorning", template: "reminder_morning_v2", title: "Morning reminder", detail: "About an hour before the doctor's first shift, with the live queue link." },
+      { key: "reminderEvening", template: "reminder_tomorrow", title: "Evening reminder", detail: "6 pm the day before the visit." },
+      { key: "reminderMorning", template: "reminder_today", title: "Morning reminder", detail: "About an hour before the doctor's first shift, with the live queue link." },
       { key: "turnAlert", template: "turn_alert", title: "Turn alert", detail: "When only a few patients are ahead. Set how many in Clinic profile." },
       { key: "yourTurn", template: "your_turn", title: "It's your turn", detail: "When the patient is called into the room." },
-      { key: "delayNotice", template: "delay_notice_v2", title: "Running late", detail: "When the desk marks the doctor late." },
-      { key: "chamberHandoff", template: "chamber_handoff_v2", title: "Referred to another doctor", detail: "New doctor and queue number after a handoff." },
+      { key: "delayNotice", template: "delay_update", title: "Running late", detail: "When the desk marks the doctor late." },
+      { key: "chamberHandoff", template: "chamber_refer", title: "Referred to another doctor", detail: "New doctor and queue number after a handoff." },
     ],
   },
   {
@@ -60,6 +66,8 @@ export function AutomationCard() {
   const session = useQuery(sessionQuery);
   const credits = useQuery({ ...creditsQuery, enabled: session.data?.role === "owner" });
   const queryClient = useQueryClient();
+  const templates = useQuery({ ...clinicWhatsAppTemplatesQuery, staleTime: 60_000 });
+  const templateRows = templates.data?.connected ? templates.data.templates : undefined;
   const clinic = session.data?.clinic;
   const save = useMutation({
     mutationFn: (change: Partial<ClinicAutomation>) => {
@@ -108,6 +116,8 @@ export function AutomationCard() {
               const locked = item.needs ? !clinic[item.needs] : false;
               const on = automation[item.key] && !locked;
               const sent = item.template ? (usage[item.template] ?? 0) : 0;
+              const row = item.template ? findTemplateRow(templateRows, item.template) : undefined;
+              const info = row ? templateStatusInfo(row.status) : null;
               return (
                 <div key={item.key} className={cn("flex items-center gap-3 bg-card px-3 py-2.5", !on && "bg-muted/30")}>
                   <div className="min-w-0 flex-1">
@@ -116,6 +126,17 @@ export function AutomationCard() {
                       {locked ? (
                         <span className="inline-flex items-center gap-1 rounded-full bg-muted px-1.5 py-px text-[10px] font-semibold text-muted-foreground">
                           <Lock className="size-2.5" /> Pro
+                        </span>
+                      ) : null}
+                      {info ? (
+                        <span
+                          className={cn(
+                            "rounded-full px-1.5 py-px text-[10px] font-semibold",
+                            TEMPLATE_TONE_PILL[info.tone],
+                          )}
+                          title={`Meta template: ${row?.name}`}
+                        >
+                          {info.label}
                         </span>
                       ) : null}
                       {sent > 0 ? (

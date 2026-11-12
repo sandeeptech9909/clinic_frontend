@@ -458,6 +458,7 @@ export function QueueScreen() {
         <ThermalReceiptModal
           card={printModalCard}
           doctorName={(doctors.data ?? []).find((d) => d.id === selected)?.name}
+          doctorId={selected}
           clinicName={clinic?.name}
           clinicSlug={clinicSlug}
           currencySymbol={currencySymbol}

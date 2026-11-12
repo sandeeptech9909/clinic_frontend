@@ -134,9 +134,17 @@ export function updateAppointmentStatus(appointmentId: string, status: VisitStat
   return apiRequest({ method: "PATCH", url: `/appointments/${appointmentId}/status`, data: { status } }, okSchema);
 }
 
-export function rescheduleAppointment(appointmentId: string, visitDate: string) {
+export function rescheduleAppointment(
+  appointmentId: string,
+  visitDate: string,
+  timeSlot?: string | null,
+) {
   return apiRequest(
-    { method: "POST", url: `/appointments/${appointmentId}/reschedule`, data: { visitDate } },
+    {
+      method: "POST",
+      url: `/appointments/${appointmentId}/reschedule`,
+      data: { visitDate, timeSlot: timeSlot ?? null },
+    },
     z.object({ id: z.string() }),
   );
 }

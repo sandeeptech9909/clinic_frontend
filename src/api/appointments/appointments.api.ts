@@ -99,12 +99,16 @@ export function bookAppointment(data: {
   );
 }
 
-export function rescheduleAppointment(appointmentId: string, visitDate: string) {
+export function rescheduleAppointment(
+  appointmentId: string,
+  visitDate: string,
+  timeSlot?: string | null,
+) {
   return apiRequest(
     {
       method: "POST",
       url: `/appointments/${appointmentId}/reschedule`,
-      data: { visitDate },
+      data: { visitDate, timeSlot: timeSlot ?? null },
     },
     z.object({ id: z.string() }),
   );

@@ -724,6 +724,7 @@ export function DoctorScreen() {
       <ThermalReceiptModal
         card={printOpen ? serving : null}
         doctorName={doctorName}
+        doctorId={doctorId}
         clinicName={session.data?.clinic?.name}
         clinicSlug={session.data?.clinic?.slug}
         currencySymbol={currencySymbol}

@@ -47,6 +47,9 @@ export function DashboardScreen() {
   const [walkInOpen, setWalkInOpen] = useState(false);
   const [walkInDoctorId, setWalkInDoctorId] = useState<string | null>(null);
   const [tokenCreatedToast, setTokenCreatedToast] = useState<{ tokenNo: number; doctorName: string } | null>(null);
+  const [liveStatusFilter, setLiveStatusFilter] = useState<
+    "all" | "serving" | "waiting" | "done" | "whatsapp" | "walkin"
+  >("all");
 
   const role = session.data.role;
   const ownId = role === "doctor" ? session.data.doctorId : null;
@@ -66,7 +69,8 @@ export function DashboardScreen() {
       doctor,
       waiting: lane?.waiting.length ?? 0,
       serving: lane?.nowServing ?? null,
-      done: lane?.done.length ?? 0,
+      // Today's checked only — cancelled / no-show are not "done".
+      done: lane?.done.filter((card) => card.status === "done").length ?? 0,
       patientsCheckedTotal: lane?.patientsCheckedTotal ?? 0,
       delay: lane?.delayMinutes ?? 0,
       next: lane?.waiting[0] ?? null,
@@ -99,6 +103,13 @@ export function DashboardScreen() {
         });
       }
       for (const card of lane.done) {
+        // Do not treat cancelled / no-show as "checked" — that inflated Done vs the Checked KPI.
+        const stage =
+          card.status === "cancelled"
+            ? "cancelled"
+            : card.status === "no_show"
+              ? "no_show"
+              : "done";
         list.push({
           ...card,
           doctor: {
@@ -106,7 +117,7 @@ export function DashboardScreen() {
             name: lane.doctor.name,
             roomNumber: lane.doctor.roomNumber,
           },
-          stage: "done",
+          stage,
         });
       }
     }
@@ -123,11 +134,11 @@ export function DashboardScreen() {
       card: s.card,
     })) ?? rows.flatMap((r) => (r.serving ? [{ doctor: { id: r.doctor.id, name: r.doctor.name }, card: r.serving }] : []));
 
-  const doneToday = overview.data?.summary.done ?? rows.reduce((s, r) => s + r.done, 0);
-  const patientsCheckedTotal =
-    overview.data?.summary.patientsCheckedTotal ??
-    rows.reduce((s, r) => s + r.patientsCheckedTotal, 0);
-  const doneKpi = isDoctorLogin ? patientsCheckedTotal : doneToday;
+  // Today's completed consultations only (status=done). Lifetime totals stay on the doctors table.
+  const doneToday =
+    overview.data?.summary.done ??
+    allPatients.filter((p) => p.stage === "done").length;
+  const doneKpi = doneToday;
   const late = rows.filter((row) => row.delay > 0);
 
   const totalToday = overview.data?.summary.totalToday ?? (waiting + serving.length + doneToday);
@@ -172,8 +183,11 @@ export function DashboardScreen() {
   }
 
   function openDone() {
-    if (desk) router.push("/app/patients");
-    else openQueue(ownId || roster[0]?.id);
+    // Show today's checked list on this board so the KPI count matches what is visible.
+    setLiveStatusFilter("done");
+    window.requestAnimationFrame(() => {
+      document.getElementById("todays-patients")?.scrollIntoView({ behavior: "smooth", block: "start" });
+    });
   }
 
   function handleOpenWalkIn(docId?: string) {
@@ -249,12 +263,12 @@ export function DashboardScreen() {
             tone="success"
             value={doneKpi}
             hint={
-              isDoctorLogin
-                ? patientsCheckedTotal > 0
-                  ? "Total patients checked"
-                  : "No patients checked yet"
-                : totalToday > 0
-                  ? `${completionRate}% of today`
+              doneToday > 0
+                ? isDoctorLogin
+                  ? `${doneToday} checked today`
+                  : `${completionRate}% of today`
+                : isDoctorLogin
+                  ? "No patients checked today"
                   : "No visits yet"
             }
             onClick={openDone}
@@ -273,7 +287,7 @@ export function DashboardScreen() {
           <div>
             <h2 className="text-[15px] font-bold tracking-[-0.02em]">Doctors</h2>
             <p className="mt-0.5 text-xs text-muted-foreground">
-              {isDoctorLogin ? "Your lane · lifetime checked" : "Today's lanes"}
+              {isDoctorLogin ? "Your lane · today + lifetime" : "Today's lanes"}
             </p>
           </div>
           <span className="shrink-0 text-xs text-muted-foreground">{rows.length} on roster</span>
@@ -310,7 +324,8 @@ export function DashboardScreen() {
                   <th className="w-[34%] px-4 py-2.5">Doctor</th>
                   <th className="w-[24%] px-4 py-2.5">Now</th>
                   <th className="w-[10%] px-4 py-2.5 text-right">Wait</th>
-                  <th className="w-[10%] px-4 py-2.5 text-right">{isDoctorLogin ? "Checked" : "Done"}</th>
+                  <th className="w-[10%] px-4 py-2.5 text-right">{isDoctorLogin ? "Today" : "Done"}</th>
+                  {isDoctorLogin ? <th className="w-[10%] px-4 py-2.5 text-right">Lifetime</th> : null}
                   <th className="w-[22%] px-4 py-2.5 text-right">Actions</th>
                 </tr>
               </thead>
@@ -322,8 +337,9 @@ export function DashboardScreen() {
                     today={today}
                     waiting={w}
                     serving={s}
-                    done={isDoctorLogin ? checked : d}
-                    doneLabel={isDoctorLogin ? "Checked" : "Done"}
+                    done={d}
+                    doneLabel={isDoctorLogin ? "Today" : "Done"}
+                    lifetime={isDoctorLogin ? checked : undefined}
                     delay={del}
                     next={n}
                     onOpen={() => openQueue(doctor.id)}
@@ -340,6 +356,8 @@ export function DashboardScreen() {
       <DashboardLiveTable
         patients={allPatients}
         doctors={roster}
+        statusFilter={liveStatusFilter}
+        onStatusFilterChange={setLiveStatusFilter}
         onOpenDesk={(doctorId, stage) => (stage === "serving" ? openDoctor(doctorId) : openQueue(doctorId))}
       />
 
@@ -367,6 +385,7 @@ function DoctorLaneRow({
   serving,
   done,
   doneLabel = "Done",
+  lifetime,
   delay,
   next,
   onOpen,
@@ -379,6 +398,7 @@ function DoctorLaneRow({
   serving: QueueCard | null;
   done: number;
   doneLabel?: string;
+  lifetime?: number;
   delay: number;
   next: QueueCard | null;
   onOpen: () => void;
@@ -442,6 +462,11 @@ function DoctorLaneRow({
       <td data-label={doneLabel} className="px-4 py-3 text-right align-middle tabular-nums text-muted-foreground font-medium">
         {done}
       </td>
+      {lifetime != null ? (
+        <td data-label="Lifetime" className="px-4 py-3 text-right align-middle tabular-nums text-muted-foreground font-medium">
+          {lifetime}
+        </td>
+      ) : null}
       <td data-label="Actions" className="px-4 py-3 align-middle">
         <div className="flex justify-end gap-1.5 whitespace-nowrap">
           {canWalkIn ? (

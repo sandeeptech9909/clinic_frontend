@@ -18,6 +18,12 @@ import {
 import { useRevealedPhone } from "@/api/patients/phone";
 import { addWalkIn, queueQuery } from "@/api/queue/queue.api";
 import {
+  GUARDIAN_REQUIRED_MESSAGE,
+  isMinorAge,
+  needsGuardianName,
+  parseAgeYears,
+} from "@/features/patients/guardian";
+import {
   findOpenVisitDuplicate,
   hasHouseholdVisits,
   typedNameMatchesPatient,
@@ -723,6 +729,16 @@ function AddPatientModal({
       if (!firstName.trim()) {
         throw new Error("First name is required");
       }
+      const ageYears = parseAgeYears(age) ?? selectedPatient?.age ?? null;
+      if (
+        needsGuardianName({
+          age: ageYears,
+          guardianName,
+          onFileGuardianName: selectedPatient?.guardianName,
+        })
+      ) {
+        throw new Error(GUARDIAN_REQUIRED_MESSAGE);
+      }
 
       // createPatient reuses exact/likely matches (no duplicate) and can fill a missing guardian.
       // When the desk picked a person, pass patientId so a fuzzy sibling match cannot steal the id.
@@ -730,7 +746,7 @@ function AddPatientModal({
         firstName: firstName.trim() || selectedPatient?.firstName || selectedPatient?.name || "",
         lastName: lastName.trim() || selectedPatient?.lastName || "",
         gender,
-        age: age ? Number.parseInt(age, 10) : selectedPatient?.age ?? null,
+        age: ageYears,
         phone: cleanPhone,
         patientId: selectedPatient?.id ?? null,
         forceNewPatient: !selectedPatient && forceNewPatient ? true : undefined,
@@ -747,7 +763,7 @@ function AddPatientModal({
           firstName: firstName.trim(),
           lastName: lastName.trim(),
           gender,
-          age: age ? Number.parseInt(age, 10) : null,
+          age: ageYears,
           phone: cleanPhone,
           guardianName: guardianName.trim() || null,
           consent: true,
@@ -956,12 +972,19 @@ function AddPatientModal({
           </div>
 
           <div>
-            <label className="text-xs font-semibold text-foreground mb-1 block">Guardian / Caregiver (Optional)</label>
+            <label className="text-xs font-semibold text-foreground mb-1 block">
+              {isMinorAge(age)
+                ? "Parent or guardian (required under 18) *"
+                : "Guardian / caregiver (optional)"}
+            </label>
             <input
               type="text"
               className="field h-10 text-sm"
-              placeholder="Parent or relative name"
-              aria-label="Guardian or caregiver name" value={guardianName}
+              placeholder={isMinorAge(age) ? "Parent or guardian name" : "If elderly or needs a caregiver"}
+              aria-label="Guardian or caregiver name"
+              aria-required={isMinorAge(age)}
+              required={isMinorAge(age)}
+              value={guardianName}
               onChange={(e) => setGuardianName(e.target.value)}
             />
           </div>

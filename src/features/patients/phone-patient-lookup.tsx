@@ -54,6 +54,9 @@ export function PhonePatientLookup({
   onSelect,
   disabled = false,
   autoSelectSingle = true,
+  /** Book Appointment: hide "New person" — only registered patients may book. */
+  allowNewPerson = true,
+  emptyHint,
   className,
 }: {
   /** Raw phone input; non-digits are stripped. Lookup starts at 10 digits. */
@@ -64,6 +67,9 @@ export function PhonePatientLookup({
   disabled?: boolean;
   /** When the number has exactly one patient and none is selected, pick it once. Default true. */
   autoSelectSingle?: boolean;
+  allowNewPerson?: boolean;
+  /** Shown when the number has no patients (defaults depend on allowNewPerson). */
+  emptyHint?: string;
   className?: string;
 }) {
   const digits = phone.replace(/\D/g, "");
@@ -151,7 +157,11 @@ export function PhonePatientLookup({
         </p>
       ) : failed ? (
         <div className="mt-2 flex flex-col gap-2 text-[11px] sm:flex-row sm:items-center sm:justify-between">
-          <p className="text-destructive">Couldn&apos;t check this number. You can still continue as a new patient.</p>
+          <p className="text-destructive">
+            {allowNewPerson
+              ? "Couldn't check this number. You can still continue as a new patient."
+              : "Couldn't check this number. Retry, or register the patient first."}
+          </p>
           <Button
             type="button"
             variant="outline"
@@ -163,12 +173,19 @@ export function PhonePatientLookup({
           </Button>
         </div>
       ) : patients.length === 0 ? (
-        <p className="mt-2 text-[11px] text-muted-foreground">No patient on this number yet</p>
+        <p className="mt-2 text-[11px] text-muted-foreground">
+          {emptyHint ??
+            (allowNewPerson
+              ? "No patient on this number yet"
+              : "No registered patient on this number. Register the patient first, then book.")}
+        </p>
       ) : (
         <>
-          {patients.length > 1 && selectedPatientId === null && !choseNew ? (
+          {patients.length > 1 && selectedPatientId === null && !(allowNewPerson && choseNew) ? (
             <p className="mt-2 text-[11px] font-medium text-amber-800 dark:text-amber-200">
-              {patients.length} people share this number — pick who this visit is for, or add a new person.
+              {allowNewPerson
+                ? `${patients.length} people share this number — pick who this visit is for, or add a new person.`
+                : `${patients.length} people share this number — pick who this appointment is for.`}
             </p>
           ) : null}
           <ul className="mt-2 flex flex-col gap-1.5">
@@ -218,21 +235,23 @@ export function PhonePatientLookup({
             })}
           </ul>
 
-          <button
-            type="button"
-            disabled={disabled}
-            aria-pressed={choseNew}
-            onClick={() => selectPatient(null)}
-            className={cn(
-              "mt-1.5 flex h-10 w-full items-center justify-center gap-1.5 rounded-xl border border-dashed text-[11px] font-semibold transition-colors disabled:opacity-60",
-              choseNew
-                ? "border-primary bg-primary/10 text-primary"
-                : "border-border/80 bg-card text-muted-foreground hover:bg-muted hover:text-foreground",
-            )}
-          >
-            <UserPlus className="size-3.5" />
-            New person on this number
-          </button>
+          {allowNewPerson ? (
+            <button
+              type="button"
+              disabled={disabled}
+              aria-pressed={choseNew}
+              onClick={() => selectPatient(null)}
+              className={cn(
+                "mt-1.5 flex h-10 w-full items-center justify-center gap-1.5 rounded-xl border border-dashed text-[11px] font-semibold transition-colors disabled:opacity-60",
+                choseNew
+                  ? "border-primary bg-primary/10 text-primary"
+                  : "border-border/80 bg-card text-muted-foreground hover:bg-muted hover:text-foreground",
+              )}
+            >
+              <UserPlus className="size-3.5" />
+              New person on this number
+            </button>
+          ) : null}
         </>
       )}
     </section>

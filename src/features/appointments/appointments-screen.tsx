@@ -31,6 +31,13 @@ import { Modal } from "@/components/ui/modal";
 import { PaginationBar } from "@/components/ui/pagination-bar";
 import { Skeleton } from "@/components/ui/skeleton";
 import { PhonePatientLookup, prefillFromPatient } from "@/features/patients/phone-patient-lookup";
+import { WhatsAppTicketStatus } from "@/features/settings/whatsapp-ticket-status";
+import {
+  GUARDIAN_REQUIRED_MESSAGE,
+  isMinorAge,
+  needsGuardianName,
+  parseAgeYears,
+} from "@/features/patients/guardian";
 import {
   findOpenVisitDuplicate,
   hasHouseholdVisits,
@@ -1165,7 +1172,6 @@ function BookAppointmentModal({
   const [guardianName, setGuardianName] = useState("");
   const [selectedPatient, setSelectedPatient] = useState<PatientByPhone | null>(null);
   const selectedPatientId = selectedPatient?.id ?? null;
-  const [forceNewPatient, setForceNewPatient] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const wasOpenRef = useRef(false);
 
@@ -1272,10 +1278,24 @@ function BookAppointmentModal({
       if (cleanPhone.length < 10) {
         throw new Error("Please enter a valid 10-digit WhatsApp number");
       }
+      if (!selectedPatientId || !selectedPatient) {
+        throw new Error(
+          "Only registered patients can book. Register the patient first, then select them here.",
+        );
+      }
       if (!firstName.trim()) throw new Error("First name is required");
       if (!selectedDoctorId) throw new Error("Please select a doctor to assign the appointment");
       if (!visitDate) throw new Error("Please select a visit date");
       if (endMin <= startMin) throw new Error("End time must be after start time");
+      if (
+        needsGuardianName({
+          age,
+          guardianName,
+          onFileGuardianName: selectedPatient.guardianName,
+        })
+      ) {
+        throw new Error(GUARDIAN_REQUIRED_MESSAGE);
+      }
 
       // Strict Conflict Check: Same date and time cannot overlap for multiple patients
       if (conflictInfo) {
@@ -1289,13 +1309,12 @@ function BookAppointmentModal({
       const res = await bookAppointment({
         doctorId: selectedDoctorId,
         patientId: selectedPatientId,
-        forceNewPatient: !selectedPatientId && forceNewPatient ? true : undefined,
         visitDate,
         timeSlot: finalTimeSlot,
         firstName: firstName.trim(),
         lastName: lastName.trim(),
         gender,
-        age: age ? Number.parseInt(age, 10) : null,
+        age: parseAgeYears(age),
         phone: cleanPhone,
         guardianName: guardianName.trim() || null,
         source: "web",
@@ -1318,7 +1337,6 @@ function BookAppointmentModal({
     // A different number means a different family — drop any person picked from the old one.
     if (selectedPatient && next !== phone) {
       setSelectedPatient(null);
-      setForceNewPatient(false);
       setAge("");
       setGuardianName("");
       setGender("male");
@@ -1333,7 +1351,6 @@ function BookAppointmentModal({
     else setLastName(value);
     if (selectedPatient && !typedNameMatchesPatient(nextFirst, nextLast, selectedPatient)) {
       setSelectedPatient(null);
-      setForceNewPatient(false);
       setAge("");
       setGuardianName("");
       setGender("male");
@@ -1350,12 +1367,10 @@ function BookAppointmentModal({
         setAge("");
         setGuardianName("");
       }
-      setForceNewPatient(opts?.clearForm !== false);
       setSelectedPatient(null);
       return;
     }
     const fields = prefillFromPatient(patient);
-    setForceNewPatient(false);
     setSelectedPatient(patient);
     setFirstName(fields.firstName);
     setLastName(fields.lastName);
@@ -1369,13 +1384,14 @@ function BookAppointmentModal({
     !conflictInfo &&
     endMin > startMin &&
     Boolean(selectedDoctorId) &&
+    Boolean(selectedPatientId) &&
     availableDoctors.length > 0;
 
   return (
     <Modal
       open={open}
       title="Book Appointment"
-      description="Pick doctor, slot, and patient details. WhatsApp ticket goes out after booking."
+      description="Select a registered patient, then pick doctor and slot. WhatsApp ticket goes out after booking."
       onClose={onClose}
       size="lg"
       footer={
@@ -1620,7 +1636,55 @@ function BookAppointmentModal({
         ) : null}
 
         <section className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <p className="sm:col-span-2 text-xs font-semibold text-foreground">Patient details</p>
+          <p className="sm:col-span-2 text-xs font-semibold text-foreground">Registered patient</p>
+          <p className="sm:col-span-2 text-[11px] text-muted-foreground">
+            Enter WhatsApp number, select the patient on file, then confirm details. New patients must be registered
+            first (Patients → Register Patient or Walk-in).
+          </p>
+
+          <label className="label sm:col-span-2">
+            <span className="flex items-center gap-1.5">
+              <MessageCircle className="size-3 text-success" />
+              {"WhatsApp (10 digits) *"}
+            </span>
+            <div className="relative">
+              <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 font-mono text-xs font-semibold text-muted-foreground">
+                {phoneCountryCode}
+              </span>
+              <input
+                type="tel"
+                required
+                maxLength={10}
+                className="field h-10 pl-11 font-mono text-xs"
+                placeholder={"9876543210"}
+                inputMode="numeric"
+                value={phone}
+                onChange={(e) => handlePhoneChange(e.target.value)}
+              />
+            </div>
+          </label>
+
+          <WhatsAppTicketStatus className="sm:col-span-2" />
+
+          <PhonePatientLookup
+            className="sm:col-span-2"
+            phone={phone}
+            phoneCountryCode={phoneCountryCode}
+            selectedPatientId={selectedPatientId}
+            onSelect={handleLookupSelect}
+            disabled={mutation.isPending}
+            autoSelectSingle
+            allowNewPerson={false}
+          />
+
+          {!selectedPatientId && phone.replace(/\D/g, "").length >= 10 ? (
+            <div className="sm:col-span-2 flex items-start gap-2 rounded-xl border border-warning/30 bg-warning/10 px-3 py-2 text-xs text-warning">
+              <AlertCircle className="mt-0.5 size-4 shrink-0" />
+              <span>
+                Select a registered patient above to book. Random details will not create a patient from this screen.
+              </span>
+            </div>
+          ) : null}
 
           <label className="label">
             First name *
@@ -1631,6 +1695,7 @@ function BookAppointmentModal({
               placeholder="e.g. Ramesh"
               value={firstName}
               onChange={(e) => handleNameChange("first", e.target.value)}
+              readOnly={Boolean(selectedPatientId)}
             />
           </label>
           <label className="label">
@@ -1641,6 +1706,7 @@ function BookAppointmentModal({
               placeholder="e.g. Patel"
               value={lastName}
               onChange={(e) => handleNameChange("last", e.target.value)}
+              readOnly={Boolean(selectedPatientId)}
             />
           </label>
 
@@ -1654,8 +1720,9 @@ function BookAppointmentModal({
                     key={g}
                     type="button"
                     onClick={() => setGender(g)}
+                    disabled={Boolean(selectedPatientId)}
                     className={cn(
-                      "h-10 rounded-xl border text-xs font-semibold capitalize transition-colors",
+                      "h-10 rounded-xl border text-xs font-semibold capitalize transition-colors disabled:opacity-70",
                       isSelected
                         ? "border-primary bg-primary/10 text-primary ring-1 ring-primary"
                         : "border-border/70 bg-card text-muted-foreground hover:bg-muted hover:text-foreground",
@@ -1682,48 +1749,31 @@ function BookAppointmentModal({
             />
           </label>
 
-          <label className="label">
-            <span className="flex items-center gap-1.5">
-              <MessageCircle className="size-3 text-success" />
-              {"WhatsApp (10 digits) *"}
-            </span>
-            <div className="relative">
-              <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 font-mono text-xs font-semibold text-muted-foreground">
-                {phoneCountryCode}
-              </span>
+          {isMinorAge(age) ? (
+            <label className="label sm:col-span-2">
+              Parent or guardian (required under 18) *
               <input
-                type="tel"
+                type="text"
+                className="field h-10 text-xs"
+                placeholder="Parent or guardian name"
+                value={guardianName}
+                onChange={(e) => setGuardianName(e.target.value)}
                 required
-                maxLength={10}
-                className="field h-10 pl-11 font-mono text-xs"
-                placeholder={"9876543210"}
-                inputMode="numeric"
-                value={phone}
-                onChange={(e) => handlePhoneChange(e.target.value)}
+                aria-required
               />
-            </div>
-          </label>
-
-          <PhonePatientLookup
-            className="sm:col-span-2"
-            phone={phone}
-            phoneCountryCode={phoneCountryCode}
-            selectedPatientId={selectedPatientId}
-            onSelect={handleLookupSelect}
-            disabled={mutation.isPending}
-            autoSelectSingle={!firstName.trim() && !lastName.trim()}
-          />
-
-          <label className="label">
-            Guardian (optional)
-            <input
-              type="text"
-              className="field h-10 text-xs"
-              placeholder="If minor or elderly"
-              value={guardianName}
-              onChange={(e) => setGuardianName(e.target.value)}
-            />
-          </label>
+            </label>
+          ) : (
+            <label className="label sm:col-span-2">
+              Guardian / caregiver (optional)
+              <input
+                type="text"
+                className="field h-10 text-xs"
+                placeholder="If elderly or needs a caregiver"
+                value={guardianName}
+                onChange={(e) => setGuardianName(e.target.value)}
+              />
+            </label>
+          )}
         </section>
       </form>
     </Modal>
@@ -1859,13 +1909,55 @@ function RescheduleAppointmentModal({
   const timezone = clinic?.timezone || "Asia/Kolkata";
   const today = getClinicToday(timezone);
   const isNextVisit = appointment.status === "done";
+  const priorSlot = appointment.timeSlot ? parseSlotRange(appointment.timeSlot) : null;
   const [newDate, setNewDate] = useState(today);
+  const [startTime, setStartTime] = useState(
+    priorSlot ? formatMinutesToTime(priorSlot[0]) : "10:00 AM",
+  );
+  const [endTime, setEndTime] = useState(
+    priorSlot ? formatMinutesToTime(priorSlot[1]) : "10:15 AM",
+  );
   const [error, setError] = useState<string | null>(null);
   const closedVisit =
     appointment.status === "cancelled" || appointment.status === "rescheduled";
 
   const availableSlots = useQuery(doctorAvailableDaysQuery(appointment.doctorId));
   const history = useQuery(patientDetailQuery(appointment.patientId));
+  const dayAppointments = useQuery({
+    ...appointmentsQuery({ doctorId: appointment.doctorId, visitDate: newDate }),
+    enabled: Boolean(appointment.doctorId && newDate),
+  });
+
+  const startMin = useMemo(() => parseTimeMinutes(startTime) ?? 600, [startTime]);
+  const endMin = useMemo(() => parseTimeMinutes(endTime) ?? 615, [endTime]);
+  const durationMins = Math.max(0, endMin - startMin);
+  const finalTimeSlot = `${startTime} - ${endTime}`;
+
+  const conflictInfo = useMemo(() => {
+    if (!startTime || !endTime || endMin <= startMin) return null;
+    const rows = dayAppointments.data ?? [];
+    for (const appt of rows) {
+      if (
+        appt.id === appointment.id ||
+        appt.status === "cancelled" ||
+        appt.status === "rescheduled" ||
+        appt.status === "no_show" ||
+        !appt.timeSlot
+      ) {
+        continue;
+      }
+      const apptRange = parseSlotRange(appt.timeSlot);
+      if (!apptRange) continue;
+      if (startMin < apptRange[1] && endMin > apptRange[0]) {
+        return {
+          timeSlot: appt.timeSlot,
+          tokenNo: appt.tokenNo,
+          patientName: appt.patientName,
+        };
+      }
+    }
+    return null;
+  }, [appointment.id, dayAppointments.data, endMin, endTime, startMin, startTime]);
 
   const mutation = useMutation({
     mutationFn: async () => {
@@ -1875,9 +1967,15 @@ function RescheduleAppointmentModal({
       }
       if (!newDate) throw new Error("Please select a valid date");
       if (newDate < today) throw new Error("Choose today or a future date");
+      if (endMin <= startMin) throw new Error("End time must be after start time");
+      if (conflictInfo) {
+        throw new Error(
+          `Slot overlaps ${conflictInfo.timeSlot} (${conflictInfo.patientName} · Token #${conflictInfo.tokenNo}). Pick another time.`,
+        );
+      }
 
       if (isNextVisit) {
-        // Completed visits stay on record — book a fresh next appointment.
+        // Completed visits stay on record — book a fresh next appointment with a chosen slot.
         const revealed = await revealPatient(appointment.patientId);
         const phone = revealed.phone.replace(/\D/g, "");
         if (phone.length < 10) {
@@ -1900,13 +1998,12 @@ function RescheduleAppointmentModal({
           age: appointment.patientAge ?? null,
           source: "web",
           consent: true,
-          // Fresh visit — do not reuse the old slot (avoids false conflicts / wrong times).
-          timeSlot: null,
+          timeSlot: finalTimeSlot,
         });
         return { date: newDate, mode: "next" as const };
       }
 
-      await rescheduleAppointment(appointment.id, newDate);
+      await rescheduleAppointment(appointment.id, newDate, finalTimeSlot);
       return { date: newDate, mode: "reschedule" as const };
     },
     onSuccess: (result) => {
@@ -1921,6 +2018,9 @@ function RescheduleAppointmentModal({
       );
     },
   });
+
+  const canSubmit =
+    !closedVisit && !mutation.isPending && endMin > startMin && !conflictInfo && Boolean(newDate);
 
   return (
     <Modal
@@ -1954,6 +2054,7 @@ function RescheduleAppointmentModal({
             <p className="text-muted-foreground mt-0.5">
               Token #{appointment.tokenNo} · {appointment.visitDate} ·{" "}
               <span className="capitalize">{appointment.status.replaceAll("_", " ")}</span>
+              {appointment.timeSlot ? ` · ${appointment.timeSlot}` : ""}
             </p>
           </div>
           <span className="shrink-0 rounded-full bg-primary/10 border border-primary/20 px-2.5 py-1 text-[11px] font-bold text-primary">
@@ -2030,13 +2131,108 @@ function RescheduleAppointmentModal({
           </div>
         )}
 
+        <section className="rounded-2xl border border-border/70 bg-card p-3.5 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-1.5">
+              <Clock className="size-3.5 text-primary" />
+              <span className="text-xs font-semibold text-foreground">Consultation time *</span>
+            </div>
+            <div className="flex items-center gap-1">
+              {[15, 30, 45, 60].map((mins) => (
+                <button
+                  key={mins}
+                  type="button"
+                  onClick={() => setEndTime(formatMinutesToTime(startMin + mins))}
+                  className={cn(
+                    "h-7 rounded-lg border px-2 text-[11px] font-semibold transition-colors",
+                    durationMins === mins
+                      ? "border-primary bg-primary text-primary-foreground"
+                      : "border-border bg-card text-muted-foreground hover:bg-muted hover:text-foreground",
+                  )}
+                >
+                  {mins}m
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <label className="block">
+              <span className="mb-1.5 block text-[11px] font-semibold text-muted-foreground">Start</span>
+              <select
+                value={startTime}
+                onChange={(e) => {
+                  const nextStart = e.target.value;
+                  setStartTime(nextStart);
+                  const nextStartMin = parseTimeMinutes(nextStart) ?? 600;
+                  const currentEndMin = parseTimeMinutes(endTime) ?? 615;
+                  if (currentEndMin <= nextStartMin) {
+                    setEndTime(formatMinutesToTime(nextStartMin + 15));
+                  }
+                }}
+                className="field h-10 font-mono text-xs font-semibold text-foreground"
+                aria-label="Start time"
+              >
+                {TIME_OPTIONS.map((time) => (
+                  <option key={`reschedule-start-${time}`} value={time}>
+                    {time}
+                  </option>
+                ))}
+              </select>
+            </label>
+
+            <label className="block">
+              <span className="mb-1.5 block text-[11px] font-semibold text-muted-foreground">End</span>
+              <select
+                value={endTime}
+                onChange={(e) => setEndTime(e.target.value)}
+                className="field h-10 font-mono text-xs font-semibold text-foreground"
+                aria-label="End time"
+              >
+                {TIME_OPTIONS.filter((time) => (parseTimeMinutes(time) ?? 0) > startMin).map((time) => (
+                  <option key={`reschedule-end-${time}`} value={time}>
+                    {time}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+
+          {endMin <= startMin ? (
+            <div className="flex items-center gap-2 rounded-xl border border-warning/30 bg-warning/10 px-3 py-2 text-xs text-warning">
+              <AlertCircle className="size-4 shrink-0 text-warning" />
+              <span>End time must be after start time.</span>
+            </div>
+          ) : conflictInfo ? (
+            <div className="flex items-start gap-2 rounded-xl border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive">
+              <AlertCircle className="mt-0.5 size-4 shrink-0 text-destructive" />
+              <span>
+                Slot overlaps <strong>{conflictInfo.timeSlot}</strong> ({conflictInfo.patientName} · Token #
+                {conflictInfo.tokenNo}). Pick another time.
+              </span>
+            </div>
+          ) : (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-success/30 bg-success/10 px-3 py-2 text-xs text-success">
+              <div className="flex items-center gap-1.5 font-medium">
+                <CheckCircle2 className="size-3.5 shrink-0 text-success" />
+                <span>
+                  Available · <strong>{startTime} – {endTime}</strong> · {durationMins} mins
+                </span>
+              </div>
+              <span className="rounded-md bg-success/20 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-success">
+                Free slot
+              </span>
+            </div>
+          )}
+        </section>
+
         <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-2.5 border-t border-border/60 pt-3">
           <Button type="button" variant="ghost" onClick={onClose} className="h-10 text-xs font-semibold">
             {isNextVisit ? "Not now" : "Keep Existing Date"}
           </Button>
           <Button
             type="submit"
-            disabled={closedVisit || mutation.isPending}
+            disabled={!canSubmit}
             loading={mutation.isPending}
             loadingText={isNextVisit ? "Booking…" : "Rescheduling…"}
             className="h-10 px-5 text-xs font-semibold bg-primary text-primary-foreground hover:bg-primary/90 shadow-sm"
