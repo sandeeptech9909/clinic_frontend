@@ -1,10 +1,11 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { Stethoscope, Clock, ArrowRight, Phone, DoorOpen } from "lucide-react";
+import { Stethoscope, Clock, ArrowRight, Phone, DoorOpen, MessageSquare, UserCheck } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { ListToolbar } from "@/components/ui/list-toolbar";
+import { AvatarMark, StatusDot } from "@/components/shell/page";
 import type { QueueCard } from "@/api/queue/queue.api";
 
 export type PatientRowItem = QueueCard & {
@@ -69,20 +70,22 @@ export function DashboardLiveTable({
   ];
 
   return (
-    <div className="flex flex-col overflow-hidden rounded-xl border border-border bg-card">
-      <div className="flex flex-col gap-3 border-b border-border px-4 py-3">
+    <div className="flex flex-col overflow-hidden rounded-2xl border border-border/80 bg-card shadow-card">
+      <div className="flex flex-col gap-3 border-b border-border/70 p-4 sm:p-5">
         <div className="flex items-center justify-between gap-2">
           <div>
-            <h3 className="text-sm font-semibold">Today&apos;s patients</h3>
-            <p className="mt-0.5 text-xs text-muted-foreground">Live list for every lane</p>
+            <h3 className="text-[15px] font-bold tracking-tight text-foreground sm:text-base">Today&apos;s Patients</h3>
+            <p className="mt-0.5 text-xs text-muted-foreground">Live real-time feed across all consultation lanes</p>
           </div>
-          <span className="shrink-0 text-xs text-muted-foreground">{patients.length}</span>
+          <span className="rounded-full bg-primary/10 px-2.5 py-0.5 text-xs font-bold text-primary">
+            {patients.length} total
+          </span>
         </div>
 
         <ListToolbar
           search={search}
           onSearch={setSearch}
-          placeholder="Search patient, token or phone"
+          placeholder="Search patient, token or phone…"
           filterTitle="Filter patients"
           activeCount={(statusFilter !== "all" ? 1 : 0) + (selectedDoctorId !== "all" ? 1 : 0)}
           onReset={() => {
@@ -92,13 +95,13 @@ export function DashboardLiveTable({
           filters={
             <>
               {doctors.length > 1 && (
-                <div className="flex items-center gap-1.5 rounded-lg border border-border bg-card px-2.5 py-1 text-xs">
+                <div className="flex items-center gap-1.5 rounded-xl border border-border/80 bg-card px-2.5 py-1 text-xs font-semibold shadow-2xs">
                   <Stethoscope className="size-3.5 shrink-0 text-primary" />
                   <select
                     id="chamber-select"
                     value={selectedDoctorId}
                     onChange={(e) => setSelectedDoctorId(e.target.value)}
-                    className="cursor-pointer bg-transparent pr-1 text-xs font-medium outline-none"
+                    className="cursor-pointer bg-transparent pr-1 text-xs font-bold text-foreground outline-none"
                     aria-label="Filter by doctor"
                   >
                     <option value="all">All doctors ({doctors.length})</option>
@@ -117,10 +120,10 @@ export function DashboardLiveTable({
                     type="button"
                     onClick={() => setStatusFilter(pill.key)}
                     className={cn(
-                      "rounded-lg px-2.5 py-1.5 text-xs font-medium whitespace-nowrap sm:py-1",
+                      "rounded-xl px-3 py-1.5 text-xs font-semibold whitespace-nowrap transition-all duration-150 shadow-2xs",
                       statusFilter === pill.key
-                        ? "bg-primary text-primary-foreground"
-                        : "bg-muted text-muted-foreground hover:text-foreground",
+                        ? "bg-primary text-primary-foreground shadow-brand"
+                        : "border border-border/80 bg-muted/30 text-muted-foreground hover:bg-muted/70 hover:text-foreground",
                     )}
                   >
                     {pill.label} ({pill.count})
@@ -134,23 +137,23 @@ export function DashboardLiveTable({
 
       {filteredPatients.length === 0 ? (
         <div className="px-4 py-12 text-center text-sm text-muted-foreground">
-          {search ? "No matching patients." : "No patients in queue right now."}
+          {search ? "No matching patients found." : "No patients in queue right now."}
         </div>
       ) : (
         <div className="overflow-x-auto">
           <table className="w-full min-w-[720px] table-fixed border-collapse text-sm">
             <thead>
-              <tr className="border-b border-border text-left text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
-                <th className="w-16 px-4 py-2.5">Token</th>
-                <th className="px-4 py-2.5">Patient</th>
-                <th className="hidden w-[18%] px-4 py-2.5 sm:table-cell">Doctor</th>
-                <th className="hidden w-[12%] px-4 py-2.5 md:table-cell">Source</th>
-                <th className="hidden w-[14%] px-4 py-2.5 md:table-cell">Wait</th>
-                <th className="w-[16%] px-4 py-2.5">Stage</th>
-                <th className="w-[12%] px-4 py-2.5 text-right"> </th>
+              <tr className="border-b border-border/70 bg-muted/20 text-left text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                <th className="w-20 px-4 py-3">Token</th>
+                <th className="px-4 py-3">Patient</th>
+                <th className="hidden w-[20%] px-4 py-3 sm:table-cell">Doctor</th>
+                <th className="hidden w-[12%] px-4 py-3 md:table-cell">Source</th>
+                <th className="hidden w-[14%] px-4 py-3 md:table-cell">Wait Time</th>
+                <th className="w-[16%] px-4 py-3">Stage</th>
+                <th className="w-[12%] px-4 py-3 text-right">Action</th>
               </tr>
             </thead>
-            <tbody>
+            <tbody className="divide-y divide-border/60">
               {filteredPatients.map((p) => {
                 const isServing = p.stage === "serving";
                 const isDone = p.stage === "done";
@@ -167,47 +170,70 @@ export function DashboardLiveTable({
                         onOpenDesk(p.doctor.id, p.stage);
                       }
                     }}
-                    className={cn("cursor-pointer border-b border-border/70 last:border-0 hover:bg-muted/40", isServing && "bg-primary/4")}
+                    className={cn(
+                      "cursor-pointer transition-colors hover:bg-muted/40",
+                      isServing && "bg-primary/[0.04]",
+                    )}
                   >
                     <td className="px-4 py-3 align-middle">
-                      <span className="font-mono text-xs font-semibold text-primary">#{p.tokenNo}</span>
+                      <span className="inline-flex items-center rounded-lg bg-primary/10 px-2.5 py-1 font-mono text-xs font-bold text-primary">
+                        #{p.tokenNo}
+                      </span>
                     </td>
                     <td className="px-4 py-3 align-middle">
-                      <p className="truncate font-medium">{p.patientName}</p>
-                      {p.phoneMasked ? (
-                        <p className="mt-0.5 flex items-center gap-1 font-mono text-[11px] text-muted-foreground">
-                          <Phone className="size-3" />
-                          {p.phoneMasked}
-                        </p>
-                      ) : null}
+                      <div className="flex items-center gap-2.5">
+                        <AvatarMark name={p.patientName} tone="teal" className="size-8 rounded-lg text-xs" />
+                        <div className="min-w-0">
+                          <p className="truncate font-semibold text-foreground text-xs">{p.patientName}</p>
+                          {p.phoneMasked ? (
+                            <p className="mt-0.5 flex items-center gap-1 font-mono text-[11px] text-muted-foreground">
+                              <Phone className="size-3" />
+                              {p.phoneMasked}
+                            </p>
+                          ) : null}
+                        </div>
+                      </div>
                     </td>
                     <td className="hidden px-4 py-3 align-middle sm:table-cell">
-                      <p className="truncate">{p.doctor.name}</p>
+                      <p className="truncate text-xs font-semibold text-foreground">{p.doctor.name}</p>
                       <p className="mt-0.5 flex items-center gap-1 text-[11px] text-muted-foreground">
                         <DoorOpen className="size-3" />
-                        {p.doctor.roomNumber ? `Room ${p.doctor.roomNumber}` : "Main room"}
+                        {p.doctor.roomNumber ? `Room ${p.doctor.roomNumber}` : "Main OPD"}
                       </p>
                     </td>
-                    <td className="hidden px-4 py-3 align-middle text-xs text-muted-foreground md:table-cell">
-                      {p.source === "whatsapp" ? "WhatsApp" : p.source === "walkin" ? "Walk-in" : "Web"}
+                    <td className="hidden px-4 py-3 align-middle text-xs md:table-cell">
+                      {p.source === "whatsapp" ? (
+                        <span className="inline-flex items-center gap-1 rounded-md bg-emerald-500/10 px-2 py-0.5 text-[11px] font-semibold text-emerald-700 dark:text-emerald-400">
+                          <MessageSquare className="size-3" />
+                          WhatsApp
+                        </span>
+                      ) : p.source === "walkin" ? (
+                        <span className="inline-flex items-center gap-1 rounded-md bg-sky-500/10 px-2 py-0.5 text-[11px] font-semibold text-sky-700 dark:text-sky-400">
+                          <UserCheck className="size-3" />
+                          Walk-in
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center gap-1 rounded-md bg-muted px-2 py-0.5 text-[11px] font-semibold text-muted-foreground">
+                          Web
+                        </span>
+                      )}
                     </td>
-                    <td className="hidden px-4 py-3 align-middle text-xs text-muted-foreground md:table-cell">
+                    <td className="hidden px-4 py-3 align-middle text-xs text-muted-foreground md:table-cell font-medium">
                       <span className="inline-flex items-center gap-1">
-                        <Clock className="size-3" />
-                        {isServing ? "In room" : p.waitLabel || "—"}
+                        <Clock className="size-3 text-muted-foreground" />
+                        {isServing ? "In consult" : p.waitLabel || "—"}
                       </span>
                     </td>
                     <td className="px-4 py-3 align-middle">
-                      <span
-                        className={cn(
-                          "inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-medium",
-                          isServing && "bg-primary/10 text-primary",
-                          isDone && "bg-muted text-muted-foreground",
-                          !isServing && !isDone && "bg-warning/10 text-warning",
-                        )}
-                      >
-                        {isServing ? "In room" : isDone ? "Done" : p.position === 0 ? "Next" : `Wait #${p.position + 1}`}
-                      </span>
+                      {isServing ? (
+                        <StatusDot tone="ok" label="In Room" pulse />
+                      ) : isDone ? (
+                        <StatusDot tone="neutral" label="Done" />
+                      ) : p.position === 0 ? (
+                        <StatusDot tone="warn" label="Next Up" pulse />
+                      ) : (
+                        <StatusDot tone="warn" label={`Wait #${p.position + 1}`} />
+                      )}
                     </td>
                     <td className="px-4 py-3 text-right align-middle">
                       <Button
@@ -218,7 +244,7 @@ export function DashboardLiveTable({
                           event.stopPropagation();
                           onOpenDesk(p.doctor.id, p.stage);
                         }}
-                        className="text-primary hover:bg-primary/10 hover:text-primary"
+                        className="h-8 gap-1 px-2.5 text-xs font-semibold text-primary hover:bg-primary/10 hover:text-primary"
                       >
                         {isServing ? "Desk" : "Queue"}
                         <ArrowRight className="size-3" />

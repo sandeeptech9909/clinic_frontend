@@ -99,7 +99,7 @@ export function TeamScreen() {
               </div>
             ) : null}
             <div className="sm:col-span-2">
-              <Button type="submit" className="gap-2" disabled={!canSubmit || create.isPending}>
+              <Button type="submit" className="gap-2 shadow-brand font-semibold" disabled={!canSubmit || create.isPending}>
                 <UserPlus className="size-4" />
                 {create.isPending ? "Creating…" : "Create receptionist"}
               </Button>

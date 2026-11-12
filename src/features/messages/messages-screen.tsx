@@ -119,7 +119,7 @@ export function MessagesScreen() {
   return (
     <Page className="h-full max-h-full min-h-0 overflow-hidden">
       <h1 className="sr-only">WhatsApp messages</h1>
-      <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border border-border bg-card">
+      <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl border border-border/80 bg-card shadow-card">
         <div className="shrink-0 border-b border-border px-3 py-3 sm:px-4">
           <ListToolbar
             search={search}
@@ -347,9 +347,17 @@ function formatMessageWhen(
 }
 
 function StatusPill({ status }: { status: string }) {
-  if (status === "sent" || status === "delivered" || status === "read") {
+  if (status === "read" || status === "delivered") {
     return (
-      <span className="inline-flex items-center gap-1 rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-medium text-primary">
+      <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/10 px-2 py-0.5 text-[11px] font-semibold text-emerald-700 dark:text-emerald-400">
+        <CheckCheck className="size-3 text-emerald-600 dark:text-emerald-400" />
+        <span className="capitalize">{status}</span>
+      </span>
+    );
+  }
+  if (status === "sent") {
+    return (
+      <span className="inline-flex items-center gap-1 rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-semibold text-primary">
         <CheckCheck className="size-3" />
         <span className="capitalize">{status}</span>
       </span>
@@ -357,14 +365,14 @@ function StatusPill({ status }: { status: string }) {
   }
   if (status === "failed") {
     return (
-      <span className="inline-flex items-center gap-1 rounded-full bg-destructive/10 px-2 py-0.5 text-[11px] font-medium text-destructive">
+      <span className="inline-flex items-center gap-1 rounded-full bg-destructive/10 px-2 py-0.5 text-[11px] font-semibold text-destructive">
         <AlertCircle className="size-3" />
         Failed
       </span>
     );
   }
   return (
-    <span className="inline-flex items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground capitalize">
+    <span className="inline-flex items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-[11px] font-semibold text-muted-foreground capitalize">
       <Clock className="size-3" />
       {status}
     </span>

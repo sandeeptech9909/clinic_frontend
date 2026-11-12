@@ -276,7 +276,7 @@ export function PatientsScreen() {
               size="sm"
               onClick={() => setIsAddModalOpen(true)}
               aria-label="Register patient"
-              className="size-9 shrink-0 gap-1.5 rounded-xl p-0 text-xs font-semibold sm:h-8.5 sm:w-auto sm:px-3.5"
+              className="size-9 shrink-0 gap-1.5 rounded-xl p-0 text-xs font-semibold shadow-brand sm:h-8.5 sm:w-auto sm:px-3.5"
             >
               <UserPlus className="size-4 sm:size-3.5" />
               <span className="hidden sm:inline">Register Patient</span>

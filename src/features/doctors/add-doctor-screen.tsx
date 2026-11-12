@@ -517,7 +517,7 @@ export function AddDoctorScreen() {
             <p className="mt-1 text-right text-[11px] text-muted-foreground">{bio.length}/800</p>
           </Panel>
 
-          <Button type="submit" className="h-10 w-full" disabled={saveDisabled}>
+          <Button type="submit" className="h-10 w-full shadow-brand font-semibold" disabled={saveDisabled}>
             {create.isPending ? "Saving…" : "Save doctor"}
           </Button>
           {!name.trim() && !isLimitReached ? (

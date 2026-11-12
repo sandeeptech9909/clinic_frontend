@@ -26,6 +26,15 @@ const typeLabel: Record<InboxType, string> = {
   leave: "Leave",
 };
 
+const typeBadgeStyles: Record<InboxType, string> = {
+  booking: "bg-primary/10 text-primary border-primary/20",
+  arrival: "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-emerald-500/20",
+  whatsapp_failed: "bg-destructive/10 text-destructive border-destructive/20",
+  support: "bg-amber-500/10 text-amber-700 dark:text-amber-400 border-amber-500/20",
+  plan: "bg-purple-500/10 text-purple-700 dark:text-purple-300 border-purple-500/20",
+  leave: "bg-sky-500/10 text-sky-700 dark:text-sky-400 border-sky-500/20",
+};
+
 export function InboxScreen() {
   const session = useQuery(sessionQuery);
   const queryClient = useQueryClient();
@@ -73,8 +82,8 @@ export function InboxScreen() {
   if (!allowed) {
     return (
       <Page className="h-full max-h-full min-h-0 overflow-hidden">
-      <h1 className="sr-only">Clinic inbox</h1>
-        <div className="flex min-h-0 flex-1 flex-col items-center justify-center rounded-xl border border-border bg-card px-6 py-16 text-center">
+        <h1 className="sr-only">Clinic inbox</h1>
+        <div className="flex min-h-0 flex-1 flex-col items-center justify-center rounded-2xl border border-border/80 bg-card px-6 py-16 text-center shadow-card">
           <span className="mb-3 grid size-12 place-items-center rounded-2xl bg-primary/10 text-primary">
             <Bell className="size-5" />
           </span>
@@ -86,7 +95,7 @@ export function InboxScreen() {
           {canUpgrade ? (
             <Link
               href="/app/settings"
-              className="mt-4 inline-flex h-9 items-center gap-1.5 rounded-lg bg-primary px-3 text-sm font-semibold text-primary-foreground hover:bg-primary/90"
+              className="mt-4 inline-flex h-9 items-center gap-1.5 rounded-xl bg-primary px-3.5 text-xs font-semibold text-primary-foreground shadow-brand hover:bg-primary/90"
             >
               <Crown className="size-3.5" />
               Compare plans
@@ -102,18 +111,18 @@ export function InboxScreen() {
   return (
     <Page className="h-full max-h-full min-h-0 overflow-hidden">
       <h1 className="sr-only">Clinic inbox</h1>
-      <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border border-border bg-card">
-        <div className="shrink-0 border-b border-border px-3 py-3 sm:px-4">
+      <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl border border-border/80 bg-card shadow-card">
+        <div className="shrink-0 border-b border-border/70 p-3 sm:p-4">
           <ListToolbar
             search={search}
             onSearch={setSearch}
-            placeholder="Search inbox"
-            filterTitle="Filter inbox"
+            placeholder="Search alerts by title or content…"
+            filterTitle="Filter alerts"
             activeCount={filter !== "all" ? 1 : 0}
             onReset={() => setFilter("all")}
             primary={
               unreadCount > 0 ? (
-                <Button size="sm" type="button" variant="outline" onClick={() => markAll.mutate()} disabled={markAll.isPending}>
+                <Button size="sm" type="button" variant="outline" className="h-8 gap-1.5 rounded-xl text-xs font-semibold" onClick={() => markAll.mutate()} disabled={markAll.isPending}>
                   <CheckCheck className="size-3.5" />
                   Mark all read
                 </Button>
@@ -123,7 +132,7 @@ export function InboxScreen() {
               <div className="flex flex-wrap items-center gap-1.5">
                 {(
                   [
-                    { key: "all", label: "All", count: list.length },
+                    { key: "all", label: "All Alerts", count: list.length },
                     { key: "unread", label: "Unread", count: unreadCount },
                   ] as const
                 ).map((pill) => (
@@ -132,10 +141,10 @@ export function InboxScreen() {
                     type="button"
                     onClick={() => setFilter(pill.key)}
                     className={cn(
-                      "rounded-lg px-2.5 py-1.5 text-xs font-medium whitespace-nowrap sm:py-1",
+                      "rounded-xl px-3 py-1.5 text-xs font-semibold whitespace-nowrap transition-all duration-150 shadow-2xs",
                       filter === pill.key
-                        ? "bg-primary text-primary-foreground"
-                        : "bg-muted text-muted-foreground hover:text-foreground",
+                        ? "bg-primary text-primary-foreground shadow-brand"
+                        : "border border-border/80 bg-muted/30 text-muted-foreground hover:bg-muted/70 hover:text-foreground",
                     )}
                   >
                     {pill.label} ({pill.count})
@@ -167,14 +176,14 @@ export function InboxScreen() {
         ) : filtered.length === 0 ? (
           <div className="flex flex-1 flex-col items-center justify-center gap-2 px-4 py-16 text-center">
             <Inbox className="size-6 text-muted-foreground" />
-            <p className="text-sm font-medium">{search || filter !== "all" ? "No matching alerts." : "Inbox is clear."}</p>
+            <p className="text-sm font-semibold text-foreground">{search || filter !== "all" ? "No matching alerts." : "Inbox is completely clear."}</p>
             <p className="max-w-sm text-xs text-muted-foreground">
-              New tokens, arrivals, and failed WhatsApp sends show up here. Message text is never stored.
+              New tokens, patient arrivals, and failed WhatsApp sends stream directly into this notification board.
             </p>
           </div>
         ) : (
           <div className="min-h-0 flex-1 overflow-auto">
-            <ul className="divide-y divide-border/70">
+            <ul className="divide-y divide-border/60">
               {filtered.map((item) => (
                 <InboxRow
                   key={item.id}
@@ -206,32 +215,49 @@ function InboxRow({
   dateFormat: "DD/MM/YYYY";
   onOpen: () => void;
 }) {
+  const isUnread = !item.readAt;
+
   return (
     <li>
       <button
         type="button"
         onClick={onOpen}
         className={cn(
-          "flex w-full items-start gap-3 px-4 py-3 text-left hover:bg-muted/60",
-          !item.readAt && "bg-primary/5",
+          "flex w-full items-start gap-3.5 px-4 py-3.5 text-left transition-colors hover:bg-muted/50",
+          isUnread && "bg-primary/[0.04]",
         )}
       >
-        <span
-          className={cn(
-            "mt-1 size-2 shrink-0 rounded-full",
-            item.readAt ? "bg-border" : "bg-primary",
-          )}
-        />
+        <span className="relative mt-1.5 flex size-2 shrink-0">
+          {isUnread ? (
+            <span className="absolute -inset-0.5 animate-ping rounded-full bg-primary opacity-75" />
+          ) : null}
+          <span
+            className={cn(
+              "relative inline-flex size-2 rounded-full",
+              isUnread ? "bg-primary" : "bg-muted-foreground/30",
+            )}
+          />
+        </span>
+
         <span className="min-w-0 flex-1">
           <span className="flex items-center justify-between gap-3">
-            <span className="truncate text-sm font-semibold">{item.title}</span>
-            <span className="shrink-0 text-[11px] tabular-nums text-muted-foreground">
+            <span className={cn("truncate text-xs font-semibold sm:text-sm", isUnread ? "text-foreground font-bold" : "text-muted-foreground")}>
+              {item.title}
+            </span>
+            <span className="shrink-0 text-[11px] tabular-nums font-mono text-muted-foreground">
               {formatWhen(item.createdAt, timezone, dateFormat)}
             </span>
           </span>
-          <span className="mt-0.5 block truncate text-xs text-muted-foreground">{item.body}</span>
-          <span className="mt-1 inline-flex rounded-md bg-muted px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-muted-foreground">
-            {typeLabel[item.type]}
+          <span className="mt-0.5 block truncate text-xs text-muted-foreground leading-relaxed">{item.body}</span>
+          <span className="mt-1.5 inline-flex items-center">
+            <span
+              className={cn(
+                "rounded-md border px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider",
+                typeBadgeStyles[item.type] || "bg-muted text-muted-foreground border-border",
+              )}
+            >
+              {typeLabel[item.type]}
+            </span>
           </span>
         </span>
       </button>

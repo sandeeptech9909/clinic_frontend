@@ -326,7 +326,7 @@ export function DoctorsScreen() {
             </Button>
           ) : (
             <Link href="/app/doctors/new">
-              <Button size="sm">
+              <Button size="sm" className="shadow-brand font-semibold">
                 <UserPlus className="size-3.5" />
                 Add doctor
               </Button>

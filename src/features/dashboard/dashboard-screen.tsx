@@ -8,7 +8,7 @@ import { invalidateDeskQueries } from "@/api/desk/invalidate";
 import { useClinicNow, useClinicToday } from "@/lib/clinic-clock";
 import { doctorsQuery, type Doctor } from "@/api/doctors/doctors.api";
 import { type QueueCard } from "@/api/queue/queue.api";
-import { ErrorText, Page, PageHeader, Panel } from "@/components/shell/page";
+import { AvatarMark, ErrorText, Page, PageHeader, Panel, StatusDot } from "@/components/shell/page";
 import { Button } from "@/components/ui/button";
 import { WalkInModal } from "@/features/queue/walk-in-modal";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -386,11 +386,10 @@ function DoctorLaneRow({
   canWalkIn?: boolean;
 }) {
   const away = doctor.leaves.some((leave) => leave.leaveDate.slice(0, 10) === today);
-  const status = away ? "Leave" : delay > 0 ? `+${delay}m late` : serving ? "In room" : "Ready";
 
   return (
     <tr
-      className="cursor-pointer border-b border-border/70 last:border-0 hover:bg-muted/40"
+      className="cursor-pointer border-b border-border/70 last:border-0 hover:bg-muted/40 transition-colors"
       onClick={onOpen}
       onKeyDown={(event) => {
         if (event.target !== event.currentTarget) return;
@@ -403,50 +402,75 @@ function DoctorLaneRow({
       aria-label={`Open queue for ${doctor.name}`}
     >
       <td data-label="Doctor" className="px-4 py-3 align-middle">
-        <p className="truncate font-medium text-foreground">{doctor.name}</p>
-        <p className="mt-0.5 truncate text-[11px] text-muted-foreground">
-          {doctor.specialty ?? "General"} · {status}
-        </p>
+        <div className="flex items-center gap-3">
+          <AvatarMark name={doctor.name} className="size-8.5 rounded-lg text-xs" />
+          <div className="min-w-0">
+            <p className="truncate font-semibold text-foreground">{doctor.name}</p>
+            <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
+              <span>{doctor.specialty ?? "General"}</span>
+              <span>·</span>
+              {away ? (
+                <StatusDot tone="danger" label="On Leave" />
+              ) : delay > 0 ? (
+                <StatusDot tone="warn" label={`+${delay}m late`} />
+              ) : serving ? (
+                <StatusDot tone="ok" label="In Room" pulse />
+              ) : (
+                <StatusDot tone="ok" label="Ready" />
+              )}
+            </div>
+          </div>
+        </div>
       </td>
       <td data-label="Now" className="px-4 py-3 align-middle">
         {serving ? (
-          <span className="flex min-w-0 items-center gap-2">
-            <span className="shrink-0 font-mono text-xs font-semibold text-primary">#{serving.tokenNo}</span>
-            <span className="truncate">{serving.patientName.split(" ")[0]}</span>
-          </span>
+          <div className="flex min-w-0 items-center gap-2">
+            <span className="shrink-0 rounded-md bg-primary/10 px-2 py-0.5 font-mono text-xs font-bold text-primary">
+              #{serving.tokenNo}
+            </span>
+            <span className="truncate text-xs font-medium text-foreground">{serving.patientName.split(" ")[0]}</span>
+          </div>
         ) : next ? (
-          <span className="text-muted-foreground">Next #{next.tokenNo}</span>
+          <span className="text-xs text-muted-foreground">Next #{next.tokenNo}</span>
         ) : (
-          <span className="text-muted-foreground">—</span>
+          <span className="text-xs text-muted-foreground">—</span>
         )}
       </td>
-      <td data-label="Waiting" className="px-4 py-3 text-right align-middle font-medium tabular-nums">{waiting}</td>
-      <td data-label={doneLabel} className="px-4 py-3 text-right align-middle tabular-nums text-muted-foreground">{done}</td>
+      <td data-label="Waiting" className="px-4 py-3 text-right align-middle font-bold tabular-nums text-foreground">
+        {waiting}
+      </td>
+      <td data-label={doneLabel} className="px-4 py-3 text-right align-middle tabular-nums text-muted-foreground font-medium">
+        {done}
+      </td>
       <td data-label="Actions" className="px-4 py-3 align-middle">
         <div className="flex justify-end gap-1.5 whitespace-nowrap">
           {canWalkIn ? (
             <Button
               type="button"
               variant="outline"
-              className="h-10 px-4"
+              size="sm"
+              className="h-8 gap-1 px-2.5 text-xs font-semibold"
               onClick={(event) => {
                 event.stopPropagation();
                 onAddWalkIn();
               }}
             >
-              Walk-in Patient
+              <Plus className="size-3" />
+              Walk-in
             </Button>
           ) : null}
           <Button
             type="button"
             variant="outline"
-            className="h-10 px-4"
+            size="sm"
+            className="h-8 gap-1 px-2.5 text-xs font-semibold hover:border-primary/40 hover:text-primary"
             onClick={(event) => {
               event.stopPropagation();
               onOpen();
             }}
           >
             Queue
+            <ArrowRight className="size-3" />
           </Button>
         </div>
       </td>
@@ -455,11 +479,11 @@ function DoctorLaneRow({
 }
 
 const KPI_TONES = {
-  warning: "bg-warning/12 text-warning",
-  primary: "bg-primary/12 text-primary",
-  success: "bg-success/12 text-success",
-  destructive: "bg-destructive/12 text-destructive",
-  muted: "bg-muted text-muted-foreground",
+  warning: "bg-warning/10 text-warning border-warning/20",
+  primary: "bg-primary/10 text-primary border-primary/20",
+  success: "bg-success/10 text-success border-success/20",
+  destructive: "bg-destructive/10 text-destructive border-destructive/20",
+  muted: "bg-muted text-muted-foreground border-border/80",
 } as const;
 
 function KpiCard({
@@ -487,8 +511,8 @@ function KpiCard({
       onClick={onClick}
       aria-label={`Open ${label}`}
       className={cn(
-        "group relative overflow-hidden rounded-2xl border bg-card px-4 py-4 text-left shadow-card transition-[transform,box-shadow,border-color] duration-200 hover:-translate-y-0.5 hover:shadow-pop focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring motion-reduce:hover:translate-y-0 sm:px-5",
-        hot ? "border-destructive/35" : live ? "border-primary/35" : "border-border/80",
+        "group relative flex flex-col justify-between overflow-hidden rounded-2xl border bg-card p-4 text-left shadow-card transition-all duration-200 hover:-translate-y-0.5 hover:shadow-pop focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring motion-reduce:hover:translate-y-0 sm:p-5",
+        hot ? "border-destructive/40" : live ? "border-primary/40" : "border-border/80",
       )}
     >
       <div className="flex items-start justify-between gap-2">
@@ -501,12 +525,19 @@ function KpiCard({
             </span>
           ) : null}
         </p>
-        <span className={cn("grid size-9 shrink-0 place-items-center rounded-xl transition-transform group-hover:scale-105", KPI_TONES[hot ? "destructive" : tone])}>
-          <Icon className="size-[18px]" />
+        <span
+          className={cn(
+            "grid size-9.5 shrink-0 place-items-center rounded-xl border transition-transform duration-200 group-hover:scale-105 shadow-2xs",
+            KPI_TONES[hot ? "destructive" : tone],
+          )}
+        >
+          <Icon className="size-4.5" />
         </span>
       </div>
-      <p className="mt-1 text-[32px] font-bold leading-none tracking-[-0.04em] tabular-nums">{value}</p>
-      {hint ? <p className="mt-2.5 truncate text-xs text-muted-foreground">{hint}</p> : null}
+      <div className="mt-3">
+        <p className="text-[32px] font-bold leading-none tracking-tight tabular-nums text-foreground">{value}</p>
+        {hint ? <p className="mt-2 truncate text-xs font-medium text-muted-foreground">{hint}</p> : null}
+      </div>
     </button>
   );
 }
@@ -523,34 +554,56 @@ function RoomBoard({
   onOpenCard: () => void;
 }) {
   return (
-    <Panel className="flex min-h-48 flex-col">
-      <button type="button" onClick={onOpenCard} className="flex w-full items-center justify-between gap-2 rounded-lg text-left hover:bg-muted/40">
-        <h2 className="text-[15px] font-bold tracking-[-0.02em]">Now in room</h2>
-        <span className="text-xs text-muted-foreground">{serving.length}</span>
-      </button>
-      {pending ? (
-        <Skeleton className="mt-4 h-16 rounded-lg" />
-      ) : serving.length === 0 ? (
-        <p className="mt-8 text-sm text-muted-foreground">No consultation in progress.</p>
-      ) : (
-        <ul className="mt-4 flex flex-col gap-1">
-          {serving.map(({ doctor, card }) => (
-            <li key={card.id}>
-              <button
-                type="button"
-                onClick={() => onOpen(doctor.id)}
-                className="flex w-full items-center gap-3 rounded-lg px-2 py-2 text-left hover:bg-muted"
-              >
-                <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-primary/10 font-mono text-xs font-semibold text-primary">
-                  #{card.tokenNo}
-                </span>
-                <span className="min-w-0 flex-1 truncate text-sm font-medium">{card.patientName}</span>
-                <span className="hidden max-w-[40%] truncate text-xs text-muted-foreground sm:block">{doctor.name}</span>
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
+    <Panel className="flex min-h-48 flex-col justify-between p-4 sm:p-5">
+      <div>
+        <button
+          type="button"
+          onClick={onOpenCard}
+          className="flex w-full items-center justify-between gap-2 text-left group"
+        >
+          <div className="flex items-center gap-2">
+            <span className="size-2 rounded-full bg-primary animate-pulse" />
+            <h2 className="text-[15px] font-bold tracking-tight text-foreground group-hover:text-primary transition-colors">
+              Now in Room
+            </h2>
+          </div>
+          <span className="rounded-full bg-primary/10 px-2 py-0.5 text-xs font-bold text-primary">
+            {serving.length} active
+          </span>
+        </button>
+
+        {pending ? (
+          <Skeleton className="mt-4 h-16 rounded-xl" />
+        ) : serving.length === 0 ? (
+          <div className="mt-6 flex flex-col items-center justify-center rounded-xl border border-dashed border-border/80 p-6 text-center">
+            <Stethoscope className="size-6 text-muted-foreground/60" />
+            <p className="mt-2 text-xs font-medium text-muted-foreground">All consultation rooms are currently free.</p>
+          </div>
+        ) : (
+          <ul className="mt-4 flex flex-col gap-1.5">
+            {serving.map(({ doctor, card }) => (
+              <li key={card.id}>
+                <button
+                  type="button"
+                  onClick={() => onOpen(doctor.id)}
+                  className="flex w-full items-center gap-3 rounded-xl border border-border/60 bg-muted/20 px-3 py-2.5 text-left transition-colors hover:border-primary/40 hover:bg-card"
+                >
+                  <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-primary/15 font-mono text-xs font-bold text-primary">
+                    #{card.tokenNo}
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-xs font-semibold text-foreground">{card.patientName}</p>
+                    <p className="truncate text-[11px] text-muted-foreground">{doctor.name}</p>
+                  </div>
+                  <span className="shrink-0 text-xs text-primary font-medium flex items-center gap-1">
+                    Desk <ArrowRight className="size-3" />
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
     </Panel>
   );
 }
@@ -567,33 +620,59 @@ function NextBoard({
   onOpenCard: () => void;
 }) {
   return (
-    <Panel className="flex min-h-48 flex-col">
-      <button type="button" onClick={onOpenCard} className="flex w-full items-center justify-between gap-2 rounded-lg text-left hover:bg-muted/40">
-        <h2 className="text-[15px] font-bold tracking-[-0.02em]">Up next</h2>
-        <span className="text-xs text-muted-foreground">{nextUp.length}</span>
-      </button>
-      {pending ? (
-        <Skeleton className="mt-4 h-16 rounded-lg" />
-      ) : nextUp.length === 0 ? (
-        <p className="mt-8 text-sm text-muted-foreground">Nobody waiting.</p>
-      ) : (
-        <ul className="mt-4 flex flex-col gap-1">
-          {nextUp.map(({ doctor, card }, index) => (
-            <li key={card.id}>
-              <button
-                type="button"
-                onClick={() => onOpen(doctor.id)}
-                className="flex w-full items-center gap-3 rounded-lg px-2 py-2 text-left hover:bg-muted"
-              >
-                <span className="w-5 shrink-0 text-xs tabular-nums text-muted-foreground">{index + 1}</span>
-                <span className="shrink-0 font-mono text-sm font-semibold">#{card.tokenNo}</span>
-                <span className="min-w-0 flex-1 truncate text-sm font-medium">{card.patientName}</span>
-                <span className="hidden max-w-[40%] truncate text-xs text-muted-foreground sm:block">{doctor.name}</span>
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
+    <Panel className="flex min-h-48 flex-col justify-between p-4 sm:p-5">
+      <div>
+        <button
+          type="button"
+          onClick={onOpenCard}
+          className="flex w-full items-center justify-between gap-2 text-left group"
+        >
+          <div className="flex items-center gap-2">
+            <span className="size-2 rounded-full bg-warning" />
+            <h2 className="text-[15px] font-bold tracking-tight text-foreground group-hover:text-primary transition-colors">
+              Up Next
+            </h2>
+          </div>
+          <span className="rounded-full bg-warning/10 px-2 py-0.5 text-xs font-bold text-warning">
+            {nextUp.length} waiting
+          </span>
+        </button>
+
+        {pending ? (
+          <Skeleton className="mt-4 h-16 rounded-xl" />
+        ) : nextUp.length === 0 ? (
+          <div className="mt-6 flex flex-col items-center justify-center rounded-xl border border-dashed border-border/80 p-6 text-center">
+            <Hourglass className="size-6 text-muted-foreground/60" />
+            <p className="mt-2 text-xs font-medium text-muted-foreground">Lobby queue is clear. No patients waiting.</p>
+          </div>
+        ) : (
+          <ul className="mt-4 flex flex-col gap-1.5">
+            {nextUp.map(({ doctor, card }, index) => (
+              <li key={card.id}>
+                <button
+                  type="button"
+                  onClick={() => onOpen(doctor.id)}
+                  className="flex w-full items-center gap-3 rounded-xl border border-border/60 bg-muted/20 px-3 py-2.5 text-left transition-colors hover:border-warning/40 hover:bg-card"
+                >
+                  <span className="w-5 shrink-0 text-center font-mono text-xs font-semibold text-muted-foreground">
+                    {index + 1}
+                  </span>
+                  <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-warning/15 font-mono text-xs font-bold text-warning">
+                    #{card.tokenNo}
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-xs font-semibold text-foreground">{card.patientName}</p>
+                    <p className="truncate text-[11px] text-muted-foreground">{doctor.name}</p>
+                  </div>
+                  <span className="shrink-0 text-xs text-muted-foreground font-medium flex items-center gap-1">
+                    Queue <ArrowRight className="size-3" />
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
     </Panel>
   );
 }

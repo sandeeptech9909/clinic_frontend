@@ -313,7 +313,7 @@ export function QueueScreen() {
         primary={
           desk ? (
             <Button
-              className="h-10 shrink-0 gap-1.5 px-4 text-sm font-semibold"
+              className="h-10 shrink-0 gap-1.5 px-4 text-sm font-semibold shadow-brand"
               type="button"
               aria-label="Add walk-in patient"
               onClick={() => setWalkInOpen(true)}

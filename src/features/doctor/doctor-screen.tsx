@@ -447,7 +447,7 @@ export function DoctorScreen() {
           {/* Quick Doctor Controls */}
           <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:items-center border-t border-border/60 pt-5">
             <Button
-              className="action min-h-11 flex-none sm:flex-1 bg-primary hover:bg-primary/90 text-primary-foreground font-semibold shadow-md shadow-primary/20 flex items-center justify-center gap-2"
+              className="action min-h-11 flex-none sm:flex-1 bg-primary hover:bg-primary/90 text-primary-foreground font-semibold shadow-brand flex items-center justify-center gap-2"
               type="button"
               disabled={!doctorId || next.isPending || (totalWaiting === 0 && !serving)}
               onClick={() => next.mutate()}

@@ -6,7 +6,7 @@ import { formatDateLabel } from "@/lib/dates";
 import { cn } from "@/lib/utils";
 import { useQuery } from "@tanstack/react-query";
 import { CheckCircle2, Loader2, UserPlus, Users } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 const DEBOUNCE_MS = 350;
 
@@ -76,7 +76,11 @@ export function PhonePatientLookup({
     enabled: debouncedDigits.length >= 10,
   });
 
-  const patients = settled && lookup.isSuccess ? (lookup.data?.patients ?? []) : [];
+  const lookupPatients = lookup.data?.patients;
+  const patients: PatientByPhone[] = useMemo(
+    () => (settled && lookup.isSuccess ? (lookupPatients ?? []) : []),
+    [settled, lookup.isSuccess, lookupPatients],
+  );
   const checking = !settled || lookup.isPending || (lookup.isFetching && !lookup.data);
   const failed = settled && lookup.isError;
   const resolved = ready && settled && lookup.isSuccess && !lookup.isFetching;

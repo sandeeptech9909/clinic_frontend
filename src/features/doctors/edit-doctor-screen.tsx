@@ -359,7 +359,7 @@ export function EditDoctorScreen({ doctorId }: { doctorId: string }) {
             size="sm"
             onClick={() => update.mutate()}
             disabled={update.isPending}
-            className="h-8 gap-1.5 rounded-xl px-4 text-xs font-semibold bg-primary text-primary-foreground hover:bg-primary/90 shadow-sm cursor-pointer"
+            className="h-8 gap-1.5 rounded-xl px-4 text-xs font-semibold bg-primary text-primary-foreground hover:bg-primary/90 shadow-brand cursor-pointer"
           >
             {update.isPending ? (
               <>

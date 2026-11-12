@@ -139,7 +139,7 @@ export function SupportScreen() {
   return (
     <Page className="h-full max-h-full min-h-0 overflow-hidden">
       <h1 className="sr-only">Clinic support</h1>
-      <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border border-border bg-card">
+      <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl border border-border/80 bg-card shadow-card">
         <div className="shrink-0 border-b border-border px-3 py-3 sm:px-4">
           <ListToolbar
             search={search}
@@ -150,7 +150,7 @@ export function SupportScreen() {
             onReset={() => setFilter("all")}
             primary={
               canCreate ? (
-                <Button size="sm" type="button" onClick={() => setCompose(true)} className="gap-1.5">
+                <Button size="sm" type="button" onClick={() => setCompose(true)} className="gap-1.5 shadow-brand font-semibold">
                   <Plus className="size-3.5" />
                   New ticket
                 </Button>
@@ -404,12 +404,12 @@ function Bubble({ name, when, body, mine }: { name: string; when: string; body: 
 function StatusPill({ status }: { status: SupportStatus }) {
   const tone =
     status === "open"
-      ? "bg-warning/15 text-warning"
+      ? "bg-amber-500/10 text-amber-700 dark:text-amber-400 border border-amber-500/20"
       : status === "waiting"
-        ? "bg-primary/10 text-primary"
-        : "bg-muted text-muted-foreground";
+        ? "bg-primary/10 text-primary border border-primary/20"
+        : "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border border-emerald-500/20";
   return (
-    <span className={cn("inline-flex rounded-md px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide", tone)}>
+    <span className={cn("inline-flex items-center rounded-md px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide", tone)}>
       {status}
     </span>
   );

@@ -669,7 +669,7 @@ export function SettingsScreen() {
               </div>
 
               <Button
-                className="action font-semibold bg-primary hover:bg-primary/90 text-primary-foreground shadow-sm flex items-center gap-2"
+                className="action font-semibold bg-primary hover:bg-primary/90 text-primary-foreground shadow-brand flex items-center gap-2"
                 type="submit"
                 disabled={save.isPending}
               >
