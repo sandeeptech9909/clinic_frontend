@@ -151,6 +151,7 @@ const templateStatusRowSchema = z.object({
   group: z.string().optional(),
   usedIn: z.string().optional(),
   body: z.string(),
+  buttons: z.array(z.string()).default([]),
   sample: z.string(),
   metaBody: z.string().nullable(),
   outdated: z.boolean(),
@@ -158,6 +159,15 @@ const templateStatusRowSchema = z.object({
   metaId: z.string().nullable(),
   rejectedReason: z.string().nullable(),
   quality: z.string().nullable(),
+  activeVersion: z.enum(["live", "next"]).default("live"),
+  liveMetaName: z.string().optional(),
+  liveStatus: z.string().optional(),
+  nextMetaName: z.string().nullable().optional(),
+  nextStatus: z.string().nullable().optional(),
+  nextButtons: z.array(z.string()).default([]),
+  nextSample: z.string().nullable().optional(),
+  canActivateNext: z.boolean().default(false),
+  hasNext: z.boolean().default(false),
 });
 
 const templatesListSchema = z.object({

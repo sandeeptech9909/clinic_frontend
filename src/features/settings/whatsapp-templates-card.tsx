@@ -11,7 +11,7 @@ import { ApiError } from "@/api/client";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { AlertTriangle, ChevronDown, MessageCircle, RefreshCw, Send } from "lucide-react";
+import { ChevronDown, MessageCircle, RefreshCw, Send } from "lucide-react";
 import { useState } from "react";
 import { TEMPLATE_TONE_PILL, templateStatusInfo } from "./whatsapp-template-status";
 
@@ -71,10 +71,10 @@ export function WhatsAppTemplatesCard({
           </div>
           <p className="mt-1 text-[11px] text-muted-foreground">
             {manageable
-              ? "Your own WhatsApp number needs these templates Registered with Meta. Until then, reminders and alerts only reach patients who messaged you in the last 24 hours."
+              ? "Your dedicated WhatsApp line — ClinicTurn keeps live templates sending. New layouts are rolled out from ClinicTurn admin when ready."
               : dedicated
-                ? "Your dedicated line has no Meta WhatsApp Business Account ID saved yet. Ask ClinicTurn support to add it so you can submit templates. Showing ClinicTurn's shared templates below."
-                : "ClinicTurn shared line — templates managed by ClinicTurn; status below."}
+                ? "Your dedicated line has no Meta WhatsApp Business Account ID saved yet. Ask ClinicTurn support to add it. Showing shared template status below."
+                : "ClinicTurn shared line — templates are managed by ClinicTurn."}
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -133,27 +133,16 @@ export function WhatsAppTemplatesCard({
 }
 
 function Summary({ list }: { list: ClinicWhatsAppTemplatesList }) {
-  const registered = list.templates.filter((row) => row.status === "APPROVED").length;
-  const mustHavePending = list.templates.filter((row) => row.mustHave && row.status !== "APPROVED").length;
+  // Live Meta status = what patients actually receive today.
+  const registered = list.templates.filter((row) => (row.liveStatus ?? row.status) === "APPROVED").length;
   return (
     <div className="space-y-1.5">
       <p className="text-[11px] font-medium text-foreground">
-        {registered} of {list.templates.length} registered
-        {mustHavePending > 0 ? (
-          <span className="text-warning"> · {mustHavePending} must-have not registered yet</span>
-        ) : (
-          <span className="text-success"> · all must-have registered</span>
-        )}
-        {list.needsAction > 0 ? (
-          <span className="text-muted-foreground"> · {list.needsAction} need resubmitting</span>
+        {registered} of {list.templates.length} live templates registered
+        {registered === list.templates.length ? (
+          <span className="text-success"> · sending normally</span>
         ) : null}
       </p>
-      {!list.connected && list.connectionError ? (
-        <p className="flex items-start gap-1.5 text-[11px] text-warning">
-          <AlertTriangle className="mt-0.5 size-3 shrink-0" />
-          {list.connectionError}
-        </p>
-      ) : null}
     </div>
   );
 }
@@ -175,11 +164,12 @@ function TemplateRow({
   pending: boolean;
   onSubmit: () => void;
 }) {
-  const info = templateStatusInfo(row.status);
+  const info = templateStatusInfo(row.liveStatus ?? row.status);
+  const live = row.liveStatus ?? row.status;
   const action =
-    row.status === "NOT_SUBMITTED"
+    live === "NOT_SUBMITTED"
       ? "Submit"
-      : row.status === "REJECTED" || row.status === "PAUSED" || (row.outdated && row.status !== "PENDING" && row.status !== "IN_APPEAL")
+      : live === "REJECTED" || live === "PAUSED"
         ? "Resubmit"
         : null;
   return (
