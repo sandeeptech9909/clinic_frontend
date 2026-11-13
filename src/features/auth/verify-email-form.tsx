@@ -1,6 +1,6 @@
 "use client";
 
-import { sessionQuery, setupPassword, verifyClinicEmail } from "@/api/auth/auth.api";
+import { deskEntryPath, sessionQuery, setupPassword, verifyClinicEmail } from "@/api/auth/auth.api";
 import { ApiError, setToken } from "@/api/client";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Eye, EyeOff } from "lucide-react";
@@ -29,8 +29,9 @@ export function VerifyEmailForm() {
     },
     onSuccess: async (result) => {
       setToken(result.token);
-      await queryClient.fetchQuery(sessionQuery);
-      router.replace("/app");
+      const session = await queryClient.fetchQuery(sessionQuery);
+      // Self-serve: plan step first. Admin invite: straight to the desk.
+      router.replace(deskEntryPath(session));
     },
     onError: (reason) => setError(reason instanceof ApiError ? reason.message : "Could not verify that email."),
   });
@@ -39,7 +40,7 @@ export function VerifyEmailForm() {
     <AuthFrame>
       <h1 className="text-[32px] font-semibold leading-tight tracking-tight">Verify your clinic.</h1>
       <p className="mt-2 text-sm text-muted-foreground">
-        This link confirms the clinic email. Choose the password that opens the desk.
+        This link confirms the clinic email. Choose a password, then finish your plan before the desk opens.
       </p>
       {!token ? (
         <p className="mt-8 text-sm text-muted-foreground">This verification link is incomplete. Open the link from the clinic email again.</p>
@@ -89,7 +90,7 @@ export function VerifyEmailForm() {
           </div>
           {error ? <p role="alert" className="text-sm text-destructive">{error}</p> : null}
           <button className={AUTH_BTN} type="submit" disabled={save.isPending || !ready}>
-            {save.isPending ? "Verifying…" : "Verify and open the clinic"}
+            {save.isPending ? "Verifying…" : "Verify and continue"}
           </button>
         </form>
       )}

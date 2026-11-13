@@ -1,6 +1,6 @@
 "use client";
 
-import { sessionQuery } from "@/api/auth/auth.api";
+import { deskEntryPath, sessionQuery } from "@/api/auth/auth.api";
 import { ApiError, clearToken, getToken } from "@/api/client";
 import { DashboardPageSkeleton } from "@/components/ui/modern-loader";
 import { useQuery } from "@tanstack/react-query";
@@ -14,6 +14,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
     enabled: typeof window !== "undefined",
   });
   const role = session.data?.role;
+  const needsPlan = Boolean(session.data && deskEntryPath(session.data) === "/onboarding/plan");
   const authRejected =
     session.error instanceof ApiError && (session.error.status === 401 || session.error.status === 403);
 
@@ -28,14 +29,20 @@ export function AuthGate({ children }: { children: ReactNode }) {
     if (authRejected) {
       clearToken();
       router.replace("/login");
+      return;
     }
     if (role === "superadmin") {
       clearToken();
       router.replace("/login");
+      return;
     }
-  }, [authRejected, role, router, session.data, session.isFetched]);
+    // Signup’s plan step must finish before the desk shell opens.
+    if (needsPlan) {
+      router.replace("/onboarding/plan");
+    }
+  }, [authRejected, needsPlan, role, router, session.data, session.isFetched]);
 
-  const show = Boolean(session.data) && role !== "superadmin";
+  const show = Boolean(session.data) && role !== "superadmin" && !needsPlan;
   const unreachable = session.isError && !authRejected;
 
   // Always render `{children}` so App Router does not drop the page segment.
@@ -52,6 +59,11 @@ export function AuthGate({ children }: { children: ReactNode }) {
           >
             Try again
           </button>
+        </div>
+      ) : needsPlan ? (
+        <div className="flex min-h-screen flex-col items-center justify-center gap-2 p-6 text-center">
+          <p className="text-sm font-medium text-foreground">One more step…</p>
+          <p className="text-xs text-muted-foreground">Choose your plan before the desk opens.</p>
         </div>
       ) : (
         <DashboardPageSkeleton />

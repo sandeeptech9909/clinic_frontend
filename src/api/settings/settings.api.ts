@@ -31,6 +31,8 @@ const settingsSchema = z.object({
 export function updateSettings(body: {
   name: string;
   address: string | null;
+  /** Structured address; the API checks it and builds `address` from it. */
+  location?: { addressLine: string; city: string; state: string; pincode: string };
   phone: string | null;
   turnAlertAhead: number;
   googleMapsUrl?: string | null;
@@ -123,8 +125,13 @@ export function createCreditPaymentLink(packId: CreditPackId) {
   return apiRequest({ method: "POST", url: "/clinic/credits/payment-link", data: { packId } }, z.object({ url: z.string() }));
 }
 
-export function createPlanPaymentLink(plan: "starter" | "pro" | "enterprise", months: 1 | 12) {
-  return apiRequest({ method: "POST", url: "/billing/payment-link", data: { plan, months } }, z.object({ url: z.string() }));
+export function createPlanPaymentLink(
+  plan: "starter" | "pro" | "enterprise",
+  months: 1 | 12,
+  /** "onboarding" brings the owner back to the signup plan step after paying. */
+  returnTo?: "onboarding" | "login",
+) {
+  return apiRequest({ method: "POST", url: "/billing/payment-link", data: { plan, months, returnTo } }, z.object({ url: z.string() }));
 }
 
 const uploadResponseSchema = z.object({

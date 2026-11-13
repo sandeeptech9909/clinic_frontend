@@ -117,3 +117,18 @@ export function formatTimeFromMinutes(totalMinutes: number): string {
   return `${hours12}:${mins.toString().padStart(2, "0")} ${period}`;
 }
 
+
+/** An ISO timestamp in the clinic's clock, as DD/MM/YYYY, h:mm am/pm. */
+export function formatClinicDateTime(iso: string, timeZone = "Asia/Kolkata"): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return iso;
+  return new Intl.DateTimeFormat("en-IN", {
+    timeZone,
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+    hour12: true,
+  }).format(date);
+}

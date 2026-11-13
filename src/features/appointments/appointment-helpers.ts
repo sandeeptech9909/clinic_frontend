@@ -1,0 +1,98 @@
+import { type PatientVisit } from "@/api/patients/patients.api";
+
+export type StatusFilter = "all" | "booked" | "arrived" | "in_consultation" | "done" | "cancelled";
+
+export const monthNames = [
+  "January",
+  "February",
+  "March",
+  "April",
+  "May",
+  "June",
+  "July",
+  "August",
+  "September",
+  "October",
+  "November",
+  "December",
+];
+
+// ------------------------------------------------------------------------------------------------
+// TIME HELPERS & SLOTS FOR START-TO-END APPOINTMENT BOOKING
+// ------------------------------------------------------------------------------------------------
+export const TIME_OPTIONS = [
+  "08:00 AM", "08:15 AM", "08:30 AM", "08:45 AM",
+  "09:00 AM", "09:15 AM", "09:30 AM", "09:45 AM",
+  "10:00 AM", "10:15 AM", "10:30 AM", "10:45 AM",
+  "11:00 AM", "11:15 AM", "11:30 AM", "11:45 AM",
+  "12:00 PM", "12:15 PM", "12:30 PM", "12:45 PM",
+  "01:00 PM", "01:15 PM", "01:30 PM", "01:45 PM",
+  "02:00 PM", "02:15 PM", "02:30 PM", "02:45 PM",
+  "03:00 PM", "03:15 PM", "03:30 PM", "03:45 PM",
+  "04:00 PM", "04:15 PM", "04:30 PM", "04:45 PM",
+  "05:00 PM", "05:15 PM", "05:30 PM", "05:45 PM",
+  "06:00 PM", "06:15 PM", "06:30 PM", "06:45 PM",
+  "07:00 PM", "07:15 PM", "07:30 PM", "07:45 PM",
+  "08:00 PM", "08:15 PM", "08:30 PM", "08:45 PM",
+  "09:00 PM",
+];
+
+export function parseTimeMinutes(str: string): number | null {
+  if (!str) return null;
+  const match = str.trim().match(/^(\d{1,2}):(\d{2})\s*(AM|PM)?$/i);
+  if (!match) return null;
+  let hours = parseInt(match[1], 10);
+  const minutes = parseInt(match[2], 10);
+  const period = match[3]?.toUpperCase();
+  if (period === "PM" && hours < 12) hours += 12;
+  if (period === "AM" && hours === 12) hours = 0;
+  return hours * 60 + minutes;
+}
+
+export function formatMinutesToTime(totalMinutes: number): string {
+  const m = totalMinutes % 60;
+  let h = Math.floor(totalMinutes / 60) % 24;
+  const period = h >= 12 ? "PM" : "AM";
+  if (h > 12) h -= 12;
+  if (h === 0) h = 12;
+  const hh = h < 10 ? `0${h}` : `${h}`;
+  const mm = m < 10 ? `0${m}` : `${m}`;
+  return `${hh}:${mm} ${period}`;
+}
+
+export function parseSlotRange(slotStr: string): [number, number] | null {
+  if (!slotStr) return null;
+  const parts = slotStr.split("-").map((s) => s.trim());
+  if (parts.length >= 2) {
+    const start = parseTimeMinutes(parts[0]);
+    const end = parseTimeMinutes(parts[1]);
+    if (start !== null && end !== null) return [start, end];
+  }
+  const single = parseTimeMinutes(parts[0]);
+  if (single !== null) return [single, single + 15];
+  return null;
+}
+
+export function visitLogLine(visit: PatientVisit) {
+  const bits = [
+    visit.timeSlot || null,
+    visit.source === "walkin" ? "Walk-in" : visit.source === "whatsapp" ? "WhatsApp" : visit.source === "web" ? "Reception" : null,
+    visit.paymentStatus || null,
+    visit.consultationFee != null ? `₹${visit.consultationFee}` : null,
+  ].filter(Boolean);
+  const moved = visit.rescheduledToDate
+    ? `Moved to ${visit.rescheduledToDate}${visit.rescheduledToToken ? ` · #${visit.rescheduledToToken}` : ""}`
+    : visit.rescheduledFromDate
+      ? `Moved from ${visit.rescheduledFromDate}${visit.rescheduledFromToken ? ` · #${visit.rescheduledFromToken}` : ""}`
+      : null;
+  return [moved, bits.join(" · ")].filter(Boolean).join(" · ");
+}
+
+export function canRescheduleAppointment(status: string) {
+  // Done visits use "Next appointment" (new booking). Do not move/cancel a completed visit.
+  return status === "booked" || status === "arrived" || status === "in_consultation" || status === "no_show";
+}
+
+export function canBookNextAppointment(status: string) {
+  return status === "done";
+}

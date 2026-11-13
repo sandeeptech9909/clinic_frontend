@@ -1,9 +1,10 @@
-import { RegisterForm } from "@/features/auth/register-form";
+import { RegisterFlow } from "@/features/auth/register/register-flow";
 import { Suspense } from "react";
 
 export const metadata = {
   title: "Register your clinic",
-  description: "Create a ClinicTurn clinic on Starter, Pro, or Enterprise. The booking code is the clinic URL. Verify the clinic email, then add doctors from inside the desk.",
+  description:
+    "Start a 2-month ClinicTurn Pro trial with no card: clinic details, confirm your email with a code, choose a password, and your desk opens.",
 };
 
 export default function RegisterPage() {
@@ -15,7 +16,7 @@ export default function RegisterPage() {
         </div>
       }
     >
-      <RegisterForm />
+      <RegisterFlow />
     </Suspense>
   );
 }

@@ -15,6 +15,10 @@ const sessionSchema = z.object({
       slug: z.string(),
       name: z.string(),
       address: z.string().nullable(),
+      addressLine: z.string().nullable().optional(),
+      city: z.string().nullable().optional(),
+      state: z.string().nullable().optional(),
+      pincode: z.string().nullable().optional(),
       phone: z.string().nullable(),
       turnAlertAhead: z.number(),
       bookingLink: z.string(),
@@ -69,6 +73,7 @@ const sessionSchema = z.object({
       allowReceptionistLogins: z.boolean().default(false),
       monthlyPrice: z.number().default(2499),
       planMessages: z.object({ starter: z.number(), pro: z.number(), enterprise: z.number() }).optional(),
+      planAnnualPrices: z.object({ starter: z.number(), pro: z.number(), enterprise: z.number() }).optional(),
       planPrices: z
         .object({
           starter: z.number(),
@@ -111,6 +116,10 @@ export const registerResponseSchema = z.object({
   verificationEmailSent: z.boolean(),
   plan: z.enum(["starter", "pro", "enterprise"]).optional(),
   slug: z.string().optional(),
+  /** Undoes this browser's own unverified signup when the email was typed wrong. */
+  cancelToken: z.string().optional(),
+  /** Local development only: the emailed code, because no mail provider is configured. */
+  devCode: z.string().optional(),
 });
 
 export interface RegisterClinicInput {
@@ -120,7 +129,6 @@ export interface RegisterClinicInput {
   ownerEmail: string;
   phone: string;
   specialty?: string;
-  address?: string;
   country: "IN";
   currency: "INR";
   currencySymbol: string;
@@ -131,6 +139,12 @@ export interface RegisterClinicInput {
 }
 
 export type Session = z.infer<typeof sessionSchema>;
+
+/** Desk only after signup’s last step (plan). Until then owners stay on /onboarding/plan. */
+export function deskEntryPath(session: Pick<Session, "role"> & { clinic?: { needsPlanChoice?: boolean } | null }) {
+  if (session.role === "owner" && session.clinic?.needsPlanChoice) return "/onboarding/plan";
+  return "/app";
+}
 
 export const sessionQuery = queryOptions({
   queryKey: ["session"],
@@ -194,8 +208,24 @@ export function registrationStatus(email: string) {
 export function resendVerification(email: string) {
   return apiRequest(
     { method: "POST", url: "/auth/resend-verification", data: { email } },
-    z.object({ ok: z.literal(true), sent: z.boolean().optional() }),
+    z.object({
+      ok: z.literal(true),
+      sent: z.boolean().optional(),
+      cancelToken: z.string().optional(),
+      devCode: z.string().optional(),
+    }),
   );
+}
+
+const availabilitySchema = z.object({
+  slug: z.object({ available: z.boolean(), suggestion: z.string().nullable() }).optional(),
+  phone: z.object({ available: z.boolean() }).optional(),
+});
+export type RegisterAvailability = z.infer<typeof availabilitySchema>;
+
+/** Whether a booking code or clinic mobile is still free, before anything is created. */
+export function registerAvailability(input: { slug?: string; phone?: string }) {
+  return apiRequest({ method: "POST", url: "/auth/register/availability", data: input }, availabilitySchema);
 }
 
 export function registerClinic(input: RegisterClinicInput) {
@@ -206,5 +236,17 @@ export function registerClinic(input: RegisterClinicInput) {
       data: input,
     },
     registerResponseSchema,
+  );
+}
+
+export function cancelRegistration(token: string) {
+  return apiRequest({ method: "POST", url: "/auth/register/cancel", data: { token } }, z.object({ ok: z.literal(true) }));
+}
+
+/** Releases phone/email when cancel token expired but signup never finished. */
+export function abandonPendingRegistration(email: string) {
+  return apiRequest(
+    { method: "POST", url: "/auth/register/abandon", data: { email } },
+    z.object({ ok: z.literal(true) }),
   );
 }

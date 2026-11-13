@@ -30,6 +30,7 @@ import {
 } from "@/features/patients/patient-match";
 import { getClinicToday } from "@/lib/dates";
 import { PhonePatientLookup, prefillFromPatient } from "@/features/patients/phone-patient-lookup";
+import { PatientPrivacyPanel } from "@/features/patients/components/patient-privacy-panel";
 import { Page, Panel } from "@/components/shell/page";
 import { Button } from "@/components/ui/button";
 import { ListToolbar } from "@/components/ui/list-toolbar";
@@ -1270,6 +1271,7 @@ function PatientHistoryModal({
               </div>
             )}
           </div>
+          <PatientPrivacyPanel patientId={data.id} patientName={data.name} />
         </div>
       )}
     </Modal>

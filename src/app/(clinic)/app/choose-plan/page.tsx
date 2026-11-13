@@ -1,20 +1,6 @@
-import { RoleGate } from "@/components/shell/role-gate";
-import { FormPageSkeleton } from "@/components/ui/modern-loader";
-import { ChoosePlanScreen } from "@/features/auth/choose-plan-screen";
-import { ROUTE_ROLES } from "@/lib/roles";
-import type { Metadata } from "next";
-import { Suspense } from "react";
+import { redirect } from "next/navigation";
 
-export const metadata: Metadata = {
-  title: "Choose plan",
-};
-
+/** Old address of the plan step. It now lives outside the desk, at /onboarding/plan. */
 export default function ChoosePlanPage() {
-  return (
-    <RoleGate allow={ROUTE_ROLES.settings}>
-      <Suspense fallback={<FormPageSkeleton columns={3} />}>
-        <ChoosePlanScreen />
-      </Suspense>
-    </RoleGate>
-  );
+  redirect("/onboarding/plan");
 }

@@ -1,5 +1,8 @@
 "use client";
 
+import { LocationFields } from "@/components/forms/location-fields";
+import { emptyLocation, isLocationEmpty, locationProblem, type ClinicLocationValue } from "@/lib/india";
+
 import { PasswordRules, passwordIssue } from "@/components/ui/password-rules";
 import { changePassword, requestPlanChange, sessionQuery } from "@/api/auth/auth.api";
 import { defaultPlanPrices, formatPlanPrice } from "@/lib/desk-payment";
@@ -29,7 +32,6 @@ import {
   Info,
   KeyRound,
   Loader2,
-  MapPin,
   CreditCard,
   Inbox,
   LifeBuoy,
@@ -105,7 +107,7 @@ export function SettingsScreen() {
   const clinic = session.data?.clinic;
   const queryClient = useQueryClient();
   const [name, setName] = useState("");
-  const [address, setAddress] = useState("");
+  const [location, setLocation] = useState<ClinicLocationValue>(emptyLocation);
   const [phone, setPhone] = useState("");
   const [ahead, setAhead] = useState(2);
   const [whatsappDisplayPhone, setWhatsappDisplayPhone] = useState("");
@@ -135,7 +137,13 @@ export function SettingsScreen() {
   useEffect(() => {
     if (!clinic || filled) return;
     setName(clinic.name);
-    setAddress(clinic.address ?? "");
+    setLocation({
+      // Clinics from before the structured address keep their old line as the street address.
+      addressLine: clinic.addressLine ?? clinic.address ?? "",
+      city: clinic.city ?? "",
+      state: clinic.state ?? "",
+      pincode: clinic.pincode ?? "",
+    });
     setPhone(clinic.phone ?? "");
     setAhead(clinic.turnAlertAhead);
     setWhatsappDisplayPhone(clinic.whatsappDisplayPhone ?? "");
@@ -151,10 +159,15 @@ export function SettingsScreen() {
 
   const [error, setError] = useState("");
   const save = useMutation({
-    mutationFn: () =>
-      updateSettings({
+    mutationFn: () => {
+      // An address is optional, but a started one must be complete so patients can find the clinic.
+      const empty = isLocationEmpty(location);
+      const problem = empty ? null : locationProblem(location);
+      if (problem) throw new ApiError(problem, 400);
+      return updateSettings({
         name,
-        address: address || null,
+        address: empty ? null : clinic?.address ?? null,
+        ...(empty ? {} : { location }),
         phone: phone || null,
         turnAlertAhead: ahead,
         whatsappDisplayPhone: clinic?.allowDedicatedWhatsApp ? whatsappDisplayPhone || null : null,
@@ -169,7 +182,8 @@ export function SettingsScreen() {
         dateFormat,
         timezone,
         phoneCountryCode,
-      }),
+      });
+    },
     onSuccess: async () => {
       setError("");
       setSaved(true);
@@ -351,18 +365,15 @@ export function SettingsScreen() {
                 </div>
               </label>
 
-              <label className="label">
-                Clinic Physical Address
-                <div className="relative">
-                  <MapPin className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-muted-foreground" />
-                  <input
-                    className="field pl-10"
-                    placeholder="e.g. 102 Apollo Enclave, Navrangpura"
-                    value={address}
-                    onChange={(event) => setAddress(event.target.value)}
-                  />
+              <section id="clinic-address" className="scroll-mt-24 space-y-2" aria-labelledby="clinic-address-heading">
+                <div>
+                  <p id="clinic-address-heading" className="text-sm font-semibold text-foreground">Clinic address</p>
+                  <p className="text-xs text-muted-foreground">
+                    Shown to patients on WhatsApp, the token slip, and prescriptions.
+                  </p>
                 </div>
-              </label>
+                <LocationFields value={location} onChange={setLocation} />
+              </section>
 
               {/* DEDICATED 1-NUMBER OFFICIAL CLINIC WHATSAPP SECTION */}
               <div className="rounded-2xl border-2 border-success/25 bg-success/5 p-4 sm:p-5 flex flex-col gap-3.5">

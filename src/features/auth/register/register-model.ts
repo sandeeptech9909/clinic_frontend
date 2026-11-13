@@ -1,0 +1,83 @@
+/** Shared shapes and rules for the clinic signup flow. */
+
+export const SPECIALTIES = [
+  "General Physician",
+  "Pediatrics",
+  "Dental",
+  "Dermatology",
+  "Gynecology",
+  "Orthopedics",
+  "ENT",
+  "Ophthalmology",
+  "Cardiology",
+  "Physiotherapy",
+  "Homeopathy / AYUSH",
+  "Multi-specialty",
+] as const;
+
+export type RegisterStep = "clinic" | "owner" | "verify" | "password";
+/** The plan is chosen last at /onboarding/plan, once the account exists — before the desk opens. */
+export const STEPS: Array<{ id: RegisterStep | "plan"; label: string }> = [
+  { id: "clinic", label: "Clinic" },
+  { id: "owner", label: "You" },
+  { id: "verify", label: "Verify" },
+  { id: "password", label: "Password" },
+  { id: "plan", label: "Plan" },
+];
+
+export type ClinicDetails = {
+  clinicName: string;
+  slug: string;
+  slugTouched: boolean;
+  specialty: string;
+  phone: string;
+};
+
+export type OwnerDetails = { firstName: string; lastName: string; ownerEmail: string };
+
+export const emptyClinic: ClinicDetails = {
+  clinicName: "",
+  slug: "",
+  slugTouched: false,
+  specialty: SPECIALTIES[0],
+  phone: "",
+};
+export const emptyOwner: OwnerDetails = { firstName: "", lastName: "", ownerEmail: "" };
+
+/** "Dr." and the like are part of how the owner is addressed, not their first name. */
+export const ownerFullName = (owner: OwnerDetails) => `${owner.firstName.trim()} ${owner.lastName.trim()}`.replace(/\s+/g, " ").trim();
+
+export function slugify(text: string): string {
+  return text
+    .toLowerCase()
+    .trim()
+    .replace(/[^\w\s-]/g, "")
+    .replace(/[\s_-]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 40);
+}
+
+/** Keeps the 10 digits of an Indian mobile however it was typed or pasted. */
+export function normalizeIndianMobile(value: string): string {
+  const trimmed = value.trim();
+  let digits = trimmed.replace(/\D/g, "");
+  if (trimmed.startsWith("+91") || (digits.length >= 12 && digits.startsWith("91"))) digits = digits.replace(/^91/, "");
+  else if (digits.length === 11 && digits.startsWith("0")) digits = digits.slice(1);
+  return digits.slice(0, 10);
+}
+
+export const isValidMobile = (phone: string) => /^[6-9]\d{9}$/.test(phone);
+export const isValidEmail = (email: string) => /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email.trim());
+
+export function clinicProblem(details: ClinicDetails): string | null {
+  if (details.clinicName.trim().length < 2) return "Enter the clinic's name.";
+  if (!isValidMobile(details.phone)) return "Enter the clinic's 10-digit mobile number, starting with 6, 7, 8, or 9.";
+  return null;
+}
+
+export function ownerProblem(owner: OwnerDetails): string | null {
+  if (owner.firstName.trim().length < 2) return "Enter your first name.";
+  if (owner.lastName.trim().length < 1) return "Enter your last name (surname).";
+  if (!isValidEmail(owner.ownerEmail)) return "Enter a valid email address, like name@clinic.com.";
+  return null;
+}

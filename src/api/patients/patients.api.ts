@@ -115,3 +115,31 @@ export function deletePatient(patientId: string) {
   return apiRequest({ method: "DELETE", url: `/patients/${patientId}` }, okSchema);
 }
 
+
+export const patientAccessLogSchema = z.object({
+  access: z.array(z.object({ action: z.string(), by: z.string(), at: z.string() })),
+  consent: z.array(
+    z.object({
+      event: z.enum(["given", "messages_withdrawn", "messages_restored"]),
+      channel: z.string(),
+      version: z.string().nullable(),
+      by: z.string(),
+      at: z.string(),
+    }),
+  ),
+});
+export type PatientAccessLog = z.infer<typeof patientAccessLogSchema>;
+
+/** Owner only: who opened, unmasked, exported, or deleted this record, plus its consent history. */
+export function patientAccessLogQuery(patientId: string | null, enabled: boolean) {
+  return {
+    queryKey: ["patient-access-log", patientId] as const,
+    enabled: Boolean(patientId) && enabled,
+    queryFn: () => apiRequest({ url: `/patients/${patientId}/access-log` }, patientAccessLogSchema),
+  };
+}
+
+/** Owner only: the patient's full record as JSON, for a DPDP access request. The API audits it. */
+export function exportPatientData(patientId: string) {
+  return apiRequest({ url: `/patients/${patientId}/export` }, z.record(z.string(), z.unknown()));
+}

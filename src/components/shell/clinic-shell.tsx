@@ -30,8 +30,9 @@ export function ClinicShell({ children }: { children: ReactNode }) {
   }
 
   useEffect(() => {
-    if (!owner || !clinic?.needsPlanChoice || pathname === "/app/choose-plan") return;
-    router.replace("/app/choose-plan");
+    // The plan is the last signup step, on its own page outside the desk.
+    if (!owner || !clinic?.needsPlanChoice) return;
+    router.replace("/onboarding/plan");
   }, [owner, clinic?.needsPlanChoice, pathname, router]);
 
   useEffect(() => {

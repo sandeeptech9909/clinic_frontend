@@ -14,6 +14,8 @@ const securityHeaders = [
 const apiOrigin = (process.env.NEXT_PUBLIC_API_URL || "https://api.clinicturn.com").replace(/\/$/, "");
 
 const nextConfig: NextConfig = {
+  // End-to-end tests run their own desk next to the developer's, so they build into another folder.
+  ...(process.env.NEXT_DIST_DIR ? { distDir: process.env.NEXT_DIST_DIR } : {}),
   devIndicators: false,
   async redirects() {
     // Keep `/` free of `redirect()` in a Server Component — that blocks prerender under cacheComponents.

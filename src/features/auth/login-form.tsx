@@ -1,6 +1,6 @@
 "use client";
 
-import { login, sessionQuery } from "@/api/auth/auth.api";
+import { deskEntryPath, login, sessionQuery } from "@/api/auth/auth.api";
 import { ApiError, setToken } from "@/api/client";
 import { landingUrl } from "@/lib/apps";
 import { cn } from "@/lib/utils";
@@ -33,8 +33,12 @@ function classifyLoginError(message: string): FieldErrors {
   if (lower.includes("password is wrong") || lower.includes("wrong password") || lower.includes("incorrect password")) {
     return { password: "Password is wrong." };
   }
-  if (message.includes("Finish clinic setup") || message.includes("Verify the clinic email")) {
-    return { form: "This clinic email still needs its verification link." };
+  if (
+    message.includes("Finish clinic setup") ||
+    message.includes("Verify the clinic email") ||
+    lower.includes("registration_pending")
+  ) {
+    return { form: "This clinic signup is not finished yet. Verify the email, then choose a password." };
   }
   if (
     lower.includes("trial has ended") ||
@@ -108,8 +112,8 @@ export function LoginForm() {
       }
       setToken(result.token);
       // Warm session cache before navigating so AuthGate does not flash a loader.
-      await queryClient.fetchQuery(sessionQuery);
-      router.replace("/app");
+      const session = await queryClient.fetchQuery(sessionQuery);
+      router.replace(deskEntryPath(session));
     },
     onError: (reason) => {
       const message =

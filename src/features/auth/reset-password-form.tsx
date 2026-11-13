@@ -1,7 +1,7 @@
 "use client";
 
 import { PasswordRules, passwordIssue } from "@/components/ui/password-rules";
-import { resetPassword, sessionQuery } from "@/api/auth/auth.api";
+import { deskEntryPath, resetPassword, sessionQuery } from "@/api/auth/auth.api";
 import { ApiError, setToken } from "@/api/client";
 import { AUTH_BTN, AUTH_FIELD, AuthFrame } from "./auth-frame";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
@@ -24,9 +24,13 @@ export function ResetPasswordForm() {
       return resetPassword(token, password);
     },
     onSuccess: async (result) => {
+      if (result.staff.role === "superadmin") {
+        router.replace("/login");
+        return;
+      }
       setToken(result.token);
-      await queryClient.fetchQuery(sessionQuery);
-      router.replace(result.staff.role === "superadmin" ? "/login" : "/app");
+      const session = await queryClient.fetchQuery(sessionQuery);
+      router.replace(deskEntryPath(session));
     },
     onError: (reason) => setError(reason instanceof ApiError ? reason.message : "Could not reset the password"),
   });
