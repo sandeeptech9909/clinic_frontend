@@ -429,7 +429,8 @@ export function QueueScreen() {
           setPaymentModalCard(c);
         }}
         onOpenPrescription={
-          allowDigitalRx
+          // Only a doctor or the owner signs a prescription; reception prints it.
+          allowDigitalRx && session.data?.role !== "receptionist"
             ? (c) => {
                 setDetailId(null);
                 setPrescriptionModalCard(c);

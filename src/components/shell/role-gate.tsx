@@ -10,6 +10,29 @@ import { useEffect, useSyncExternalStore, type ReactNode } from "react";
 
 const emptySubscribe = () => () => {};
 
+/**
+ * Page-shaped placeholder while the session loads, so the layout does not jump from a blank
+ * screen to a full page. Screen readers hear one "Loading" status instead of empty boxes.
+ */
+function PageSkeleton() {
+  const block = "animate-pulse rounded-2xl bg-muted/70";
+  return (
+    <div className="flex flex-1 flex-col gap-4 p-4 md:p-6" role="status" aria-live="polite">
+      <span className="sr-only">Loading desk…</span>
+      <div className={`${block} h-28 w-full`} aria-hidden="true" />
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4" aria-hidden="true">
+        {[0, 1, 2, 3].map((key) => (
+          <div key={key} className={`${block} h-24`} />
+        ))}
+      </div>
+      <div className="grid flex-1 gap-3 lg:grid-cols-2" aria-hidden="true">
+        <div className={`${block} min-h-48`} />
+        <div className={`${block} min-h-48`} />
+      </div>
+    </div>
+  );
+}
+
 export function RoleGate({
   allow,
   children,
@@ -32,13 +55,7 @@ export function RoleGate({
     router.replace(fallbackHref);
   }, [mounted, ready, allowed, router, fallbackHref]);
 
-  if (!mounted || !ready) {
-    return (
-      <div className="flex flex-1 items-center justify-center p-8 text-sm text-muted-foreground">
-        Loading desk access…
-      </div>
-    );
-  }
+  if (!mounted || !ready) return <PageSkeleton />;
 
   if (!allowed) {
     return (

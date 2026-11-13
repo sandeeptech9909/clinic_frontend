@@ -2,7 +2,7 @@ import { apiRequest } from "@/api/client";
 import { queryOptions } from "@tanstack/react-query";
 import { z } from "zod";
 
-export const inboxTypeSchema = z.enum(["booking", "arrival", "whatsapp_failed", "support", "plan", "leave"]);
+export const inboxTypeSchema = z.enum(["booking", "arrival", "whatsapp_failed", "support", "plan", "leave", "system"]);
 
 const itemSchema = z.object({
   id: z.string(),

@@ -24,6 +24,7 @@ const typeLabel: Record<InboxType, string> = {
   support: "Support",
   plan: "Plan",
   leave: "Leave",
+  system: "System",
 };
 
 const typeBadgeStyles: Record<InboxType, string> = {
@@ -33,6 +34,7 @@ const typeBadgeStyles: Record<InboxType, string> = {
   support: "bg-amber-500/10 text-amber-700 dark:text-amber-400 border-amber-500/20",
   plan: "bg-purple-500/10 text-purple-700 dark:text-purple-300 border-purple-500/20",
   leave: "bg-sky-500/10 text-sky-700 dark:text-sky-400 border-sky-500/20",
+  system: "bg-orange-500/10 text-orange-700 dark:text-orange-400 border-orange-500/20",
 };
 
 export function InboxScreen() {

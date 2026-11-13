@@ -72,6 +72,7 @@ export function MessagesScreen() {
       const masked = maskPhoneLast4(m.to);
       return (
         (m.patientName ?? "").toLowerCase().includes(q) ||
+        (m.body ?? "").toLowerCase().includes(q) ||
         (m.template ?? "").replaceAll("_", " ").toLowerCase().includes(q) ||
         (m.tokenNo != null && String(m.tokenNo).includes(q)) ||
         m.status.toLowerCase().includes(q) ||
@@ -217,6 +218,11 @@ export function MessagesScreen() {
                       </td>
                       <td data-label="Type" className="px-4 py-3 align-middle">
                         <p className="truncate font-medium capitalize">{typeLabel(message.template, message.direction)}</p>
+                        {!outbound && message.body ? (
+                          <p className="mt-0.5 line-clamp-2 max-w-xs break-words text-xs text-foreground/80" title={message.body}>
+                            “{message.body}”
+                          </p>
+                        ) : null}
                         {message.error ? (
                           <p className="mt-0.5 truncate text-[11px] text-destructive">{message.error}</p>
                         ) : message.attempts > 1 ? (
@@ -330,7 +336,8 @@ function maskPhoneLast4(phone?: string | null) {
 }
 
 function typeLabel(template: string | null, direction: string) {
-  if (!template) return isInbound(direction) ? "Patient reply" : "WhatsApp";
+  // A message with no template is a chat line: the patient's own words, or the bot answering them.
+  if (!template) return isInbound(direction) ? "Patient reply" : "Bot reply";
   return template.replaceAll("_", " ");
 }
 
