@@ -28,22 +28,15 @@ import {
   Copy,
   Crown,
   ExternalLink,
-  FileText,
   Image as ImageIcon,
   Info,
-  KeyRound,
   Loader2,
-  CreditCard,
-  Inbox,
-  LifeBuoy,
-  MessageCircle,
   Phone,
   Printer,
   QrCode,
   Save,
   Shield,
   Smartphone,
-  Sparkles,
   Star,
   Trash2,
   Upload,
@@ -857,103 +850,128 @@ export function SettingsScreen() {
 
               </Panel>
 
-              <Panel id="account" className="scroll-mt-24 flex flex-col gap-4 rounded-2xl border border-border bg-card p-4 sm:p-5">
-                <h2 className="flex items-center gap-2 text-sm font-semibold text-foreground">
-                  <KeyRound className="size-4 text-primary" />
-                  Sign-in password
-                </h2>
-                <p className="text-xs text-muted-foreground">
-                  Updating password signs out other devices on this account.
-                </p>
-                <form
-                  className="flex flex-col gap-3"
-                  onSubmit={(event) => {
-                    event.preventDefault();
-                    passwordChange.mutate();
-                  }}
-                >
-                  <label className="label">
-                    Current password
-                    <input
-                      type="password"
-                      autoComplete="current-password"
-                      value={currentPassword}
-                      onChange={(event) => setCurrentPassword(event.target.value)}
-                      className="field"
-                      required
-                    />
-                  </label>
-                  <label className="label">
-                    New password
-                    <input
-                      type="password"
-                      autoComplete="new-password"
-                      minLength={8}
-                      value={nextPassword}
-                      onChange={(event) => setNextPassword(event.target.value)}
-                      className="field"
-                      required
-                    />
-                    {nextPassword ? <PasswordRules password={nextPassword} className="mt-1 font-normal" /> : null}
-                  </label>
-                  <label className="label">
-                    Confirm new password
-                    <input
-                      type="password"
-                      autoComplete="new-password"
-                      minLength={8}
-                      value={confirmPassword}
-                      onChange={(event) => setConfirmPassword(event.target.value)}
-                      className="field"
-                      required
-                    />
-                  </label>
-                  {passwordChange.error ? (
-                    <ErrorText>
-                      {passwordChange.error instanceof ApiError
-                        ? passwordChange.error.message
-                        : "Could not change password"}
-                    </ErrorText>
-                  ) : null}
-                  {passwordSaved ? <p className="text-xs font-semibold text-success">Password updated.</p> : null}
-                  <Button type="submit" className="action self-start text-xs font-semibold" disabled={passwordChange.isPending}>
-                    {passwordChange.isPending ? "Updating…" : "Update password"}
-                  </Button>
-                </form>
-              </Panel>
+              <section id="account" className="scroll-mt-24 flex flex-col gap-4">
+                {/* Account identity */}
+                <div className="overflow-hidden rounded-2xl border border-border bg-card">
+                  <div className="border-b border-border/70 bg-muted/25 px-4 py-4 sm:px-5">
+                    <div className="flex items-center gap-3">
+                      <div className="grid size-12 shrink-0 place-items-center rounded-2xl bg-primary text-sm font-bold text-primary-foreground">
+                        {(session.data?.name || "U")
+                          .split(/\s+/)
+                          .filter(Boolean)
+                          .slice(0, 2)
+                          .map((part) => part[0]?.toUpperCase() ?? "")
+                          .join("") || "U"}
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-base font-semibold tracking-tight text-foreground">
+                          {session.data?.name || "Account"}
+                        </p>
+                        <p className="mt-0.5 text-xs capitalize text-muted-foreground">
+                          {session.data?.role || "staff"}
+                          {clinic?.name ? ` · ${clinic.name}` : ""}
+                        </p>
+                      </div>
+                    </div>
+                  </div>
 
-              <Panel className="flex flex-col gap-4 rounded-2xl border border-border bg-card p-4 sm:p-5">
-                <div className="flex items-center justify-between gap-2">
-                  <h2 className="flex items-center gap-2 text-sm font-semibold text-foreground">
-                    {clinic?.plan === "enterprise" ? (
-                      <Crown className="size-4 text-foreground" />
-                    ) : clinic?.plan === "pro" ? (
-                      <Zap className="size-4 text-primary" />
-                    ) : (
-                      <Shield className="size-4 text-muted-foreground" />
-                    )}
-                    Plan
-                  </h2>
-                  <span
-                    className={cn(
-                      "rounded-full border px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider",
-                      clinic?.plan === "enterprise"
-                        ? "border-border bg-muted text-foreground"
-                        : clinic?.plan === "pro"
-                          ? "border-primary/30 bg-primary/10 text-primary"
-                          : "border-border bg-muted text-muted-foreground",
-                    )}
-                  >
-                    {clinic?.plan || "Starter"}
-                  </span>
+                  {/* Password */}
+                  <div className="px-4 py-5 sm:px-5">
+                    <div className="mb-4">
+                      <h2 className="text-sm font-semibold text-foreground">Password</h2>
+                      <p className="mt-0.5 text-xs text-muted-foreground">
+                        Change signs you out on other devices.
+                      </p>
+                    </div>
+                    <form
+                      className="flex flex-col gap-3"
+                      onSubmit={(event) => {
+                        event.preventDefault();
+                        passwordChange.mutate();
+                      }}
+                    >
+                      <label className="label">
+                        Current password
+                        <input
+                          type="password"
+                          autoComplete="current-password"
+                          value={currentPassword}
+                          onChange={(event) => setCurrentPassword(event.target.value)}
+                          className="field"
+                          required
+                        />
+                      </label>
+                      <label className="label">
+                        New password
+                        <input
+                          type="password"
+                          autoComplete="new-password"
+                          minLength={8}
+                          value={nextPassword}
+                          onChange={(event) => setNextPassword(event.target.value)}
+                          className="field"
+                          required
+                        />
+                        {nextPassword ? <PasswordRules password={nextPassword} className="mt-1 font-normal" /> : null}
+                      </label>
+                      <label className="label">
+                        Confirm new password
+                        <input
+                          type="password"
+                          autoComplete="new-password"
+                          minLength={8}
+                          value={confirmPassword}
+                          onChange={(event) => setConfirmPassword(event.target.value)}
+                          className="field"
+                          required
+                        />
+                      </label>
+                      {passwordChange.error ? (
+                        <ErrorText>
+                          {passwordChange.error instanceof ApiError
+                            ? passwordChange.error.message
+                            : "Could not change password"}
+                        </ErrorText>
+                      ) : null}
+                      {passwordSaved ? (
+                        <p className="flex items-center gap-1.5 text-xs font-semibold text-success">
+                          <Check className="size-3.5" />
+                          Password updated
+                        </p>
+                      ) : null}
+                      <Button
+                        type="submit"
+                        className="action mt-1 w-full text-xs font-semibold sm:w-auto sm:self-start"
+                        disabled={passwordChange.isPending}
+                      >
+                        {passwordChange.isPending ? "Updating…" : "Update password"}
+                      </Button>
+                    </form>
+                  </div>
                 </div>
 
-                <div className="flex flex-col gap-2 rounded-xl border border-border/70 bg-muted/15 p-3 text-xs">
-                  <div className="flex items-center justify-between">
-                    <span className="font-semibold text-foreground">Status</span>
+                {/* Plan — compact */}
+                <div className="rounded-2xl border border-border bg-card p-4 sm:p-5">
+                  <div className="flex items-start justify-between gap-3">
+                    <div>
+                      <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">
+                        Plan
+                      </p>
+                      <p className="mt-1 text-lg font-semibold capitalize tracking-tight text-foreground">
+                        {clinic?.plan || "Starter"}
+                      </p>
+                      <p className="mt-0.5 text-xs text-muted-foreground">
+                        {clinic?.subscriptionStatus === "trialing"
+                          ? "Trial"
+                          : clinic?.subscriptionStatus === "active"
+                            ? "Active subscription"
+                            : clinic?.subscriptionStatus || "Subscription"}
+                        {clinic?.whatsappChannelType === "dedicated" ? " · Dedicated WhatsApp" : " · Shared WhatsApp"}
+                      </p>
+                    </div>
                     <span
                       className={cn(
-                        "inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-bold uppercase",
+                        "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider",
                         clinic?.status === "active"
                           ? "border-success/30 bg-success/10 text-success"
                           : clinic?.status === "inactive"
@@ -974,72 +992,72 @@ export function SettingsScreen() {
                       {clinic?.status || "active"}
                     </span>
                   </div>
+
+                  <div className="mt-4 grid grid-cols-2 gap-2">
+                    <div className="rounded-xl border border-border/70 bg-muted/20 px-3 py-2.5">
+                      <p className="text-[10px] font-medium text-muted-foreground">Doctor seats</p>
+                      <p
+                        className={cn(
+                          "mt-0.5 font-mono text-sm font-bold",
+                          clinic?.isDowngradedExceeded ? "text-destructive" : "text-foreground",
+                        )}
+                      >
+                        {clinic?.activeDoctorCount ?? 1}/{clinic?.maxDoctors ?? 1}
+                      </p>
+                    </div>
+                    <div className="rounded-xl border border-border/70 bg-muted/20 px-3 py-2.5">
+                      <p className="text-[10px] font-medium text-muted-foreground">Desk billing</p>
+                      <p className="mt-0.5 text-sm font-bold text-foreground">
+                        {clinic?.allowDeskCard ? "Cash · UPI · Card" : clinic?.allowDeskUpi ? "Cash · UPI" : "Cash"}
+                      </p>
+                    </div>
+                  </div>
+
                   {clinic?.statusReason ? (
-                    <p className="border-l-2 border-border pl-2 text-[11px] text-muted-foreground">
+                    <p className="mt-3 border-l-2 border-border pl-2.5 text-[11px] text-muted-foreground">
                       {clinic.statusReason}
                     </p>
                   ) : null}
-                  <div className="flex items-center justify-between border-t border-border/50 pt-2">
-                    <span className="font-semibold text-foreground">Doctor seats</span>
-                    <span
-                      className={cn(
-                        "font-mono font-bold",
-                        clinic?.isDowngradedExceeded ? "text-destructive" : "text-foreground",
-                      )}
-                    >
-                      {clinic?.activeDoctorCount ?? 1} / {clinic?.maxDoctors ?? 1}
-                    </span>
-                  </div>
                   {clinic?.isDowngradedExceeded ? (
-                    <p className="rounded-lg border border-warning/30 bg-warning/10 p-2 text-[11px] font-medium text-warning">
+                    <p className="mt-3 rounded-xl border border-warning/30 bg-warning/10 px-3 py-2 text-[11px] font-medium text-warning">
                       Plan limit exceeded — deactivate extra doctors or upgrade.
                     </p>
                   ) : null}
-                  <div className="flex items-center justify-between border-t border-border/50 pt-2">
-                    <span className="font-semibold text-foreground">WhatsApp</span>
-                    <span className="text-muted-foreground">
-                      {clinic?.whatsappChannelType === "dedicated" ? "Dedicated" : "Shared"}
-                    </span>
-                  </div>
-                </div>
 
-                <ul className="flex flex-col gap-0 text-[11px]">
-                  {(
-                    [
-                      ["Dedicated WhatsApp", clinic?.allowDedicatedWhatsApp, "Pro+"],
-                      ["Waiting-room TV", clinic?.allowTvDisplay, "Pro+"],
-                      ["WhatsApp message log", clinic?.allowDedicatedWhatsApp, "Pro+"],
-                      ["Google review link", clinic?.allowGoogleReview, "Pro+"],
-                      ["Staff inbox", clinic?.allowStaffInbox, "Pro+"],
-                      ["Desk UPI", clinic?.allowDeskUpi, "Pro+"],
-                      ["Desk card", clinic?.allowDeskCard, "Pro"],
-                      ["Priority support", clinic?.allowPrioritySupport, "Enterprise"],
-                      ["Digital Rx", clinic?.allowDigitalRx !== false, "All plans"],
-                    ] as Array<[string, boolean | undefined, string]>
-                  ).map(([label, on, tier]) => (
-                    <li
-                      key={label}
-                      className="flex items-center justify-between border-b border-border/40 py-1.5 last:border-0"
-                    >
-                      <span className="font-medium text-foreground">{label}</span>
-                      <span className={on ? "font-semibold text-success" : "text-muted-foreground"}>
-                        {on ? "Active" : tier}
+                  <div className="mt-4 flex flex-wrap gap-1.5">
+                    {(
+                      [
+                        ["Dedicated WhatsApp", clinic?.allowDedicatedWhatsApp],
+                        ["TV display", clinic?.allowTvDisplay],
+                        ["Google reviews", clinic?.allowGoogleReview],
+                        ["Staff inbox", clinic?.allowStaffInbox],
+                        ["Desk UPI", clinic?.allowDeskUpi],
+                        ["Priority support", clinic?.allowPrioritySupport],
+                      ] as Array<[string, boolean | undefined]>
+                    ).map(([label, on]) => (
+                      <span
+                        key={label}
+                        className={cn(
+                          "rounded-full px-2.5 py-1 text-[10px] font-semibold",
+                          on ? "bg-success/12 text-success" : "bg-muted text-muted-foreground",
+                        )}
+                      >
+                        {on ? label : `${label} · off`}
                       </span>
-                    </li>
-                  ))}
-                </ul>
+                    ))}
+                  </div>
 
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => setComparingPlans(true)}
-                  className="action w-full text-xs font-semibold"
-                >
-                  <Sparkles className="size-3.5 text-primary" />
-                  Compare plans
-                  <ChevronRight className="ml-auto size-3.5 text-muted-foreground" />
-                </Button>
-              </Panel>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => setComparingPlans(true)}
+                    className="action mt-4 w-full text-xs font-semibold"
+                  >
+                    Compare plans
+                    <ChevronRight className="ml-auto size-3.5 text-muted-foreground" />
+                  </Button>
+                </div>
+              </section>
             </aside>
           </div>
         </div>
