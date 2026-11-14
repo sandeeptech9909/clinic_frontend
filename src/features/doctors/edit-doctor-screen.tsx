@@ -94,8 +94,16 @@ export function EditDoctorScreen({ doctorId }: { doctorId: string }) {
   const currencySymbol = "₹";
   const allowDedicatedWhatsApp = clinic?.allowDedicatedWhatsApp === true;
   const isOwner = session.data?.role === "owner";
+  const backHref = isOwner ? "/app/doctors" : "/app/doctor";
 
   const doctor = (doctors.data ?? []).find((d) => d.id === doctorId);
+
+  useEffect(() => {
+    if (!session.data) return;
+    if (session.data.role === "doctor" && session.data.doctorId !== doctorId) {
+      router.replace(session.data.doctorId ? `/app/doctors/${session.data.doctorId}/edit` : "/app/doctor");
+    }
+  }, [session.data, doctorId, router]);
 
   // Form Fields
   const [name, setName] = useState("");
@@ -295,9 +303,9 @@ export function EditDoctorScreen({ doctorId }: { doctorId: string }) {
           <p className="text-xs text-muted-foreground mt-1 max-w-sm">
             This practitioner profile does not exist or has been removed from this clinic roster.
           </p>
-          <Link href="/app/doctors" className="mt-4">
+          <Link href={backHref} className="mt-4">
             <Button size="sm" className="rounded-xl text-xs font-semibold">
-              Return to Doctor Roster
+              {isOwner ? "Return to Doctor Roster" : "Back to doctor desk"}
             </Button>
           </Link>
         </div>
@@ -310,19 +318,19 @@ export function EditDoctorScreen({ doctorId }: { doctorId: string }) {
       {/* Top Navigation Bar with Back Button */}
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border/60 pb-3">
         <div className="flex items-center gap-3">
-          <Link href="/app/doctors">
+          <Link href={backHref}>
             <Button
               variant="outline"
               size="sm"
               className="h-8 gap-1.5 rounded-xl px-2.5 text-xs font-semibold cursor-pointer"
             >
               <ArrowLeft className="size-3.5" />
-              <span>Back to Roster</span>
+              <span>{isOwner ? "Back to Roster" : "Back to desk"}</span>
             </Button>
           </Link>
           <div className="h-4 w-px bg-border/80" />
           <div className="flex items-center gap-2">
-            <span className="text-xs font-medium text-muted-foreground">Doctor Roster</span>
+            <span className="text-xs font-medium text-muted-foreground">{isOwner ? "Doctor Roster" : "My profile"}</span>
             <span className="text-muted-foreground/60">/</span>
             <span className="font-semibold text-xs text-foreground">Edit {doctor.name}</span>
           </div>
@@ -350,7 +358,7 @@ export function EditDoctorScreen({ doctorId }: { doctorId: string }) {
               Delete
             </Button>
           ) : null}
-          <Link href="/app/doctors">
+          <Link href={backHref}>
             <Button variant="ghost" size="sm" className="h-8 text-xs font-semibold">
               Done
             </Button>

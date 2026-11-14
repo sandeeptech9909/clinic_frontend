@@ -113,6 +113,10 @@ export function LoginForm() {
       setToken(result.token);
       // Warm session cache before navigating so AuthGate does not flash a loader.
       const session = await queryClient.fetchQuery(sessionQuery);
+      // Drop focus so the Enter that submitted login cannot activate Sign out on the desk.
+      if (typeof document !== "undefined" && document.activeElement instanceof HTMLElement) {
+        document.activeElement.blur();
+      }
       router.replace(deskEntryPath(session));
     },
     onError: (reason) => {

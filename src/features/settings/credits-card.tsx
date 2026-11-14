@@ -8,8 +8,12 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { AlertTriangle, ArrowUpRight, Coins, History } from "lucide-react";
+import { useMemo, useState } from "react";
 
 const n = (value: number) => value.toLocaleString("en-IN");
+const MANUAL_MIN = 500;
+const MANUAL_MAX = 100_000;
+const MANUAL_STEP = 100;
 
 function monthLabel(month: string) {
   const [year, m] = month.split("-").map(Number);
@@ -18,17 +22,27 @@ function monthLabel(month: string) {
   );
 }
 
+type BuyTarget = CreditPackId | `manual:${number}`;
+
 export function CreditsCard() {
   const session = useQuery(sessionQuery);
   const isOwner = session.data?.role === "owner";
   const credits = useQuery({ ...creditsQuery, enabled: isOwner });
   const buy = useMutation({
-    mutationFn: (packId: CreditPackId) => createCreditPaymentLink(packId),
+    mutationFn: (input: { packId: CreditPackId } | { credits: number }) => createCreditPaymentLink(input),
     onSuccess: ({ url }) => {
       window.location.assign(url);
     },
   });
   if (!isOwner) return null;
+
+  const buying: BuyTarget | null = buy.isPending
+    ? buy.variables && "packId" in buy.variables
+      ? buy.variables.packId
+      : buy.variables && "credits" in buy.variables
+        ? `manual:${buy.variables.credits}`
+        : null
+    : null;
 
   return (
     <section id="whatsapp-credits" className="flex scroll-mt-24 flex-col gap-4 rounded-2xl border border-border/80 bg-card p-4 shadow-card sm:p-5">
@@ -39,7 +53,8 @@ export function CreditsCard() {
         <div className="min-w-0">
           <h3 className="text-[15px] font-bold tracking-[-0.02em] text-foreground">WhatsApp credits</h3>
           <p className="mt-0.5 text-xs leading-relaxed text-muted-foreground">
-            Your plan includes credits every month. Bought credits never expire and are used after the monthly ones.
+            Plan credits reset every month. Bought credits never expire and are used after the monthly ones. You can buy a
+            pack or enter a custom amount (manual top-up is priced a bit higher).
           </p>
         </div>
       </div>
@@ -54,7 +69,12 @@ export function CreditsCard() {
           {credits.error instanceof ApiError ? credits.error.message : "Could not load credits."}
         </p>
       ) : (
-        <CreditBody data={credits.data} buying={buy.isPending ? buy.variables : null} onBuy={(id) => buy.mutate(id)} />
+        <CreditBody
+          data={credits.data}
+          buying={buying}
+          onBuyPack={(id) => buy.mutate({ packId: id })}
+          onBuyManual={(creditsCount) => buy.mutate({ credits: creditsCount })}
+        />
       )}
 
       {buy.error ? (
@@ -69,12 +89,28 @@ export function CreditsCard() {
 function CreditBody({
   data,
   buying,
-  onBuy,
+  onBuyPack,
+  onBuyManual,
 }: {
   data: CreditSummary;
-  buying: CreditPackId | null | undefined;
-  onBuy: (id: CreditPackId) => void;
+  buying: BuyTarget | null;
+  onBuyPack: (id: CreditPackId) => void;
+  onBuyManual: (credits: number) => void;
 }) {
+  const [manualCredits, setManualCredits] = useState("1000");
+  const rate = data.manualRateInr ?? 0.35;
+  const manualQty = useMemo(() => {
+    const raw = Number.parseInt(manualCredits.replace(/\D/g, ""), 10);
+    if (!Number.isFinite(raw)) return null;
+    return raw;
+  }, [manualCredits]);
+  const manualOk =
+    manualQty != null &&
+    manualQty >= MANUAL_MIN &&
+    manualQty <= MANUAL_MAX &&
+    manualQty % MANUAL_STEP === 0;
+  const manualPrice = manualOk && manualQty != null ? Math.ceil(manualQty * rate) : null;
+
   const usedShare = data.allowance > 0 ? Math.min(1, data.used / data.allowance) : 1;
   const tone = data.available === 0 ? "destructive" : data.planLeft <= data.allowance * 0.2 && data.extra === 0 ? "warning" : "primary";
   const bar = { primary: "bg-primary", warning: "bg-warning", destructive: "bg-destructive" }[tone];
@@ -109,13 +145,13 @@ function CreditBody({
       {data.available === 0 ? (
         <p className="flex items-start gap-2 rounded-xl border border-destructive/25 bg-destructive/8 px-3 py-2.5 text-xs font-medium text-destructive">
           <AlertTriangle className="mt-px size-3.5 shrink-0" />
-          Credits are used up, so reminders and other automatic messages are paused. Add credits to restart them now, or
-          wait for next month.
+          Credits are used up, so reminders and other automatic messages are paused. Buy credits below to restart them
+          now, or wait for next month.
         </p>
       ) : null}
 
       <div>
-        <p className="mb-2 text-[11px] font-semibold uppercase tracking-[0.1em] text-muted-foreground">Add credits</p>
+        <p className="mb-2 text-[11px] font-semibold uppercase tracking-[0.1em] text-muted-foreground">Buy a pack</p>
         <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
           {data.packs.map((pack) => (
             <div key={pack.id} className="flex flex-col gap-2 rounded-xl border border-border/80 p-3">
@@ -124,20 +160,64 @@ function CreditBody({
                 ₹{n(pack.priceInr)} · ₹{(pack.priceInr / pack.credits).toFixed(2)} each
               </p>
               {data.onlinePaymentAvailable ? (
-                <Button type="button" size="sm" disabled={buying != null} onClick={() => onBuy(pack.id)}>
-                  {buying === pack.id ? "Opening…" : "Buy"}
+                <Button type="button" size="sm" disabled={buying != null} onClick={() => onBuyPack(pack.id)}>
+                  {buying === pack.id ? "Opening…" : "Buy pack"}
                   <ArrowUpRight className="size-3.5" />
                 </Button>
               ) : null}
             </div>
           ))}
         </div>
-        {!data.onlinePaymentAvailable ? (
-          <p className="mt-2 text-xs text-muted-foreground">
-            Online payment is not switched on yet. Message ClinicTurn support and we will add credits for you.
+      </div>
+
+      <div className="rounded-xl border border-border/80 bg-muted/20 p-3.5">
+        <p className="text-[11px] font-semibold uppercase tracking-[0.1em] text-muted-foreground">Manual top-up</p>
+        <p className="mt-1 text-xs text-muted-foreground">
+          Enter any amount ({n(MANUAL_MIN)}–{n(MANUAL_MAX)}, steps of {MANUAL_STEP}). Manual rate ₹{rate.toFixed(2)} per
+          credit — a bit higher than bulk packs.
+        </p>
+        <div className="mt-3 flex flex-col gap-2 sm:flex-row sm:items-end">
+          <label className="label min-w-0 flex-1">
+            Credits
+            <input
+              className="field font-mono"
+              inputMode="numeric"
+              value={manualCredits}
+              onChange={(e) => setManualCredits(e.target.value.replace(/\D/g, "").slice(0, 6))}
+              placeholder="1000"
+            />
+          </label>
+          <div className="min-w-[7rem] rounded-xl border border-border/70 bg-card px-3 py-2 text-center">
+            <p className="text-[10px] font-medium text-muted-foreground">You pay</p>
+            <p className="text-sm font-bold tabular-nums text-foreground">
+              {manualPrice != null ? `₹${n(manualPrice)}` : "—"}
+            </p>
+          </div>
+          {data.onlinePaymentAvailable ? (
+            <Button
+              type="button"
+              size="sm"
+              className="sm:mb-0.5"
+              disabled={buying != null || !manualOk || manualQty == null}
+              onClick={() => manualQty != null && onBuyManual(manualQty)}
+            >
+              {buying?.startsWith("manual:") ? "Opening…" : "Pay & add"}
+              <ArrowUpRight className="size-3.5" />
+            </Button>
+          ) : null}
+        </div>
+        {manualCredits && !manualOk ? (
+          <p className="mt-2 text-[11px] text-warning">
+            Use a whole number from {n(MANUAL_MIN)} to {n(MANUAL_MAX)} in steps of {MANUAL_STEP}.
           </p>
         ) : null}
       </div>
+
+      {!data.onlinePaymentAvailable ? (
+        <p className="text-xs text-muted-foreground">
+          Online payment is not switched on yet. Message ClinicTurn support and we will add credits for you.
+        </p>
+      ) : null}
 
       {data.ledger.length > 0 ? (
         <details className="group rounded-xl border border-border/80">

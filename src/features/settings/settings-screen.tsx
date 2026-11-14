@@ -10,11 +10,12 @@ import { ApiError, setToken } from "@/api/client";
 import { createPlanPaymentLink, updateSettings, uploadClinicLogo } from "@/api/settings/settings.api";
 import { AutomationCard } from "./automation-card";
 import { CreditsCard } from "./credits-card";
-import { WhatsAppTemplatesCard } from "./whatsapp-templates-card";
-import { ErrorText, Page, Panel } from "@/components/shell/page";
+import { ErrorText, Page, PageHeader, Panel } from "@/components/shell/page";
 import { Button } from "@/components/ui/button";
 import { Modal } from "@/components/ui/modal";
 import { Skeleton } from "@/components/ui/skeleton";
+import { UpiQrCode } from "@/components/queue/upi-qr-code";
+import { buildUpiPayUrl, isValidUpiVpa } from "@/lib/upi-pay";
 import { cn } from "@/lib/utils";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -102,6 +103,112 @@ function parsePhoneInput(raw: string) {
   };
 }
 
+function DeskUpiSettingsCard({
+  clinicName,
+  deskUpiVpa,
+  savedVpa,
+  onChange,
+}: {
+  clinicName: string;
+  deskUpiVpa: string;
+  savedVpa: string;
+  onChange: (value: string) => void;
+}) {
+  const trimmed = deskUpiVpa.trim();
+  const valid = trimmed.length > 0 && isValidUpiVpa(trimmed);
+  const previewUrl = useMemo(
+    () =>
+      valid
+        ? buildUpiPayUrl({
+            vpa: trimmed,
+            payeeName: clinicName,
+            note: `${clinicName} OPD`,
+          })
+        : null,
+    [valid, trimmed, clinicName],
+  );
+  const savedAndReady = Boolean(savedVpa.trim()) && isValidUpiVpa(savedVpa) && trimmed === savedVpa.trim();
+
+  return (
+    <div className="flex flex-col gap-4 rounded-2xl border border-violet-500/25 bg-violet-500/5 p-4 sm:p-5">
+      <div className="flex items-start justify-between gap-2">
+        <div className="min-w-0">
+          <h4 className="flex items-center gap-2 text-sm font-bold text-foreground">
+            <QrCode className="size-4 text-violet-600" />
+            Clinic UPI ID for desk QR
+          </h4>
+          <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
+            Saved once per clinic. Walk-in and payment screens build the fee QR from this ID. After the patient pays, desk taps Payment received, then Issue Token.
+          </p>
+        </div>
+        <span className="shrink-0 rounded-full bg-violet-500/15 px-2.5 py-0.5 text-[10px] font-bold text-violet-700 dark:text-violet-300">
+          Pro+
+        </span>
+      </div>
+
+      <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-start">
+        <div className="flex min-w-0 flex-col gap-3">
+          <label className="text-xs font-semibold text-foreground">
+            UPI ID / VPA
+            <input
+              className="field mt-1.5 font-mono text-xs"
+              placeholder="yourclinic@oksbi"
+              value={deskUpiVpa}
+              onChange={(e) => onChange(e.target.value)}
+              autoComplete="off"
+              spellCheck={false}
+            />
+          </label>
+          {trimmed && !valid ? (
+            <p className="text-[11px] font-medium text-destructive">
+              Use a real UPI ID like yourclinic@oksbi or name@paytm
+            </p>
+          ) : null}
+          {savedAndReady ? (
+            <p className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-success">
+              <CheckCircle2 className="size-3.5" />
+              Saved for this clinic — walk-in QR is ready
+            </p>
+          ) : valid ? (
+            <p className="text-[11px] text-muted-foreground">
+              Looks valid — tap Save settings below to lock it for this clinic.
+            </p>
+          ) : (
+            <p className="text-[11px] text-muted-foreground">
+              Use the same VPA patients already pay to. Each clinic has its own ID.
+            </p>
+          )}
+
+          <ol className="space-y-1.5 rounded-xl border border-border/70 bg-card/80 px-3 py-2.5 text-[11px] text-muted-foreground">
+            <li>
+              <span className="font-semibold text-foreground">1.</span> Save UPI ID here (once per clinic)
+            </li>
+            <li>
+              <span className="font-semibold text-foreground">2.</span> Walk-in → Continue to payment → QR shows fee
+            </li>
+            <li>
+              <span className="font-semibold text-foreground">3.</span> Patient scans → pays → desk taps Payment received → Issue token
+            </li>
+          </ol>
+        </div>
+
+        <div className="flex flex-col items-center gap-2 sm:pt-1">
+          <UpiQrCode
+            upiPayUrl={previewUrl}
+            size={168}
+            emptyHint="Enter a valid UPI ID to preview the clinic QR"
+          />
+          <p className="max-w-[11rem] text-center text-[10px] leading-snug text-muted-foreground">
+            {previewUrl
+              ? "Preview QR — opens your UPI app. Walk-in adds the exact fee amount."
+              : "QR preview appears when the UPI ID is valid"}
+          </p>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export function SettingsScreen() {
   const session = useQuery(sessionQuery);
   const clinic = session.data?.clinic;
@@ -164,6 +271,9 @@ export function SettingsScreen() {
       const empty = isLocationEmpty(location);
       const problem = empty ? null : locationProblem(location);
       if (problem) throw new ApiError(problem, 400);
+      if (clinic?.allowDeskUpi && deskUpiVpa.trim() && !isValidUpiVpa(deskUpiVpa)) {
+        throw new ApiError("Enter a valid UPI ID like yourclinic@oksbi or name@paytm", 400);
+      }
       return updateSettings({
         name,
         address: empty ? null : clinic?.address ?? null,
@@ -173,7 +283,7 @@ export function SettingsScreen() {
         whatsappDisplayPhone: clinic?.allowDedicatedWhatsApp ? whatsappDisplayPhone || null : null,
         whatsappPhoneNumberId: clinic?.allowDedicatedWhatsApp ? whatsappPhoneNumberId || null : null,
         googleReviewUrl: clinic?.allowGoogleReview ? googleReviewUrl || null : null,
-        deskUpiVpa: clinic?.allowDeskUpi ? deskUpiVpa || null : null,
+        deskUpiVpa: clinic?.allowDeskUpi ? deskUpiVpa.trim() || null : null,
         logoUrl: logoUrl || null,
         bannerUrl: bannerUrl || null,
         country,
@@ -235,842 +345,702 @@ export function SettingsScreen() {
     ? `https://api.qrserver.com/v1/create-qr-code/?size=240x240&margin=8&data=${encodeURIComponent(currentBookingUrl)}`
     : null;
 
+  const settingsNav = [
+    { id: "profile", label: "Profile" },
+    { id: "whatsapp", label: "WhatsApp" },
+    { id: "payments", label: "Payments" },
+    { id: "booking", label: "Booking QR" },
+    { id: "account", label: "Account" },
+  ] as const;
+
+  const saveButton = (
+    <Button
+      className="action font-semibold"
+      type="submit"
+      form="clinic-settings-form"
+      disabled={save.isPending || !filled}
+    >
+      {save.isPending ? (
+        <span className="flex items-center gap-2">
+          <Loader2 className="size-3.5 animate-spin" />
+          Saving…
+        </span>
+      ) : (
+        <span className="flex items-center gap-2">
+          <Save className="size-4" />
+          Save settings
+        </span>
+      )}
+    </Button>
+  );
+
   return (
     <Page>
-      <h1 className="sr-only">Clinic settings</h1>
+      <PageHeader
+        title="Settings"
+        detail="Clinic profile, WhatsApp, desk payments, booking QR, and account."
+        action={filled ? saveButton : undefined}
+      />
+
       {!filled ? (
-        <div className="grid w-full min-w-0 max-w-6xl grid-cols-1 items-start gap-6 xl:grid-cols-[minmax(0,1.15fr)_minmax(0,0.85fr)]">
-          <div className="flex flex-col gap-4 rounded-xl border border-border bg-card p-4 sm:p-5">
+        <div className="grid w-full min-w-0 max-w-6xl grid-cols-1 items-start gap-5 xl:grid-cols-[minmax(0,1.2fr)_minmax(280px,0.8fr)]">
+          <div className="flex flex-col gap-4 rounded-2xl border border-border bg-card p-4 sm:p-5">
             <Skeleton className="h-6 w-40" />
-            <Skeleton className="h-11 w-full" />
             <Skeleton className="h-11 w-full" />
             <Skeleton className="h-11 w-full" />
             <Skeleton className="h-36 w-full rounded-2xl" />
             <Skeleton className="h-24 w-full rounded-2xl" />
-            <Skeleton className="h-11 w-32 self-end" />
           </div>
           <div className="flex flex-col gap-4">
-            <Skeleton className="h-56 w-full rounded-3xl" />
-            <Skeleton className="h-48 w-full rounded-3xl" />
+            <Skeleton className="h-48 w-full rounded-2xl" />
+            <Skeleton className="h-40 w-full rounded-2xl" />
           </div>
         </div>
       ) : (
-        <div className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1.15fr)_minmax(0,0.85fr)] w-full min-w-0 max-w-6xl items-start">
-          {/* Main Profile Form */}
-          <form
-            className="flex flex-col gap-5 rounded-xl border border-border bg-card p-4 sm:p-5"
-            onSubmit={(event) => {
-              event.preventDefault();
-              setSaved(false);
-              save.mutate();
-            }}
+        <div className="flex w-full min-w-0 max-w-6xl flex-col gap-5">
+          <nav
+            aria-label="Settings sections"
+            className="sticky top-0 z-10 -mx-1 flex gap-1 overflow-x-auto rounded-xl border border-border/80 bg-card/95 p-1 shadow-xs backdrop-blur-sm"
           >
-            <div>
-              <div className="flex items-center justify-between gap-3 flex-wrap">
-                <div>
-                  <h3 className="text-base font-semibold text-foreground">Clinic profile</h3>
+            {settingsNav.map((item) => (
+              <a
+                key={item.id}
+                href={`#${item.id}`}
+                className="shrink-0 rounded-lg px-3 py-2 text-xs font-semibold text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+              >
+                {item.label}
+              </a>
+            ))}
+          </nav>
+
+          <div className="grid grid-cols-1 items-start gap-5 xl:grid-cols-[minmax(0,1.2fr)_minmax(280px,0.8fr)]">
+            <form
+              id="clinic-settings-form"
+              className="flex min-w-0 flex-col gap-5"
+              onSubmit={(event) => {
+                event.preventDefault();
+                setSaved(false);
+                save.mutate();
+              }}
+            >
+              {/* Profile */}
+              <section id="profile" className="scroll-mt-24 rounded-2xl border border-border bg-card p-4 sm:p-5">
+                <div className="mb-4">
+                  <h2 className="text-base font-semibold text-foreground">Clinic profile</h2>
                   <p className="mt-0.5 text-xs text-muted-foreground">
-                    Public clinic name, logo, address, and official WhatsApp number.
+                    Name, logo, and address shown on slips, WhatsApp, and prescriptions.
                   </p>
                 </div>
-              </div>
-            </div>
 
-            {/* Clinic logo upload */}
-            <div className="rounded-2xl border border-primary/20 bg-primary/5 p-4 sm:p-5 flex flex-col sm:flex-row items-center gap-4 sm:gap-6">
-              <div className="relative shrink-0">
-                {logoUrl ? (
-                  <img
-                    src={logoUrl}
-                    alt={name || "Clinic Logo"}
-                    className="size-20 rounded-2xl object-contain border-2 border-primary/30 bg-white p-1 shadow-md"
-                  />
-                ) : (
-                  <div className="grid size-20 place-items-center rounded-2xl border-2 border-dashed border-primary/30 bg-background/80 text-muted-foreground">
-                    <ImageIcon className="size-8 text-primary/60" />
+                <div className="mb-4 flex flex-col items-center gap-4 rounded-xl border border-border/80 bg-muted/20 p-4 sm:flex-row sm:items-center">
+                  <div className="relative shrink-0">
+                    {logoUrl ? (
+                      <img
+                        src={logoUrl}
+                        alt={name || "Clinic logo"}
+                        className="size-20 rounded-2xl border border-border bg-white object-contain p-1"
+                      />
+                    ) : (
+                      <div className="grid size-20 place-items-center rounded-2xl border border-dashed border-border bg-background text-muted-foreground">
+                        <ImageIcon className="size-7" />
+                      </div>
+                    )}
+                    {uploadingLogo ? (
+                      <div className="absolute inset-0 flex items-center justify-center rounded-2xl bg-black/45 text-white">
+                        <Loader2 className="size-5 animate-spin" />
+                      </div>
+                    ) : null}
                   </div>
-                )}
-                {uploadingLogo && (
-                  <div className="absolute inset-0 flex items-center justify-center rounded-2xl bg-black/50 text-white backdrop-blur-2xs">
-                    <Loader2 className="size-6 animate-spin" />
+                  <div className="min-w-0 flex-1 text-center sm:text-left">
+                    <p className="text-sm font-semibold text-foreground">Clinic logo</p>
+                    <p className="mt-0.5 text-xs text-muted-foreground">
+                      Waiting-room TV, token slip, and desk header.
+                    </p>
+                    <div className="mt-2 flex flex-wrap items-center justify-center gap-2 sm:justify-start">
+                      <label className="relative inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-primary px-3 py-1.5 text-xs font-semibold text-primary-foreground hover:bg-primary/90">
+                        <Upload className="size-3.5" />
+                        <span>{logoUrl ? "Change logo" : "Upload logo"}</span>
+                        <input
+                          type="file"
+                          accept="image/*"
+                          className="sr-only"
+                          disabled={uploadingLogo}
+                          onChange={(e) => {
+                            const file = e.target.files?.[0];
+                            if (!file) return;
+                            setUploadingLogo(true);
+                            const reader = new FileReader();
+                            reader.onload = async (ev) => {
+                              try {
+                                const data = ev.target?.result as string;
+                                const res = await uploadClinicLogo(data, file.type);
+                                setLogoUrl(res.url);
+                                await queryClient.invalidateQueries({ queryKey: sessionQuery.queryKey });
+                              } catch (err) {
+                                setError(err instanceof Error ? err.message : "Could not upload the logo. Please try again.");
+                              } finally {
+                                setUploadingLogo(false);
+                              }
+                            };
+                            reader.readAsDataURL(file);
+                          }}
+                        />
+                      </label>
+                      {logoUrl ? (
+                        <button
+                          type="button"
+                          onClick={() => setLogoUrl("")}
+                          className="inline-flex items-center gap-1 rounded-lg border border-destructive/30 bg-destructive/10 px-2.5 py-1.5 text-xs font-semibold text-destructive hover:bg-destructive/20"
+                        >
+                          <Trash2 className="size-3.5" />
+                          Remove
+                        </button>
+                      ) : null}
+                    </div>
                   </div>
-                )}
-              </div>
-
-              <div className="flex-1 text-center sm:text-left space-y-1.5">
-                <div className="flex items-center justify-center sm:justify-start gap-2">
-                  <h4 className="text-sm font-bold text-foreground">Clinic Logo &amp; Reception Image</h4>
                 </div>
-                <p className="text-xs text-muted-foreground">
-                  Shown on the waiting-room TV, patient queue pass, and desk header.
-                </p>
 
-                <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2 pt-1.5">
-                  <label className="relative inline-flex items-center gap-1.5 cursor-pointer rounded-xl bg-primary hover:bg-primary/90 text-primary-foreground text-xs font-semibold px-3 py-1.5 shadow-xs transition-colors">
-                    <Upload className="size-3.5" />
-                    <span>{logoUrl ? "Change Logo" : "Upload Logo"}</span>
-                    <input
-                      type="file"
-                      accept="image/*"
-                      className="sr-only"
-                      disabled={uploadingLogo}
-                      onChange={(e) => {
-                        const file = e.target.files?.[0];
-                        if (!file) return;
-                        setUploadingLogo(true);
-                        const reader = new FileReader();
-                        reader.onload = async (ev) => {
-                          try {
-                            const data = ev.target?.result as string;
-                            const res = await uploadClinicLogo(data, file.type);
-                            setLogoUrl(res.url);
-                            await queryClient.invalidateQueries({ queryKey: sessionQuery.queryKey });
-                          } catch (err) {
-                            setError(err instanceof Error ? err.message : "Could not upload the logo. Please try again.");
-                          } finally {
-                            setUploadingLogo(false);
-                          }
-                        };
-                        reader.readAsDataURL(file);
-                      }}
-                    />
+                <div className="flex flex-col gap-4">
+                  <label className="label">
+                    Clinic name *
+                    <div className="relative">
+                      <Building className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-muted-foreground" />
+                      <input
+                        className="field pl-10"
+                        placeholder="e.g. Apex Health Clinic"
+                        value={name}
+                        onChange={(event) => setName(event.target.value)}
+                        required
+                      />
+                    </div>
                   </label>
 
-                  {logoUrl && (
-                    <button
-                      type="button"
-                      onClick={() => setLogoUrl("")}
-                      className="inline-flex items-center gap-1 rounded-xl border border-destructive/30 bg-destructive/10 hover:bg-destructive/20 text-destructive text-xs font-semibold px-2.5 py-1.5 transition-colors cursor-pointer"
-                    >
-                      <Trash2 className="size-3.5" />
-                      <span>Remove</span>
-                    </button>
-                  )}
-                </div>
-              </div>
-            </div>
-
-            <div className="flex flex-col gap-4">
-              <label className="label">
-                Clinic Name *
-                <div className="relative">
-                  <Building className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-muted-foreground" />
-                  <input
-                    className="field pl-10"
-                    placeholder="e.g. Apex Health Clinic"
-                    value={name}
-                    onChange={(event) => setName(event.target.value)}
-                    required
-                  />
-                </div>
-              </label>
-
-              <section id="clinic-address" className="scroll-mt-24 space-y-2" aria-labelledby="clinic-address-heading">
-                <div>
-                  <p id="clinic-address-heading" className="text-sm font-semibold text-foreground">Clinic address</p>
-                  <p className="text-xs text-muted-foreground">
-                    Shown to patients on WhatsApp, the token slip, and prescriptions.
-                  </p>
-                </div>
-                <LocationFields value={location} onChange={setLocation} />
-              </section>
-
-              {/* DEDICATED 1-NUMBER OFFICIAL CLINIC WHATSAPP SECTION */}
-              <div className="rounded-2xl border-2 border-success/25 bg-success/5 p-4 sm:p-5 flex flex-col gap-3.5">
-                <div className="flex items-start justify-between gap-3">
-                  <div className="flex items-center gap-2">
-                    <div className="grid size-8 place-items-center rounded-xl bg-success text-white shadow-xs">
-                      <MessageCircle className="size-4" />
-                    </div>
+                  <div className="space-y-2">
                     <div>
-                      <span className="text-sm font-bold text-foreground flex items-center gap-1.5">
-                        Official Clinic WhatsApp Number
-                      </span>
-                      <p className="text-[11px] text-muted-foreground">
-                        Single official number for all incoming bookings, tokens & queue alerts
+                      <p className="text-sm font-semibold text-foreground">Clinic address</p>
+                      <p className="text-xs text-muted-foreground">
+                        State first, then city from the list for that state.
                       </p>
                     </div>
+                    <LocationFields value={location} onChange={setLocation} />
                   </div>
-                  <span className="shrink-0 rounded-full border border-success/30 bg-success/10 px-2.5 py-0.5 text-[10px] font-bold text-success">
-                    1 Number Setup
+                </div>
+              </section>
+
+              {/* WhatsApp */}
+              <section id="whatsapp" className="scroll-mt-24 rounded-2xl border border-border bg-card p-4 sm:p-5">
+                <div className="mb-4 flex items-start justify-between gap-3">
+                  <div>
+                    <h2 className="text-base font-semibold text-foreground">WhatsApp & alerts</h2>
+                    <p className="mt-0.5 text-xs text-muted-foreground">
+                      Official clinic number and when turn alerts fire.
+                    </p>
+                  </div>
+                  <span className="shrink-0 rounded-full border border-border bg-muted px-2.5 py-0.5 text-[10px] font-bold text-muted-foreground">
+                    {clinic?.whatsappChannelType === "dedicated" ? "Dedicated line" : "Shared line"}
                   </span>
                 </div>
 
-                <div className="flex flex-col gap-2">
-                  <div className="flex items-stretch gap-2">
-                    <div className="flex items-center gap-1.5 rounded-xl border border-border/80 bg-background/80 px-3 py-2 text-xs font-semibold text-foreground select-none">
-                      <span className="text-base">{"🇮🇳"}</span>
-                      <span>{phoneCountryCode}</span>
+                <div className="flex flex-col gap-4">
+                  <div className="flex flex-col gap-2">
+                    <span className="text-xs font-semibold text-foreground">Official WhatsApp number</span>
+                    <div className="flex items-stretch gap-2">
+                      <div className="flex items-center gap-1.5 rounded-xl border border-border/80 bg-muted/30 px-3 py-2 text-xs font-semibold text-foreground select-none">
+                        <span>{phoneCountryCode}</span>
+                      </div>
+                      <div className="relative flex-1">
+                        <Phone className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-muted-foreground" />
+                        <input
+                          className={cn(
+                            "field pl-10 pr-4 font-mono font-medium",
+                            phoneInfo.isValid
+                              ? "border-success/50 focus:border-success"
+                              : phone.length > 0
+                                ? "border-warning/50 focus:border-warning"
+                                : "",
+                          )}
+                          placeholder="9876543210"
+                          aria-label="Official clinic WhatsApp number"
+                          value={phone}
+                          onChange={(event) => setPhone(event.target.value)}
+                        />
+                      </div>
+                      {testWaUrl ? (
+                        <a
+                          href={testWaUrl}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="flex shrink-0 items-center gap-1.5 rounded-xl bg-success px-3.5 py-2 text-xs font-semibold text-white hover:bg-success/90"
+                        >
+                          <ExternalLink className="size-3.5" />
+                          <span className="hidden sm:inline">Test</span>
+                        </a>
+                      ) : null}
                     </div>
-
-                    <div className="relative flex-1">
-                      <Phone className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-muted-foreground" />
-                      <input
-                        className={cn(
-                          "field pl-10 pr-4 font-mono font-medium",
-                          phoneInfo.isValid
-                            ? "border-success/50 focus:border-success"
-                            : phone.length > 0
-                            ? "border-warning/50 focus:border-warning"
-                            : ""
-                        )}
-                        placeholder="e.g. 9876543210 or +919876543210"
-                        aria-label="Official clinic WhatsApp number" value={phone}
-                        onChange={(event) => setPhone(event.target.value)}
-                      />
-                    </div>
-
-                    {testWaUrl ? (
-                      <a
-                        href={testWaUrl}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="flex items-center gap-1.5 rounded-xl bg-success hover:bg-success px-3.5 py-2 text-xs font-semibold text-white shadow-xs transition-colors shrink-0"
-                        title="Open WhatsApp on this number"
-                      >
-                        <ExternalLink className="size-3.5" />
-                        <span className="hidden sm:inline">Test WhatsApp</span>
-                      </a>
-                    ) : null}
-                  </div>
-
-                  {/* Live Validation Pill */}
-                  <div className="flex items-center justify-between text-xs px-1">
-                    <span
+                    <p
                       className={cn(
-                        "flex items-center gap-1.5 font-medium text-[11px]",
+                        "flex items-center gap-1.5 px-1 text-[11px] font-medium",
                         phoneInfo.isValid
-                          ? "text-success font-semibold"
+                          ? "text-success"
                           : phone.length > 0
-                          ? "text-warning"
-                          : "text-muted-foreground"
+                            ? "text-warning"
+                            : "text-muted-foreground",
                       )}
                     >
                       {phoneInfo.isValid ? (
                         <>
                           <CheckCircle2 className="size-3.5" />
-                          <span>{phoneInfo.message}</span>
+                          {phoneInfo.message}
                         </>
                       ) : phone.length > 0 ? (
                         <>
                           <AlertCircle className="size-3.5" />
-                          <span>{phoneInfo.message}</span>
+                          {phoneInfo.message}
                         </>
                       ) : (
                         <>
                           <Info className="size-3.5" />
-                          <span>Enter 10-digit mobile number for reception WhatsApp desk</span>
+                          Enter a 10-digit Indian mobile number
                         </>
                       )}
-                    </span>
-
-                    {phoneInfo.isValid ? (
-                      <span className="text-[10px] text-muted-foreground font-mono">
-                        E.164: +{phoneInfo.rawDigits}
-                      </span>
-                    ) : null}
+                    </p>
                   </div>
-                </div>
 
-                {/* WhatsApp Channel Mode Card */}
-                {clinic?.allowDedicatedWhatsApp ? (
-                  <div className="rounded-xl border border-success/30 bg-success/10 p-3.5 flex flex-col gap-3">
-                    <div className="flex items-center justify-between">
-                      <div className="flex items-center gap-2">
-                        <Sparkles className="size-4 text-success" />
-                        <span className="text-xs font-bold text-foreground">
-                          Dedicated WhatsApp Business Line (Pro/Enterprise)
-                        </span>
+                  {clinic?.allowDedicatedWhatsApp ? (
+                    <div className="rounded-xl border border-border/80 bg-muted/15 p-3.5">
+                      <p className="text-xs font-semibold text-foreground">Dedicated WhatsApp Business line</p>
+                      <p className="mt-1 text-[11px] text-muted-foreground">
+                        Patients message your clinic number directly — no BOOK prefix.
+                      </p>
+                      <div className="mt-3 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                        <label className="label text-[11px]">
+                          Display number
+                          <input
+                            className="field text-xs font-mono"
+                            placeholder="+91 98765 43210"
+                            value={whatsappDisplayPhone}
+                            onChange={(e) => setWhatsappDisplayPhone(e.target.value)}
+                          />
+                        </label>
+                        <label className="label text-[11px]">
+                          Meta phone number ID
+                          <input
+                            className="field text-xs font-mono"
+                            placeholder="From WhatsApp provider"
+                            value={whatsappPhoneNumberId}
+                            onChange={(e) => setWhatsappPhoneNumberId(e.target.value)}
+                          />
+                        </label>
                       </div>
-                      <span className="rounded-full bg-success/20 px-2 py-0.5 text-[10px] font-bold text-success">
-                        Zero Prefix Needed
-                      </span>
                     </div>
-
-                    <p className="text-[11px] text-muted-foreground">
-                      Patients message your clinic's own WhatsApp number directly (e.g. "Hi") without typing any prefix.
-                    </p>
-
-                    <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-                      <label className="label text-[11px]">
-                        Dedicated WhatsApp Number
-                        <input
-                          className="field text-xs font-mono"
-                          placeholder="e.g. +91 98765 43210"
-                          value={whatsappDisplayPhone}
-                          onChange={(e) => setWhatsappDisplayPhone(e.target.value)}
-                        />
-                      </label>
-
-                      <label className="label text-[11px]">
-                        Meta Phone Number ID
-                        <input
-                          className="field text-xs font-mono"
-                          placeholder="WhatsApp number from your provider"
-                          value={whatsappPhoneNumberId}
-                          onChange={(e) => setWhatsappPhoneNumberId(e.target.value)}
-                        />
-                      </label>
-                    </div>
-                  </div>
-                ) : (
-                  <div className="rounded-xl border border-info/20 bg-info/5 p-3 text-[11px] text-muted-foreground flex flex-col gap-1.5">
-                    <div className="flex items-center justify-between">
-                      <div className="flex items-center gap-1.5 font-semibold text-foreground">
-                        <Sparkles className="size-3.5 text-info" />
-                        <span>Shared Platform Channel (Starter Tier)</span>
-                      </div>
-                      <span className="rounded-full bg-info/15 border border-info/30 px-2 py-0.5 text-[10px] font-bold text-info">
-                        100% Free / Zero Setup
-                      </span>
-                    </div>
-                    <p className="text-[11px] text-muted-foreground mt-0.5">
-                      Patients book by scanning the QR standee at your counter or sending <code className="font-mono text-foreground font-semibold">BOOK {clinic?.slug || "clinic"}</code> to the central desk line.
-                    </p>
-                    <p className="text-[10px] text-muted-foreground">
-                      Want patients to message your clinic's own number directly? Ask support about upgrading your plan.
-                    </p>
-                  </div>
-                )}
-              </div>
-
-              {/* Turn Alert Threshold Rule */}
-              <div className="rounded-2xl border border-border/80 bg-muted/20 p-4">
-                <div className="flex items-center gap-2">
-                  <BellRing className="size-4 text-primary" />
-                  <label className="label mb-0 text-foreground font-semibold">
-                    Automated Turn Alert Trigger
-                  </label>
-                </div>
-                <p className="mt-1 text-xs text-muted-foreground">
-                  Sends WhatsApp notification to the patient when this many people are ahead of them in queue.
-                </p>
-
-                <div className="mt-3 flex items-center gap-2">
-                  {[1, 2, 3, 4, 5].map((val) => (
-                    <button
-                      key={val}
-                      type="button"
-                      onClick={() => setAhead(val)}
-                      className={cn(
-                        "grid size-10 place-items-center rounded-xl border text-sm font-bold transition-all duration-150 tabular-nums",
-                        ahead === val
-                          ? "border-primary bg-primary text-primary-foreground shadow-xs"
-                          : "border-border/80 bg-card hover:bg-muted text-foreground"
-                      )}
-                    >
-                      {val}
-                    </button>
-                  ))}
-                  <span className="text-xs text-muted-foreground ml-2 font-medium">
-                    {ahead === 1 ? "1 patient ahead" : `${ahead} patients ahead`}
-                  </span>
-                </div>
-              </div>
-
-              {/* Desk UPI ID — powers walk-in / payment QR */}
-              {clinic?.allowDeskUpi ? (
-                <div className="rounded-2xl border border-violet-500/25 bg-violet-500/5 p-4 sm:p-5 flex flex-col gap-3">
-                  <div className="flex items-center justify-between gap-2">
-                    <div>
-                      <h4 className="text-sm font-bold text-foreground">Clinic UPI ID for desk QR</h4>
-                      <p className="mt-1 text-xs text-muted-foreground leading-relaxed">
-                        Walk-in and payment screens build a live UPI QR from this ID + the fee amount.
-                        Use the same VPA patients already pay to (GPay / PhonePe / Paytm).
+                  ) : (
+                    <div className="rounded-xl border border-border/80 bg-muted/15 p-3 text-[11px] text-muted-foreground">
+                      <p className="font-semibold text-foreground">Shared platform channel (Starter)</p>
+                      <p className="mt-1">
+                        Patients scan the booking QR or send{" "}
+                        <code className="font-mono font-semibold text-foreground">BOOK {clinic?.slug || "clinic"}</code>{" "}
+                        to the central desk line. Dedicated number unlocks on Pro.
                       </p>
                     </div>
-                    <span className="shrink-0 rounded-full bg-violet-500/15 px-2.5 py-0.5 text-[10px] font-bold text-violet-700 dark:text-violet-300">
-                      Pro+
-                    </span>
-                  </div>
-                  <label className="text-xs font-semibold text-foreground">
-                    UPI ID / VPA
-                    <input
-                      className="field mt-1.5 font-mono text-xs"
-                      placeholder="yourclinic@oksbi"
-                      value={deskUpiVpa}
-                      onChange={(e) => setDeskUpiVpa(e.target.value)}
-                      autoComplete="off"
-                    />
-                  </label>
-                </div>
-              ) : null}
+                  )}
 
-              {/* Google review flywheel — Pro / Enterprise */}
-              {clinic?.allowGoogleReview ? (
-                <div className="rounded-2xl border border-warning/25 bg-warning/5 p-4 sm:p-5 flex flex-col gap-3">
-                  <div className="flex items-center justify-between">
+                  <div className="rounded-xl border border-border/80 bg-muted/15 p-3.5">
                     <div className="flex items-center gap-2">
-                      <Star className="size-4 text-warning fill-warning" />
-                      <h4 className="text-sm font-bold text-foreground">
-                        5-Star Google Maps Reputation Engine
-                      </h4>
+                      <BellRing className="size-4 text-primary" />
+                      <p className="text-sm font-semibold text-foreground">Turn alert</p>
                     </div>
-                    <span className="rounded-full bg-warning/20 px-2.5 py-0.5 text-[10px] font-bold text-warning">
-                      Rating Shield Active
-                    </span>
-                  </div>
-
-                  <p className="text-xs text-muted-foreground leading-relaxed">
-                    30 minutes post-visit, patients receive a WhatsApp feedback survey (1 to 5 stars).
-                    <strong className="text-foreground"> 4–5 star patients</strong> are directed to your public Google Maps
-                    profile to leave 5-star reviews.
-                    <strong className="text-foreground"> 1–3 star concerns</strong> are diverted privately to clinic
-                    management so your public rating stays protected.
-                  </p>
-
-                  <div className="flex flex-col gap-1.5 mt-1">
-                    <label className="text-xs font-semibold text-foreground">
-                      Google Maps Business Review Link
-                    </label>
-                    <div className="flex items-center gap-2">
-                      <input
-                        className="field flex-1 font-mono text-xs"
-                        placeholder="e.g. https://g.page/r/YOUR_CLINIC_ID/review"
-                        aria-label="Google Maps review link"
-                        value={googleReviewUrl}
-                        onChange={(e) => setGoogleReviewUrl(e.target.value)}
-                      />
-                      {googleReviewUrl ? (
-                        <a
-                          href={googleReviewUrl}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="inline-flex items-center gap-1 px-3 py-2 rounded-xl bg-warning/15 border border-warning/30 text-warning text-xs font-semibold hover:bg-warning/25 transition-colors shrink-0"
-                        >
-                          <ExternalLink className="size-3.5" />
-                          <span>Test Link</span>
-                        </a>
-                      ) : null}
-                    </div>
-                    <p className="text-[11px] text-muted-foreground">
-                      Get this from Google Business Profile &rarr; Ask for reviews &rarr; Copy link.
+                    <p className="mt-1 text-xs text-muted-foreground">
+                      WhatsApp the patient when this many people are still ahead.
                     </p>
-                  </div>
-                </div>
-              ) : (
-                <div className="rounded-2xl border border-border/80 bg-muted/20 p-4 sm:p-5 flex flex-col gap-2">
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-2">
-                      <Star className="size-4 text-muted-foreground" />
-                      <h4 className="text-sm font-bold text-foreground">Google review prompts</h4>
-                    </div>
-                    <span className="rounded-full bg-muted px-2.5 py-0.5 text-[10px] font-bold text-muted-foreground">
-                      Pro / Enterprise
-                    </span>
-                  </div>
-                  <p className="text-xs text-muted-foreground leading-relaxed">
-                    Post-consult review prompts and a Google Maps review link unlock on Pro and Enterprise. Starter keeps
-                    tokens and turn alerts only.
-                  </p>
-                </div>
-              )}
-            </div>
-
-            {error ? <ErrorText>{error}</ErrorText> : null}
-
-            <div className="flex items-center justify-between border-t border-border/60 pt-4">
-              <div>
-                {saved ? (
-                  <span className="flex items-center gap-1.5 text-xs font-semibold text-success">
-                    <Check className="size-4" />
-                    Clinic settings & WhatsApp number saved!
-                  </span>
-                ) : null}
-              </div>
-
-              <Button
-                className="action font-semibold bg-primary hover:bg-primary/90 text-primary-foreground shadow-brand flex items-center gap-2"
-                type="submit"
-                disabled={save.isPending}
-              >
-                {save.isPending ? (
-                  <span className="flex items-center gap-2">
-                    <span className="size-3.5 animate-spin rounded-full border-2 border-white border-t-transparent" />
-                    Saving…
-                  </span>
-                ) : (
-                  <>
-                    <Save className="size-4" />
-                    <span>Save Clinic Settings</span>
-                  </>
-                )}
-              </Button>
-            </div>
-          </form>
-
-          {/* Right Column: Printable Counter Stand & Subscription Details */}
-          <div className="flex flex-col gap-5">
-            <CreditsCard />
-            <AutomationCard />
-
-            {/* Reception Counter QR Card (Printable Acrylic Stand Preview) */}
-            <Panel className="flex flex-col gap-4 rounded-3xl border-2 border-success/20 bg-linear-to-br from-card via-card to-success/5 p-5 sm:p-6 shadow-sm card-interactive">
-              <div className="flex items-center justify-between">
-                <span className="flex items-center gap-2 text-xs font-bold tracking-wider uppercase text-success">
-                  <QrCode className="size-4" />
-                  Reception Counter QR Stand
-                </span>
-                <span className="rounded-full border border-success/30 bg-success/10 px-2 py-0.5 text-[10px] font-bold text-success">
-                  Ready to Print
-                </span>
-              </div>
-
-              <p className="text-xs text-muted-foreground leading-relaxed">
-                Display this QR stand at your clinic entrance or reception counter. Patients scan with their phone camera to instantly receive a digital token on WhatsApp.
-              </p>
-
-              {/* Visual Counter Acrylic Stand Preview */}
-              <div className="flex flex-col items-center justify-center rounded-2xl border border-border/80 bg-background/95 p-5 text-center shadow-xs">
-                <div className="flex items-center gap-1.5 text-xs font-bold text-foreground">
-                  <Building className="size-3.5 text-primary" />
-                  <span>{name || clinic?.name || "Clinic Reception"}</span>
-                </div>
-                <p className="text-[10px] text-muted-foreground mt-0.5">
-                  Scan to Book Token & Get Turn Alerts
-                </p>
-
-                {/* QR Code Graphic */}
-                <div className="mt-3.5 relative grid size-44 place-items-center rounded-2xl border-2 border-success/30 bg-white p-2.5 shadow-xs">
-                  {qrCodeApiUrl && !qrImgError ? (
-                    <img
-                      src={qrCodeApiUrl}
-                      alt="Clinic WhatsApp Booking QR"
-                      className="size-full object-contain"
-                      onError={() => setQrImgError(true)}
-                    />
-                  ) : (
-                    <div className="flex flex-col items-center justify-center gap-2 text-center p-2 text-foreground">
-                      <QrCode className="size-16 text-success" />
-                      <span className="text-[10px] font-mono font-bold">
-                        BOOK {clinic?.slug || "clinic"}
+                    <div className="mt-3 flex flex-wrap items-center gap-2">
+                      {[1, 2, 3, 4, 5].map((val) => (
+                        <button
+                          key={val}
+                          type="button"
+                          onClick={() => setAhead(val)}
+                          className={cn(
+                            "grid size-10 place-items-center rounded-xl border text-sm font-bold tabular-nums transition-colors",
+                            ahead === val
+                              ? "border-primary bg-primary text-primary-foreground"
+                              : "border-border bg-card text-foreground hover:bg-muted",
+                          )}
+                        >
+                          {val}
+                        </button>
+                      ))}
+                      <span className="text-xs font-medium text-muted-foreground">
+                        {ahead === 1 ? "1 patient ahead" : `${ahead} patients ahead`}
                       </span>
+                    </div>
+                  </div>
+
+                  {clinic?.allowGoogleReview ? (
+                    <div className="rounded-xl border border-border/80 bg-muted/15 p-3.5">
+                      <div className="flex items-center gap-2">
+                        <Star className="size-4 text-warning" />
+                        <p className="text-sm font-semibold text-foreground">Google review link</p>
+                      </div>
+                      <p className="mt-1 text-xs text-muted-foreground">
+                        Happy patients (4–5★) get this link after the visit. Concerns stay private.
+                      </p>
+                      <div className="mt-3 flex items-center gap-2">
+                        <input
+                          className="field flex-1 font-mono text-xs"
+                          placeholder="https://g.page/r/…/review"
+                          aria-label="Google Maps review link"
+                          value={googleReviewUrl}
+                          onChange={(e) => setGoogleReviewUrl(e.target.value)}
+                        />
+                        {googleReviewUrl ? (
+                          <a
+                            href={googleReviewUrl}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="inline-flex shrink-0 items-center gap-1 rounded-xl border border-border px-3 py-2 text-xs font-semibold hover:bg-muted"
+                          >
+                            <ExternalLink className="size-3.5" />
+                            Test
+                          </a>
+                        ) : null}
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="rounded-xl border border-dashed border-border px-3.5 py-3 text-xs text-muted-foreground">
+                      <span className="font-semibold text-foreground">Google review prompts</span> — Pro / Enterprise
                     </div>
                   )}
                 </div>
+              </section>
 
-                <div className="mt-3 flex items-center gap-1.5 rounded-full bg-success/10 border border-success/20 px-3 py-1 text-[11px] font-bold text-success">
-                  <Smartphone className="size-3" />
-                  <span>
-                    WhatsApp:{" "}
+              {/* Payments */}
+              <section id="payments" className="scroll-mt-24 space-y-4">
+                {clinic?.allowDeskUpi ? (
+                  <DeskUpiSettingsCard
+                    clinicName={name || clinic.name || "Clinic"}
+                    deskUpiVpa={deskUpiVpa}
+                    savedVpa={clinic.deskUpiVpa ?? ""}
+                    onChange={setDeskUpiVpa}
+                  />
+                ) : (
+                  <div className="rounded-2xl border border-dashed border-border bg-card px-4 py-4 text-xs text-muted-foreground">
+                    <div className="flex items-center gap-2">
+                      <QrCode className="size-4" />
+                      <span className="font-semibold text-foreground">Desk UPI QR</span>
+                      <span className="rounded-full bg-muted px-2 py-0.5 text-[10px] font-bold">Pro+</span>
+                    </div>
+                    <p className="mt-1.5">
+                      Save a clinic UPI ID and show live payment QR on walk-in step 2. Unlocks on Pro.
+                    </p>
+                  </div>
+                )}
+              </section>
+
+              {error ? <ErrorText>{error}</ErrorText> : null}
+
+              <div className="flex items-center justify-between gap-3 rounded-2xl border border-border bg-card px-4 py-3">
+                <div className="min-w-0 text-xs">
+                  {saved ? (
+                    <span className="flex items-center gap-1.5 font-semibold text-success">
+                      <Check className="size-4" />
+                      Settings saved
+                    </span>
+                  ) : (
+                    <span className="text-muted-foreground">Changes apply after you save</span>
+                  )}
+                </div>
+                {saveButton}
+              </div>
+            </form>
+
+            {/* Right column */}
+            <aside className="flex min-w-0 flex-col gap-5">
+              <CreditsCard />
+              <AutomationCard />
+
+              <Panel id="booking" className="scroll-mt-24 flex flex-col gap-4 rounded-2xl border border-border bg-card p-4 sm:p-5">
+                <div className="flex items-center justify-between gap-2">
+                  <h2 className="flex items-center gap-2 text-sm font-semibold text-foreground">
+                    <QrCode className="size-4 text-primary" />
+                    Booking QR stand
+                  </h2>
+                  <span className="rounded-full border border-border bg-muted px-2 py-0.5 text-[10px] font-bold text-muted-foreground">
+                    Print
+                  </span>
+                </div>
+                <p className="text-xs text-muted-foreground">
+                  Put this at reception. Patients scan to get a token on WhatsApp.
+                </p>
+
+                <div className="flex flex-col items-center rounded-xl border border-border/80 bg-muted/20 p-4 text-center">
+                  <p className="text-xs font-bold text-foreground">{name || clinic?.name || "Clinic"}</p>
+                  <p className="mt-0.5 text-[10px] text-muted-foreground">Scan to book a token</p>
+                  <div className="relative mt-3 grid size-40 place-items-center rounded-xl border border-border bg-white p-2">
+                    {qrCodeApiUrl && !qrImgError ? (
+                      <img
+                        src={qrCodeApiUrl}
+                        alt="Clinic WhatsApp booking QR"
+                        className="size-full object-contain"
+                        onError={() => setQrImgError(true)}
+                      />
+                    ) : (
+                      <div className="flex flex-col items-center gap-2 p-2 text-muted-foreground">
+                        <QrCode className="size-14" />
+                        <span className="font-mono text-[10px] font-bold">BOOK {clinic?.slug || "clinic"}</span>
+                      </div>
+                    )}
+                  </div>
+                  <p className="mt-3 flex items-center gap-1.5 text-[11px] font-semibold text-foreground">
+                    <Smartphone className="size-3" />
                     {clinic?.whatsappChannelType === "dedicated" && clinic?.whatsappDisplayPhone
                       ? clinic.whatsappDisplayPhone
                       : phoneInfo.isValid
-                      ? phoneInfo.formatted
-                      : clinic?.phone || "Not Set"}
-                  </span>
-                </div>
-
-                <p className="mt-2 text-[10px] font-medium text-muted-foreground">
-                  {clinic?.whatsappChannelType === "dedicated" ? (
-                    <span className="font-semibold text-success">
-                      🟢 Dedicated Clinic Line (Direct conversation, no prefix required)
-                    </span>
-                  ) : (
-                    <span className="font-mono">Prefilled text: BOOK {clinic?.slug}</span>
-                  )}
-                </p>
-              </div>
-
-              {/* Booking URL Details */}
-              <div className="rounded-xl border border-border/70 bg-card p-3">
-                <p className="text-[10px] font-semibold tracking-wider text-muted-foreground uppercase">
-                  Patient Direct WhatsApp Link
-                </p>
-                <p className="mt-1 font-mono text-xs font-medium text-foreground break-all select-all">
-                  {currentBookingUrl || "https://wa.me/?text=BOOK%20clinic"}
-                </p>
-              </div>
-
-              {/* Action Buttons */}
-              <div className="flex flex-wrap items-center gap-2">
-                <Button
-                  className="action flex-1 font-semibold flex items-center justify-center gap-1.5 text-xs"
-                  type="button"
-                  variant="outline"
-                  onClick={copyLink}
-                  disabled={!currentBookingUrl}
-                >
-                  {copied ? (
-                    <>
-                      <Check className="size-3.5 text-success" />
-                      <span>Copied!</span>
-                    </>
-                  ) : (
-                    <>
-                      <Copy className="size-3.5" />
-                      <span>Copy Link</span>
-                    </>
-                  )}
-                </Button>
-
-                {currentBookingUrl ? (
-                  <a
-                    href={currentBookingUrl}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="flex items-center gap-1.5 rounded-xl bg-success hover:bg-success px-3 py-2 text-xs font-semibold text-white transition-colors"
-                    title="Preview the booking flow in WhatsApp"
-                  >
-                    <ExternalLink className="size-3.5" />
-                    <span>Preview booking</span>
-                  </a>
-                ) : null}
-
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={handlePrintQr}
-                  className="action font-semibold flex items-center gap-1.5 text-xs border-border/80"
-                  title="Print this counter stand for your desk"
-                >
-                  <Printer className="size-3.5" />
-                  <span>Print Stand</span>
-                </Button>
-              </div>
-
-              <WhatsAppTemplatesCard
-                dedicated={clinic?.whatsappChannelType === "dedicated"}
-                hasWaba={Boolean(clinic?.whatsappBusinessAccountId?.trim())}
-              />
-            </Panel>
-
-            <Panel className="flex flex-col gap-4 rounded-3xl border-border/80 bg-card p-5 sm:p-6 card-interactive">
-              <div className="flex items-center gap-2 text-xs font-bold tracking-wider uppercase text-foreground">
-                <KeyRound className="size-4 text-primary" />
-                Sign-in password
-              </div>
-              <p className="text-xs text-muted-foreground">
-                Changing your password signs out every other device using this account.
-              </p>
-              <form
-                className="flex flex-col gap-3"
-                onSubmit={(event) => {
-                  event.preventDefault();
-                  passwordChange.mutate();
-                }}
-              >
-                <label className="flex flex-col gap-1 text-xs font-semibold">
-                  Current password
-                  <input
-                    type="password"
-                    autoComplete="current-password"
-                    value={currentPassword}
-                    onChange={(event) => setCurrentPassword(event.target.value)}
-                    className="h-9 rounded-xl border border-border/80 bg-background px-3 text-sm font-normal"
-                    required
-                  />
-                </label>
-                <label className="flex flex-col gap-1 text-xs font-semibold">
-                  New password
-                  <input
-                    type="password"
-                    autoComplete="new-password"
-                    minLength={8}
-                    value={nextPassword}
-                    onChange={(event) => setNextPassword(event.target.value)}
-                    className="h-9 rounded-xl border border-border/80 bg-background px-3 text-sm font-normal"
-                    required
-                  />
-                  {nextPassword ? <PasswordRules password={nextPassword} className="mt-1 font-normal" /> : null}
-                </label>
-                <label className="flex flex-col gap-1 text-xs font-semibold">
-                  Confirm new password
-                  <input
-                    type="password"
-                    autoComplete="new-password"
-                    minLength={8}
-                    value={confirmPassword}
-                    onChange={(event) => setConfirmPassword(event.target.value)}
-                    className="h-9 rounded-xl border border-border/80 bg-background px-3 text-sm font-normal"
-                    required
-                  />
-                </label>
-                {passwordChange.error ? (
-                  <ErrorText>
-                    {passwordChange.error instanceof ApiError ? passwordChange.error.message : "Could not change password"}
-                  </ErrorText>
-                ) : null}
-                {passwordSaved ? <p className="text-xs font-semibold text-success">Password updated.</p> : null}
-                <Button type="submit" className="action self-start text-xs font-semibold" disabled={passwordChange.isPending}>
-                  {passwordChange.isPending ? "Updating…" : "Update password"}
-                </Button>
-              </form>
-            </Panel>
-
-            {/* Practice Subscription Plan & High-Value Capabilities Card */}
-            <Panel className="flex flex-col gap-4 rounded-3xl border-border/80 bg-card p-5 sm:p-6 card-interactive">
-              <div className="flex items-center justify-between">
-                <span className="flex items-center gap-2 text-xs font-bold tracking-wider uppercase text-foreground">
-                  {clinic?.plan === "enterprise" ? (
-                    <Crown className="size-4 text-purple-600 dark:text-purple-400" />
-                  ) : clinic?.plan === "pro" ? (
-                    <Zap className="size-4 text-primary" />
-                  ) : (
-                    <Shield className="size-4 text-muted-foreground" />
-                  )}
-                  Practice Plan Capabilities
-                </span>
-                <span
-                  className={cn(
-                    "rounded-full border px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider",
-                    clinic?.plan === "enterprise"
-                      ? "border-purple-500/30 bg-purple-500/10 text-purple-700 dark:text-purple-300"
-                      : clinic?.plan === "pro"
-                      ? "border-primary/30 bg-primary/10 text-primary"
-                      : "border-border bg-muted text-muted-foreground"
-                  )}
-                >
-                  {clinic?.plan || "Starter"} Tier
-                </span>
-              </div>
-
-              <div className="rounded-2xl border border-border/70 bg-muted/20 p-3.5 flex flex-col gap-2">
-                <div className="flex items-center justify-between text-xs">
-                  <span className="font-semibold text-foreground">Operational Status</span>
-                  <span className={cn(
-                    "inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider border",
-                    clinic?.status === "active" ? "border-success/30 bg-success/10 text-success" :
-                    clinic?.status === "inactive" ? "border-warning/30 bg-warning/10 text-warning" :
-                    "border-destructive/30 bg-destructive/10 text-destructive"
-                  )}>
-                    <span className={cn("size-1.5 rounded-full", clinic?.status === "active" ? "bg-success" : clinic?.status === "inactive" ? "bg-warning" : "bg-destructive")} />
-                    {clinic?.status || "active"}
-                  </span>
-                </div>
-                {clinic?.statusReason && (
-                  <p className="text-[11px] text-muted-foreground border-l-2 border-primary/40 pl-2 py-0.5">
-                    Note: {clinic.statusReason}
+                        ? phoneInfo.formatted
+                        : clinic?.phone || "Number not set"}
                   </p>
-                )}
-                <div className="flex items-center justify-between text-xs border-t border-border/50 pt-2">
-                  <span className="font-semibold text-foreground">Doctor Practice Limit</span>
-                  <span className={cn("font-mono font-bold text-xs", clinic?.isDowngradedExceeded ? "text-destructive" : "text-primary")}>
-                    {clinic?.activeDoctorCount ?? 1} / {clinic?.maxDoctors ?? 1} Active Seats
-                  </span>
+                  {clinic?.whatsappChannelType !== "dedicated" ? (
+                    <p className="mt-1 font-mono text-[10px] text-muted-foreground">
+                      Prefill: BOOK {clinic?.slug}
+                    </p>
+                  ) : null}
                 </div>
-                {clinic?.isDowngradedExceeded && (
-                  <div className="rounded-lg bg-warning/15 border border-warning/30 p-2 text-[10px] text-warning font-medium">
-                    ⚠️ Plan limit exceeded: Please deactivate {(clinic?.activeDoctorCount ?? 0) - (clinic?.maxDoctors ?? 1)} doctor(s) or upgrade to restore compliance.
-                  </div>
-                )}
-                <div className="flex items-center justify-between text-xs border-t border-border/50 pt-2">
-                  <span className="font-semibold text-foreground">WhatsApp Routing</span>
-                  <span className="font-mono text-muted-foreground text-[11px]">
-                    {clinic?.whatsappChannelType === "dedicated" ? "Dedicated Line" : "Shared Reception Line"}
-                  </span>
-                </div>
-              </div>
 
-              {/* High-Value Feature Entitlements Checklist */}
-              <div className="flex flex-col gap-1.5 text-[11px] border-t border-border/60 pt-3">
-                <p className="text-[10px] font-bold tracking-wider text-muted-foreground uppercase mb-1">
-                  Active Features on Your Tier
+                <div className="rounded-xl border border-border/70 bg-muted/15 p-3">
+                  <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+                    Patient WhatsApp link
+                  </p>
+                  <p className="mt-1 break-all font-mono text-xs text-foreground select-all">
+                    {currentBookingUrl || "Save a valid WhatsApp number to generate the link"}
+                  </p>
+                </div>
+
+                <div className="flex flex-wrap gap-2">
+                  <Button
+                    className="action flex-1 text-xs font-semibold"
+                    type="button"
+                    variant="outline"
+                    onClick={copyLink}
+                    disabled={!currentBookingUrl}
+                  >
+                    {copied ? (
+                      <>
+                        <Check className="size-3.5 text-success" />
+                        Copied
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="size-3.5" />
+                        Copy link
+                      </>
+                    )}
+                  </Button>
+                  {currentBookingUrl ? (
+                    <a
+                      href={currentBookingUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-success px-3 py-2 text-xs font-semibold text-white hover:bg-success/90"
+                    >
+                      <ExternalLink className="size-3.5" />
+                      Preview
+                    </a>
+                  ) : null}
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={handlePrintQr}
+                    className="action text-xs font-semibold"
+                  >
+                    <Printer className="size-3.5" />
+                    Print
+                  </Button>
+                </div>
+
+              </Panel>
+
+              <Panel id="account" className="scroll-mt-24 flex flex-col gap-4 rounded-2xl border border-border bg-card p-4 sm:p-5">
+                <h2 className="flex items-center gap-2 text-sm font-semibold text-foreground">
+                  <KeyRound className="size-4 text-primary" />
+                  Sign-in password
+                </h2>
+                <p className="text-xs text-muted-foreground">
+                  Updating password signs out other devices on this account.
                 </p>
+                <form
+                  className="flex flex-col gap-3"
+                  onSubmit={(event) => {
+                    event.preventDefault();
+                    passwordChange.mutate();
+                  }}
+                >
+                  <label className="label">
+                    Current password
+                    <input
+                      type="password"
+                      autoComplete="current-password"
+                      value={currentPassword}
+                      onChange={(event) => setCurrentPassword(event.target.value)}
+                      className="field"
+                      required
+                    />
+                  </label>
+                  <label className="label">
+                    New password
+                    <input
+                      type="password"
+                      autoComplete="new-password"
+                      minLength={8}
+                      value={nextPassword}
+                      onChange={(event) => setNextPassword(event.target.value)}
+                      className="field"
+                      required
+                    />
+                    {nextPassword ? <PasswordRules password={nextPassword} className="mt-1 font-normal" /> : null}
+                  </label>
+                  <label className="label">
+                    Confirm new password
+                    <input
+                      type="password"
+                      autoComplete="new-password"
+                      minLength={8}
+                      value={confirmPassword}
+                      onChange={(event) => setConfirmPassword(event.target.value)}
+                      className="field"
+                      required
+                    />
+                  </label>
+                  {passwordChange.error ? (
+                    <ErrorText>
+                      {passwordChange.error instanceof ApiError
+                        ? passwordChange.error.message
+                        : "Could not change password"}
+                    </ErrorText>
+                  ) : null}
+                  {passwordSaved ? <p className="text-xs font-semibold text-success">Password updated.</p> : null}
+                  <Button type="submit" className="action self-start text-xs font-semibold" disabled={passwordChange.isPending}>
+                    {passwordChange.isPending ? "Updating…" : "Update password"}
+                  </Button>
+                </form>
+              </Panel>
 
-                <div className="flex items-center justify-between py-1 border-b border-border/40">
-                  <span className="flex items-center gap-1.5 text-foreground font-medium">
-                    <MessageCircle className="size-3.5 text-success" />
-                    <span>Dedicated WhatsApp line</span>
-                  </span>
-                  <span className={clinic?.allowDedicatedWhatsApp ? "text-success font-bold" : "text-muted-foreground/60"}>
-                    {clinic?.allowDedicatedWhatsApp ? "✓ Active" : "Pro / Enterprise"}
+              <Panel className="flex flex-col gap-4 rounded-2xl border border-border bg-card p-4 sm:p-5">
+                <div className="flex items-center justify-between gap-2">
+                  <h2 className="flex items-center gap-2 text-sm font-semibold text-foreground">
+                    {clinic?.plan === "enterprise" ? (
+                      <Crown className="size-4 text-foreground" />
+                    ) : clinic?.plan === "pro" ? (
+                      <Zap className="size-4 text-primary" />
+                    ) : (
+                      <Shield className="size-4 text-muted-foreground" />
+                    )}
+                    Plan
+                  </h2>
+                  <span
+                    className={cn(
+                      "rounded-full border px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider",
+                      clinic?.plan === "enterprise"
+                        ? "border-border bg-muted text-foreground"
+                        : clinic?.plan === "pro"
+                          ? "border-primary/30 bg-primary/10 text-primary"
+                          : "border-border bg-muted text-muted-foreground",
+                    )}
+                  >
+                    {clinic?.plan || "Starter"}
                   </span>
                 </div>
 
-                <div className="flex items-center justify-between py-1 border-b border-border/40">
-                  <span className="flex items-center gap-1.5 text-foreground font-medium">
-                    <Zap className="size-3.5 text-success" />
-                    <span>Waiting-room TV display</span>
-                  </span>
-                  <span className={clinic?.allowTvDisplay ? "text-success font-bold" : "text-muted-foreground/60"}>
-                    {clinic?.allowTvDisplay ? "✓ Active" : "Pro / Enterprise"}
-                  </span>
+                <div className="flex flex-col gap-2 rounded-xl border border-border/70 bg-muted/15 p-3 text-xs">
+                  <div className="flex items-center justify-between">
+                    <span className="font-semibold text-foreground">Status</span>
+                    <span
+                      className={cn(
+                        "inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-bold uppercase",
+                        clinic?.status === "active"
+                          ? "border-success/30 bg-success/10 text-success"
+                          : clinic?.status === "inactive"
+                            ? "border-warning/30 bg-warning/10 text-warning"
+                            : "border-destructive/30 bg-destructive/10 text-destructive",
+                      )}
+                    >
+                      <span
+                        className={cn(
+                          "size-1.5 rounded-full",
+                          clinic?.status === "active"
+                            ? "bg-success"
+                            : clinic?.status === "inactive"
+                              ? "bg-warning"
+                              : "bg-destructive",
+                        )}
+                      />
+                      {clinic?.status || "active"}
+                    </span>
+                  </div>
+                  {clinic?.statusReason ? (
+                    <p className="border-l-2 border-border pl-2 text-[11px] text-muted-foreground">
+                      {clinic.statusReason}
+                    </p>
+                  ) : null}
+                  <div className="flex items-center justify-between border-t border-border/50 pt-2">
+                    <span className="font-semibold text-foreground">Doctor seats</span>
+                    <span
+                      className={cn(
+                        "font-mono font-bold",
+                        clinic?.isDowngradedExceeded ? "text-destructive" : "text-foreground",
+                      )}
+                    >
+                      {clinic?.activeDoctorCount ?? 1} / {clinic?.maxDoctors ?? 1}
+                    </span>
+                  </div>
+                  {clinic?.isDowngradedExceeded ? (
+                    <p className="rounded-lg border border-warning/30 bg-warning/10 p-2 text-[11px] font-medium text-warning">
+                      Plan limit exceeded — deactivate extra doctors or upgrade.
+                    </p>
+                  ) : null}
+                  <div className="flex items-center justify-between border-t border-border/50 pt-2">
+                    <span className="font-semibold text-foreground">WhatsApp</span>
+                    <span className="text-muted-foreground">
+                      {clinic?.whatsappChannelType === "dedicated" ? "Dedicated" : "Shared"}
+                    </span>
+                  </div>
                 </div>
 
-                <div className="flex items-center justify-between py-1 border-b border-border/40">
-                  <span className="flex items-center gap-1.5 text-foreground font-medium">
-                    <MessageCircle className="size-3.5 text-success" />
-                    <span>WhatsApp message log</span>
-                  </span>
-                  <span className={clinic?.allowDedicatedWhatsApp ? "text-success font-bold" : "text-muted-foreground/60"}>
-                    {clinic?.allowDedicatedWhatsApp ? "✓ Active" : "Pro / Enterprise"}
-                  </span>
-                </div>
+                <ul className="flex flex-col gap-0 text-[11px]">
+                  {(
+                    [
+                      ["Dedicated WhatsApp", clinic?.allowDedicatedWhatsApp, "Pro+"],
+                      ["Waiting-room TV", clinic?.allowTvDisplay, "Pro+"],
+                      ["WhatsApp message log", clinic?.allowDedicatedWhatsApp, "Pro+"],
+                      ["Google review link", clinic?.allowGoogleReview, "Pro+"],
+                      ["Staff inbox", clinic?.allowStaffInbox, "Pro+"],
+                      ["Desk UPI", clinic?.allowDeskUpi, "Pro+"],
+                      ["Desk card", clinic?.allowDeskCard, "Pro"],
+                      ["Priority support", clinic?.allowPrioritySupport, "Enterprise"],
+                      ["Digital Rx", clinic?.allowDigitalRx !== false, "All plans"],
+                    ] as Array<[string, boolean | undefined, string]>
+                  ).map(([label, on, tier]) => (
+                    <li
+                      key={label}
+                      className="flex items-center justify-between border-b border-border/40 py-1.5 last:border-0"
+                    >
+                      <span className="font-medium text-foreground">{label}</span>
+                      <span className={on ? "font-semibold text-success" : "text-muted-foreground"}>
+                        {on ? "Active" : tier}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
 
-                <div className="flex items-center justify-between py-1 border-b border-border/40">
-                  <span className="flex items-center gap-1.5 text-foreground font-medium">
-                    <Star className="size-3.5 text-success" />
-                    <span>Google review link</span>
-                  </span>
-                  <span className={clinic?.allowGoogleReview ? "text-success font-bold" : "text-muted-foreground/60"}>
-                    {clinic?.allowGoogleReview ? "✓ Active" : "Pro / Enterprise"}
-                  </span>
-                </div>
-
-                <div className="flex items-center justify-between py-1 border-b border-border/40">
-                  <span className="flex items-center gap-1.5 text-foreground font-medium">
-                    <Inbox className="size-3.5 text-success" />
-                    <span>Staff inbox & alerts</span>
-                  </span>
-                  <span className={clinic?.allowStaffInbox ? "text-success font-bold" : "text-muted-foreground/60"}>
-                    {clinic?.allowStaffInbox ? "✓ Active" : "Pro / Enterprise"}
-                  </span>
-                </div>
-
-                <div className="flex items-center justify-between py-1 border-b border-border/40">
-                  <span className="flex items-center gap-1.5 text-foreground font-medium">
-                    <CreditCard className="size-3.5 text-success" />
-                    <span>Desk UPI records</span>
-                  </span>
-                  <span className={clinic?.allowDeskUpi ? "text-success font-bold" : "text-muted-foreground/60"}>
-                    {clinic?.allowDeskUpi ? "✓ Active" : "Pro / Enterprise"}
-                  </span>
-                </div>
-
-                <div className="flex items-center justify-between py-1 border-b border-border/40">
-                  <span className="flex items-center gap-1.5 text-foreground font-medium">
-                    <CreditCard className="size-3.5 text-success" />
-                    <span>Desk card collection</span>
-                  </span>
-                  <span className={clinic?.allowDeskCard ? "text-success font-bold" : "text-muted-foreground/60"}>
-                    {clinic?.allowDeskCard ? "✓ Active" : "Pro"}
-                  </span>
-                </div>
-
-                <div className="flex items-center justify-between py-1 border-b border-border/40">
-                  <span className="flex items-center gap-1.5 text-foreground font-medium">
-                    <LifeBuoy className="size-3.5 text-success" />
-                    <span>Priority support tickets</span>
-                  </span>
-                  <span className={clinic?.allowPrioritySupport ? "text-success font-bold" : "text-muted-foreground/60"}>
-                    {clinic?.allowPrioritySupport ? "✓ Active" : "Enterprise"}
-                  </span>
-                </div>
-
-                <div className="flex items-center justify-between py-1">
-                  <span className="flex items-center gap-1.5 text-foreground font-medium">
-                    <FileText className="size-3.5 text-success" />
-                    <span>Digital Rx (clinic records)</span>
-                  </span>
-                  <span className={clinic?.allowDigitalRx !== false ? "text-success font-bold" : "text-muted-foreground/60"}>
-                    {clinic?.allowDigitalRx !== false ? "✓ Active" : "Not on this plan"}
-                  </span>
-                </div>
-              </div>
-
-              {/* Compare Button */}
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => setComparingPlans(true)}
-                className="action w-full text-xs font-semibold flex items-center justify-center gap-1.5 border-border/80 hover:bg-muted"
-              >
-                <Sparkles className="size-3.5 text-primary" />
-                <span>Compare All 3 Plans & Features</span>
-                <ChevronRight className="size-3.5 text-muted-foreground ml-auto" />
-              </Button>
-            </Panel>
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => setComparingPlans(true)}
+                  className="action w-full text-xs font-semibold"
+                >
+                  <Sparkles className="size-3.5 text-primary" />
+                  Compare plans
+                  <ChevronRight className="ml-auto size-3.5 text-muted-foreground" />
+                </Button>
+              </Panel>
+            </aside>
           </div>
         </div>
       )}
@@ -1098,6 +1068,7 @@ export function SettingsScreen() {
     </Page>
   );
 }
+
 
 function planCards(messages: { starter: number; pro: number; enterprise: number }): Array<{
   id: "starter" | "pro" | "enterprise";

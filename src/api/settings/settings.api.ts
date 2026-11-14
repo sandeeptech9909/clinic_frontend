@@ -109,6 +109,8 @@ const creditSummarySchema = z.object({
     }),
   ),
   packs: z.array(z.object({ id: creditPackIdSchema, credits: z.number(), priceInr: z.number() })),
+  marketingCredits: z.number().optional().catch(7),
+  manualRateInr: z.number().optional().catch(0.35),
   onlinePaymentAvailable: z.boolean(),
 });
 
@@ -121,8 +123,8 @@ export const creditsQuery = queryOptions({
   refetchInterval: 60_000,
 });
 
-export function createCreditPaymentLink(packId: CreditPackId) {
-  return apiRequest({ method: "POST", url: "/clinic/credits/payment-link", data: { packId } }, z.object({ url: z.string() }));
+export function createCreditPaymentLink(input: { packId: CreditPackId } | { credits: number }) {
+  return apiRequest({ method: "POST", url: "/clinic/credits/payment-link", data: input }, z.object({ url: z.string() }));
 }
 
 export function createPlanPaymentLink(

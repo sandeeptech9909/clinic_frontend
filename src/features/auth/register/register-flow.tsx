@@ -210,6 +210,9 @@ export function RegisterFlow() {
       // The password was already chosen (for example from the email link on another device).
       setToken(result.token);
       const session = await queryClient.fetchQuery(sessionQuery);
+      if (typeof document !== "undefined" && document.activeElement instanceof HTMLElement) {
+        document.activeElement.blur();
+      }
       router.replace(deskEntryPath(session));
     } catch (reason) {
       setCode("");
@@ -227,6 +230,9 @@ export function RegisterFlow() {
       const result = await setupPassword(setupToken, password);
       setToken(result.token);
       const session = await queryClient.fetchQuery(sessionQuery);
+      if (typeof document !== "undefined" && document.activeElement instanceof HTMLElement) {
+        document.activeElement.blur();
+      }
       // Last signup step before the desk: choose the plan (never open /app first).
       router.replace(deskEntryPath(session));
     } catch (reason) {

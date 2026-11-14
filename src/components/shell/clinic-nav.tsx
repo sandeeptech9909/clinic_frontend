@@ -1,14 +1,15 @@
 "use client";
 
 import { ClinicTurnLogo } from "@/components/brand/logo";
-import { BuiltByMark } from "@/components/brand/built-by";
 import { sessionQuery } from "@/api/auth/auth.api";
-import { clearToken } from "@/api/client";
+import { ApiError, clearToken } from "@/api/client";
+import { doctorsQuery, updateDoctor } from "@/api/doctors/doctors.api";
+import { invalidateDoctorRosterQueries } from "@/api/desk/invalidate";
 import { useShell } from "@/components/shell/use-shell";
 import { Button } from "@/components/ui/button";
 import { Modal } from "@/components/ui/modal";
 import { cn } from "@/lib/utils";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   CalendarDays,
   LayoutDashboard,
@@ -28,7 +29,10 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+
+/** Ignore leftover Enter / ghost clicks right after login lands on the desk. */
+const SIGN_OUT_ARM_MS = 800;
 
 const emptySubscribe = () => () => {};
 
@@ -53,8 +57,9 @@ const links: NavLink[] = [
   { section: "today", href: "/app/queue", label: "Queue", icon: LayoutList, roles: ["owner", "receptionist", "doctor"] },
   { section: "today", href: "/app/appointments", label: "Appointments", icon: CalendarDays, roles: ["owner", "receptionist"] },
   { section: "today", href: "/app/doctor", label: "Doctor Desk", icon: Stethoscope, roles: ["owner", "receptionist", "doctor"] },
-  { section: "patients", href: "/app/patients", label: "Patients", icon: Users, roles: ["owner", "receptionist"] },
+  { section: "patients", href: "/app/patients", label: "Patients", icon: Users, roles: ["owner", "receptionist", "doctor"] },
   { section: "clinic", href: "/app/doctors", label: "Doctors", icon: UserRound, roles: ["owner"] },
+  { section: "clinic", href: "/app/doctors/me", label: "My profile", icon: UserRound, roles: ["doctor"] },
   { section: "clinic", href: "/app/team", label: "Reception", icon: Headset, roles: ["owner"] },
   { section: "clinic", href: "/app/settings", label: "Settings", icon: Settings, roles: ["owner"] },
   {
@@ -91,15 +96,57 @@ function planLabel(plan?: string) {
 
 export function ClinicNav({ open, onClose }: { open: boolean; onClose: () => void }) {
   const session = useQuery(sessionQuery);
+  const doctors = useQuery(doctorsQuery);
   const pathname = usePathname();
   const router = useRouter();
   const queryClient = useQueryClient();
   const { collapsed, toggle } = useShell();
   const [confirming, setConfirming] = useState(false);
+  const [dutyError, setDutyError] = useState("");
+  const deskArmedAt = useRef(0);
   const role = session.data?.role;
   const clinic = session.data?.clinic;
   const plan = clinic?.plan ?? "starter";
+  const staffId = session.data?.id;
+  const myDoctor = doctors.data?.find((d) => d.id === session.data?.doctorId);
+  const showDuty = role === "doctor" && Boolean(myDoctor);
+  const onDuty = myDoctor?.isActive !== false;
   const mounted = useSyncExternalStore(emptySubscribe, () => true, () => false);
+
+  const setDuty = useMutation({
+    mutationFn: (nextOnDuty: boolean) => {
+      if (!myDoctor) throw new Error("Doctor not found");
+      if (myDoctor.isActive === nextOnDuty) return Promise.resolve({ ok: true as const });
+      return updateDoctor(myDoctor.id, {
+        name: myDoctor.name,
+        specialty: myDoctor.specialty,
+        avgConsultMinutes: myDoctor.avgConsultMinutes,
+        isActive: nextOnDuty,
+        whatsappPhone: myDoctor.whatsappPhone ?? null,
+        qualification: myDoctor.qualification ?? null,
+        experienceYears: myDoctor.experienceYears ?? null,
+        registrationNumber: myDoctor.registrationNumber ?? null,
+        consultationFee: myDoctor.consultationFee ?? null,
+        followUpFee: myDoctor.followUpFee ?? null,
+        roomNumber: myDoctor.roomNumber ?? null,
+        bio: myDoctor.bio ?? null,
+        photoUrl: myDoctor.photoUrl ?? null,
+      });
+    },
+    onSuccess: async () => {
+      setDutyError("");
+      await invalidateDoctorRosterQueries(queryClient);
+    },
+    onError: (reason) =>
+      setDutyError(reason instanceof ApiError ? reason.message : "Could not update duty status"),
+  });
+
+  // Fresh login remounts the desk: never keep a confirm dialog, and block accidental open
+  // from the Enter key that submitted the login form a moment earlier.
+  useEffect(() => {
+    setConfirming(false);
+    deskArmedAt.current = Date.now() + SIGN_OUT_ARM_MS;
+  }, [staffId]);
   const visible =
     mounted && role && role !== "superadmin"
       ? links.filter((link) => {
@@ -113,7 +160,13 @@ export function ClinicNav({ open, onClose }: { open: boolean; onClose: () => voi
   const clinicName = session.data?.clinic?.name ?? "Clinic";
   const logoUrl = session.data?.clinic?.logoUrl;
 
+  function requestSignOut() {
+    if (Date.now() < deskArmedAt.current) return;
+    setConfirming(true);
+  }
+
   function signOut() {
+    setConfirming(false);
     clearToken();
     queryClient.clear();
     router.replace("/login");
@@ -233,23 +286,150 @@ export function ClinicNav({ open, onClose }: { open: boolean; onClose: () => voi
           })}
         </nav>
 
-        <div className="shrink-0 border-t border-sidebar-border p-2.5">
-          <div className={cn("mb-1.5", collapsed && "md:flex md:justify-center")}>
-            <BuiltByMark
-              detailsClassName={cn(collapsed && "md:hidden")}
-              className={cn(collapsed && "md:size-9 md:justify-center md:gap-0 md:p-0")}
-            />
+        {showDuty ? (
+          <div
+            className={cn("shrink-0 border-t border-sidebar-border px-2.5 pt-2.5 pb-2", collapsed && "md:px-1.5")}
+            title={dutyError || undefined}
+          >
+            {/* Expanded status card */}
+            <div
+              className={cn(
+                "rounded-xl border p-2",
+                onDuty ? "border-success/25 bg-success/[0.06]" : "border-destructive/25 bg-destructive/[0.06]",
+                collapsed && "md:hidden",
+              )}
+            >
+              <div className="mb-1.5 flex items-center justify-between gap-2 px-0.5">
+                <span className="text-[10px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
+                  Status
+                </span>
+                <span
+                  className={cn(
+                    "inline-flex items-center gap-1 rounded-full px-1.5 py-0.5 text-[10px] font-bold",
+                    onDuty ? "bg-success/15 text-success" : "bg-destructive/15 text-destructive",
+                  )}
+                >
+                  <span
+                    className={cn(
+                      "size-1.5 rounded-full",
+                      onDuty ? "bg-success" : "bg-destructive",
+                      onDuty && "animate-pulse",
+                    )}
+                  />
+                  {onDuty ? "Available" : "Away"}
+                </span>
+              </div>
+              <div className="grid grid-cols-2 gap-1" role="group" aria-label="Duty status">
+                <button
+                  type="button"
+                  aria-pressed={onDuty}
+                  disabled={setDuty.isPending || onDuty}
+                  onClick={() => setDuty.mutate(true)}
+                  className={cn(
+                    "h-8 rounded-lg text-[11px] font-bold transition-colors",
+                    onDuty
+                      ? "bg-success text-white shadow-xs"
+                      : "border border-border/70 bg-card text-muted-foreground hover:border-success/40 hover:text-success",
+                  )}
+                >
+                  On duty
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={!onDuty}
+                  disabled={setDuty.isPending || !onDuty}
+                  onClick={() => setDuty.mutate(false)}
+                  className={cn(
+                    "h-8 rounded-lg text-[11px] font-bold transition-colors",
+                    !onDuty
+                      ? "bg-destructive text-white shadow-xs"
+                      : "border border-border/70 bg-card text-muted-foreground hover:border-destructive/40 hover:text-destructive",
+                  )}
+                >
+                  Off duty
+                </button>
+              </div>
+            </div>
+
+            {/* Collapsed band: status + On/Off still usable */}
+            <div
+              className={cn(
+                "hidden",
+                collapsed && "md:flex md:flex-col md:items-stretch md:gap-1",
+              )}
+              role="group"
+              aria-label="Duty status"
+            >
+              <div
+                className={cn(
+                  "flex flex-col items-center gap-1 rounded-lg border px-1 py-1.5",
+                  onDuty ? "border-success/25 bg-success/[0.06]" : "border-destructive/25 bg-destructive/[0.06]",
+                )}
+                title={onDuty ? "Available" : "Away"}
+              >
+                <span
+                  className={cn(
+                    "size-2 rounded-full",
+                    onDuty ? "bg-success animate-pulse" : "bg-destructive",
+                  )}
+                  aria-hidden
+                />
+                <span
+                  className={cn(
+                    "text-[9px] font-bold leading-none",
+                    onDuty ? "text-success" : "text-destructive",
+                  )}
+                >
+                  {onDuty ? "On" : "Off"}
+                </span>
+              </div>
+              <button
+                type="button"
+                aria-label="On duty"
+                aria-pressed={onDuty}
+                title="On duty"
+                disabled={setDuty.isPending || onDuty}
+                onClick={() => setDuty.mutate(true)}
+                className={cn(
+                  "flex h-8 items-center justify-center rounded-lg text-[10px] font-bold transition-colors",
+                  onDuty
+                    ? "bg-success text-white shadow-xs"
+                    : "border border-border/70 bg-card text-muted-foreground hover:border-success/40 hover:text-success",
+                )}
+              >
+                On
+              </button>
+              <button
+                type="button"
+                aria-label="Off duty"
+                aria-pressed={!onDuty}
+                title="Off duty"
+                disabled={setDuty.isPending || !onDuty}
+                onClick={() => setDuty.mutate(false)}
+                className={cn(
+                  "flex h-8 items-center justify-center rounded-lg text-[10px] font-bold transition-colors",
+                  !onDuty
+                    ? "bg-destructive text-white shadow-xs"
+                    : "border border-border/70 bg-card text-muted-foreground hover:border-destructive/40 hover:text-destructive",
+                )}
+              >
+                Off
+              </button>
+            </div>
           </div>
+        ) : null}
+
+        <div className="shrink-0 border-t border-sidebar-border p-2.5">
           <button
             className={cn(
-              "flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-sm font-medium text-muted-foreground hover:bg-muted hover:text-foreground",
+              "flex h-9 w-full items-center gap-2.5 rounded-lg px-2.5 text-[13px] font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground",
               collapsed && "md:justify-center md:px-0",
             )}
             type="button"
             aria-label="Sign out"
-            onClick={() => setConfirming(true)}
+            onClick={requestSignOut}
           >
-            <LogOut className="size-4 shrink-0" />
+            <LogOut className="size-3.5 shrink-0" />
             <span className={cn("truncate", collapsed && "md:hidden")}>Sign out</span>
           </button>
         </div>

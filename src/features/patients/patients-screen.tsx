@@ -84,6 +84,7 @@ export function PatientsScreen() {
   }, [query, submitted]);
   const rows = useMemo(() => patients.data ?? [], [patients.data]);
   const isOwner = session.data?.role === "owner";
+  const isDesk = session.data?.role === "owner" || session.data?.role === "receptionist";
 
   // Modal States
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
@@ -279,15 +280,17 @@ export function PatientsScreen() {
             </Button>
           }
           primary={
-            <Button
-              size="sm"
-              onClick={() => setIsAddModalOpen(true)}
-              aria-label="Register patient"
-              className="size-9 shrink-0 gap-1.5 rounded-xl p-0 text-xs font-semibold shadow-brand sm:h-8.5 sm:w-auto sm:px-3.5"
-            >
-              <UserPlus className="size-4 sm:size-3.5" />
-              <span className="hidden sm:inline">Register Patient</span>
-            </Button>
+            isDesk ? (
+              <Button
+                size="sm"
+                onClick={() => setIsAddModalOpen(true)}
+                aria-label="Register patient"
+                className="size-9 shrink-0 gap-1.5 rounded-xl p-0 text-xs font-semibold shadow-brand sm:h-8.5 sm:w-auto sm:px-3.5"
+              >
+                <UserPlus className="size-4 sm:size-3.5" />
+                <span className="hidden sm:inline">Register Patient</span>
+              </Button>
+            ) : undefined
           }
         />
 
@@ -332,10 +335,12 @@ export function PatientsScreen() {
                   Clear filters
                 </Button>
               ) : null}
-              <Button size="sm" className="rounded-xl text-xs font-semibold" onClick={() => setIsAddModalOpen(true)}>
-                <UserPlus className="mr-1 size-3.5" />
-                Add first patient
-              </Button>
+              {isDesk ? (
+                <Button size="sm" className="rounded-xl text-xs font-semibold" onClick={() => setIsAddModalOpen(true)}>
+                  <UserPlus className="mr-1 size-3.5" />
+                  Add first patient
+                </Button>
+              ) : null}
             </div>
           </div>
         ) : (
@@ -358,6 +363,7 @@ export function PatientsScreen() {
                     index={startIndex + i + 1}
                     patient={patient}
                     owner={isOwner}
+                    desk={isDesk}
                     onDelete={() => setDeleteId(patient.id)}
                     onViewHistory={() => setDetailPatientId(patient.id)}
                     onIssueToken={() => setTokenPatient(patient)}
@@ -408,6 +414,7 @@ export function PatientsScreen() {
       {/* MODAL 2: Patient History / Profile */}
       <PatientHistoryModal
         patientId={detailPatientId}
+        desk={isDesk}
         onClose={() => setDetailPatientId(null)}
         onIssueToken={(patient) => {
           setDetailPatientId(null);
@@ -473,6 +480,7 @@ function PatientTableRow({
   patient,
   index,
   owner,
+  desk,
   onDelete,
   onViewHistory,
   onIssueToken,
@@ -480,6 +488,7 @@ function PatientTableRow({
   patient: Patient;
   index?: number;
   owner: boolean;
+  desk: boolean;
   onDelete: () => void;
   onViewHistory: () => void;
   onIssueToken: () => void;
@@ -571,10 +580,10 @@ function PatientTableRow({
         </div>
       </td>
 
-      {/* WhatsApp / Phone & Reveal Privacy */}
+      {/* WhatsApp / Phone & Reveal Privacy (desk only for full number) */}
       <td className="hidden px-4 py-3.5 md:table-cell">
         <div className="flex min-w-0 items-center gap-2">
-          {revealed.phone ? (
+          {desk && revealed.phone ? (
             <div className="flex items-center gap-2">
               <span className="font-mono text-xs font-semibold text-foreground flex items-center gap-1">
                 <Phone className="size-3 text-success" />
@@ -594,16 +603,18 @@ function PatientTableRow({
           ) : (
             <div className="flex items-center gap-2">
               <span className="font-mono text-xs text-muted-foreground">{patient.phoneMasked}</span>
-              <button
-                type="button"
-                onClick={() => revealed.reveal.mutate()}
-                disabled={revealed.reveal.isPending}
-                className="inline-flex items-center gap-1 rounded-md border border-border/80 bg-muted/40 hover:bg-muted px-2 py-0.5 text-[11px] font-semibold text-foreground/80 transition-colors"
-                title="Show full phone number"
-              >
-                <Lock className="size-2.5 text-muted-foreground" />
-                <span>{revealed.reveal.isPending ? "Loading…" : "Reveal"}</span>
-              </button>
+              {desk ? (
+                <button
+                  type="button"
+                  onClick={() => revealed.reveal.mutate()}
+                  disabled={revealed.reveal.isPending}
+                  className="inline-flex items-center gap-1 rounded-md border border-border/80 bg-muted/40 hover:bg-muted px-2 py-0.5 text-[11px] font-semibold text-foreground/80 transition-colors"
+                  title="Show full phone number"
+                >
+                  <Lock className="size-2.5 text-muted-foreground" />
+                  <span>{revealed.reveal.isPending ? "Loading…" : "Reveal"}</span>
+                </button>
+              ) : null}
             </div>
           )}
         </div>
@@ -632,15 +643,17 @@ function PatientTableRow({
           >
             <History className="size-3.5" />
           </button>
-          <Button
-            size="sm"
-            onClick={onIssueToken}
-            className="h-7 gap-1 rounded-lg border border-primary/20 bg-primary/10 px-2 text-[11px] font-semibold text-primary shadow-2xs hover:bg-primary/20 sm:px-2.5"
-            title="Issue OPD Token for Today"
-          >
-            <Zap className="size-3" />
-            <span className="hidden sm:inline">Issue Token</span>
-          </Button>
+          {desk ? (
+            <Button
+              size="sm"
+              onClick={onIssueToken}
+              className="h-7 gap-1 rounded-lg border border-primary/20 bg-primary/10 px-2 text-[11px] font-semibold text-primary shadow-2xs hover:bg-primary/20 sm:px-2.5"
+              title="Issue OPD Token for Today"
+            >
+              <Zap className="size-3" />
+              <span className="hidden sm:inline">Issue Token</span>
+            </Button>
+          ) : null}
 
           {/* Delete Patient button (Owner only) */}
           {owner ? (
@@ -1102,10 +1115,12 @@ function AddPatientModal({
 // ------------------------------------------------------------------------------------------------
 function PatientHistoryModal({
   patientId,
+  desk,
   onClose,
   onIssueToken,
 }: {
   patientId: string | null;
+  desk: boolean;
   onClose: () => void;
   onIssueToken: (patient: Patient) => void;
 }) {
@@ -1160,42 +1175,52 @@ function PatientHistoryModal({
               </div>
             </div>
 
-            <Button
-              size="sm"
-              onClick={() => onIssueToken(data)}
-              className="h-8 px-3 text-xs font-semibold bg-primary text-primary-foreground hover:bg-primary/90 flex items-center gap-1.5 shadow-2xs"
-            >
-              <Zap className="size-3.5" />
-              <span>Issue Token for Today</span>
-            </Button>
+            {desk ? (
+              <Button
+                size="sm"
+                onClick={() => onIssueToken(data)}
+                className="h-8 px-3 text-xs font-semibold bg-primary text-primary-foreground hover:bg-primary/90 flex items-center gap-1.5 shadow-2xs"
+              >
+                <Zap className="size-3.5" />
+                <span>Issue Token for Today</span>
+              </Button>
+            ) : null}
           </div>
 
-          {/* Periodic recall, for patients who need regular check-ups */}
-          <label className="flex flex-col gap-2 rounded-2xl border border-border/70 bg-card p-4 sm:flex-row sm:items-center sm:justify-between">
+          {/* Periodic recall — desk can change; doctors see status only */}
+          <div className="flex flex-col gap-2 rounded-2xl border border-border/70 bg-card p-4 sm:flex-row sm:items-center sm:justify-between">
             <span className="min-w-0">
               <span className="block text-sm font-semibold text-foreground">Check-up recall</span>
               <span className="block text-xs text-muted-foreground">
                 {data.nextRecallDate
                   ? `Next WhatsApp reminder on ${data.nextRecallDate}.`
-                  : "Sends a WhatsApp reminder to book, for example for BP or sugar reviews."}
+                  : desk
+                    ? "Sends a WhatsApp reminder to book, for example for BP or sugar reviews."
+                    : "No check-up reminder is set."}
               </span>
             </span>
-            <select
-              className="h-9 rounded-xl border border-border bg-background px-3 text-xs font-semibold"
-              value={data.recallEveryMonths ?? ""}
-              disabled={recall.isPending}
-              onChange={(event) => {
-                const value = event.target.value;
-                recall.mutate(value ? (Number(value) as 1 | 3 | 6 | 12) : null);
-              }}
-            >
-              <option value="">Off</option>
-              <option value="1">Every month</option>
-              <option value="3">Every 3 months</option>
-              <option value="6">Every 6 months</option>
-              <option value="12">Every year</option>
-            </select>
-          </label>
+            {desk ? (
+              <select
+                className="h-9 rounded-xl border border-border bg-background px-3 text-xs font-semibold"
+                value={data.recallEveryMonths ?? ""}
+                disabled={recall.isPending}
+                onChange={(event) => {
+                  const value = event.target.value;
+                  recall.mutate(value ? (Number(value) as 1 | 3 | 6 | 12) : null);
+                }}
+              >
+                <option value="">Off</option>
+                <option value="1">Every month</option>
+                <option value="3">Every 3 months</option>
+                <option value="6">Every 6 months</option>
+                <option value="12">Every year</option>
+              </select>
+            ) : (
+              <span className="text-xs font-semibold text-muted-foreground">
+                {data.recallEveryMonths ? `Every ${data.recallEveryMonths} mo` : "Off"}
+              </span>
+            )}
+          </div>
 
           {/* Visits Table */}
           <div>

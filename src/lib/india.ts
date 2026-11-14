@@ -1,3 +1,5 @@
+import { CITIES_BY_STATE as GENERATED_CITIES_BY_STATE } from "./india-cities.generated";
+
 /** India's 28 states and 8 union territories. The API checks against the same names. */
 export const INDIAN_STATES = [
   "Andaman and Nicobar Islands",
@@ -37,6 +39,23 @@ export const INDIAN_STATES = [
   "Uttarakhand",
   "West Bengal",
 ] as const;
+
+export type IndianState = (typeof INDIAN_STATES)[number];
+
+/**
+ * Full urban local-body city/town list by state
+ * (Government of India PMAY ULB list + UT essentials).
+ */
+export const CITIES_BY_STATE: Record<IndianState, readonly string[]> = GENERATED_CITIES_BY_STATE as Record<
+  IndianState,
+  readonly string[]
+>;
+
+export function citiesForState(state: string): readonly string[] {
+  if (!state) return [];
+  const key = INDIAN_STATES.find((name) => name.toLowerCase() === state.trim().toLowerCase());
+  return key ? CITIES_BY_STATE[key] : [];
+}
 
 export type ClinicLocationValue = { addressLine: string; city: string; state: string; pincode: string };
 export const emptyLocation: ClinicLocationValue = { addressLine: "", city: "", state: "", pincode: "" };

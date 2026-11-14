@@ -82,12 +82,15 @@ export function PageHeader({
 export function Panel({
   children,
   className,
+  id,
 }: {
   children: ReactNode;
   className?: string;
+  id?: string;
 }) {
   return (
     <section
+      id={id}
       className={cn(
         "rounded-2xl border border-border/80 bg-card p-4 shadow-card transition-[border-color,box-shadow] sm:p-5",
         className,

@@ -31,7 +31,9 @@ import {
   Printer,
   AlertTriangle,
   Pill,
+  Pencil,
 } from "lucide-react";
+import Link from "next/link";
 import { useEffect, useState } from "react";
 import { VitalsModal } from "@/components/queue/vitals-modal";
 import { PrescriptionModal } from "@/components/queue/prescription-modal";
@@ -122,6 +124,10 @@ export function DoctorScreen() {
   const totalWaiting = waitingList.length;
   const doneToday = queue.data?.done.length ?? 0;
   const avgMinutes = currentDoctor?.avgConsultMinutes ?? 10;
+  const onDuty = currentDoctor?.isActive !== false;
+  const canEditProfile =
+    session.data?.role === "owner" ||
+    (session.data?.role === "doctor" && session.data.doctorId === doctorId);
 
   const elapsedMins = Math.floor(elapsedSeconds / 60);
   const elapsedSecs = elapsedSeconds % 60;
@@ -134,20 +140,32 @@ export function DoctorScreen() {
         title={locked || activeDoctors.length <= 1 ? doctorName : "Doctor desk"}
         detail={currentDoctor?.specialty ?? "Consultation"}
         action={
-          locked || activeDoctors.length <= 1 ? undefined : (
-            <select
-              className="h-9 max-w-[16rem] rounded-lg border border-border bg-background px-3 text-sm outline-none"
-              value={doctorId}
-              onChange={(e) => setDoctorId(e.target.value)}
-              aria-label="Select doctor"
-            >
-              {activeDoctors.map((d) => (
-                <option key={d.id} value={d.id}>
-                  {d.name}
-                </option>
-              ))}
-            </select>
-          )
+          <div className="flex flex-wrap items-center justify-end gap-2">
+            {canEditProfile && currentDoctor ? (
+              <Link
+                href={`/app/doctors/${currentDoctor.id}/edit`}
+                className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-border bg-card px-3 text-xs font-semibold text-foreground hover:bg-muted"
+              >
+                <Pencil className="size-3.5" />
+                Edit
+              </Link>
+            ) : null}
+            {locked || activeDoctors.length <= 1 ? null : (
+              <select
+                className="h-9 max-w-[16rem] rounded-lg border border-border bg-background px-3 text-sm outline-none"
+                value={doctorId}
+                onChange={(e) => setDoctorId(e.target.value)}
+                aria-label="Select doctor"
+              >
+                {activeDoctors.map((d) => (
+                  <option key={d.id} value={d.id}>
+                    {d.name}
+                    {d.isActive ? "" : " (off duty)"}
+                  </option>
+                ))}
+              </select>
+            )}
+          </div>
         }
       />
 
@@ -158,6 +176,12 @@ export function DoctorScreen() {
           <span>{callingNotice}</span>
         </div>
       )}
+
+      {currentDoctor && !onDuty ? (
+        <div className="rounded-lg border border-warning/30 bg-warning/10 px-3 py-2 text-xs font-medium text-warning">
+          You are marked off duty — use <span className="font-bold">On duty</span> in the sidebar. Walk-ins stay hidden until then.
+        </div>
+      ) : null}
 
       {error ? <ErrorText>{error}</ErrorText> : null}
 

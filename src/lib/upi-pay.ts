@@ -30,24 +30,27 @@ export function writeDeskUpiVpa(clinicId: string, vpa: string) {
   }
 }
 
-/** Build a UPI intent URL for desk QR collection (NPCI upi://pay). */
+/** Build a UPI intent URL for desk QR collection (NPCI upi://pay). Amount optional for Settings preview QR. */
 export function buildUpiPayUrl(input: {
   vpa: string;
   payeeName: string;
-  amount: number;
-  note: string;
+  amount?: number | null;
+  note?: string;
 }): string | null {
   const pa = input.vpa.trim();
   if (!isValidUpiVpa(pa)) return null;
-  const amount = Number(input.amount);
-  if (!Number.isFinite(amount) || amount <= 0) return null;
   const params = new URLSearchParams({
     pa,
     pn: input.payeeName.trim() || "Clinic",
-    am: amount.toFixed(2),
     cu: "INR",
-    tn: input.note.slice(0, 80) || "OPD fee",
   });
+  const amount = input.amount == null ? null : Number(input.amount);
+  if (amount != null) {
+    if (!Number.isFinite(amount) || amount <= 0) return null;
+    params.set("am", amount.toFixed(2));
+  }
+  const note = input.note?.trim();
+  if (note) params.set("tn", note.slice(0, 80));
   return `upi://pay?${params.toString()}`;
 }
 

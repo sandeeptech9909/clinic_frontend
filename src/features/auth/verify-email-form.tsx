@@ -30,6 +30,9 @@ export function VerifyEmailForm() {
     onSuccess: async (result) => {
       setToken(result.token);
       const session = await queryClient.fetchQuery(sessionQuery);
+      if (typeof document !== "undefined" && document.activeElement instanceof HTMLElement) {
+        document.activeElement.blur();
+      }
       // Self-serve: plan step first. Admin invite: straight to the desk.
       router.replace(deskEntryPath(session));
     },

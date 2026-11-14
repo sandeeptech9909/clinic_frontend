@@ -17,8 +17,9 @@ import { ApiError } from "@/api/client";
 import { invalidateDeskQueries } from "@/api/desk/invalidate";
 import { allowedDeskModes } from "@/lib/desk-payment";
 import { UpiQrCode } from "@/components/queue/upi-qr-code";
-import { buildUpiPayUrl, isValidUpiVpa, readDeskUpiVpa, writeDeskUpiVpa } from "@/lib/upi-pay";
+import { buildUpiPayUrl } from "@/lib/upi-pay";
 import { cn } from "@/lib/utils";
+import Link from "next/link";
 
 type PaymentModalProps = {
   card: QueueCard | null;
@@ -57,8 +58,9 @@ export function PaymentModal({
   const initialMode = card?.paymentMode && allowedModes.includes(card.paymentMode) ? card.paymentMode : "cash";
   const [paymentMode, setPaymentMode] = useState<PaymentMode>(initialMode);
   const [paymentConfirmed, setPaymentConfirmed] = useState(initialMode === "cash" || paymentStatus !== "paid");
-  const [upiVpa, setUpiVpa] = useState(() => deskUpiVpa?.trim() || readDeskUpiVpa(clinicId));
   const [error, setError] = useState("");
+  /** UPI ID is saved in Settings — payment modal only builds the QR from it. */
+  const upiVpa = deskUpiVpa?.trim() || "";
 
   const feePresets = [200, 300, 500, 800, 1000];
   const feeAmount = Number(fee);
@@ -247,44 +249,48 @@ export function PaymentModal({
               Patient scans and pays {currencySymbol}
               {Number.isFinite(feeAmount) ? feeAmount : 0}. Save only after you confirm.
             </p>
-            <label className="mt-3 block text-[11px] font-semibold text-muted-foreground">
-              Clinic UPI ID
-              <input
-                className="mt-1 w-full rounded-xl border border-border bg-card px-3 py-2 font-mono text-xs"
-                placeholder="yourclinic@oksbi"
-                value={upiVpa}
-                onChange={(e) => {
-                  setUpiVpa(e.target.value);
-                  setPaymentConfirmed(false);
-                }}
-              />
-              {upiVpa.trim() && !isValidUpiVpa(upiVpa) ? (
-                <span className="mt-1 block text-[11px] font-medium text-destructive">
-                  Use a real UPI ID like yourclinic@oksbi
-                </span>
-              ) : null}
-            </label>
-            <div className="mt-3 flex flex-col items-center gap-3 sm:flex-row sm:items-start">
-              <UpiQrCode upiPayUrl={upiPayUrl} size={144} />
-              <div className="min-w-0 flex-1 space-y-2 text-xs">
-                <Button
-                  type="button"
-                  disabled={!upiPayUrl || paymentConfirmed}
-                  onClick={() => {
-                    if (!upiPayUrl) {
-                      setError("Enter a valid clinic UPI ID to generate the QR.");
-                      return;
-                    }
-                    writeDeskUpiVpa(clinicId, upiVpa);
-                    setPaymentConfirmed(true);
-                    setError("");
-                  }}
-                  className="h-10 w-full text-xs font-semibold sm:w-auto"
-                >
-                  {paymentConfirmed ? "Payment received" : "Payment received — unlock save"}
-                </Button>
+            {upiVpa ? (
+              <div className="mt-3 flex flex-col items-center gap-3 sm:flex-row sm:items-start">
+                <UpiQrCode
+                  upiPayUrl={upiPayUrl}
+                  size={160}
+                  emptyHint="Fee must be greater than 0 to build the QR"
+                />
+                <div className="min-w-0 flex-1 space-y-2 text-xs">
+                  <p className="truncate font-mono text-[11px] text-muted-foreground">{upiVpa}</p>
+                  <p className="text-muted-foreground">From Settings · Clinic UPI ID</p>
+                  <Button
+                    type="button"
+                    disabled={!upiPayUrl || paymentConfirmed}
+                    onClick={() => {
+                      if (!upiPayUrl) {
+                        setError("Fee must be greater than 0 to generate the UPI QR.");
+                        return;
+                      }
+                      setPaymentConfirmed(true);
+                      setError("");
+                    }}
+                    className="h-10 w-full text-xs font-semibold sm:w-auto"
+                  >
+                    {paymentConfirmed ? "Payment received" : "Payment received — unlock save"}
+                  </Button>
+                </div>
               </div>
-            </div>
+            ) : (
+              <div className="mt-3 rounded-xl border border-dashed border-border bg-card p-3 text-xs">
+                <p className="font-semibold text-foreground">No clinic UPI ID saved</p>
+                <p className="mt-1 text-muted-foreground">
+                  Save the clinic UPI ID in Settings — QR uses that default.
+                </p>
+                <Link
+                  href="/app/settings"
+                  onClick={onClose}
+                  className="mt-2 inline-flex h-9 items-center rounded-lg bg-primary px-3 text-[11px] font-semibold text-primary-foreground"
+                >
+                  Open Settings · set UPI ID
+                </Link>
+              </div>
+            )}
           </div>
         ) : null}
 
