@@ -141,7 +141,15 @@ export function ClinicShell({ children }: { children: ReactNode }) {
           </div>
         )}
 
-        <div data-app-scroll data-clinic-screen={pathname.split("/")[2] || "dashboard"} className="flex min-h-0 flex-1 flex-col overflow-x-clip overflow-y-auto overscroll-contain md:[scrollbar-gutter:stable] print:h-auto print:overflow-visible">
+        <div
+          data-app-scroll
+          data-clinic-screen={pathname.split("/")[2] || "dashboard"}
+          className={
+            pathname.startsWith("/app/settings")
+              ? "flex min-h-0 flex-1 flex-col overflow-hidden print:h-auto print:overflow-visible"
+              : "flex min-h-0 flex-1 flex-col overflow-x-clip overflow-y-auto overscroll-contain md:[scrollbar-gutter:stable] print:h-auto print:overflow-visible"
+          }
+        >
           {children}
         </div>
         <ClinicMobileNav onMenu={() => setOpen(true)} />

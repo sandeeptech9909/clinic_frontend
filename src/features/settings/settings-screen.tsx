@@ -10,7 +10,7 @@ import { ApiError, setToken } from "@/api/client";
 import { createPlanPaymentLink, updateSettings, uploadClinicLogo } from "@/api/settings/settings.api";
 import { AutomationCard } from "./automation-card";
 import { CreditsCard } from "./credits-card";
-import { ErrorText, Page, PageHeader, Panel } from "@/components/shell/page";
+import { ErrorText, Page } from "@/components/shell/page";
 import { Button } from "@/components/ui/button";
 import { Modal } from "@/components/ui/modal";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -25,11 +25,13 @@ import {
   Check,
   CheckCircle2,
   ChevronRight,
+  Coins,
   Copy,
   Crown,
   ExternalLink,
   Image as ImageIcon,
   Info,
+  KeyRound,
   Loader2,
   Phone,
   Printer,
@@ -40,9 +42,52 @@ import {
   Star,
   Trash2,
   Upload,
+  UserRound,
   Zap,
+  type LucideIcon,
 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
+
+type SettingsTab =
+  | "profile"
+  | "whatsapp"
+  | "payments"
+  | "booking"
+  | "whatsapp-credits"
+  | "whatsapp-messages"
+  | "account"
+  | "password"
+  | "plan";
+
+function SettingsSection({
+  title,
+  detail,
+  children,
+  action,
+  footer,
+}: {
+  title: string;
+  detail?: string;
+  children: React.ReactNode;
+  action?: React.ReactNode;
+  footer?: React.ReactNode;
+}) {
+  return (
+    <section className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl border border-border/70 bg-card">
+      <div className="flex shrink-0 items-start justify-between gap-3 border-b border-border/60 px-4 py-4 sm:px-5">
+        <div className="min-w-0">
+          <h2 className="text-base font-semibold tracking-tight text-foreground sm:text-[17px]">{title}</h2>
+          {detail ? <p className="mt-1 text-[12px] leading-relaxed text-muted-foreground sm:text-[13px]">{detail}</p> : null}
+        </div>
+        {action ? <div className="shrink-0">{action}</div> : null}
+      </div>
+      <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4 sm:px-5 sm:py-5">{children}</div>
+      {footer ? (
+        <div className="shrink-0 border-t border-border/60 bg-muted/15 px-4 py-3 sm:px-5">{footer}</div>
+      ) : null}
+    </section>
+  );
+}
 
 function parsePhoneInput(raw: string) {
   const trimmed = raw.trim();
@@ -123,18 +168,13 @@ function DeskUpiSettingsCard({
   const savedAndReady = Boolean(savedVpa.trim()) && isValidUpiVpa(savedVpa) && trimmed === savedVpa.trim();
 
   return (
-    <div className="flex flex-col gap-4 rounded-2xl border border-violet-500/25 bg-violet-500/5 p-4 sm:p-5">
+    <div className="flex flex-col gap-4">
       <div className="flex items-start justify-between gap-2">
-        <div className="min-w-0">
-          <h4 className="flex items-center gap-2 text-sm font-bold text-foreground">
-            <QrCode className="size-4 text-violet-600" />
-            Clinic UPI ID for desk QR
-          </h4>
-          <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
-            Saved once per clinic. Walk-in and payment screens build the fee QR from this ID. After the patient pays, desk taps Payment received, then Issue Token.
-          </p>
-        </div>
-        <span className="shrink-0 rounded-full bg-violet-500/15 px-2.5 py-0.5 text-[10px] font-bold text-violet-700 dark:text-violet-300">
+        <p className="text-xs leading-relaxed text-muted-foreground">
+          Walk-in and payment screens build the fee QR from this ID. After the patient pays, desk taps{" "}
+          <span className="font-semibold text-foreground">Payment received</span>, then Issue Token.
+        </p>
+        <span className="shrink-0 rounded-full border border-primary/25 bg-primary/10 px-2.5 py-0.5 text-[10px] font-bold text-primary">
           Pro+
         </span>
       </div>
@@ -233,6 +273,7 @@ export function SettingsScreen() {
   const [nextPassword, setNextPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [passwordSaved, setPasswordSaved] = useState(false);
+  const [activeTab, setActiveTab] = useState<SettingsTab>("profile");
 
   useEffect(() => {
     if (!clinic || filled) return;
@@ -338,17 +379,44 @@ export function SettingsScreen() {
     ? `https://api.qrserver.com/v1/create-qr-code/?size=240x240&margin=8&data=${encodeURIComponent(currentBookingUrl)}`
     : null;
 
-  const settingsNav = [
-    { id: "profile", label: "Profile" },
-    { id: "whatsapp", label: "WhatsApp" },
-    { id: "payments", label: "Payments" },
-    { id: "booking", label: "Booking QR" },
-    { id: "account", label: "Account" },
-  ] as const;
+  const settingsNav: Array<{
+    group: string;
+    items: Array<{ id: SettingsTab; label: string; icon: LucideIcon }>;
+  }> = [
+    {
+      group: "Clinic",
+      items: [
+        { id: "profile", label: "Profile", icon: Building },
+        { id: "whatsapp", label: "WhatsApp", icon: Smartphone },
+        { id: "payments", label: "Payments", icon: QrCode },
+      ],
+    },
+    {
+      group: "Desk",
+      items: [
+        { id: "booking", label: "Booking QR", icon: QrCode },
+        { id: "whatsapp-credits", label: "Credits", icon: Coins },
+        { id: "whatsapp-messages", label: "Messages", icon: BellRing },
+      ],
+    },
+    {
+      group: "Account",
+      items: [
+        { id: "account", label: "Account", icon: UserRound },
+        { id: "password", label: "Password", icon: KeyRound },
+        { id: "plan", label: "Plan", icon: Zap },
+      ],
+    },
+  ];
+
+  const flatNav = settingsNav.flatMap((g) => g.items);
+  const activeMeta = flatNav.find((item) => item.id === activeTab) ?? flatNav[0];
+  const clinicSaveTabs: SettingsTab[] = ["profile", "whatsapp", "payments"];
+  const showClinicSave = clinicSaveTabs.includes(activeTab);
 
   const saveButton = (
     <Button
-      className="action font-semibold"
+      className="action font-semibold shadow-brand"
       type="submit"
       form="clinic-settings-form"
       disabled={save.isPending || !filled}
@@ -361,71 +429,120 @@ export function SettingsScreen() {
       ) : (
         <span className="flex items-center gap-2">
           <Save className="size-4" />
-          Save settings
+          Save changes
         </span>
       )}
     </Button>
   );
 
-  return (
-    <Page>
-      <PageHeader
-        title="Settings"
-        detail="Clinic profile, WhatsApp, desk payments, booking QR, and account."
-        action={filled ? saveButton : undefined}
-      />
+  const saveFooter = (
+    <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+      <div className="min-w-0 text-xs">
+        {error ? (
+          <ErrorText>{error}</ErrorText>
+        ) : saved ? (
+          <span className="flex items-center gap-1.5 font-semibold text-success">
+            <Check className="size-3.5" />
+            Saved
+          </span>
+        ) : (
+          <span className="text-muted-foreground">Save to apply changes on this section</span>
+        )}
+      </div>
+      {saveButton}
+    </div>
+  );
 
+  function renderNavButton(item: { id: SettingsTab; label: string; icon: LucideIcon }, compact = false) {
+    const Icon = item.icon;
+    const active = activeTab === item.id;
+    return (
+      <button
+        key={item.id}
+        type="button"
+        onClick={() => {
+          setActiveTab(item.id);
+          setError("");
+          setSaved(false);
+        }}
+        className={cn(
+          "inline-flex items-center gap-2 rounded-xl text-left text-[13px] font-medium transition-colors",
+          compact ? "shrink-0 px-3 py-2" : "w-full px-3 py-2.5",
+          active
+            ? "bg-primary text-primary-foreground shadow-sm"
+            : "text-muted-foreground hover:bg-muted hover:text-foreground",
+        )}
+      >
+        <Icon className={cn("size-3.5 shrink-0", active ? "opacity-100" : "opacity-70")} />
+        {item.label}
+      </button>
+    );
+  }
+
+  return (
+    <Page className="flex h-full min-h-0 max-w-none flex-1 flex-col gap-0 overflow-hidden !p-0 sm:!p-0 lg:!p-0">
       {!filled ? (
-        <div className="grid w-full min-w-0 max-w-6xl grid-cols-1 items-start gap-5 xl:grid-cols-[minmax(0,1.2fr)_minmax(280px,0.8fr)]">
-          <div className="flex flex-col gap-4 rounded-2xl border border-border bg-card p-4 sm:p-5">
-            <Skeleton className="h-6 w-40" />
-            <Skeleton className="h-11 w-full" />
-            <Skeleton className="h-11 w-full" />
-            <Skeleton className="h-36 w-full rounded-2xl" />
-            <Skeleton className="h-24 w-full rounded-2xl" />
-          </div>
-          <div className="flex flex-col gap-4">
-            <Skeleton className="h-48 w-full rounded-2xl" />
-            <Skeleton className="h-40 w-full rounded-2xl" />
+        <div className="grid h-full min-h-0 flex-1 grid-cols-1 gap-0 md:grid-cols-[220px_minmax(0,1fr)]">
+          <Skeleton className="hidden h-full rounded-none md:block" />
+          <div className="flex flex-col gap-3 p-4">
+            <Skeleton className="h-10 w-48 rounded-xl" />
+            <Skeleton className="h-64 w-full rounded-2xl" />
           </div>
         </div>
       ) : (
-        <div className="flex w-full min-w-0 max-w-6xl flex-col gap-5">
-          <nav
-            aria-label="Settings sections"
-            className="sticky top-0 z-10 -mx-1 flex gap-1 overflow-x-auto rounded-xl border border-border/80 bg-card/95 p-1 shadow-xs backdrop-blur-sm"
-          >
-            {settingsNav.map((item) => (
-              <a
-                key={item.id}
-                href={`#${item.id}`}
-                className="shrink-0 rounded-lg px-3 py-2 text-xs font-semibold text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-              >
-                {item.label}
-              </a>
-            ))}
-          </nav>
-
-          <div className="grid grid-cols-1 items-start gap-5 xl:grid-cols-[minmax(0,1.2fr)_minmax(280px,0.8fr)]">
-            <form
-              id="clinic-settings-form"
-              className="flex min-w-0 flex-col gap-5"
-              onSubmit={(event) => {
-                event.preventDefault();
-                setSaved(false);
-                save.mutate();
-              }}
-            >
-              {/* Profile */}
-              <section id="profile" className="scroll-mt-24 rounded-2xl border border-border bg-card p-4 sm:p-5">
-                <div className="mb-4">
-                  <h2 className="text-base font-semibold text-foreground">Clinic profile</h2>
-                  <p className="mt-0.5 text-xs text-muted-foreground">
-                    Name, logo, and address shown on slips, WhatsApp, and prescriptions.
+        <div className="flex h-full min-h-0 flex-1 flex-col overflow-hidden md:flex-row">
+          {/* Desktop sidebar — full height */}
+          <aside className="hidden h-full w-[220px] shrink-0 flex-col border-r border-border/70 bg-card md:flex lg:w-[240px]">
+            <div className="shrink-0 border-b border-border/60 px-4 py-4">
+              <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-muted-foreground">Settings</p>
+              <p className="mt-1 truncate text-sm font-semibold text-foreground">{clinic?.name || "Clinic"}</p>
+            </div>
+            <nav aria-label="Settings sections" className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-2.5">
+              {settingsNav.map((group) => (
+                <div key={group.group} className="flex flex-col gap-0.5">
+                  <p className="px-3 pb-1 pt-1 text-[10px] font-bold uppercase tracking-[0.14em] text-muted-foreground">
+                    {group.group}
                   </p>
+                  {group.items.map((item) => renderNavButton(item))}
                 </div>
+              ))}
+            </nav>
+          </aside>
 
-                <div className="mb-4 flex flex-col items-center gap-4 rounded-xl border border-border/80 bg-muted/20 p-4 sm:flex-row sm:items-center">
+          {/* Main panel */}
+          <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+            {/* Mobile top nav */}
+            <div className="shrink-0 border-b border-border/70 bg-background md:hidden">
+              <div className="flex items-center justify-between gap-2 px-3 py-2.5">
+                <p className="text-sm font-semibold text-foreground">Settings</p>
+                <p className="truncate text-[11px] text-muted-foreground">{activeMeta.label}</p>
+              </div>
+              <nav
+                aria-label="Settings sections"
+                className="flex gap-1 overflow-x-auto px-2 pb-2 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+              >
+                {flatNav.map((item) => renderNavButton(item, true))}
+              </nav>
+            </div>
+
+            <div className="flex min-h-0 flex-1 flex-col overflow-hidden p-3 sm:p-4 lg:p-5">
+              {showClinicSave ? (
+              <form
+                id="clinic-settings-form"
+                className="flex min-h-0 flex-1 flex-col"
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  setSaved(false);
+                  save.mutate();
+                }}
+              >
+                {activeTab === "profile" ? (
+                  <SettingsSection
+                    title="Clinic profile"
+                    detail="Name, logo, and address on slips, WhatsApp, and prescriptions."
+                    footer={saveFooter}
+                  >
+                <div className="mb-5 flex flex-col items-center gap-4 rounded-2xl border border-dashed border-border bg-muted/15 p-4 sm:flex-row sm:items-center">
                   <div className="relative shrink-0">
                     {logoUrl ? (
                       <img
@@ -518,22 +635,21 @@ export function SettingsScreen() {
                     <LocationFields value={location} onChange={setLocation} />
                   </div>
                 </div>
-              </section>
+              
+                  </SettingsSection>
+                ) : null}
 
-              {/* WhatsApp */}
-              <section id="whatsapp" className="scroll-mt-24 rounded-2xl border border-border bg-card p-4 sm:p-5">
-                <div className="mb-4 flex items-start justify-between gap-3">
-                  <div>
-                    <h2 className="text-base font-semibold text-foreground">WhatsApp & alerts</h2>
-                    <p className="mt-0.5 text-xs text-muted-foreground">
-                      Official clinic number and when turn alerts fire.
-                    </p>
-                  </div>
-                  <span className="shrink-0 rounded-full border border-border bg-muted px-2.5 py-0.5 text-[10px] font-bold text-muted-foreground">
-                    {clinic?.whatsappChannelType === "dedicated" ? "Dedicated line" : "Shared line"}
-                  </span>
-                </div>
-
+                {activeTab === "whatsapp" ? (
+                  <SettingsSection
+                    title="WhatsApp & alerts"
+                    detail="Official clinic number and when turn alerts fire."
+                    action={
+                      <span className="rounded-full border border-border bg-background px-2.5 py-0.5 text-[10px] font-bold text-muted-foreground">
+                        {clinic?.whatsappChannelType === "dedicated" ? "Dedicated" : "Shared"}
+                      </span>
+                    }
+                    footer={saveFooter}
+                  >
                 <div className="flex flex-col gap-4">
                   <div className="flex flex-col gap-2">
                     <span className="text-xs font-semibold text-foreground">Official WhatsApp number</span>
@@ -703,10 +819,16 @@ export function SettingsScreen() {
                     </div>
                   )}
                 </div>
-              </section>
+              
+                  </SettingsSection>
+                ) : null}
 
-              {/* Payments */}
-              <section id="payments" className="scroll-mt-24 space-y-4">
+                {activeTab === "payments" ? (
+                  <SettingsSection
+                    title="Desk payments"
+                    detail="Clinic UPI ID powers the walk-in payment QR. Save once — fee is added per visit."
+                    footer={saveFooter}
+                  >
                 {clinic?.allowDeskUpi ? (
                   <DeskUpiSettingsCard
                     clinicName={name || clinic.name || "Clinic"}
@@ -715,7 +837,7 @@ export function SettingsScreen() {
                     onChange={setDeskUpiVpa}
                   />
                 ) : (
-                  <div className="rounded-2xl border border-dashed border-border bg-card px-4 py-4 text-xs text-muted-foreground">
+                  <div className="rounded-xl border border-dashed border-border bg-muted/15 px-4 py-4 text-xs text-muted-foreground">
                     <div className="flex items-center gap-2">
                       <QrCode className="size-4" />
                       <span className="font-semibold text-foreground">Desk UPI QR</span>
@@ -726,44 +848,22 @@ export function SettingsScreen() {
                     </p>
                   </div>
                 )}
-              </section>
+              
+                  </SettingsSection>
+                ) : null}
+              </form>
+              ) : null}
 
-              {error ? <ErrorText>{error}</ErrorText> : null}
-
-              <div className="flex items-center justify-between gap-3 rounded-2xl border border-border bg-card px-4 py-3">
-                <div className="min-w-0 text-xs">
-                  {saved ? (
-                    <span className="flex items-center gap-1.5 font-semibold text-success">
-                      <Check className="size-4" />
-                      Settings saved
+              {activeTab === "booking" ? (
+                <SettingsSection
+                  title="Booking QR stand"
+                  detail="Put this at reception. Patients scan to get a token on WhatsApp."
+                  action={
+                    <span className="rounded-full border border-border bg-background px-2 py-0.5 text-[10px] font-bold text-muted-foreground">
+                      Print
                     </span>
-                  ) : (
-                    <span className="text-muted-foreground">Changes apply after you save</span>
-                  )}
-                </div>
-                {saveButton}
-              </div>
-            </form>
-
-            {/* Right column */}
-            <aside className="flex min-w-0 flex-col gap-5">
-              <CreditsCard />
-              <AutomationCard />
-
-              <Panel id="booking" className="scroll-mt-24 flex flex-col gap-4 rounded-2xl border border-border bg-card p-4 sm:p-5">
-                <div className="flex items-center justify-between gap-2">
-                  <h2 className="flex items-center gap-2 text-sm font-semibold text-foreground">
-                    <QrCode className="size-4 text-primary" />
-                    Booking QR stand
-                  </h2>
-                  <span className="rounded-full border border-border bg-muted px-2 py-0.5 text-[10px] font-bold text-muted-foreground">
-                    Print
-                  </span>
-                </div>
-                <p className="text-xs text-muted-foreground">
-                  Put this at reception. Patients scan to get a token on WhatsApp.
-                </p>
-
+                  }
+                >
                 <div className="flex flex-col items-center rounded-xl border border-border/80 bg-muted/20 p-4 text-center">
                   <p className="text-xs font-bold text-foreground">{name || clinic?.name || "Clinic"}</p>
                   <p className="mt-0.5 text-[10px] text-muted-foreground">Scan to book a token</p>
@@ -848,217 +948,200 @@ export function SettingsScreen() {
                   </Button>
                 </div>
 
-              </Panel>
+              
+                </SettingsSection>
+              ) : null}
 
-              <section id="account" className="scroll-mt-24 flex flex-col gap-4">
-                {/* Account identity */}
-                <div className="overflow-hidden rounded-2xl border border-border bg-card">
-                  <div className="border-b border-border/70 bg-muted/25 px-4 py-4 sm:px-5">
-                    <div className="flex items-center gap-3">
-                      <div className="grid size-12 shrink-0 place-items-center rounded-2xl bg-primary text-sm font-bold text-primary-foreground">
-                        {(session.data?.name || "U")
-                          .split(/\s+/)
-                          .filter(Boolean)
-                          .slice(0, 2)
-                          .map((part) => part[0]?.toUpperCase() ?? "")
-                          .join("") || "U"}
-                      </div>
-                      <div className="min-w-0 flex-1">
-                        <p className="truncate text-base font-semibold tracking-tight text-foreground">
-                          {session.data?.name || "Account"}
-                        </p>
-                        <p className="mt-0.5 text-xs capitalize text-muted-foreground">
-                          {session.data?.role || "staff"}
-                          {clinic?.name ? ` · ${clinic.name}` : ""}
-                        </p>
-                      </div>
-                    </div>
+              {activeTab === "whatsapp-credits" ? <CreditsCard /> : null}
+              {activeTab === "whatsapp-messages" ? <AutomationCard /> : null}
+
+              {activeTab === "account" ? (
+                <SettingsSection title="Account" detail="Who is signed in on this desk.">
+                <dl className="grid gap-3 sm:grid-cols-2">
+                  <div className="rounded-xl border border-border/70 bg-muted/15 px-3 py-2.5">
+                    <dt className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Name</dt>
+                    <dd className="mt-1 truncate text-sm font-semibold text-foreground">
+                      {session.data?.name || "—"}
+                    </dd>
                   </div>
-
-                  {/* Password */}
-                  <div className="px-4 py-5 sm:px-5">
-                    <div className="mb-4">
-                      <h2 className="text-sm font-semibold text-foreground">Password</h2>
-                      <p className="mt-0.5 text-xs text-muted-foreground">
-                        Change signs you out on other devices.
-                      </p>
-                    </div>
-                    <form
-                      className="flex flex-col gap-3"
-                      onSubmit={(event) => {
-                        event.preventDefault();
-                        passwordChange.mutate();
-                      }}
-                    >
-                      <label className="label">
-                        Current password
-                        <input
-                          type="password"
-                          autoComplete="current-password"
-                          value={currentPassword}
-                          onChange={(event) => setCurrentPassword(event.target.value)}
-                          className="field"
-                          required
-                        />
-                      </label>
-                      <label className="label">
-                        New password
-                        <input
-                          type="password"
-                          autoComplete="new-password"
-                          minLength={8}
-                          value={nextPassword}
-                          onChange={(event) => setNextPassword(event.target.value)}
-                          className="field"
-                          required
-                        />
-                        {nextPassword ? <PasswordRules password={nextPassword} className="mt-1 font-normal" /> : null}
-                      </label>
-                      <label className="label">
-                        Confirm new password
-                        <input
-                          type="password"
-                          autoComplete="new-password"
-                          minLength={8}
-                          value={confirmPassword}
-                          onChange={(event) => setConfirmPassword(event.target.value)}
-                          className="field"
-                          required
-                        />
-                      </label>
-                      {passwordChange.error ? (
-                        <ErrorText>
-                          {passwordChange.error instanceof ApiError
-                            ? passwordChange.error.message
-                            : "Could not change password"}
-                        </ErrorText>
-                      ) : null}
-                      {passwordSaved ? (
-                        <p className="flex items-center gap-1.5 text-xs font-semibold text-success">
-                          <Check className="size-3.5" />
-                          Password updated
-                        </p>
-                      ) : null}
-                      <Button
-                        type="submit"
-                        className="action mt-1 w-full text-xs font-semibold sm:w-auto sm:self-start"
-                        disabled={passwordChange.isPending}
-                      >
-                        {passwordChange.isPending ? "Updating…" : "Update password"}
-                      </Button>
-                    </form>
+                  <div className="rounded-xl border border-border/70 bg-muted/15 px-3 py-2.5">
+                    <dt className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Role</dt>
+                    <dd className="mt-1 text-sm font-semibold capitalize text-foreground">
+                      {session.data?.role || "—"}
+                    </dd>
                   </div>
-                </div>
+                  <div className="rounded-xl border border-border/70 bg-muted/15 px-3 py-2.5 sm:col-span-2">
+                    <dt className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Clinic</dt>
+                    <dd className="mt-1 truncate text-sm font-semibold text-foreground">
+                      {clinic?.name || "—"}
+                    </dd>
+                  </div>
+                </dl>
+              
+                </SettingsSection>
+              ) : null}
 
-                {/* Plan — compact */}
-                <div className="rounded-2xl border border-border bg-card p-4 sm:p-5">
-                  <div className="flex items-start justify-between gap-3">
-                    <div>
-                      <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">
-                        Plan
-                      </p>
-                      <p className="mt-1 text-lg font-semibold capitalize tracking-tight text-foreground">
-                        {clinic?.plan || "Starter"}
-                      </p>
-                      <p className="mt-0.5 text-xs text-muted-foreground">
-                        {clinic?.subscriptionStatus === "trialing"
-                          ? "Trial"
-                          : clinic?.subscriptionStatus === "active"
-                            ? "Active subscription"
-                            : clinic?.subscriptionStatus || "Subscription"}
-                        {clinic?.whatsappChannelType === "dedicated" ? " · Dedicated WhatsApp" : " · Shared WhatsApp"}
-                      </p>
-                    </div>
-                    <span
+              {activeTab === "password" ? (
+                <SettingsSection
+                  title="Password"
+                  detail="Updating password signs out other devices on this account."
+                >
+                <form
+                  className="flex flex-col gap-3"
+                  onSubmit={(event) => {
+                    event.preventDefault();
+                    passwordChange.mutate();
+                  }}
+                >
+                  <label className="label">
+                    Current password
+                    <input
+                      type="password"
+                      autoComplete="current-password"
+                      value={currentPassword}
+                      onChange={(event) => setCurrentPassword(event.target.value)}
+                      className="field"
+                      required
+                    />
+                  </label>
+                  <label className="label">
+                    New password
+                    <input
+                      type="password"
+                      autoComplete="new-password"
+                      minLength={8}
+                      value={nextPassword}
+                      onChange={(event) => setNextPassword(event.target.value)}
+                      className="field"
+                      required
+                    />
+                    {nextPassword ? <PasswordRules password={nextPassword} className="mt-1 font-normal" /> : null}
+                  </label>
+                  <label className="label">
+                    Confirm new password
+                    <input
+                      type="password"
+                      autoComplete="new-password"
+                      minLength={8}
+                      value={confirmPassword}
+                      onChange={(event) => setConfirmPassword(event.target.value)}
+                      className="field"
+                      required
+                    />
+                  </label>
+                  {passwordChange.error ? (
+                    <ErrorText>
+                      {passwordChange.error instanceof ApiError
+                        ? passwordChange.error.message
+                        : "Could not change password"}
+                    </ErrorText>
+                  ) : null}
+                  {passwordSaved ? (
+                    <p className="flex items-center gap-1.5 text-xs font-semibold text-success">
+                      <Check className="size-3.5" />
+                      Password updated
+                    </p>
+                  ) : null}
+                  <Button
+                    type="submit"
+                    className="action self-start text-xs font-semibold"
+                    disabled={passwordChange.isPending}
+                  >
+                    {passwordChange.isPending ? "Updating…" : "Update password"}
+                  </Button>
+                </form>
+              
+                </SettingsSection>
+              ) : null}
+
+              {activeTab === "plan" ? (
+                <SettingsSection
+                  title="Plan"
+                  detail="Seats, WhatsApp line, and what this clinic can use."
+                  action={
+                  <span
+                    className={cn(
+                      "shrink-0 rounded-full border px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider",
+                      clinic?.plan === "pro"
+                        ? "border-primary/30 bg-primary/10 text-primary"
+                        : "border-border bg-muted text-muted-foreground",
+                    )}
+                  >
+                    {clinic?.plan || "Starter"}
+                  </span>
+                  }
+                >
+                <dl className="grid gap-2 text-xs sm:grid-cols-2">
+                  <div className="flex items-center justify-between rounded-xl border border-border/70 bg-muted/15 px-3 py-2.5">
+                    <dt className="font-medium text-muted-foreground">Status</dt>
+                    <dd
                       className={cn(
-                        "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider",
+                        "font-semibold capitalize",
                         clinic?.status === "active"
-                          ? "border-success/30 bg-success/10 text-success"
+                          ? "text-success"
                           : clinic?.status === "inactive"
-                            ? "border-warning/30 bg-warning/10 text-warning"
-                            : "border-destructive/30 bg-destructive/10 text-destructive",
+                            ? "text-warning"
+                            : "text-destructive",
                       )}
                     >
-                      <span
-                        className={cn(
-                          "size-1.5 rounded-full",
-                          clinic?.status === "active"
-                            ? "bg-success"
-                            : clinic?.status === "inactive"
-                              ? "bg-warning"
-                              : "bg-destructive",
-                        )}
-                      />
                       {clinic?.status || "active"}
-                    </span>
+                    </dd>
                   </div>
-
-                  <div className="mt-4 grid grid-cols-2 gap-2">
-                    <div className="rounded-xl border border-border/70 bg-muted/20 px-3 py-2.5">
-                      <p className="text-[10px] font-medium text-muted-foreground">Doctor seats</p>
-                      <p
-                        className={cn(
-                          "mt-0.5 font-mono text-sm font-bold",
-                          clinic?.isDowngradedExceeded ? "text-destructive" : "text-foreground",
-                        )}
-                      >
-                        {clinic?.activeDoctorCount ?? 1}/{clinic?.maxDoctors ?? 1}
-                      </p>
-                    </div>
-                    <div className="rounded-xl border border-border/70 bg-muted/20 px-3 py-2.5">
-                      <p className="text-[10px] font-medium text-muted-foreground">Desk billing</p>
-                      <p className="mt-0.5 text-sm font-bold text-foreground">
-                        {clinic?.allowDeskCard ? "Cash · UPI · Card" : clinic?.allowDeskUpi ? "Cash · UPI" : "Cash"}
-                      </p>
-                    </div>
+                  <div className="flex items-center justify-between rounded-xl border border-border/70 bg-muted/15 px-3 py-2.5">
+                    <dt className="font-medium text-muted-foreground">Subscription</dt>
+                    <dd className="font-semibold capitalize text-foreground">
+                      {clinic?.subscriptionStatus || "—"}
+                    </dd>
                   </div>
-
-                  {clinic?.statusReason ? (
-                    <p className="mt-3 border-l-2 border-border pl-2.5 text-[11px] text-muted-foreground">
-                      {clinic.statusReason}
-                    </p>
-                  ) : null}
-                  {clinic?.isDowngradedExceeded ? (
-                    <p className="mt-3 rounded-xl border border-warning/30 bg-warning/10 px-3 py-2 text-[11px] font-medium text-warning">
-                      Plan limit exceeded — deactivate extra doctors or upgrade.
-                    </p>
-                  ) : null}
-
-                  <div className="mt-4 flex flex-wrap gap-1.5">
-                    {(
-                      [
-                        ["Dedicated WhatsApp", clinic?.allowDedicatedWhatsApp],
-                        ["TV display", clinic?.allowTvDisplay],
-                        ["Google reviews", clinic?.allowGoogleReview],
-                        ["Staff inbox", clinic?.allowStaffInbox],
-                        ["Desk UPI", clinic?.allowDeskUpi],
-                        ["Priority support", clinic?.allowPrioritySupport],
-                      ] as Array<[string, boolean | undefined]>
-                    ).map(([label, on]) => (
-                      <span
-                        key={label}
-                        className={cn(
-                          "rounded-full px-2.5 py-1 text-[10px] font-semibold",
-                          on ? "bg-success/12 text-success" : "bg-muted text-muted-foreground",
-                        )}
-                      >
-                        {on ? label : `${label} · off`}
-                      </span>
-                    ))}
+                  <div className="flex items-center justify-between rounded-xl border border-border/70 bg-muted/15 px-3 py-2.5">
+                    <dt className="font-medium text-muted-foreground">Doctor seats</dt>
+                    <dd
+                      className={cn(
+                        "font-mono font-semibold",
+                        clinic?.isDowngradedExceeded ? "text-destructive" : "text-foreground",
+                      )}
+                    >
+                      {clinic?.activeDoctorCount ?? 1} / {clinic?.maxDoctors ?? 1}
+                    </dd>
                   </div>
+                  <div className="flex items-center justify-between rounded-xl border border-border/70 bg-muted/15 px-3 py-2.5">
+                    <dt className="font-medium text-muted-foreground">WhatsApp</dt>
+                    <dd className="font-semibold text-foreground">
+                      {clinic?.whatsappChannelType === "dedicated" ? "Dedicated" : "Shared"}
+                    </dd>
+                  </div>
+                  <div className="flex items-center justify-between rounded-xl border border-border/70 bg-muted/15 px-3 py-2.5 sm:col-span-2">
+                    <dt className="font-medium text-muted-foreground">Desk billing</dt>
+                    <dd className="font-semibold text-foreground">
+                      {clinic?.allowDeskCard ? "Cash, UPI, Card" : clinic?.allowDeskUpi ? "Cash, UPI" : "Cash only"}
+                    </dd>
+                  </div>
+                </dl>
 
-                  <Button
-                    type="button"
-                    variant="outline"
-                    onClick={() => setComparingPlans(true)}
-                    className="action mt-4 w-full text-xs font-semibold"
-                  >
-                    Compare plans
-                    <ChevronRight className="ml-auto size-3.5 text-muted-foreground" />
-                  </Button>
-                </div>
-              </section>
-            </aside>
+                {clinic?.statusReason ? (
+                  <p className="mt-3 border-l-2 border-border pl-2.5 text-[11px] text-muted-foreground">
+                    {clinic.statusReason}
+                  </p>
+                ) : null}
+                {clinic?.isDowngradedExceeded ? (
+                  <p className="mt-3 rounded-xl border border-warning/30 bg-warning/10 px-3 py-2 text-[11px] font-medium text-warning">
+                    Plan limit exceeded — deactivate extra doctors or upgrade.
+                  </p>
+                ) : null}
+
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => setComparingPlans(true)}
+                  className="action mt-4 w-full text-xs font-semibold"
+                >
+                  Compare plans
+                  <ChevronRight className="ml-auto size-3.5 text-muted-foreground" />
+                </Button>
+              
+                </SettingsSection>
+              ) : null}
+            </div>
           </div>
         </div>
       )}

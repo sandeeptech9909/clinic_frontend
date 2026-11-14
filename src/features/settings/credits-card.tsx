@@ -45,43 +45,46 @@ export function CreditsCard() {
     : null;
 
   return (
-    <section id="whatsapp-credits" className="flex scroll-mt-24 flex-col gap-4 rounded-2xl border border-border/80 bg-card p-4 shadow-card sm:p-5">
-      <div className="flex items-start gap-3">
-        <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-primary/12 text-primary">
-          <Coins className="size-5" />
-        </span>
+    <section
+      id="whatsapp-credits"
+      className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl border border-border/70 bg-card"
+    >
+      <div className="flex shrink-0 items-start justify-between gap-3 border-b border-border/60 px-4 py-4 sm:px-5">
         <div className="min-w-0">
-          <h3 className="text-[15px] font-bold tracking-[-0.02em] text-foreground">WhatsApp credits</h3>
-          <p className="mt-0.5 text-xs leading-relaxed text-muted-foreground">
-            Plan credits reset every month. Bought credits never expire and are used after the monthly ones. You can buy a
-            pack or enter a custom amount (manual top-up is priced a bit higher).
+          <h2 className="flex items-center gap-2 text-base font-semibold tracking-tight text-foreground sm:text-[17px]">
+            <Coins className="size-4 text-primary" />
+            WhatsApp credits
+          </h2>
+          <p className="mt-1 text-[12px] leading-relaxed text-muted-foreground sm:text-[13px]">
+            Plan credits reset every month. Bought credits never expire. Packs or manual top-up (manual is priced a bit higher).
           </p>
         </div>
       </div>
+      <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-4 py-4 sm:px-5 sm:py-5">
+        {credits.isPending ? (
+          <div className="flex flex-col gap-2">
+            <Skeleton className="h-16 w-full rounded-xl" />
+            <Skeleton className="h-10 w-full rounded-xl" />
+          </div>
+        ) : credits.isError ? (
+          <p className="text-xs text-destructive">
+            {credits.error instanceof ApiError ? credits.error.message : "Could not load credits."}
+          </p>
+        ) : (
+          <CreditBody
+            data={credits.data}
+            buying={buying}
+            onBuyPack={(id) => buy.mutate({ packId: id })}
+            onBuyManual={(creditsCount) => buy.mutate({ credits: creditsCount })}
+          />
+        )}
 
-      {credits.isPending ? (
-        <div className="flex flex-col gap-2">
-          <Skeleton className="h-16 w-full rounded-xl" />
-          <Skeleton className="h-10 w-full rounded-xl" />
-        </div>
-      ) : credits.isError ? (
-        <p className="text-xs text-destructive">
-          {credits.error instanceof ApiError ? credits.error.message : "Could not load credits."}
-        </p>
-      ) : (
-        <CreditBody
-          data={credits.data}
-          buying={buying}
-          onBuyPack={(id) => buy.mutate({ packId: id })}
-          onBuyManual={(creditsCount) => buy.mutate({ credits: creditsCount })}
-        />
-      )}
-
-      {buy.error ? (
-        <p className="text-xs text-destructive">
-          {buy.error instanceof ApiError ? buy.error.message : "The payment page could not be opened."}
-        </p>
-      ) : null}
+        {buy.error ? (
+          <p className="text-xs text-destructive">
+            {buy.error instanceof ApiError ? buy.error.message : "The payment page could not be opened."}
+          </p>
+        ) : null}
+      </div>
     </section>
   );
 }

@@ -91,20 +91,23 @@ export function AutomationCard() {
   const total = GROUPS.flatMap((group) => group.items).length;
 
   return (
-    <section id="whatsapp-messages" className="flex scroll-mt-24 flex-col gap-4 rounded-2xl border border-border/80 bg-card p-4 shadow-card sm:p-5">
-      <div className="flex items-start gap-3">
-        <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-success/12 text-success">
-          <MessageCircle className="size-5" />
-        </span>
+    <section
+      id="whatsapp-messages"
+      className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl border border-border/70 bg-card"
+    >
+      <div className="flex shrink-0 items-start justify-between gap-3 border-b border-border/60 px-4 py-4 sm:px-5">
         <div className="min-w-0">
-          <h3 className="text-[15px] font-bold tracking-[-0.02em] text-foreground">WhatsApp messages</h3>
-          <p className="mt-0.5 text-xs leading-relaxed text-muted-foreground">
-            Choose what your clinic sends on its own. {onCount} of {total} are on. Each message sent uses 1 credit; replies to a
-            patient&apos;s own message are free.
+          <h2 className="flex items-center gap-2 text-base font-semibold tracking-tight text-foreground sm:text-[17px]">
+            <MessageCircle className="size-4 text-success" />
+            WhatsApp messages
+          </h2>
+          <p className="mt-1 text-[12px] leading-relaxed text-muted-foreground sm:text-[13px]">
+            Choose what your clinic sends on its own. {onCount} of {total} are on. Each send uses 1 credit; patient replies stay free.
           </p>
         </div>
       </div>
 
+      <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-4 py-4 sm:px-5 sm:py-5">
       {GROUPS.map((group) => (
         <div key={group.title} className="flex flex-col gap-1.5">
           <div className="flex items-baseline justify-between gap-2 px-0.5">
@@ -178,6 +181,7 @@ export function AutomationCard() {
           {save.error instanceof ApiError ? save.error.message : "That change could not be saved."}
         </p>
       ) : null}
+      </div>
     </section>
   );
 }
