@@ -354,17 +354,6 @@ export function SettingsScreen() {
     },
   });
 
-  function copyLink() {
-    if (!clinic?.bookingLink) return;
-    navigator.clipboard.writeText(clinic.bookingLink);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
-  }
-
-  function handlePrintQr() {
-    window.print();
-  }
-
   const testWaUrl = phoneInfo.isValid
     ? `https://wa.me/${phoneInfo.rawDigits}?text=${encodeURIComponent(`Test message to ${name || "Clinic"}`)}`
     : null;
@@ -376,8 +365,73 @@ export function SettingsScreen() {
     : null;
 
   const qrCodeApiUrl = currentBookingUrl
-    ? `https://api.qrserver.com/v1/create-qr-code/?size=240x240&margin=8&data=${encodeURIComponent(currentBookingUrl)}`
+    ? `https://api.qrserver.com/v1/create-qr-code/?size=320x320&margin=10&data=${encodeURIComponent(currentBookingUrl)}`
     : null;
+
+  const bookingPhoneLabel =
+    clinic?.whatsappChannelType === "dedicated" && clinic?.whatsappDisplayPhone
+      ? clinic.whatsappDisplayPhone
+      : phoneInfo.isValid
+        ? phoneInfo.formatted
+        : clinic?.phone || null;
+
+  const isDedicatedWa = clinic?.whatsappChannelType === "dedicated";
+
+  function copyLink() {
+    if (!currentBookingUrl) return;
+    navigator.clipboard.writeText(currentBookingUrl);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2000);
+  }
+
+  function handlePrintQr() {
+    if (!currentBookingUrl || !qrCodeApiUrl) return;
+    const win = window.open("", "_blank", "noopener,noreferrer,width=480,height=720");
+    if (!win) {
+      window.print();
+      return;
+    }
+    const safeName = (name || clinic?.name || "Clinic").replace(/</g, "&lt;");
+    const safePhone = (bookingPhoneLabel || "WhatsApp number not set").replace(/</g, "&lt;");
+    const safeLogo = logoUrl ? logoUrl.replace(/"/g, "&quot;") : "";
+    const safeQr = qrCodeApiUrl.replace(/"/g, "&quot;");
+    const safeSlug = clinic?.slug ? String(clinic.slug).replace(/</g, "&lt;") : "";
+    win.document.write(`<!doctype html><html><head><title>Booking QR</title>
+      <style>
+        @page { margin: 16mm; }
+        body { margin: 0; font-family: system-ui, sans-serif; display: grid; place-items: center; min-height: 100vh; background: #fff; color: #111; }
+        .card { width: 320px; border: 1px solid #e5e5e5; border-radius: 16px; overflow: hidden; text-align: center; }
+        .head { padding: 20px 20px 16px; border-bottom: 1px solid #eee; }
+        .name { font-size: 16px; font-weight: 700; margin: 0; }
+        .sub { font-size: 12px; color: #666; margin: 6px 0 0; }
+        .body { padding: 20px; }
+        img.qr { width: 200px; height: 200px; object-fit: contain; }
+        .phone { margin-top: 14px; font-size: 13px; font-weight: 600; }
+        .code { margin-top: 10px; display: inline-block; padding: 4px 10px; background: #f4f4f5; border-radius: 8px; font-family: ui-monospace, monospace; font-size: 11px; font-weight: 600; }
+        .hint { margin-top: 14px; font-size: 11px; color: #666; }
+        .logo { width: 48px; height: 48px; object-fit: contain; margin: 0 auto 12px; border: 1px solid #e5e5e5; border-radius: 12px; padding: 2px; display: block; }
+      </style></head><body>
+      <div class="card">
+        <div class="head">
+          ${safeLogo ? `<img class="logo" src="${safeLogo}" alt="" />` : ""}
+          <p class="name">${safeName}</p>
+          <p class="sub">Scan to book your token</p>
+        </div>
+        <div class="body">
+          <img class="qr" src="${safeQr}" alt="Booking QR" />
+          <p class="phone">${safePhone}</p>
+          ${!isDedicatedWa && safeSlug ? `<p class="code">BOOK ${safeSlug}</p>` : ""}
+          <p class="hint">${
+            isDedicatedWa
+              ? "Message this number to join the queue."
+              : "Or WhatsApp the code above to get a token."
+          }</p>
+        </div>
+      </div>
+      <script>window.onload=function(){window.focus();window.print();}</script>
+      </body></html>`);
+    win.document.close();
+  }
 
   const settingsNav: Array<{
     group: string;
@@ -857,98 +911,181 @@ export function SettingsScreen() {
               {activeTab === "booking" ? (
                 <SettingsSection
                   title="Booking QR stand"
-                  detail="Put this at reception. Patients scan to get a token on WhatsApp."
-                  action={
-                    <span className="rounded-full border border-border bg-background px-2 py-0.5 text-[10px] font-bold text-muted-foreground">
-                      Print
-                    </span>
+                  detail="Print and place at reception. Patients scan → WhatsApp opens → they get a token."
+                  footer={
+                    <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                      <p className="text-xs text-muted-foreground">
+                        {currentBookingUrl
+                          ? "Ready to print for the front desk."
+                          : "Set a valid WhatsApp number in WhatsApp settings first."}
+                      </p>
+                      <div className="flex flex-wrap gap-2">
+                        <Button
+                          type="button"
+                          variant="outline"
+                          className="action text-xs font-semibold"
+                          onClick={copyLink}
+                          disabled={!currentBookingUrl}
+                        >
+                          {copied ? (
+                            <>
+                              <Check className="size-3.5 text-success" />
+                              Copied
+                            </>
+                          ) : (
+                            <>
+                              <Copy className="size-3.5" />
+                              Copy link
+                            </>
+                          )}
+                        </Button>
+                        {currentBookingUrl ? (
+                          <a
+                            href={currentBookingUrl}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="inline-flex items-center gap-1.5 rounded-xl border border-border bg-background px-3 py-2 text-xs font-semibold text-foreground hover:bg-muted"
+                          >
+                            <ExternalLink className="size-3.5" />
+                            Open WhatsApp
+                          </a>
+                        ) : null}
+                        <Button
+                          type="button"
+                          className="action text-xs font-semibold shadow-brand"
+                          onClick={handlePrintQr}
+                          disabled={!currentBookingUrl}
+                        >
+                          <Printer className="size-3.5" />
+                          Print stand
+                        </Button>
+                      </div>
+                    </div>
                   }
                 >
-                <div className="flex flex-col items-center rounded-xl border border-border/80 bg-muted/20 p-4 text-center">
-                  <p className="text-xs font-bold text-foreground">{name || clinic?.name || "Clinic"}</p>
-                  <p className="mt-0.5 text-[10px] text-muted-foreground">Scan to book a token</p>
-                  <div className="relative mt-3 grid size-40 place-items-center rounded-xl border border-border bg-white p-2">
-                    {qrCodeApiUrl && !qrImgError ? (
-                      <img
-                        src={qrCodeApiUrl}
-                        alt="Clinic WhatsApp booking QR"
-                        className="size-full object-contain"
-                        onError={() => setQrImgError(true)}
-                      />
-                    ) : (
-                      <div className="flex flex-col items-center gap-2 p-2 text-muted-foreground">
-                        <QrCode className="size-14" />
-                        <span className="font-mono text-[10px] font-bold">BOOK {clinic?.slug || "clinic"}</span>
-                      </div>
-                    )}
-                  </div>
-                  <p className="mt-3 flex items-center gap-1.5 text-[11px] font-semibold text-foreground">
-                    <Smartphone className="size-3" />
-                    {clinic?.whatsappChannelType === "dedicated" && clinic?.whatsappDisplayPhone
-                      ? clinic.whatsappDisplayPhone
-                      : phoneInfo.isValid
-                        ? phoneInfo.formatted
-                        : clinic?.phone || "Number not set"}
-                  </p>
-                  {clinic?.whatsappChannelType !== "dedicated" ? (
-                    <p className="mt-1 font-mono text-[10px] text-muted-foreground">
-                      Prefill: BOOK {clinic?.slug}
-                    </p>
-                  ) : null}
-                </div>
-
-                <div className="rounded-xl border border-border/70 bg-muted/15 p-3">
-                  <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
-                    Patient WhatsApp link
-                  </p>
-                  <p className="mt-1 break-all font-mono text-xs text-foreground select-all">
-                    {currentBookingUrl || "Save a valid WhatsApp number to generate the link"}
-                  </p>
-                </div>
-
-                <div className="flex flex-wrap gap-2">
-                  <Button
-                    className="action flex-1 text-xs font-semibold"
-                    type="button"
-                    variant="outline"
-                    onClick={copyLink}
-                    disabled={!currentBookingUrl}
-                  >
-                    {copied ? (
-                      <>
-                        <Check className="size-3.5 text-success" />
-                        Copied
-                      </>
-                    ) : (
-                      <>
-                        <Copy className="size-3.5" />
-                        Copy link
-                      </>
-                    )}
-                  </Button>
-                  {currentBookingUrl ? (
-                    <a
-                      href={currentBookingUrl}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="inline-flex items-center gap-1.5 rounded-xl bg-success px-3 py-2 text-xs font-semibold text-white hover:bg-success/90"
+                  <div className="grid gap-5 lg:grid-cols-[minmax(0,280px)_minmax(0,1fr)] lg:items-start">
+                    {/* Printable stand preview */}
+                    <div
+                      id="booking-qr-print"
+                      className="mx-auto w-full max-w-[280px] overflow-hidden rounded-2xl border border-border bg-white text-center shadow-sm print:mx-auto print:max-w-[320px] print:border-border print:shadow-none"
                     >
-                      <ExternalLink className="size-3.5" />
-                      Preview
-                    </a>
-                  ) : null}
-                  <Button
-                    type="button"
-                    variant="outline"
-                    onClick={handlePrintQr}
-                    className="action text-xs font-semibold"
-                  >
-                    <Printer className="size-3.5" />
-                    Print
-                  </Button>
-                </div>
+                      <div className="border-b border-border/70 bg-[linear-gradient(180deg,oklch(0.97_0.02_180),white)] px-5 pb-4 pt-5">
+                        {logoUrl ? (
+                          <img
+                            src={logoUrl}
+                            alt=""
+                            className="mx-auto mb-3 size-12 rounded-xl border border-border object-contain p-0.5"
+                          />
+                        ) : null}
+                        <p className="text-[15px] font-bold tracking-tight text-foreground">
+                          {name || clinic?.name || "Clinic"}
+                        </p>
+                        <p className="mt-1 text-[12px] font-medium text-muted-foreground">
+                          Scan to book your token
+                        </p>
+                      </div>
 
-              
+                      <div className="flex flex-col items-center px-5 py-5">
+                        <div className="grid size-[200px] place-items-center rounded-2xl border border-border bg-white p-3">
+                          {qrCodeApiUrl && !qrImgError ? (
+                            <img
+                              src={qrCodeApiUrl}
+                              alt="Clinic WhatsApp booking QR"
+                              className="size-full object-contain"
+                              onError={() => setQrImgError(true)}
+                            />
+                          ) : (
+                            <div className="flex flex-col items-center gap-2 text-muted-foreground">
+                              <QrCode className="size-16 opacity-40" />
+                              <span className="text-[11px] font-medium">QR not ready</span>
+                            </div>
+                          )}
+                        </div>
+
+                        <div className="mt-4 flex items-center justify-center gap-1.5 text-[13px] font-semibold text-foreground">
+                          <Smartphone className="size-3.5 text-success" />
+                          {bookingPhoneLabel || "WhatsApp number not set"}
+                        </div>
+
+                        {!isDedicatedWa && clinic?.slug ? (
+                          <p className="mt-2 rounded-lg bg-muted/60 px-2.5 py-1 font-mono text-[11px] font-semibold text-foreground">
+                            BOOK {clinic.slug}
+                          </p>
+                        ) : null}
+
+                        <p className="mt-4 text-[11px] leading-relaxed text-muted-foreground">
+                          {isDedicatedWa
+                            ? "Message this number to join the queue."
+                            : "Or WhatsApp the code above to get a token."}
+                        </p>
+                      </div>
+                    </div>
+
+                    {/* Side details */}
+                    <div className="flex min-w-0 flex-col gap-4 print:hidden">
+                      <div className="rounded-2xl border border-border/70 bg-muted/15 p-4">
+                        <p className="text-[11px] font-bold uppercase tracking-[0.12em] text-muted-foreground">
+                          How it works
+                        </p>
+                        <ol className="mt-3 space-y-2.5 text-[13px] text-foreground">
+                          <li className="flex gap-2.5">
+                            <span className="grid size-6 shrink-0 place-items-center rounded-full bg-primary/10 text-[11px] font-bold text-primary">
+                              1
+                            </span>
+                            <span className="pt-0.5 text-muted-foreground">
+                              Patient scans the QR at reception
+                            </span>
+                          </li>
+                          <li className="flex gap-2.5">
+                            <span className="grid size-6 shrink-0 place-items-center rounded-full bg-primary/10 text-[11px] font-bold text-primary">
+                              2
+                            </span>
+                            <span className="pt-0.5 text-muted-foreground">
+                              WhatsApp opens with your clinic booking message
+                            </span>
+                          </li>
+                          <li className="flex gap-2.5">
+                            <span className="grid size-6 shrink-0 place-items-center rounded-full bg-primary/10 text-[11px] font-bold text-primary">
+                              3
+                            </span>
+                            <span className="pt-0.5 text-muted-foreground">
+                              They get a queue token automatically
+                            </span>
+                          </li>
+                        </ol>
+                      </div>
+
+                      <div className="rounded-2xl border border-border/70 bg-card p-4">
+                        <p className="text-[11px] font-bold uppercase tracking-[0.12em] text-muted-foreground">
+                          Patient link
+                        </p>
+                        <p className="mt-2 break-all rounded-xl border border-border/60 bg-muted/20 px-3 py-2.5 font-mono text-[12px] leading-relaxed text-foreground select-all">
+                          {currentBookingUrl || "Save a valid WhatsApp number to generate this link"}
+                        </p>
+                        <div className="mt-3 flex flex-wrap gap-2 text-[11px] text-muted-foreground">
+                          <span className="inline-flex items-center gap-1 rounded-lg border border-border/70 bg-background px-2 py-1 font-medium">
+                            <Smartphone className="size-3" />
+                            {isDedicatedWa ? "Dedicated line" : "Shared channel"}
+                          </span>
+                          {clinic?.slug ? (
+                            <span className="inline-flex items-center gap-1 rounded-lg border border-border/70 bg-background px-2 py-1 font-mono font-medium">
+                              slug: {clinic.slug}
+                            </span>
+                          ) : null}
+                        </div>
+                      </div>
+
+                      {!currentBookingUrl ? (
+                        <div className="flex items-start gap-2 rounded-2xl border border-warning/30 bg-warning/10 px-3.5 py-3 text-[12px] text-warning">
+                          <AlertCircle className="mt-0.5 size-4 shrink-0" />
+                          <p>
+                            Go to <span className="font-semibold">WhatsApp</span> and save a valid clinic number —
+                            then this QR will appear.
+                          </p>
+                        </div>
+                      ) : null}
+                    </div>
+                  </div>
                 </SettingsSection>
               ) : null}
 

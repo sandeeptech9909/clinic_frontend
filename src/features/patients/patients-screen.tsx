@@ -41,17 +41,22 @@ import { cn } from "@/lib/utils";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   AlertCircle,
+  Banknote,
   CheckCircle2,
   Clock,
+  CreditCard,
   Download,
   Filter,
   History,
+  IndianRupee,
   Lock,
   MessageSquare,
   Phone,
   Search,
+  Smartphone,
   Trash2,
   UserPlus,
+  Wallet,
   X,
   Zap,
 } from "lucide-react";
@@ -1138,56 +1143,93 @@ function PatientHistoryModal({
     },
   });
 
+  const ownVisits = useMemo(() => {
+    if (!data) return [];
+    return data.visits.filter((visit) => (visit.patientId ?? data.id) === data.id);
+  }, [data]);
+
+  const paymentSummary = useMemo(() => {
+    let paidTotal = 0;
+    let paidCount = 0;
+    let pendingCount = 0;
+    let freeCount = 0;
+    for (const visit of ownVisits) {
+      const status = (visit.paymentStatus || "").toLowerCase();
+      if (status === "paid") {
+        paidCount += 1;
+        paidTotal += visit.consultationFee ?? 0;
+      } else if (status === "free") {
+        freeCount += 1;
+      } else if (status === "pending" || !status) {
+        if (visit.status !== "cancelled" && visit.status !== "rescheduled") pendingCount += 1;
+      }
+    }
+    return { paidTotal, paidCount, pendingCount, freeCount, visitCount: ownVisits.length };
+  }, [ownVisits]);
+
   return (
     <Modal
       open={Boolean(patientId)}
       title={data?.name ? data.name : "Patient details"}
-      description="Profile, contact, and every visit saved for this patient."
+      description="Profile, visit history, and payment record."
       onClose={onClose}
-      size="lg"
+      size="xl"
     >
       {detail.isPending ? (
         <div className="flex flex-col gap-3 py-4">
           <Skeleton className="h-14 rounded-2xl" />
-          <Skeleton className="h-14 rounded-2xl" />
-          <Skeleton className="h-14 rounded-2xl" />
+          <Skeleton className="h-24 rounded-2xl" />
+          <Skeleton className="h-40 rounded-2xl" />
         </div>
       ) : !data ? (
         <div className="p-8 text-center text-xs text-muted-foreground">Unable to load patient records.</div>
       ) : (
-        <div className="flex flex-col gap-4 mt-1">
-          {/* Patient Overview Card */}
-          <div className="rounded-2xl border border-border/70 bg-card p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 shadow-2xs">
-            <div className="flex items-center gap-3">
-              <div className="size-11 rounded-xl bg-primary/10 text-primary grid place-items-center font-display font-bold text-base">
+        <div className="mt-1 flex flex-col gap-4">
+          <div className="flex flex-col gap-3 rounded-2xl border border-border/70 bg-card p-4 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex min-w-0 items-center gap-3">
+              <div className="grid size-12 shrink-0 place-items-center rounded-xl bg-primary/10 text-base font-bold text-primary">
                 {data.name.slice(0, 1)}
               </div>
-              <div>
-                <h3 className="font-bold text-base text-foreground">{data.name}</h3>
-                <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground mt-0.5">
-                  {data.gender && (
-                    <span className="capitalize font-semibold text-foreground/80">{data.gender}</span>
-                  )}
-                  {data.age && <span>· {data.age} yrs</span>}
-                  <span>· {data.phoneMasked}</span>
-                  {data.guardianName ? <span>· Guardian: {data.guardianName}</span> : null}
+              <div className="min-w-0">
+                <h3 className="truncate text-base font-bold text-foreground">{data.name}</h3>
+                <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
+                  {data.gender ? <span className="font-semibold capitalize text-foreground/80">{data.gender}</span> : null}
+                  {data.age != null ? <span>{data.age} yrs</span> : null}
+                  <span className="inline-flex items-center gap-1">
+                    <Phone className="size-3" />
+                    {data.phoneMasked}
+                  </span>
+                  {data.guardianName ? <span>Guardian: {data.guardianName}</span> : null}
                 </div>
               </div>
             </div>
-
             {desk ? (
               <Button
                 size="sm"
                 onClick={() => onIssueToken(data)}
-                className="h-8 px-3 text-xs font-semibold bg-primary text-primary-foreground hover:bg-primary/90 flex items-center gap-1.5 shadow-2xs"
+                className="h-9 shrink-0 gap-1.5 px-3 text-xs font-semibold"
               >
                 <Zap className="size-3.5" />
-                <span>Issue Token for Today</span>
+                Issue Token for Today
               </Button>
             ) : null}
           </div>
 
-          {/* Periodic recall — desk can change; doctors see status only */}
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+            <SummaryStat label="Visits" value={String(paymentSummary.visitCount)} />
+            <SummaryStat
+              label="Collected"
+              value={paymentSummary.paidTotal > 0 ? `₹${paymentSummary.paidTotal.toLocaleString("en-IN")}` : "₹0"}
+              tone="success"
+            />
+            <SummaryStat label="Paid" value={String(paymentSummary.paidCount)} tone="success" />
+            <SummaryStat
+              label="Due / pending"
+              value={String(paymentSummary.pendingCount)}
+              tone={paymentSummary.pendingCount > 0 ? "warning" : "muted"}
+            />
+          </div>
+
           <div className="flex flex-col gap-2 rounded-2xl border border-border/70 bg-card p-4 sm:flex-row sm:items-center sm:justify-between">
             <span className="min-w-0">
               <span className="block text-sm font-semibold text-foreground">Check-up recall</span>
@@ -1222,11 +1264,10 @@ function PatientHistoryModal({
             )}
           </div>
 
-          {/* Visits Table */}
           <div>
-            <h4 className="text-xs font-bold uppercase tracking-wider text-muted-foreground mb-2 flex items-center gap-1.5">
+            <h4 className="mb-2 flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-muted-foreground">
               <Clock className="size-3.5 text-primary" />
-              <span>Past Visits ({data.visits.length})</span>
+              Visit history ({data.visits.length})
             </h4>
 
             {mixedPeople ? (
@@ -1240,59 +1281,16 @@ function PatientHistoryModal({
                 No previous visits recorded for this patient yet.
               </div>
             ) : (
-              <div className="rounded-2xl border border-border/70 overflow-hidden shadow-2xs">
-                <table className="w-full text-left border-collapse text-xs">
-                  <thead>
-                    <tr className="border-b border-border/60 bg-muted/40 text-[11px] font-semibold text-muted-foreground uppercase tracking-wider">
-                      <th className="py-2.5 px-3 text-center w-12 font-mono">No.</th>
-                      <th className="py-2.5 px-4">Date</th>
-                      <th className="py-2.5 px-4">Doctor</th>
-                      <th className="py-2.5 px-4">Token #</th>
-                      <th className="py-2.5 px-4 text-right">Status</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-border/50">
-                    {data.visits.map((v, i) => (
-                      <tr key={i} className="hover:bg-muted/20">
-                        <td className="py-2.5 px-3 text-center font-mono font-bold text-muted-foreground">{i + 1}</td>
-                        <td className="py-2.5 px-4 font-mono text-muted-foreground">
-                          <div>{v.visitDate}</div>
-                          {mixedPeople && v.patientName && (v.patientId ?? data.id) !== data.id ? (
-                            <p className="mt-0.5 font-sans text-[11px] font-semibold text-foreground">
-                              {v.patientName}
-                              <span className="ml-1 font-medium text-muted-foreground">(same number)</span>
-                            </p>
-                          ) : null}
-                          <VisitLogNote visit={v} />
-                        </td>
-                        <td className="py-2.5 px-4 font-medium text-foreground">{v.doctorName || "Doctor"}</td>
-                        <td className="py-2.5 px-4">
-                          <span className="inline-flex items-center justify-center font-mono font-bold text-xs bg-muted px-2 py-0.5 rounded-md">
-                            #{v.tokenNo}
-                          </span>
-                        </td>
-                        <td className="py-2.5 px-4 text-right">
-                          <span
-                            className={cn(
-                              "inline-block rounded-md px-2 py-0.5 text-[11px] font-semibold capitalize",
-                              v.status === "completed" || v.status === "done"
-                                ? "bg-success/10 text-success"
-                                : v.status === "rescheduled"
-                                ? "bg-primary/10 text-primary"
-                                : v.status === "in_consultation"
-                                ? "bg-info/10 text-info"
-                                : v.status === "waiting" || v.status === "booked" || v.status === "arrived"
-                                ? "bg-warning/10 text-warning"
-                                : "bg-muted text-muted-foreground",
-                            )}
-                          >
-                            {v.status.replace("_", " ")}
-                          </span>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+              <div className="flex flex-col gap-2.5">
+                {data.visits.map((visit, index) => (
+                  <VisitHistoryCard
+                    key={`${visit.visitDate}-${visit.tokenNo}-${visit.patientId ?? data.id}-${index}`}
+                    visit={visit}
+                    index={index}
+                    patientId={data.id}
+                    showHouseholdName={mixedPeople}
+                  />
+                ))}
               </div>
             )}
           </div>
@@ -1455,24 +1453,168 @@ function IssueTokenModal({
   );
 }
 
-function VisitLogNote({ visit }: { visit: PatientVisit }) {
-  const bits = [
-    visit.timeSlot || null,
-    visit.source === "walkin" ? "Walk-in" : visit.source === "whatsapp" ? "WhatsApp" : visit.source === "web" ? "Reception" : null,
-    visit.paymentStatus ? visit.paymentStatus : null,
-    visit.consultationFee != null ? `₹${visit.consultationFee}` : null,
-  ].filter(Boolean);
-  const moved = visit.rescheduledToDate
-    ? `Moved to ${visit.rescheduledToDate}${visit.rescheduledToToken ? ` · token #${visit.rescheduledToToken}` : ""}`
-    : visit.rescheduledFromDate
-      ? `Moved from ${visit.rescheduledFromDate}${visit.rescheduledFromToken ? ` · token #${visit.rescheduledFromToken}` : ""}`
-      : null;
-  if (!moved && bits.length === 0) return null;
+function SummaryStat({
+  label,
+  value,
+  tone = "muted",
+}: {
+  label: string;
+  value: string;
+  tone?: "muted" | "success" | "warning";
+}) {
   return (
-    <p className="mt-0.5 max-w-[220px] text-[10px] font-sans font-medium normal-case tracking-normal text-muted-foreground">
-      {moved}
-      {moved && bits.length > 0 ? " · " : ""}
-      {bits.join(" · ")}
-    </p>
+    <div className="rounded-xl border border-border/70 bg-muted/15 px-3 py-2.5">
+      <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">{label}</p>
+      <p
+        className={cn(
+          "mt-1 text-sm font-bold tabular-nums",
+          tone === "success" ? "text-success" : tone === "warning" ? "text-warning" : "text-foreground",
+        )}
+      >
+        {value}
+      </p>
+    </div>
+  );
+}
+
+function visitSourceLabel(source?: string) {
+  if (source === "walkin") return "Walk-in";
+  if (source === "whatsapp") return "WhatsApp";
+  if (source === "web") return "Reception";
+  return source ? source : null;
+}
+
+function paymentStatusMeta(status: string | null | undefined) {
+  const value = (status || "pending").toLowerCase();
+  if (value === "paid") {
+    return { label: "Paid", className: "bg-success/10 text-success border-success/20" };
+  }
+  if (value === "free") {
+    return { label: "Free", className: "bg-muted text-muted-foreground border-border" };
+  }
+  return { label: "Pending", className: "bg-warning/10 text-warning border-warning/20" };
+}
+
+function paymentModeMeta(mode: string | null | undefined) {
+  const value = (mode || "").toLowerCase();
+  if (value === "cash") return { label: "Cash", Icon: Banknote };
+  if (value === "upi") return { label: "UPI", Icon: Smartphone };
+  if (value === "card") return { label: "Card", Icon: CreditCard };
+  if (value === "other") return { label: "Other", Icon: Wallet };
+  return null;
+}
+
+function visitStatusClass(status: string) {
+  if (status === "completed" || status === "done") return "bg-success/10 text-success";
+  if (status === "rescheduled") return "bg-primary/10 text-primary";
+  if (status === "in_consultation") return "bg-info/10 text-info";
+  if (status === "waiting" || status === "booked" || status === "arrived") return "bg-warning/10 text-warning";
+  if (status === "cancelled" || status === "no_show") return "bg-destructive/10 text-destructive";
+  return "bg-muted text-muted-foreground";
+}
+
+function VisitHistoryCard({
+  visit,
+  index,
+  patientId,
+  showHouseholdName,
+}: {
+  visit: PatientVisit;
+  index: number;
+  patientId: string;
+  showHouseholdName: boolean;
+}) {
+  const pay = paymentStatusMeta(visit.paymentStatus);
+  const mode = paymentModeMeta(visit.paymentMode);
+  const source = visitSourceLabel(visit.source);
+  const otherPerson =
+    showHouseholdName && visit.patientName && (visit.patientId ?? patientId) !== patientId
+      ? visit.patientName
+      : null;
+  const moved = visit.rescheduledToDate
+    ? `Moved to ${visit.rescheduledToDate}${visit.rescheduledToToken ? ` · #${visit.rescheduledToToken}` : ""}`
+    : visit.rescheduledFromDate
+      ? `Moved from ${visit.rescheduledFromDate}${visit.rescheduledFromToken ? ` · #${visit.rescheduledFromToken}` : ""}`
+      : null;
+
+  return (
+    <article className="overflow-hidden rounded-2xl border border-border/70 bg-card">
+      <div className="flex flex-col gap-3 p-3.5 sm:flex-row sm:items-start sm:justify-between sm:gap-4">
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="font-mono text-[11px] font-bold text-muted-foreground">#{index + 1}</span>
+            <p className="text-sm font-semibold text-foreground">{visit.visitDate}</p>
+            {visit.timeSlot ? (
+              <span className="rounded-md bg-muted px-1.5 py-0.5 text-[10px] font-semibold text-muted-foreground">
+                {visit.timeSlot}
+              </span>
+            ) : null}
+            {source ? (
+              <span className="rounded-md border border-border/70 px-1.5 py-0.5 text-[10px] font-semibold text-muted-foreground">
+                {source}
+              </span>
+            ) : null}
+          </div>
+
+          <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
+            <span className="font-medium text-foreground">{visit.doctorName || "Doctor"}</span>
+            <span className="inline-flex items-center rounded-md bg-muted px-1.5 py-0.5 font-mono text-[11px] font-bold text-foreground">
+              Token #{visit.tokenNo}
+            </span>
+            {otherPerson ? (
+              <span className="font-semibold text-foreground">
+                {otherPerson}
+                <span className="ml-1 font-medium text-muted-foreground">(same number)</span>
+              </span>
+            ) : null}
+          </div>
+
+          {moved ? <p className="mt-1.5 text-[11px] font-medium text-muted-foreground">{moved}</p> : null}
+        </div>
+
+        <span
+          className={cn(
+            "inline-flex shrink-0 self-start rounded-md px-2 py-0.5 text-[11px] font-semibold capitalize",
+            visitStatusClass(visit.status),
+          )}
+        >
+          {visit.status.replace(/_/g, " ")}
+        </span>
+      </div>
+
+      <div className="grid gap-2 border-t border-border/60 bg-muted/15 px-3.5 py-3 sm:grid-cols-3">
+        <div className="min-w-0">
+          <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Fee</p>
+          <p className="mt-1 flex items-center gap-1 text-sm font-bold tabular-nums text-foreground">
+            <IndianRupee className="size-3.5 text-muted-foreground" />
+            {visit.consultationFee != null ? visit.consultationFee.toLocaleString("en-IN") : "—"}
+          </p>
+        </div>
+        <div className="min-w-0">
+          <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Payment</p>
+          <span
+            className={cn(
+              "mt-1 inline-flex rounded-md border px-2 py-0.5 text-[11px] font-semibold",
+              pay.className,
+            )}
+          >
+            {pay.label}
+          </span>
+        </div>
+        <div className="min-w-0">
+          <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Method</p>
+          {mode ? (
+            <p className="mt-1 inline-flex items-center gap-1.5 text-xs font-semibold text-foreground">
+              <mode.Icon className="size-3.5 text-muted-foreground" />
+              {mode.label}
+            </p>
+          ) : (
+            <p className="mt-1 text-xs font-medium text-muted-foreground">
+              {pay.label === "Paid" ? "Not recorded" : pay.label === "Free" ? "—" : "Awaiting payment"}
+            </p>
+          )}
+        </div>
+      </div>
+    </article>
   );
 }
