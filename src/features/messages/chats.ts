@@ -1,0 +1,102 @@
+import type { ChatMessage } from "@/api/messages/messages.api";
+
+export type Chat = {
+  key: string;
+  /** Null for a message with no phone on record; such a chat cannot be answered. */
+  thread: string | null;
+  name: string;
+  phone: string | null;
+  tokenNo: number | null;
+  messages: ChatMessage[];
+  last: ChatMessage;
+  failed: number;
+  /** The patient wrote in the last 24 hours, so WhatsApp allows a typed reply. */
+  canReply: boolean;
+  /** The patient asked for a person, or sent something the bot cannot read, and nobody at the desk has answered yet. */
+  needsReply: boolean;
+};
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** Patient words that mean "a person, please". The bot answers them, but the desk still has to. */
+const ASKS_FOR_PERSON = /^(talk to the clinic|ask the clinic|help|क्लिनिक से बात करें|ક્લિનિક સાથે વાત|\[(voice note|photo|video|document|location|sticker|contact card|unsupported message)\])$/i;
+
+export function isInbound(message: ChatMessage) {
+  return message.direction === "inbound" || message.direction === "in";
+}
+
+/** One chat per patient phone, newest activity first. Messages inside a chat run oldest first. */
+export function groupChats(messages: ChatMessage[], now = Date.now()): Chat[] {
+  const byKey = new Map<string, ChatMessage[]>();
+  for (const message of messages) {
+    const key = message.thread ?? `single-${message.id}`;
+    const list = byKey.get(key) ?? [];
+    list.push(message);
+    byKey.set(key, list);
+  }
+  const chats: Chat[] = [];
+  for (const [key, list] of byKey) {
+    const sorted = [...list].sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+    const last = sorted[sorted.length - 1]!;
+    const named = [...sorted].reverse().find((message) => message.patientName);
+    const withToken = [...sorted].reverse().find((message) => message.tokenNo != null);
+    let lastInboundIndex = -1;
+    sorted.forEach((message, index) => {
+      if (isInbound(message)) lastInboundIndex = index;
+    });
+    const lastInbound = lastInboundIndex >= 0 ? sorted[lastInboundIndex] : undefined;
+    const deskAfter = sorted.slice(lastInboundIndex + 1).some((message) => message.author === "desk");
+    const canReply = Boolean(key && !key.startsWith("single-") && lastInbound && now - new Date(lastInbound.createdAt).getTime() < DAY_MS);
+    const askedForPerson = sorted
+      .slice(0, lastInboundIndex + 1)
+      .filter(isInbound)
+      .slice(-3)
+      .some((message) => ASKS_FOR_PERSON.test(message.text.trim()));
+    chats.push({
+      key,
+      thread: key.startsWith("single-") ? null : key,
+      name: named?.patientName ?? last.to ?? "Unknown number",
+      phone: last.to ?? null,
+      tokenNo: withToken?.tokenNo ?? null,
+      messages: sorted,
+      last,
+      failed: sorted.filter((message) => message.status === "failed").length,
+      canReply,
+      needsReply: canReply && askedForPerson && !deskAfter,
+    });
+  }
+  return chats.sort((a, b) => b.last.createdAt.localeCompare(a.last.createdAt));
+}
+
+const TEMPLATE_LABELS: Record<string, string> = {
+  visit_booked: "Booking confirmation",
+  turn_alert: "Turn alert",
+  reminder_today: "Today's reminder",
+  reminder_tomorrow: "Tomorrow's reminder",
+  your_turn: "Your turn",
+  booking_cancelled: "Visit cancelled",
+  delay_update: "Doctor delay",
+  leave_notice: "Doctor on leave",
+  chamber_refer: "Room change",
+  prescription_summary: "Prescription",
+  nps_feedback: "Feedback request",
+  follow_up_recall: "Follow-up recall",
+  no_show_rebook: "Missed visit",
+  refill_reminder: "Medicine refill",
+  chronic_recall: "Check-up reminder",
+  doctor_brief: "Doctor's morning brief",
+};
+
+/** Who sent an outgoing message, in the desk's words. */
+export function authorLabel(message: ChatMessage) {
+  if (message.author === "desk") return "Clinic desk";
+  if (message.author === "bot") return "Booking assistant";
+  const name = (message.template ?? "").replace(/_pro$/, "").replace(/_v\d+$/, "");
+  return TEMPLATE_LABELS[name] ?? name.replaceAll("_", " ");
+}
+
+export function initials(name: string) {
+  const words = name.replace(/[^\p{L}\p{N}\s]/gu, "").trim().split(/\s+/).filter(Boolean);
+  if (words.length === 0) return "#";
+  return ((words[0]?.[0] ?? "") + (words.length > 1 ? (words[words.length - 1]?.[0] ?? "") : "")).toUpperCase();
+}

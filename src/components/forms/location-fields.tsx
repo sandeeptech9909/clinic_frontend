@@ -1,10 +1,9 @@
 "use client";
 
 import { citiesForState, INDIAN_STATES, type ClinicLocationValue } from "@/lib/india";
-import { MapPin } from "lucide-react";
-import { useMemo, useState } from "react";
+import { MapPin, Search } from "lucide-react";
+import { useMemo } from "react";
 
-const OTHER_CITY = "__other__";
 const FILTER_LIMIT = 80;
 
 /**
@@ -20,52 +19,28 @@ export function LocationFields({
   onChange: (next: ClinicLocationValue) => void;
   idPrefix?: string;
 }) {
-  const [forceOther, setForceOther] = useState(false);
-  const [cityQuery, setCityQuery] = useState("");
   const cities = useMemo(() => citiesForState(value.state), [value.state]);
-  const cityInList = Boolean(value.city) && cities.some((c) => c.toLowerCase() === value.city.trim().toLowerCase());
-  const usingOther = forceOther || (Boolean(value.city) && Boolean(value.state) && !cityInList);
-
-  const filteredCities = useMemo(() => {
-    const q = cityQuery.trim().toLowerCase();
-    if (!q) {
-      // Prefer showing selected city + head of list so the select stays usable.
-      const head = cities.slice(0, FILTER_LIMIT);
-      if (cityInList && !head.some((c) => c.toLowerCase() === value.city.trim().toLowerCase())) {
-        return [value.city, ...head];
-      }
-      return head;
-    }
-    const matches = cities.filter((c) => c.toLowerCase().includes(q));
-    return matches.slice(0, FILTER_LIMIT);
-  }, [cities, cityQuery, cityInList, value.city]);
-
-  const selectValue = !value.state ? "" : usingOther ? OTHER_CITY : cityInList ? value.city : "";
+  const query = value.city.trim().toLowerCase();
+  // One box: typing filters the state's towns as suggestions, and a town not on the list is typed in full.
+  const suggestions = useMemo(() => {
+    if (!query) return cities.slice(0, FILTER_LIMIT);
+    const starts = cities.filter((city) => city.toLowerCase().startsWith(query));
+    const contains = cities.filter((city) => !city.toLowerCase().startsWith(query) && city.toLowerCase().includes(query));
+    return [...starts, ...contains].slice(0, FILTER_LIMIT);
+  }, [cities, query]);
+  const known = Boolean(query) && cities.some((city) => city.toLowerCase() === query);
 
   const set = (patch: Partial<ClinicLocationValue>) => onChange({ ...value, ...patch });
 
   function onStateChange(nextState: string) {
-    setForceOther(false);
-    setCityQuery("");
     const nextCities = citiesForState(nextState);
     const keepCity =
       value.city && nextCities.some((c) => c.toLowerCase() === value.city.trim().toLowerCase())
         ? value.city
         : nextCities.length === 1
-          ? nextCities[0]
+          ? (nextCities[0] ?? "")
           : "";
     set({ state: nextState, city: keepCity });
-  }
-
-  function onCitySelect(next: string) {
-    if (next === OTHER_CITY) {
-      setForceOther(true);
-      if (cityInList) set({ city: "" });
-      return;
-    }
-    setForceOther(false);
-    setCityQuery("");
-    set({ city: next });
   }
 
   return (
@@ -103,66 +78,30 @@ export function LocationFields({
         </select>
       </label>
 
-      <div className="flex flex-col gap-2">
-        <label className="label" htmlFor={`${idPrefix}-city-search`}>
-          City / town
+      <label className="label" htmlFor={`${idPrefix}-city`}>
+        City / town
+        <div className="relative">
+          <Search className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-muted-foreground" />
           <input
-            id={`${idPrefix}-city-search`}
-            className="field"
-            placeholder={value.state ? `Search ${cities.length} cities…` : "Choose state first"}
-            value={cityQuery}
+            id={`${idPrefix}-city`}
+            className="field pl-10"
+            list={`${idPrefix}-city-list`}
+            placeholder={value.state ? `Search ${cities.length.toLocaleString("en-IN")} towns` : "Choose the state first"}
             disabled={!value.state}
-            onChange={(event) => setCityQuery(event.target.value)}
-            autoComplete="off"
-          />
-        </label>
-        <label className="sr-only" htmlFor={`${idPrefix}-city`}>
-          Select city
-        </label>
-        <select
-          id={`${idPrefix}-city`}
-          className="field"
-          autoComplete="address-level2"
-          value={selectValue}
-          disabled={!value.state}
-          onChange={(event) => onCitySelect(event.target.value)}
-        >
-          <option value="">
-            {!value.state
-              ? "Choose state first"
-              : cityQuery.trim()
-                ? filteredCities.length
-                  ? `Matching cities (${filteredCities.length}${cities.filter((c) => c.toLowerCase().includes(cityQuery.trim().toLowerCase())).length > FILTER_LIMIT ? "+" : ""})`
-                  : "No match — pick Other"
-                : `Choose a city (${cities.length})`}
-          </option>
-          {filteredCities.map((city) => (
-            <option key={city} value={city}>
-              {city}
-            </option>
-          ))}
-          {value.state ? <option value={OTHER_CITY}>Other (type below)</option> : null}
-        </select>
-        {value.state && !usingOther ? (
-          <p className="text-[11px] text-muted-foreground">
-            Type above to filter, then pick from the list. {cities.length.toLocaleString("en-IN")} towns in this state.
-          </p>
-        ) : null}
-      </div>
-
-      {usingOther ? (
-        <label className="label sm:col-span-2" htmlFor={`${idPrefix}-city-other`}>
-          Other city / town
-          <input
-            id={`${idPrefix}-city-other`}
-            className="field"
-            placeholder="Type the city or town name"
             autoComplete="address-level2"
-            value={cityInList ? "" : value.city}
+            value={value.city}
             onChange={(event) => set({ city: event.target.value })}
           />
-        </label>
-      ) : null}
+          <datalist id={`${idPrefix}-city-list`}>
+            {suggestions.map((city) => (
+              <option key={city} value={city} />
+            ))}
+          </datalist>
+        </div>
+        {value.state && query && !known ? (
+          <span className="text-[11px] font-normal text-muted-foreground">Not on our list? That is fine: we will save it as typed.</span>
+        ) : null}
+      </label>
 
       <label className="label" htmlFor={`${idPrefix}-pincode`}>
         PIN code

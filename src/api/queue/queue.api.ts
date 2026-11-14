@@ -52,6 +52,8 @@ export const cardSchema = z.object({
   priority: z.enum(["normal", "high", "emergency"]).catch("normal").default("normal"),
   isHold: z.boolean().catch(false).default(false),
   holdReason: z.string().nullable().optional(),
+  patientReply: z.enum(["coming", "on_way", "late"]).nullable().optional().catch(null),
+  patientReplyAt: z.string().nullable().optional(),
   consultationFee: z.number().nullable().optional().catch(null),
   paymentStatus: z.enum(["paid", "pending", "free"]).catch("pending").default("pending"),
   paymentMode: z

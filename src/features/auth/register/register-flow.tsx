@@ -209,6 +209,7 @@ export function RegisterFlow() {
       }
       // The password was already chosen (for example from the email link on another device).
       setToken(result.token);
+      queryClient.clear();
       const session = await queryClient.fetchQuery(sessionQuery);
       if (typeof document !== "undefined" && document.activeElement instanceof HTMLElement) {
         document.activeElement.blur();
@@ -229,6 +230,7 @@ export function RegisterFlow() {
     try {
       const result = await setupPassword(setupToken, password);
       setToken(result.token);
+      queryClient.clear();
       const session = await queryClient.fetchQuery(sessionQuery);
       if (typeof document !== "undefined" && document.activeElement instanceof HTMLElement) {
         document.activeElement.blur();

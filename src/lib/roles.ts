@@ -25,6 +25,7 @@ export const ROUTE_ROLES = {
   doctors: ["owner"] as const,
   team: ["owner"] as const,
   settings: ["owner"] as const,
+  reports: ["owner"] as const,
   support: ["owner", "receptionist"] as const,
   inbox: ["owner", "receptionist"] as const,
 } satisfies Record<string, readonly ClinicRole[]>;

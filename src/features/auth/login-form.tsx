@@ -111,6 +111,8 @@ export function LoginForm() {
         // ignore storage errors
       }
       setToken(result.token);
+      // Queries that failed while signed out (401) must not greet the new session as errors.
+      queryClient.clear();
       // Warm session cache before navigating so AuthGate does not flash a loader.
       const session = await queryClient.fetchQuery(sessionQuery);
       // Drop focus so the Enter that submitted login cannot activate Sign out on the desk.

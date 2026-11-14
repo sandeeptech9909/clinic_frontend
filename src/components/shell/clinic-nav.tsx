@@ -26,6 +26,7 @@ import {
   Users,
   Headset,
   X,
+  BarChart3,
 } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
@@ -61,6 +62,7 @@ const links: NavLink[] = [
   { section: "clinic", href: "/app/doctors", label: "Doctors", icon: UserRound, roles: ["owner"] },
   { section: "clinic", href: "/app/doctors/me", label: "My profile", icon: UserRound, roles: ["doctor"] },
   { section: "clinic", href: "/app/team", label: "Reception", icon: Headset, roles: ["owner"] },
+  { section: "clinic", href: "/app/reports", label: "Reports", icon: BarChart3, roles: ["owner"] },
   { section: "clinic", href: "/app/settings", label: "Settings", icon: Settings, roles: ["owner"] },
   {
     section: "patients",

@@ -15,6 +15,7 @@ const pages = [
   { href: "/app/patients", label: "Patients" },
   { href: "/app/doctors", label: "Doctors" },
   { href: "/app/settings", label: "Settings" },
+  { href: "/app/reports", label: "Reports" },
   { href: "/app/messages", label: "Messages" },
   { href: "/app/inbox", label: "Inbox" },
   { href: "/app/support", label: "Support" },
@@ -94,8 +95,11 @@ export function ClinicHeader({ onMenu }: { onMenu: () => void }) {
               <span className="relative inline-flex size-2 rounded-full bg-success" />
             </span>
             <p className="text-xs tabular-nums text-foreground" suppressHydrationWarning>
-              <span className="font-medium">{clock.time}</span>
-              <span className="hidden text-muted-foreground md:inline">
+              {/* The server and the browser can be a minute apart; the browser's time wins. */}
+              <span className="font-medium" suppressHydrationWarning>
+                {clock.time}
+              </span>
+              <span className="hidden text-muted-foreground md:inline" suppressHydrationWarning>
                 {" · "}
                 {clock.date}
               </span>

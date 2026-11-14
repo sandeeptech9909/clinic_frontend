@@ -6,6 +6,28 @@ import { Activity, Calendar, CheckCircle2, Clock, GripVertical, MessageCircle, P
 import { useRef } from "react";
 import { DragState } from "../queue-helpers";
 
+const REPLY_BADGE = {
+  coming: { label: "Confirmed", className: "bg-success/15 text-success" },
+  on_way: { label: "On the way", className: "bg-primary/15 text-primary" },
+  late: { label: "Running late", className: "bg-warning/20 text-warning" },
+} as const;
+
+/** What the patient tapped on WhatsApp, with the time, so the desk sees it without opening the inbox. */
+function PatientReplyBadge({ reply, at }: { reply: keyof typeof REPLY_BADGE; at: string | null }) {
+  const badge = REPLY_BADGE[reply];
+  const time = at ? new Date(at).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" }) : null;
+  return (
+    <span
+      className={cn("inline-flex items-center gap-0.5 rounded-md px-1.5 py-0.5 text-[9px] font-bold", badge.className)}
+      title={`Patient replied on WhatsApp${time ? ` at ${time}` : ""}`}
+    >
+      <MessageCircle className="size-2" />
+      {badge.label}
+      {time ? <span className="font-medium opacity-80">· {time}</span> : null}
+    </span>
+  );
+}
+
 export function ModernQueueCard({
   card,
   isServing,
@@ -118,6 +140,7 @@ export function ModernQueueCard({
                 VIP
               </span>
             )}
+            {card.patientReply ? <PatientReplyBadge reply={card.patientReply} at={card.patientReplyAt ?? null} /> : null}
             {card.isHold && (
               <span className="inline-flex items-center gap-0.5 rounded-md bg-warning/20 text-warning font-bold px-1.5 py-0.5 text-[9px]">
                 <Pause className="size-2" />

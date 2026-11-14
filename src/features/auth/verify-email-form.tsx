@@ -29,6 +29,7 @@ export function VerifyEmailForm() {
     },
     onSuccess: async (result) => {
       setToken(result.token);
+      queryClient.clear();
       const session = await queryClient.fetchQuery(sessionQuery);
       if (typeof document !== "undefined" && document.activeElement instanceof HTMLElement) {
         document.activeElement.blur();

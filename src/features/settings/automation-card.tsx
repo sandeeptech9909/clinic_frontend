@@ -20,7 +20,12 @@ type Switch = {
   /** Meta template name, to show how many went out this month. */
   template?: string;
   /** Plan flag the message needs; the switch shows locked without it. */
-  needs?: "allowGoogleReview";
+  needs?: "allowGoogleReview" | "allowAdvancedAutomation";
+};
+
+const NEEDS_LABEL: Record<NonNullable<Switch["needs"]>, string> = {
+  allowGoogleReview: "Pro",
+  allowAdvancedAutomation: "Enterprise",
 };
 
 const GROUPS: Array<{ title: string; note?: string; items: Switch[] }> = [
@@ -58,6 +63,31 @@ const GROUPS: Array<{ title: string; note?: string; items: Switch[] }> = [
       { key: "noShowRebook", template: "no_show_rebook", title: "Missed visit", detail: "Asks patients who did not come to pick a new day." },
       { key: "refillReminders", template: "refill_reminder", title: "Medicine refill", detail: "3 days before a course of 14 days or more runs out." },
       { key: "chronicRecalls", template: "chronic_recall", title: "Periodic check-up", detail: "For patients you set a recall on, from the Patients page." },
+    ],
+  },
+  {
+    title: "Run the clinic",
+    note: "Enterprise",
+    items: [
+      {
+        key: "doctorBrief",
+        template: "doctor_brief",
+        title: "Doctor's morning brief",
+        detail: "An hour before the first shift, each doctor gets today's bookings and their queue link on their own WhatsApp.",
+        needs: "allowAdvancedAutomation",
+      },
+      {
+        key: "longWaitAlert",
+        title: "Long-wait alert",
+        detail: `The desk is alerted when 15 patients wait for one doctor, or the first in line has waited an hour. Free.`,
+        needs: "allowAdvancedAutomation",
+      },
+      {
+        key: "weeklyReport",
+        title: "Weekly report email",
+        detail: "Every Monday morning: last week's visits, turn-up rate, new patients, fees and each doctor's count. Free.",
+        needs: "allowAdvancedAutomation",
+      },
     ],
   },
 ];
@@ -128,7 +158,7 @@ export function AutomationCard() {
                       {item.title}
                       {locked ? (
                         <span className="inline-flex items-center gap-1 rounded-full bg-muted px-1.5 py-px text-[10px] font-semibold text-muted-foreground">
-                          <Lock className="size-2.5" /> Pro
+                          <Lock className="size-2.5" /> {item.needs ? NEEDS_LABEL[item.needs] : "Pro"}
                         </span>
                       ) : null}
                       {info ? (

@@ -1,5 +1,7 @@
 "use client";
 
+import { OwnWhatsAppSetup } from "./own-whatsapp-setup";
+
 import { LocationFields } from "@/components/forms/location-fields";
 import { emptyLocation, isLocationEmpty, locationProblem, type ClinicLocationValue } from "@/lib/india";
 
@@ -769,43 +771,16 @@ export function SettingsScreen() {
                     </p>
                   </div>
 
-                  {clinic?.allowDedicatedWhatsApp ? (
-                    <div className="rounded-xl border border-border/80 bg-muted/15 p-3.5">
-                      <p className="text-xs font-semibold text-foreground">Dedicated WhatsApp Business line</p>
-                      <p className="mt-1 text-[11px] text-muted-foreground">
-                        Patients message your clinic number directly — no BOOK prefix.
-                      </p>
-                      <div className="mt-3 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-                        <label className="label text-[11px]">
-                          Display number
-                          <input
-                            className="field text-xs font-mono"
-                            placeholder="+91 98765 43210"
-                            value={whatsappDisplayPhone}
-                            onChange={(e) => setWhatsappDisplayPhone(e.target.value)}
-                          />
-                        </label>
-                        <label className="label text-[11px]">
-                          Meta phone number ID
-                          <input
-                            className="field text-xs font-mono"
-                            placeholder="From WhatsApp provider"
-                            value={whatsappPhoneNumberId}
-                            onChange={(e) => setWhatsappPhoneNumberId(e.target.value)}
-                          />
-                        </label>
-                      </div>
-                    </div>
-                  ) : (
-                    <div className="rounded-xl border border-border/80 bg-muted/15 p-3 text-[11px] text-muted-foreground">
-                      <p className="font-semibold text-foreground">Shared platform channel (Starter)</p>
-                      <p className="mt-1">
-                        Patients scan the booking QR or send{" "}
-                        <code className="font-mono font-semibold text-foreground">BOOK {clinic?.slug || "clinic"}</code>{" "}
-                        to the central desk line. Dedicated number unlocks on Pro.
-                      </p>
-                    </div>
-                  )}
+                  <OwnWhatsAppSetup
+                    allowed={Boolean(clinic?.allowOwnWhatsAppNumber)}
+                    connected={clinic?.whatsappChannelType === "dedicated"}
+                    slug={clinic?.slug || "clinic"}
+                    displayPhone={whatsappDisplayPhone}
+                    phoneNumberId={whatsappPhoneNumberId}
+                    onDisplayPhone={setWhatsappDisplayPhone}
+                    onPhoneNumberId={setWhatsappPhoneNumberId}
+                    onShowPlans={() => setActiveTab("plan")}
+                  />
 
                   <div className="rounded-xl border border-border/80 bg-muted/15 p-3.5">
                     <div className="flex items-center gap-2">

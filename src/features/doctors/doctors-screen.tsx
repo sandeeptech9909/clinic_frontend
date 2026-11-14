@@ -317,7 +317,6 @@ export function DoctorsScreen() {
 
       <PageHeader
         title="Doctors"
-        detail={`${activeCount} active · ${totalSlots} daily slots`}
         action={
           isLimitReached ? (
             <Button size="sm" disabled title="Roster limit reached for this plan">
@@ -371,10 +370,10 @@ export function DoctorsScreen() {
               </div>
               <p className="text-xs text-muted-foreground mt-0.5">
                 {clinicPlan === "starter"
-                  ? "Starter includes 1 doctor seat. Patients route via the shared platform WhatsApp QR. Upgrade for dedicated lines and more seats."
+                  ? "Starter includes 1 doctor seat. Patients book on the ClinicTurn WhatsApp line with the booking QR. Pro adds up to 5 doctors and reception."
                   : clinicPlan === "pro"
-                    ? "Pro includes up to 5 doctors, dedicated WhatsApp lines, message log, TV, and staff inbox."
-                    : "Enterprise includes up to 50 doctors, card desk modes, and priority support tickets."}
+                    ? "Pro includes up to 5 doctors, doctors' own WhatsApp numbers, message log, TV, and staff inbox. Enterprise adds the clinic's own WhatsApp number and up to 50 doctors."
+                    : "Enterprise includes up to 50 doctors, the clinic's own WhatsApp number, doctors' morning briefs, reports, and priority support."}
               </p>
             </div>
           </div>
@@ -1374,7 +1373,7 @@ function ScheduleForm({
       </select>
 
       <input
-        className="field h-9 w-24 text-xs py-0"
+        className="field h-9 w-32 text-xs py-0"
         type="time"
         value={start}
         onChange={(event) => setStart(event.target.value)}
@@ -1382,7 +1381,7 @@ function ScheduleForm({
       />
       <span className="text-xs text-muted-foreground font-medium">to</span>
       <input
-        className="field h-9 w-24 text-xs py-0"
+        className="field h-9 w-32 text-xs py-0"
         type="time"
         value={end}
         onChange={(event) => setEnd(event.target.value)}

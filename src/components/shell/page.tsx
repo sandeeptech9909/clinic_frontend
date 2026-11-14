@@ -57,17 +57,17 @@ export function PageHeader({
       </div>
     );
   }
+  // The app header already names the page, so the page itself opens with its tools, not a second
+  // title. The title stays for screen readers; a short fact (counts, the doctor) shows as a pill.
   return (
-    <div className="flex flex-col gap-3 pb-1 pt-1 sm:flex-row sm:items-end sm:justify-between">
-      <div className="min-w-0">
-        {badge ? <div className="mb-1.5">{badge}</div> : null}
-        <h1 className="text-balance font-sans text-[22px] font-bold leading-[1.2] tracking-[-0.03em] text-foreground sm:text-[26px]">
-          {title}
-        </h1>
+    <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
+      <h1 className="sr-only">{title}</h1>
+      <div className="flex min-w-0 flex-wrap items-center gap-2">
+        {badge}
         {detail ? (
-          <p className="mt-1 max-w-[70ch] text-[13px] leading-relaxed text-muted-foreground sm:text-sm">
+          <span className="inline-flex max-w-full items-center truncate rounded-full border border-border/80 bg-card px-3 py-1 text-xs font-medium text-muted-foreground shadow-2xs">
             {detail}
-          </p>
+          </span>
         ) : null}
       </div>
       {action ? (

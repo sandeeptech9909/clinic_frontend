@@ -42,7 +42,7 @@ export function PaymentModal({
   plan,
   allowDeskUpi = false,
   allowDeskCard = false,
-  clinicId = "",
+  clinicId: _clinicId = "",
   clinicName = "Clinic",
   deskUpiVpa = null,
 }: PaymentModalProps) {

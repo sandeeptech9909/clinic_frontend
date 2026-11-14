@@ -36,7 +36,9 @@ export function Column({
     <section
       data-lane={lane}
       className={cn(
-        "flex min-h-60 max-h-[60dvh] flex-col gap-2 rounded-2xl border bg-card p-2.5 select-none lg:h-full lg:min-h-0 lg:max-h-none lg:flex-1",
+        "flex max-h-[60dvh] flex-col gap-2 rounded-2xl border bg-card p-2.5 select-none lg:h-full lg:min-h-0 lg:max-h-none lg:flex-1",
+        // On a phone the lanes stack, so an empty one stays short instead of pushing the others off screen.
+        cards.length === 0 ? "min-h-0" : "min-h-60",
         topBorder,
         isServingLane
           ? "border-primary/40 bg-linear-to-b from-primary/5 via-card to-card"
@@ -70,7 +72,7 @@ export function Column({
 
       {/* Empty Lane State or Cards List */}
       {cards.length === 0 ? (
-        <div className="flex flex-1 min-h-0 flex-col items-center justify-center p-6 text-center rounded-xl border border-dashed border-border/60 bg-muted/20">
+        <div className="flex flex-1 min-h-0 flex-col items-center justify-center p-4 text-center rounded-xl border border-dashed border-border/60 bg-muted/20 lg:p-6">
           <p className="text-xs font-medium text-muted-foreground">
             {drag && hot ? "Drop patient card here" : "No patients in this lane"}
           </p>

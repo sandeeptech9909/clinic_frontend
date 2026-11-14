@@ -36,7 +36,14 @@ export const PLAN_CATALOG: Array<{
     title: "Enterprise",
     who: "Polyclinics & hospitals",
     icon: Crown,
-    features: ["Up to 50 doctors", "Everything in Pro", "Priority support", "Its own WhatsApp number"],
+    features: [
+      "Up to 50 doctors · everything in Pro",
+      "The clinic's own WhatsApp number",
+      "Doctors' morning brief on WhatsApp",
+      "Long-wait alerts for the desk",
+      "Weekly report & CSV export",
+      "Priority support",
+    ],
   },
 ];
 

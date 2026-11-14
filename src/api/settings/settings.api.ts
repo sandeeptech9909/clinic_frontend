@@ -74,6 +74,10 @@ export const AUTOMATION_KEYS = [
   "refillReminders",
   "chronicRecalls",
   "dailySummary",
+  // Enterprise automations.
+  "weeklyReport",
+  "doctorBrief",
+  "longWaitAlert",
 ] as const;
 
 export type ClinicAutomation = Record<(typeof AUTOMATION_KEYS)[number], boolean>;
@@ -228,4 +232,19 @@ export function submitClinicMissingWhatsAppTemplates(input?: { names?: string[];
     { method: "POST", url: "/clinic/whatsapp/templates/submit-missing", data: input ?? {} },
     submitMissingTemplatesSchema,
   );
+}
+
+const whatsAppCheckSchema = z.object({
+  ok: z.boolean(),
+  message: z.string(),
+  displayPhone: z.string().nullable(),
+  verifiedName: z.string().nullable(),
+  nameStatus: z.string().nullable(),
+  qualityRating: z.string().nullable(),
+});
+export type WhatsAppCheck = z.infer<typeof whatsAppCheckSchema>;
+
+/** Asks Meta (through the API) whether ClinicTurn can send from this Phone Number ID. */
+export function checkWhatsAppConnection(phoneNumberId: string) {
+  return apiRequest({ method: "POST", url: "/settings/whatsapp/check", data: { phoneNumberId } }, whatsAppCheckSchema);
 }

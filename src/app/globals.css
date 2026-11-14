@@ -485,3 +485,14 @@ nextjs-portal { display: none !important; }
     animation: none;
   }
 }
+
+/* WhatsApp-style chat background in the brand's teal: a soft tint with a faint dot grid. */
+.chat-wallpaper {
+  background-color: oklch(0.955 0.015 180);
+  background-image: radial-gradient(oklch(0.51 0.09 186 / 0.07) 1px, transparent 1px);
+  background-size: 18px 18px;
+}
+.dark .chat-wallpaper {
+  background-color: oklch(0.17 0.014 200);
+  background-image: radial-gradient(oklch(0.76 0.12 180 / 0.06) 1px, transparent 1px);
+}

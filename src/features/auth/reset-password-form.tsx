@@ -29,6 +29,7 @@ export function ResetPasswordForm() {
         return;
       }
       setToken(result.token);
+      queryClient.clear();
       const session = await queryClient.fetchQuery(sessionQuery);
       router.replace(deskEntryPath(session));
     },

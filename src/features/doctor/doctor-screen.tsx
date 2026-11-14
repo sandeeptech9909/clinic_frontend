@@ -138,7 +138,7 @@ export function DoctorScreen() {
     <Page>
       <PageHeader
         title={locked || activeDoctors.length <= 1 ? doctorName : "Doctor desk"}
-        detail={currentDoctor?.specialty ?? "Consultation"}
+        detail={`${doctorName}${currentDoctor?.specialty ? ` · ${currentDoctor.specialty}` : ""}`}
         action={
           <div className="flex flex-wrap items-center justify-end gap-2">
             {canEditProfile && currentDoctor ? (

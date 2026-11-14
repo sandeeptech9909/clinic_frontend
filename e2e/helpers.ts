@@ -6,6 +6,7 @@ export const API_URL = "http://localhost:3110";
 export const DEMO = {
   owner: { email: "owner@cityclinic.test", password: "owner12345" },
   desk: { email: "desk@cityclinic.test", password: "desk12345" },
+  doctor: { email: "doctor@cityclinic.test", password: "doctor12345" },
 } as const;
 
 /** A name and a 10-digit Indian mobile that no earlier run used. */
@@ -63,8 +64,13 @@ export async function issueWalkIn(page: Page, patient: ReturnType<typeof freshPa
   await form.getByPlaceholder("e.g. Sharma").fill(patient.last);
   await form.getByPlaceholder("e.g. 28").fill(age);
   await form.getByPlaceholder("9876543210").fill(patient.phone);
-  await form.getByRole("button", { name: /Issue Token #/ }).click();
+  // Step 1 is the patient. With a consult fee there is a payment step before the token; without
+  // one, Continue issues the token straight away.
+  await form.getByRole("button", { name: /^Continue( to payment)?$/ }).click();
   const slip = page.getByRole("dialog", { name: "OPD Token Receipt Slip" });
+  const issue = page.getByRole("button", { name: /Issue Token #/ });
+  await expect(slip.or(issue)).toBeVisible();
+  if (await issue.isVisible()) await issue.click();
   await expect(slip).toBeVisible();
   await slip.getByRole("button", { name: "Close", exact: true }).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
