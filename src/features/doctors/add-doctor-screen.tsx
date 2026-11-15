@@ -17,7 +17,10 @@ import {
   AlertCircle,
   Calendar,
   Camera,
+  Check,
   Clock,
+  Copy,
+  KeyRound,
   Loader2,
   MessageCircle,
   Stethoscope,
@@ -109,7 +112,14 @@ export function AddDoctorScreen() {
   const [photoUrl, setPhotoUrl] = useState("");
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
   const [error, setError] = useState("");
-  const [selectedDays, setSelectedDays] = useState<number[]>([1, 2, 3, 4, 5, 6]);
+  const [createdLogin, setCreatedLogin] = useState<{
+    email: string;
+    password: string;
+    passwordSent: boolean;
+    scheduleWarning?: string;
+  } | null>(null);
+  const [copiedField, setCopiedField] = useState<"email" | "password" | null>(null);
+  const [selectedDays, setSelectedDays] = useState<number[]>([0, 1, 2, 3, 4, 5, 6]);
   const [startTime, setStartTime] = useState("09:00");
   const [endTime, setEndTime] = useState("13:00");
   const [maxTokens, setMaxTokens] = useState(30);
@@ -142,6 +152,20 @@ export function AddDoctorScreen() {
       if (isLimitReached) {
         throw new Error(`This ${clinicPlan} plan allows ${maxDoctors} doctor seat${maxDoctors === 1 ? "" : "s"}.`);
       }
+      const toFee = (raw: string) => {
+        const n = Number(raw);
+        return raw.trim() && Number.isFinite(n) && n >= 0 ? n : null;
+      };
+      const toYears = (raw: string) => {
+        const n = Number(raw);
+        return raw.trim() && Number.isFinite(n) && n >= 0 ? n : null;
+      };
+      const hhmm = (value: string) => {
+        const match = value.trim().match(/^([01]?\d|2[0-3]):([0-5]\d)/);
+        if (!match) return null;
+        return `${match[1]!.padStart(2, "0")}:${match[2]}`;
+      };
+
       const created = await createDoctor({
         name: name.trim(),
         email: email.trim().toLowerCase(),
@@ -149,10 +173,10 @@ export function AddDoctorScreen() {
         avgConsultMinutes: avgMinutes,
         whatsappPhone: allowDedicatedWhatsApp ? whatsappPhone.trim() || null : null,
         qualification: (customQualification.trim() || qualification).trim() || null,
-        experienceYears: experienceYears ? Number(experienceYears) : null,
+        experienceYears: toYears(experienceYears),
         registrationNumber: registrationNumber.trim() || null,
-        consultationFee: consultationFee ? Number(consultationFee) : null,
-        followUpFee: followUpFee ? Number(followUpFee) : null,
+        consultationFee: toFee(consultationFee),
+        followUpFee: toFee(followUpFee),
         roomNumber: roomNumber.trim() || null,
         bio: bio.trim() || null,
         photoUrl: photoUrl.startsWith("data:") ? null : photoUrl.trim() || null,
@@ -166,33 +190,58 @@ export function AddDoctorScreen() {
         }
       }
 
+      let scheduleWarning = "";
       if (created?.id && selectedDays.length > 0) {
-        await saveSchedule(
-          created.id,
-          selectedDays.map((weekday) => ({
-            weekday,
-            startTime,
-            endTime,
-            maxTokens: Number(maxTokens) || 30,
-          })),
-        );
+        const start = hhmm(startTime);
+        const end = hhmm(endTime);
+        if (!start || !end) {
+          scheduleWarning = "Doctor saved, but weekly hours need a valid start/end time. Set them from Edit doctor.";
+        } else {
+          try {
+            await saveSchedule(
+              created.id,
+              selectedDays.map((weekday) => ({
+                weekday,
+                startTime: start,
+                endTime: end,
+                maxTokens: Number(maxTokens) || 30,
+              })),
+            );
+          } catch (reason) {
+            scheduleWarning =
+              reason instanceof ApiError
+                ? `Doctor saved, but weekly hours failed: ${reason.message}`
+                : "Doctor saved, but weekly hours could not be saved. Set them from Edit doctor.";
+          }
+        }
       }
 
-      return created;
+      return { created, scheduleWarning };
     },
-    onSuccess: async (created) => {
+    onSuccess: async (result) => {
       await invalidateDoctorRosterQueries(queryClient);
-      if (created?.temporaryPassword) {
-        setError(`The email did not send. Doctor login ${created.loginEmail} · password ${created.temporaryPassword}`);
-        return;
-      }
-      router.push("/app/doctors");
+      const created = result.created;
+      setError("");
+      setCreatedLogin({
+        email: created.loginEmail,
+        password: created.temporaryPassword,
+        passwordSent: created.passwordSent,
+        scheduleWarning: result.scheduleWarning || undefined,
+      });
     },
     onError: (reason) =>
       setError(reason instanceof ApiError ? reason.message : reason instanceof Error ? reason.message : "Could not add the doctor."),
   });
 
-  const saveDisabled = create.isPending || isLimitReached || !name.trim() || !email.includes("@");
+  const saveDisabled = create.isPending || isLimitReached || !name.trim() || !email.includes("@") || Boolean(createdLogin);
+
+  async function copyLogin(field: "email" | "password") {
+    if (!createdLogin) return;
+    const value = field === "email" ? createdLogin.email : createdLogin.password;
+    await navigator.clipboard.writeText(value);
+    setCopiedField(field);
+    setTimeout(() => setCopiedField(null), 2000);
+  }
 
   return (
     <Page className="gap-4">
@@ -200,25 +249,85 @@ export function AddDoctorScreen() {
         title="Add doctor"
         detail={`${roster.length} of ${maxDoctors} seats used · ${clinicPlan} plan`}
         action={
-          <>
-            <Link href="/app/doctors" className="inline-flex">
-              <Button type="button" variant="outline" className="h-10 px-4">
-                Cancel
-              </Button>
-            </Link>
-            <Button type="button" className="h-10 px-4" disabled={saveDisabled} onClick={() => create.mutate()}>
-              {create.isPending ? (
-                <>
-                  <Loader2 className="size-3.5 animate-spin" />
-                  Saving…
-                </>
-              ) : (
-                "Save doctor"
-              )}
+          createdLogin ? (
+            <Button type="button" className="h-10 px-4" onClick={() => router.push("/app/doctors")}>
+              Done — open roster
             </Button>
-          </>
+          ) : (
+            <>
+              <Link href="/app/doctors" className="inline-flex">
+                <Button type="button" variant="outline" className="h-10 px-4">
+                  Cancel
+                </Button>
+              </Link>
+              <Button type="button" className="h-10 px-4" disabled={saveDisabled} onClick={() => create.mutate()}>
+                {create.isPending ? (
+                  <>
+                    <Loader2 className="size-3.5 animate-spin" />
+                    Saving…
+                  </>
+                ) : (
+                  "Save doctor"
+                )}
+              </Button>
+            </>
+          )
         }
       />
+
+      {createdLogin ? (
+        <div className="rounded-2xl border border-success/30 bg-success/10 p-4 sm:p-5">
+          <div className="flex items-start gap-3">
+            <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-success/15 text-success">
+              <KeyRound className="size-5" />
+            </span>
+            <div className="min-w-0 flex-1">
+              <h2 className="text-base font-bold text-foreground">Doctor login created</h2>
+              <p className="mt-1 text-sm text-muted-foreground">
+                {createdLogin.passwordSent
+                  ? "Password email was sent. Also copy these details and share with the doctor once."
+                  : "Email could not be sent from this server. Copy and share this login with the doctor now."}
+              </p>
+              <div className="mt-4 grid gap-2 sm:grid-cols-2">
+                <div className="rounded-xl border border-border/70 bg-card px-3 py-2.5">
+                  <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Email</p>
+                  <div className="mt-1 flex items-center gap-2">
+                    <p className="min-w-0 flex-1 truncate font-mono text-sm font-semibold text-foreground">{createdLogin.email}</p>
+                    <button type="button" className="shrink-0 rounded-lg border border-border px-2 py-1 text-xs font-semibold hover:bg-muted" onClick={() => copyLogin("email")}>
+                      {copiedField === "email" ? <Check className="size-3.5 text-success" /> : <Copy className="size-3.5" />}
+                    </button>
+                  </div>
+                </div>
+                <div className="rounded-xl border border-border/70 bg-card px-3 py-2.5">
+                  <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Temporary password</p>
+                  <div className="mt-1 flex items-center gap-2">
+                    <p className="min-w-0 flex-1 truncate font-mono text-sm font-semibold text-foreground">{createdLogin.password}</p>
+                    <button type="button" className="shrink-0 rounded-lg border border-border px-2 py-1 text-xs font-semibold hover:bg-muted" onClick={() => copyLogin("password")}>
+                      {copiedField === "password" ? <Check className="size-3.5 text-success" /> : <Copy className="size-3.5" />}
+                    </button>
+                  </div>
+                </div>
+              </div>
+              {createdLogin.scheduleWarning ? (
+                <p className="mt-3 text-xs font-medium text-warning">{createdLogin.scheduleWarning}</p>
+              ) : null}
+              <div className="mt-4 flex flex-wrap gap-2">
+                <Button type="button" className="h-9 px-3 text-xs font-semibold" onClick={() => router.push("/app/doctors")}>
+                  Open doctors roster
+                </Button>
+                <a
+                  href="/login"
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex h-9 items-center rounded-xl border border-border bg-background px-3 text-xs font-semibold hover:bg-muted"
+                >
+                  Open login page
+                </a>
+              </div>
+            </div>
+          </div>
+        </div>
+      ) : null}
 
       {isLimitReached ? (
         <div className="flex flex-col gap-2 rounded-xl border border-warning/30 bg-warning/10 px-3.5 py-3 text-sm text-warning sm:flex-row sm:items-center sm:justify-between">
@@ -238,6 +347,7 @@ export function AddDoctorScreen() {
         </div>
       ) : null}
 
+      {!createdLogin ? (
       <form
         onSubmit={(event) => {
           event.preventDefault();
@@ -406,7 +516,7 @@ export function AddDoctorScreen() {
           </Panel>
 
           <Panel>
-            <SectionTitle icon={<Calendar className="size-4 text-primary" />} title="Weekly hours" detail="Days and token cap" />
+            <SectionTitle icon={<Calendar className="size-4 text-primary" />} title="Weekly hours" detail="Includes Sunday — tap a day to turn it off" />
             <div className="mt-4 flex flex-wrap gap-2">
               {weekdays.map(({ day, label }) => {
                 const selected = selectedDays.includes(day);
@@ -525,6 +635,7 @@ export function AddDoctorScreen() {
           ) : null}
         </div>
       </form>
+      ) : null}
     </Page>
   );
 }

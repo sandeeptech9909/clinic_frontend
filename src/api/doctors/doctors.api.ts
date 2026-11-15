@@ -103,7 +103,7 @@ export function createDoctor(input: {
       id: z.string(),
       loginEmail: z.string(),
       passwordSent: z.boolean(),
-      temporaryPassword: z.string().optional(),
+      temporaryPassword: z.string().min(1),
     }),
   );
 }

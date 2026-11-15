@@ -81,7 +81,8 @@ function feeStateFromDoctor(
   if (amount <= 0) {
     return { hasFee: true, fee: "0", paymentStatus: "free", kind };
   }
-  return { hasFee: true, fee: String(amount), paymentStatus: "paid", kind };
+  // Start as pending — desk chooses Paid only after (or while) collecting. Token is not created until Issue Token.
+  return { hasFee: true, fee: String(amount), paymentStatus: "pending", kind };
 }
 
 function doctorHasFeeSchedule(doctor: Doctor | undefined): boolean {
@@ -425,23 +426,28 @@ export function WalkInModal({
   const feeAmount = Number(consultationFee);
   /** UPI ID lives in Settings — modal only reads it for the QR. */
   const upiVpa = clinic?.deskUpiVpa?.trim() || "";
-  const digitalCollect =
+  const collectingNow =
     hasConsultFee &&
     paymentStatus === "paid" &&
     Number.isFinite(feeAmount) &&
-    feeAmount > 0 &&
-    (paymentMode === "upi" || paymentMode === "card");
+    feeAmount > 0;
+  const digitalCollect =
+    collectingNow && (paymentMode === "upi" || paymentMode === "card");
   const upiPayUrl =
-    paymentMode === "upi"
+    paymentMode === "upi" && collectingNow
       ? buildUpiPayUrl({
           vpa: upiVpa,
           payeeName: clinic?.name || "Clinic",
           amount: feeAmount,
-          note: `OPD Token ${nextTokenNo}`,
+          // Do not put a token number here — appointment is created only after Issue Token.
+          note: `${clinic?.name || "Clinic"} OPD`,
         })
       : null;
+  // Paid (any mode) needs an explicit "Payment received" tap before the visit is created.
   const canIssue =
-    Boolean(selectedDoctorId) && activeDoctors.length > 0 && (!digitalCollect || paymentConfirmed);
+    Boolean(selectedDoctorId) &&
+    activeDoctors.length > 0 &&
+    (!collectingNow || paymentConfirmed);
 
   function validatePatientStep(): boolean {
     if (!firstName.trim()) {
@@ -567,13 +573,17 @@ export function WalkInModal({
       footer={
         <div className="flex flex-col-reverse gap-2 sm:flex-row sm:items-center sm:justify-between">
           <p className="text-center text-[11px] text-muted-foreground sm:text-left">
-            {step === 2 && digitalCollect && paymentConfirmed
-              ? "Paid confirmed — tap Issue Token to finish"
-              : step === 2 && digitalCollect && !paymentConfirmed
+            {step === 2 && collectingNow && paymentConfirmed
+              ? "Payment received — tap Issue Token to create the visit"
+              : step === 2 && collectingNow && !paymentConfirmed
                 ? paymentMode === "upi"
-                  ? "Patient pays on QR → you tap Payment received → then Issue Token"
-                  : "Card swipe on POS → you tap Payment received → then Issue Token"
-                : `Token #${nextTokenNo} · Est. wait ~${estWait} mins`}
+                  ? "Patient pays on QR → Payment received → then Issue Token (creates visit)"
+                  : paymentMode === "card"
+                    ? "Card on POS → Payment received → then Issue Token (creates visit)"
+                    : "Collect cash → Payment received → then Issue Token (creates visit)"
+                : step === 2 && paymentStatus === "pending" && hasConsultFee
+                  ? `Pay later · next token will be #${nextTokenNo} · ~${estWait} mins`
+                  : `Next token #${nextTokenNo} · Est. wait ~${estWait} mins`}
           </p>
           <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
             {step === 2 ? (
@@ -632,11 +642,13 @@ export function WalkInModal({
             return;
           }
           if (!validatePatientStep()) return;
-          if (digitalCollect && !paymentConfirmed) {
+          if (collectingNow && !paymentConfirmed) {
             setError(
               paymentMode === "upi"
-                ? "Ask the patient to pay on the UPI QR, then tap Payment received."
-                : "Complete the card swipe on your POS, then tap Payment received.",
+                ? "Ask the patient to pay on the UPI QR, then tap Payment received — token is created after that."
+                : paymentMode === "card"
+                  ? "Complete the card swipe on your POS, then tap Payment received — token is created after that."
+                  : "Collect cash, then tap Payment received — token is created after that.",
             );
             return;
           }
@@ -996,7 +1008,7 @@ export function WalkInModal({
                 {currentDoctor?.name || "Doctor"}
                 {returningVisit ? " · returning visit" : " · first visit"}
                 {" · "}
-                Token #{nextTokenNo}
+                Next token #{nextTokenNo} after Issue Token
               </p>
             </div>
             <p className="font-mono text-sm font-bold text-primary">
@@ -1112,7 +1124,8 @@ export function WalkInModal({
                         setConsultationFee(item.amt);
                         setPaymentConfirmed(false);
                         if (item.amt === "0") setPaymentStatus("free");
-                        else setPaymentStatus("paid");
+                        // Keep pending until desk explicitly chooses Paid / collects.
+                        else if (paymentStatus === "free") setPaymentStatus("pending");
                       }}
                       className={cn(
                         "h-8 rounded-lg border px-2.5 text-[11px] font-semibold transition-colors",
@@ -1255,7 +1268,7 @@ export function WalkInModal({
                         <div>
                           <p className="font-bold">Payment marked received</p>
                           <p className="mt-0.5 font-medium text-success/90">
-                            Done for collection — now tap <span className="underline">Issue Token #{nextTokenNo}</span> below.
+                            Now tap Issue Token — that creates the visit (not before).
                           </p>
                         </div>
                       </div>
@@ -1314,7 +1327,7 @@ export function WalkInModal({
                   <div>
                     <p className="font-bold">Card payment marked received</p>
                     <p className="mt-0.5 font-medium text-success/90">
-                      Done for collection — now tap Issue Token #{nextTokenNo} below.
+                      Now tap Issue Token — that creates the visit (not before).
                     </p>
                   </div>
                 </div>
@@ -1331,6 +1344,45 @@ export function WalkInModal({
                 </Button>
               )}
             </div>
+          ) : null}
+
+          {hasConsultFee && paymentStatus === "paid" && paymentMode === "cash" ? (
+            <div className="mt-3 rounded-xl border border-success/30 bg-success/5 p-3.5">
+              <p className="text-xs font-semibold text-foreground">Cash collection</p>
+              <p className="mt-0.5 text-[11px] text-muted-foreground">
+                Collect {currencySymbol}
+                {Number.isFinite(feeAmount) ? feeAmount : 0} in cash, then confirm. Visit is created only on Issue Token.
+              </p>
+              {paymentConfirmed ? (
+                <div className="mt-3 flex items-start gap-2 rounded-xl border border-success/30 bg-success/10 px-3 py-2.5 text-xs text-success">
+                  <CheckCircle2 className="mt-0.5 size-4 shrink-0" />
+                  <div>
+                    <p className="font-bold">Cash marked received</p>
+                    <p className="mt-0.5 font-medium text-success/90">
+                      Now tap Issue Token — that creates the visit (not before).
+                    </p>
+                  </div>
+                </div>
+              ) : (
+                <Button
+                  type="button"
+                  onClick={() => {
+                    setPaymentConfirmed(true);
+                    setError("");
+                  }}
+                  className="mt-3 h-10 w-full text-xs font-semibold sm:w-auto"
+                >
+                  Cash received — mark Payment received
+                </Button>
+              )}
+            </div>
+          ) : null}
+
+          {hasConsultFee && paymentStatus === "pending" ? (
+            <p className="mt-3 rounded-xl border border-dashed border-border/80 bg-card px-3 py-2.5 text-[11px] text-muted-foreground">
+              Pay later selected — Issue Token creates the visit as <span className="font-semibold text-foreground">pending</span>.
+              Switch Payment to <span className="font-semibold text-foreground">Paid</span> only when you are collecting now (QR / cash / card).
+            </p>
           ) : null}
 
         </section>

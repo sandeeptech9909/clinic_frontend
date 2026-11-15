@@ -201,9 +201,9 @@ export function DoctorsScreen() {
       setError("");
       setOpenAdd(false);
       setLoginNote(
-        created?.temporaryPassword
-          ? `Email did not send. ${created.loginEmail} can sign in with password ${created.temporaryPassword}`
-          : `Doctor login password emailed to ${created?.loginEmail}.`,
+        created?.passwordSent
+          ? `Doctor login created. Password emailed to ${created.loginEmail}. Also save: ${created.temporaryPassword}`
+          : `Doctor login created. Share now — ${created.loginEmail} / ${created.temporaryPassword}`,
       );
       await refresh();
     },
@@ -1333,16 +1333,23 @@ function ScheduleForm({
 
   const mutation = useMutation({
     mutationFn: () => {
+      const norm = (value: string) => {
+        const match = value.trim().match(/^([01]?\d|2[0-3]):([0-5]\d)/);
+        if (!match) throw new Error("Use a valid start and end time.");
+        return `${match[1]!.padStart(2, "0")}:${match[2]}`;
+      };
+      const startTime = norm(start);
+      const endTime = norm(end);
       // Keep other blocks on the same weekday (e.g. AM + PM). Only replace an exact time match.
       const rows = schedules
-        .filter((row) => !(row.weekday === weekday && row.startTime === start && row.endTime === end))
+        .filter((row) => !(row.weekday === weekday && row.startTime === startTime && row.endTime === endTime))
         .map((row) => ({
           weekday: row.weekday,
-          startTime: row.startTime,
-          endTime: row.endTime,
+          startTime: row.startTime.slice(0, 5),
+          endTime: row.endTime.slice(0, 5),
           maxTokens: row.maxTokens,
         }));
-      rows.push({ weekday, startTime: start, endTime: end, maxTokens: tokens });
+      rows.push({ weekday, startTime, endTime, maxTokens: tokens || 40 });
       return saveSchedule(doctorId, rows);
     },
     onSuccess: onSaved,
