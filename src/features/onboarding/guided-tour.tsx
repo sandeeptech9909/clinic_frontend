@@ -3,7 +3,8 @@
 import { sessionQuery } from "@/api/auth/auth.api";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowLeft, ArrowRight, X } from "lucide-react";
-import { useCallback, useEffect, useLayoutEffect, useState } from "react";
+import { usePathname, useRouter } from "next/navigation";
+import { useCallback, useEffect, useState } from "react";
 
 type Step = { href: string | null; title: string; body: string };
 
@@ -82,15 +83,39 @@ export function GuidedTour() {
   }, [staffId, begin]);
 
   const step = steps[index];
-  useLayoutEffect(() => {
+  const router = useRouter();
+  const pathname = usePathname();
+
+  // Open the page the step is about, so the person sees it behind the card.
+  useEffect(() => {
+    if (open && step?.href && pathname !== step.href) router.push(step.href);
+  }, [open, step, pathname, router]);
+
+  // Keep the highlight on the sidebar item: it may scroll into view, and the window may resize.
+  useEffect(() => {
     if (!open || !step?.href) {
       setRect(null);
       return;
     }
-    const element = navLink(step.href);
-    const box = element?.getBoundingClientRect();
-    // A closed phone menu has no visible link: show the card in the middle instead.
-    setRect(box && box.width > 0 && box.height > 0 ? box : null);
+    const href = step.href;
+    let frame = 0;
+    const measure = () => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => {
+        const box = navLink(href)?.getBoundingClientRect();
+        // A closed phone menu has no visible link: the card sits in the middle instead.
+        setRect(box && box.width > 0 && box.height > 0 ? box : null);
+      });
+    };
+    navLink(href)?.scrollIntoView({ block: "nearest" });
+    measure();
+    window.addEventListener("resize", measure);
+    window.addEventListener("scroll", measure, true);
+    return () => {
+      cancelAnimationFrame(frame);
+      window.removeEventListener("resize", measure);
+      window.removeEventListener("scroll", measure, true);
+    };
   }, [open, step]);
 
   const finish = useCallback(() => {
@@ -103,7 +128,9 @@ export function GuidedTour() {
       }
     }
     window.dispatchEvent(new Event("clinicturn:tour-done"));
-  }, [staffId]);
+    // Back to the dashboard, where the setup checklist is.
+    router.push("/app");
+  }, [staffId, router]);
 
   useEffect(() => {
     if (!open) return;
@@ -118,8 +145,12 @@ export function GuidedTour() {
 
   if (!open || !step) return null;
   const last = index === steps.length - 1;
+  // Beside the item when there is room, otherwise under it; always inside the window.
+  const cardWidth = Math.min(340, window.innerWidth - 24);
   const cardStyle = rect
-    ? { top: Math.min(Math.max(rect.top - 8, 12), window.innerHeight - 230), left: rect.right + 16 }
+    ? rect.right + 16 + cardWidth <= window.innerWidth - 12
+      ? { top: Math.min(Math.max(rect.top - 8, 12), window.innerHeight - 240), left: rect.right + 16 }
+      : { top: Math.min(rect.bottom + 12, window.innerHeight - 240), left: Math.min(Math.max(rect.left, 12), window.innerWidth - cardWidth - 12) }
     : { top: "50%", left: "50%", transform: "translate(-50%, -50%)" };
 
   return (
@@ -130,9 +161,9 @@ export function GuidedTour() {
           style={{ top: rect.top - 4, left: rect.left - 4, width: rect.width + 8, height: rect.height + 8, boxShadow: "0 0 0 9999px rgb(15 23 42 / 0.55)" }}
         />
       ) : (
-        <div className="fixed inset-0 bg-slate-900/55" />
+        <div className="fixed inset-0 bg-slate-900/55 backdrop-blur-[1px]" />
       )}
-      <div className="fixed w-[min(340px,calc(100vw-24px))] rounded-2xl border border-border bg-card p-4 shadow-2xl" style={cardStyle}>
+      <div className="fixed w-[min(340px,calc(100vw-24px))] rounded-2xl border border-border bg-card p-4 shadow-2xl transition-[top,left] duration-200" style={cardStyle}>
         <div className="flex items-start justify-between gap-2">
           <p className="text-[11px] font-semibold uppercase tracking-wide text-primary">
             Step {index + 1} of {steps.length}

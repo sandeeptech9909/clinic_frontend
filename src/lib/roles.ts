@@ -18,6 +18,7 @@ export function isOwnerRole(role: string | undefined | null): boolean {
 export const ROUTE_ROLES = {
   dashboard: ["owner", "receptionist", "doctor"] as const,
   queue: ["owner", "receptionist", "doctor"] as const,
+  walkIn: ["owner", "receptionist", "doctor"] as const,
   doctor: ["owner", "receptionist", "doctor"] as const,
   messages: ["owner", "receptionist"] as const,
   appointments: ["owner", "receptionist", "doctor"] as const,

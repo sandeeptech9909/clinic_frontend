@@ -27,9 +27,15 @@ import {
   Stethoscope,
   Upload,
 } from "lucide-react";
+import {
+  clinicDayHours,
+  clinicHoursWindow,
+  dayShifts,
+  normalizeClinicWeeklyHours,
+} from "@/lib/clinic-hours";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 
 const specialties = [
   "General Physician / Internal Medicine",
@@ -73,7 +79,6 @@ const qualifications = [
   "BPT / MPT (Physiotherapy)",
 ];
 
-const consultTimes = [5, 8, 10, 12, 15, 20, 25, 30, 45];
 const weekdays = [
   { day: 1, label: "Mon" },
   { day: 2, label: "Tue" },
@@ -100,7 +105,6 @@ export function AddDoctorScreen() {
   const [email, setEmail] = useState("");
   const [specialty, setSpecialty] = useState("General Physician / Internal Medicine");
   const [customSpecialty, setCustomSpecialty] = useState("");
-  const [avgMinutes, setAvgMinutes] = useState(8);
   const [whatsappPhone, setWhatsappPhone] = useState("");
   const [qualification, setQualification] = useState("MBBS");
   const [customQualification, setCustomQualification] = useState("");
@@ -120,10 +124,34 @@ export function AddDoctorScreen() {
     scheduleWarning?: string;
   } | null>(null);
   const [copiedField, setCopiedField] = useState<"email" | "password" | null>(null);
-  const [selectedDays, setSelectedDays] = useState<number[]>([0, 1, 2, 3, 4, 5, 6]);
-  const [startTime, setStartTime] = useState("09:00");
-  const [endTime, setEndTime] = useState("13:00");
-  const [maxTokens, setMaxTokens] = useState(30);
+  const [selectedDays, setSelectedDays] = useState<number[]>([]);
+  const [maxTokens, setMaxTokens] = useState(40);
+  const [slotMinutes, setSlotMinutes] = useState(15);
+  const [daysFromClinic, setDaysFromClinic] = useState(false);
+
+  const clinicWeek = useMemo(
+    () =>
+      normalizeClinicWeeklyHours(
+        clinic?.clinicWeeklyHours,
+        clinic?.clinicOpenTime || "09:00",
+        clinic?.clinicCloseTime || "21:00",
+      ),
+    [clinic?.clinicWeeklyHours, clinic?.clinicOpenTime, clinic?.clinicCloseTime],
+  );
+  const { openTime: clinicOpenTime, closeTime: clinicCloseTime } = useMemo(
+    () => clinicHoursWindow(clinicWeek),
+    [clinicWeek],
+  );
+  const openClinicDays = useMemo(
+    () => clinicWeek.filter((day) => !day.closed).map((day) => day.weekday),
+    [clinicWeek],
+  );
+
+  useEffect(() => {
+    if (!clinic || daysFromClinic) return;
+    setSelectedDays(openClinicDays.length > 0 ? openClinicDays : [1, 2, 3, 4, 5, 6]);
+    setDaysFromClinic(true);
+  }, [clinic, daysFromClinic, openClinicDays]);
 
   const roster = doctors.data ?? [];
   const maxDoctors = clinic?.maxDoctors ?? (clinicPlan === "starter" ? 1 : clinicPlan === "pro" ? 5 : 50);
@@ -161,17 +189,22 @@ export function AddDoctorScreen() {
         const n = Number(raw);
         return raw.trim() && Number.isFinite(n) && n >= 0 ? n : null;
       };
-      const hhmm = (value: string) => {
-        const match = value.trim().match(/^([01]?\d|2[0-3]):([0-5]\d)/);
-        if (!match) return null;
-        return `${match[1]!.padStart(2, "0")}:${match[2]}`;
-      };
+      if (selectedDays.length > 0) {
+        for (const weekday of selectedDays) {
+          const day = clinicDayHours(clinicWeek, weekday);
+          if (!day || day.closed) {
+            throw new Error(
+              "One of the selected days is closed at the clinic. Turn that day off, or open it in Settings → Clinic hours.",
+            );
+          }
+        }
+      }
 
       const created = await createDoctor({
         name: name.trim(),
         email: email.trim().toLowerCase(),
         specialty: (customSpecialty.trim() || specialty) || null,
-        avgConsultMinutes: avgMinutes,
+        avgConsultMinutes: Math.max(3, Math.min(60, Number(slotMinutes) || 15)),
         whatsappPhone: allowDedicatedWhatsApp ? whatsappPhone.trim() || null : null,
         qualification: (customQualification.trim() || qualification).trim() || null,
         experienceYears: toYears(experienceYears),
@@ -193,21 +226,28 @@ export function AddDoctorScreen() {
 
       let scheduleWarning = "";
       if (created?.id && selectedDays.length > 0) {
-        const start = hhmm(startTime);
-        const end = hhmm(endTime);
-        if (!start || !end) {
-          scheduleWarning = "Doctor saved, but weekly hours need a valid start/end time. Set them from Edit doctor.";
+        const rows: Array<{ weekday: number; startTime: string; endTime: string; maxTokens: number }> = [];
+        for (const weekday of selectedDays) {
+          const day = clinicDayHours(clinicWeek, weekday);
+          if (!day || day.closed) continue;
+          const windows = day.open24Hours
+            ? [{ openTime: "00:00", closeTime: "23:59" }]
+            : dayShifts(day);
+          for (const [index, window] of windows.entries()) {
+            rows.push({
+              weekday,
+              startTime: window.openTime,
+              endTime: window.closeTime,
+              maxTokens: Math.max(1, (Number(maxTokens) || 40) - (index > 0 ? 10 : 0)),
+            });
+          }
+        }
+        if (rows.length === 0) {
+          scheduleWarning =
+            "Doctor saved, but no open clinic days were selected. Set weekly hours from Edit doctor.";
         } else {
           try {
-            await saveSchedule(
-              created.id,
-              selectedDays.map((weekday) => ({
-                weekday,
-                startTime: start,
-                endTime: end,
-                maxTokens: Number(maxTokens) || 30,
-              })),
-            );
+            await saveSchedule(created.id, rows);
           } catch (reason) {
             scheduleWarning =
               reason instanceof ApiError
@@ -245,7 +285,7 @@ export function AddDoctorScreen() {
   }
 
   return (
-    <Page className="gap-4">
+    <Page>
       <PageHeader
         title="Add doctor"
         detail={`${roster.length} of ${maxDoctors} seats used · ${clinicPlan} plan`}
@@ -456,29 +496,7 @@ export function AddDoctorScreen() {
           </Panel>
 
           <Panel>
-            <SectionTitle icon={<Clock className="size-4 text-primary" />} title="OPD and fees" detail="Room, duration, and charges" />
-            <div className="mt-4">
-              <p className="text-xs font-medium text-muted-foreground">
-                Consult time · <span className="text-foreground">{avgMinutes} min</span>
-              </p>
-              <div className="mt-2 flex flex-wrap gap-1.5">
-                {consultTimes.map((mins) => (
-                  <button
-                    key={mins}
-                    type="button"
-                    onClick={() => setAvgMinutes(mins)}
-                    className={cn(
-                      "rounded-lg border px-2.5 py-1.5 text-xs font-medium",
-                      avgMinutes === mins
-                        ? "border-primary bg-primary text-primary-foreground"
-                        : "border-border bg-muted text-foreground hover:bg-muted/80",
-                    )}
-                  >
-                    {mins} min
-                  </button>
-                ))}
-              </div>
-            </div>
+            <SectionTitle icon={<Clock className="size-4 text-primary" />} title="Room and fees" detail="Chamber and consultation charges" />
             <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
               <label className="label">
                 Room
@@ -508,24 +526,60 @@ export function AddDoctorScreen() {
           </Panel>
 
           <Panel>
-            <SectionTitle icon={<Calendar className="size-4 text-primary" />} title="Weekly hours" detail="Includes Sunday — tap a day to turn it off" />
+            <SectionTitle
+              icon={<Calendar className="size-4 text-primary" />}
+              title="Weekly hours"
+              detail="Matches clinic open windows for each day. Fine-tune later from Edit doctor."
+            />
+            <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border/70 bg-muted/20 px-3 py-2">
+              <p className="text-[11px] text-muted-foreground">
+                Clinic {clinicOpenTime}–{clinicCloseTime}. Change windows in{" "}
+                <Link href="/app/settings#hours" className="font-semibold text-primary underline-offset-2 hover:underline">
+                  Settings → Clinic hours
+                </Link>
+                .
+              </p>
+              <button
+                type="button"
+                className="text-[11px] font-semibold text-primary underline-offset-2 hover:underline"
+                onClick={() => setSelectedDays(openClinicDays)}
+              >
+                Select clinic open days
+              </button>
+            </div>
             <div className="mt-4 flex flex-wrap gap-2">
               {weekdays.map(({ day, label }) => {
                 const selected = selectedDays.includes(day);
+                const clinicDay = clinicDayHours(clinicWeek, day);
+                const clinicClosed = Boolean(clinicDay?.closed);
                 return (
                   <button
                     key={day}
                     type="button"
+                    disabled={clinicClosed}
+                    title={
+                      clinicClosed
+                        ? "Clinic closed this day"
+                        : clinicDay
+                          ? dayShifts(clinicDay)
+                              .map((shift) => `${shift.openTime}–${shift.closeTime}`)
+                              .join(", ")
+                          : undefined
+                    }
                     onClick={() =>
                       setSelectedDays(
-                        selected ? selectedDays.filter((item) => item !== day) : [...selectedDays, day].sort((a, b) => a - b),
+                        selected
+                          ? selectedDays.filter((item) => item !== day)
+                          : [...selectedDays, day].sort((a, b) => a - b),
                       )
                     }
                     className={cn(
                       "grid size-10 place-items-center rounded-lg border text-xs font-semibold",
-                      selected
-                        ? "border-primary bg-primary text-primary-foreground"
-                        : "border-border bg-muted text-muted-foreground hover:text-foreground",
+                      clinicClosed && "cursor-not-allowed border-border/50 bg-muted/40 text-muted-foreground/40",
+                      !clinicClosed && selected && "border-primary bg-primary text-primary-foreground",
+                      !clinicClosed &&
+                        !selected &&
+                        "border-border bg-muted text-muted-foreground hover:text-foreground",
                     )}
                   >
                     {label}
@@ -533,17 +587,20 @@ export function AddDoctorScreen() {
                 );
               })}
             </div>
-            <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
+            <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
               <label className="label">
-                Start
-                <input type="time" className="field" value={startTime} onChange={(event) => setStartTime(event.target.value)} />
+                Appointment slot (minutes)
+                <input
+                  type="number"
+                  min={3}
+                  max={60}
+                  className="field font-mono"
+                  value={slotMinutes}
+                  onChange={(event) => setSlotMinutes(Number(event.target.value))}
+                />
               </label>
               <label className="label">
-                End
-                <input type="time" className="field" value={endTime} onChange={(event) => setEndTime(event.target.value)} />
-              </label>
-              <label className="label">
-                Max tokens / day
+                Max patients / shift
                 <input
                   type="number"
                   min={5}

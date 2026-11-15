@@ -4,13 +4,12 @@ import { sessionQuery } from "@/api/auth/auth.api";
 import { ApiError } from "@/api/client";
 import { invalidateDoctorRosterQueries } from "@/api/desk/invalidate";
 import {
-  addLeave,
   deleteDoctor,
-  deleteLeave,
   doctorsQuery,
   updateDoctor,
   uploadDoctorPhoto,
 } from "@/api/doctors/doctors.api";
+import { kolkataToday } from "@/lib/dates";
 import { Page, Panel } from "@/components/shell/page";
 import { Button } from "@/components/ui/button";
 import { Modal } from "@/components/ui/modal";
@@ -25,6 +24,7 @@ import {
   CheckCircle2,
   Clock,
   Image as ImageIcon,
+  KeyRound,
   Loader2,
   MessageCircle,
   Save,
@@ -32,12 +32,13 @@ import {
   Stethoscope,
   Trash2,
   Upload,
-  X,
 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
+import { PasswordAccountForm } from "@/features/auth/password-account-form";
 import { DoctorNameFields, doctorFirstName } from "./doctor-name-fields";
+import { DoctorLeavesEditor } from "./doctor-leaves-editor";
 import { WeeklyScheduleEditor } from "./weekly-schedule-editor";
 
 const specialties = [
@@ -95,6 +96,8 @@ export function EditDoctorScreen({ doctorId }: { doctorId: string }) {
   const currencySymbol = "₹";
   const allowDedicatedWhatsApp = clinic?.allowDedicatedWhatsApp === true;
   const isOwner = session.data?.role === "owner";
+  const isOwnDoctorProfile =
+    session.data?.role === "doctor" && session.data.doctorId === doctorId;
   const backHref = isOwner ? "/app/doctors" : "/app/doctor";
 
   const doctor = (doctors.data ?? []).find((d) => d.id === doctorId);
@@ -128,9 +131,6 @@ export function EditDoctorScreen({ doctorId }: { doctorId: string }) {
   const [error, setError] = useState("");
   const [leaveNotice, setLeaveNotice] = useState("");
   const [savedToast, setSavedToast] = useState(false);
-
-  // Leave addition
-  const [leaveDate, setLeaveDate] = useState("");
 
   // Populate state once doctor is loaded
   useEffect(() => {
@@ -221,34 +221,6 @@ export function EditDoctorScreen({ doctorId }: { doctorId: string }) {
       await invalidateDoctorRosterQueries(queryClient);
     },
     onError: (reason) => setError(reason instanceof ApiError ? reason.message : "Could not update the doctor profile"),
-  });
-
-  const addLeaveMutation = useMutation({
-    mutationFn: () => addLeave(doctorId, leaveDate),
-    onSuccess: async (result) => {
-      const leaveDay = leaveDate;
-      const sent = result?.sent ?? 0;
-      setLeaveDate("");
-      setError("");
-      setLeaveNotice(
-        sent > 0
-          ? `Leave marked for ${leaveDay}. WhatsApp leave notice sent to ${sent} booked patient${sent === 1 ? "" : "s"}.`
-          : `Leave marked for ${leaveDay}. No bookings that day — desk inbox alert saved.`,
-      );
-      await invalidateDoctorRosterQueries(queryClient);
-    },
-    onError: (err) => {
-      setLeaveNotice("");
-      setError(err instanceof ApiError ? err.message : "Failed to add leave date");
-    },
-  });
-
-  const removeLeaveMutation = useMutation({
-    mutationFn: (dateStr: string) => deleteLeave(doctorId, dateStr),
-    onSuccess: async () => {
-      await invalidateDoctorRosterQueries(queryClient);
-    },
-    onError: (err) => setError(err instanceof ApiError ? err.message : "Failed to remove leave date"),
   });
 
   const removeDoctorMutation = useMutation({
@@ -539,17 +511,20 @@ export function EditDoctorScreen({ doctorId }: { doctorId: string }) {
             <div className="flex items-center gap-2 border-b border-border/60 pb-3">
               <Clock className="size-4 text-primary" />
               <div>
-                <h2 className="font-display text-sm font-bold text-foreground">OPD Consultation & Tariff</h2>
-                <p className="text-[11px] text-muted-foreground">Consultation duration for queue time estimates and billing fees</p>
+                <h2 className="font-display text-sm font-bold text-foreground">Appointment slot & fees</h2>
+                <p className="text-[11px] text-muted-foreground">
+                  Slot length drives booking times and queue wait estimates
+                </p>
               </div>
             </div>
 
-            <div>
-              <div className="flex items-center justify-between mb-1.5">
+            <div className="rounded-2xl border border-border/70 bg-muted/15 p-3.5">
+              <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
                 <label className="text-xs font-semibold text-foreground">
-                  Average Consultation Duration: <span className="font-bold text-primary">{avgMinutes} minutes</span>
+                  Appointment slot duration:{" "}
+                  <span className="font-bold text-primary">{avgMinutes} minutes</span>
                 </label>
-                <span className="text-[11px] text-muted-foreground">Used for live waiting estimates</span>
+                <span className="text-[11px] text-muted-foreground">One visit = one slot</span>
               </div>
               <div className="flex flex-wrap gap-1.5">
                 {consultTimes.map((t) => (
@@ -561,13 +536,16 @@ export function EditDoctorScreen({ doctorId }: { doctorId: string }) {
                       "rounded-lg border px-3 py-1.5 text-xs font-semibold transition-all cursor-pointer",
                       avgMinutes === t
                         ? "border-primary bg-primary text-primary-foreground shadow-2xs"
-                        : "border-border/80 bg-muted/50 text-foreground hover:bg-muted",
+                        : "border-border/80 bg-background text-foreground hover:bg-muted",
                     )}
                   >
-                    {t} mins
+                    {t} min
                   </button>
                 ))}
               </div>
+              <p className="mt-2 text-[11px] text-muted-foreground">
+                Book Appointment only offers start times that fit this length inside the doctor&apos;s weekly hours.
+              </p>
             </div>
 
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-3 pt-2">
@@ -621,82 +599,61 @@ export function EditDoctorScreen({ doctorId }: { doctorId: string }) {
             </div>
           </Panel>
 
-          {/* Section 3: Consultation Shifts & Scheduled Leaves */}
-          <Panel className="p-5 space-y-4">
-            <div className="flex items-center justify-between border-b border-border/60 pb-3">
-              <div className="flex items-center gap-2">
-                <Calendar className="size-4 text-primary" />
-                <div>
-                  <h2 className="font-display text-sm font-bold text-foreground">OPD Shifts & Scheduled Leaves</h2>
-                  <p className="text-[11px] text-muted-foreground">Active recurring shifts and upcoming off days</p>
-                </div>
+          {/* Section 3: Weekly OPD hours */}
+          <Panel className="space-y-4 p-5">
+            <div className="flex items-center gap-2 border-b border-border/60 pb-3">
+              <Clock className="size-4 text-primary" />
+              <div>
+                <h2 className="font-display text-sm font-bold text-foreground">Weekly OPD hours</h2>
+                <p className="text-[11px] text-muted-foreground">
+                  Recurring week: half-day, full day, or Off even if the clinic is open
+                </p>
               </div>
             </div>
+            <WeeklyScheduleEditor
+              key={`${doctor.id}-hours`}
+              doctorId={doctor.id}
+              schedules={doctor.schedules}
+              clinicOpenTime={session.data?.clinic?.clinicOpenTime || "09:00"}
+              clinicCloseTime={session.data?.clinic?.clinicCloseTime || "21:00"}
+              clinicWeeklyHours={session.data?.clinic?.clinicWeeklyHours}
+              onSaved={async () => {
+                await invalidateDoctorRosterQueries(queryClient);
+              }}
+            />
+          </Panel>
 
-            {/* Weekly hours: edit in place */}
-            <div>
-              <p className="mb-2 text-xs font-semibold text-foreground">Weekly hours</p>
-              <WeeklyScheduleEditor
-                key={doctor.id}
-                doctorId={doctor.id}
-                schedules={doctor.schedules}
-                onSaved={async () => {
-                  await invalidateDoctorRosterQueries(queryClient);
-                }}
-              />
-            </div>
-
-            {/* Upcoming Leave Dates with Instant Cancellation */}
-            <div className="border-t border-border/60 pt-4">
-              <p className="text-xs font-semibold text-foreground mb-2">Upcoming Leave Dates</p>
-              {doctor.leaves.length === 0 ? (
-                <p className="text-xs text-muted-foreground italic">No upcoming leaves scheduled.</p>
-              ) : (
-                <div className="flex flex-wrap gap-2 mb-3">
-                  {doctor.leaves.map((leave) => {
-                    const dateStr = leave.leaveDate.slice(0, 10);
-                    return (
-                      <span
-                        key={leave.id}
-                        className="inline-flex items-center gap-1.5 rounded-lg border border-destructive/20 bg-destructive/10 px-2.5 py-1 text-xs font-medium text-destructive"
-                      >
-                        <Calendar className="size-3" />
-                        <span>{dateStr}</span>
-                        <button
-                          type="button"
-                          onClick={() => removeLeaveMutation.mutate(dateStr)}
-                          disabled={removeLeaveMutation.isPending}
-                          title={`Cancel leave on ${dateStr}`}
-                          className="ml-1 rounded p-0.5 hover:bg-destructive/20 transition-colors cursor-pointer"
-                        >
-                          <X className="size-3" />
-                        </button>
-                      </span>
-                    );
-                  })}
-                </div>
-              )}
-
-              {/* Add Leave Form */}
-              <div className="flex flex-wrap items-center gap-2 mt-2">
-                <input
-                  type="date"
-                  className="field h-9 w-40 text-xs py-0"
-                  value={leaveDate}
-                  onChange={(e) => setLeaveDate(e.target.value)}
-                />
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  disabled={addLeaveMutation.isPending || !leaveDate}
-                  onClick={() => addLeaveMutation.mutate()}
-                  className="h-9 px-3 text-xs font-semibold rounded-xl"
-                >
-                  {addLeaveMutation.isPending ? "Adding…" : "Add Leave & Notify Bookings"}
-                </Button>
+          {/* Section 4: One-off leave (owner + this doctor) */}
+          <Panel className="space-y-4 p-5">
+            <div className="flex items-center gap-2 border-b border-border/60 pb-3">
+              <Calendar className="size-4 text-destructive" />
+              <div>
+                <h2 className="font-display text-sm font-bold text-foreground">Leave dates</h2>
+                <p className="text-[11px] text-muted-foreground">
+                  {isOwnDoctorProfile
+                    ? "Mark your leave when the clinic is open but you are away"
+                    : "One-off leave when the clinic is open but this doctor is away"}
+                </p>
               </div>
             </div>
+            <DoctorLeavesEditor
+              key={`${doctor.id}-leaves`}
+              doctorId={doctor.id}
+              leaves={doctor.leaves}
+              todayIso={kolkataToday()}
+              clinicOpenTime={session.data?.clinic?.clinicOpenTime || "09:00"}
+              clinicCloseTime={session.data?.clinic?.clinicCloseTime || "21:00"}
+              clinicWeeklyHours={session.data?.clinic?.clinicWeeklyHours}
+              clinicHolidays={session.data?.clinic?.clinicHolidays}
+              onChanged={async () => {
+                setError("");
+                await invalidateDoctorRosterQueries(queryClient);
+              }}
+              onNotified={(message) => {
+                setError("");
+                setLeaveNotice(message);
+              }}
+            />
           </Panel>
         </div>
 
@@ -812,6 +769,21 @@ export function EditDoctorScreen({ doctorId }: { doctorId: string }) {
               <span>{bio.length}/800</span>
             </div>
           </Panel>
+
+          {isOwnDoctorProfile && session.data?.email ? (
+            <Panel className="p-5 space-y-3">
+              <div className="flex items-center gap-2 border-b border-border/60 pb-3">
+                <KeyRound className="size-4 text-primary" />
+                <div>
+                  <h2 className="font-display text-sm font-bold text-foreground">Login password</h2>
+                  <p className="text-[11px] text-muted-foreground">
+                    Updating password signs out other devices. You can also email yourself a reset link.
+                  </p>
+                </div>
+              </div>
+              <PasswordAccountForm email={session.data.email} compact />
+            </Panel>
+          ) : null}
         </div>
       </form>
 

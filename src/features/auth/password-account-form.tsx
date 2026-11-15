@@ -1,0 +1,164 @@
+"use client";
+
+import { changePassword, requestPasswordReset } from "@/api/auth/auth.api";
+import { ApiError, setToken } from "@/api/client";
+import { PasswordRules, passwordIssue } from "@/components/ui/password-rules";
+import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
+import { useMutation } from "@tanstack/react-query";
+import { Check, Loader2, Mail } from "lucide-react";
+import { useState } from "react";
+
+type PasswordAccountFormProps = {
+  email: string;
+  className?: string;
+  /** Compact layout for embedding under doctor profile / settings. */
+  compact?: boolean;
+};
+
+/**
+ * Owner and doctor can change password here, or email themselves a reset link
+ * when they forgot the current one. Reception cannot — owner resets from Team.
+ */
+export function PasswordAccountForm({ email, className, compact }: PasswordAccountFormProps) {
+  const [currentPassword, setCurrentPassword] = useState("");
+  const [nextPassword, setNextPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [passwordSaved, setPasswordSaved] = useState(false);
+  const [resetSent, setResetSent] = useState(false);
+
+  const passwordChange = useMutation({
+    mutationFn: () => {
+      if (nextPassword !== confirmPassword) throw new ApiError("New passwords do not match", 400);
+      const issue = passwordIssue(nextPassword);
+      if (issue) throw new ApiError(`New password needs: ${issue.toLowerCase()}`, 400);
+      return changePassword(currentPassword, nextPassword);
+    },
+    onSuccess: (result) => {
+      setToken(result.token);
+      setCurrentPassword("");
+      setNextPassword("");
+      setConfirmPassword("");
+      setPasswordSaved(true);
+      setTimeout(() => setPasswordSaved(false), 3000);
+    },
+  });
+
+  const forgot = useMutation({
+    mutationFn: () => requestPasswordReset(email.trim().toLowerCase()),
+    onSuccess: () => {
+      setResetSent(true);
+      setTimeout(() => setResetSent(false), 8000);
+    },
+  });
+
+  return (
+    <div className={cn("flex flex-col gap-3", className)}>
+      <form
+        className="flex flex-col gap-3"
+        onSubmit={(event) => {
+          event.preventDefault();
+          passwordChange.mutate();
+        }}
+      >
+        <label className="label">
+          Current password
+          <input
+            type="password"
+            autoComplete="current-password"
+            value={currentPassword}
+            onChange={(event) => setCurrentPassword(event.target.value)}
+            className="field"
+            required
+          />
+        </label>
+        <label className="label">
+          New password
+          <input
+            type="password"
+            autoComplete="new-password"
+            minLength={8}
+            value={nextPassword}
+            onChange={(event) => setNextPassword(event.target.value)}
+            className="field"
+            required
+          />
+          {nextPassword ? <PasswordRules password={nextPassword} className="mt-1 font-normal" /> : null}
+        </label>
+        <label className="label">
+          Confirm new password
+          <input
+            type="password"
+            autoComplete="new-password"
+            minLength={8}
+            value={confirmPassword}
+            onChange={(event) => setConfirmPassword(event.target.value)}
+            className="field"
+            required
+          />
+        </label>
+        {passwordChange.error ? (
+          <p className="text-xs font-medium text-destructive">
+            {passwordChange.error instanceof ApiError
+              ? passwordChange.error.message
+              : "Could not change password"}
+          </p>
+        ) : null}
+        {passwordSaved ? (
+          <p className="flex items-center gap-1.5 text-xs font-semibold text-success">
+            <Check className="size-3.5" />
+            Password updated
+          </p>
+        ) : null}
+        <Button
+          type="submit"
+          className={cn("action self-start font-semibold", compact ? "text-xs" : "text-xs")}
+          disabled={passwordChange.isPending}
+        >
+          {passwordChange.isPending ? (
+            <span className="inline-flex items-center gap-1.5">
+              <Loader2 className="size-3.5 animate-spin" />
+              Updating…
+            </span>
+          ) : (
+            "Update password"
+          )}
+        </Button>
+      </form>
+
+      <div className="rounded-xl border border-border/70 bg-muted/20 px-3 py-2.5">
+        <p className="text-xs font-semibold text-foreground">Forgot current password?</p>
+        <p className="mt-0.5 text-[11px] text-muted-foreground">
+          We email a reset link to <span className="font-medium text-foreground">{email}</span>. Other devices stay signed
+          in until you finish the reset.
+        </p>
+        {forgot.error ? (
+          <p className="mt-1.5 text-xs font-medium text-destructive">
+            {forgot.error instanceof ApiError ? forgot.error.message : "Could not send the reset email"}
+          </p>
+        ) : null}
+        {resetSent ? (
+          <p className="mt-1.5 flex items-center gap-1.5 text-xs font-semibold text-success">
+            <Check className="size-3.5" />
+            Reset link sent — check your inbox
+          </p>
+        ) : (
+          <Button
+            type="button"
+            variant="outline"
+            className="mt-2 h-8 gap-1.5 text-xs font-semibold"
+            disabled={forgot.isPending || !email.trim()}
+            onClick={() => forgot.mutate()}
+          >
+            {forgot.isPending ? (
+              <Loader2 className="size-3.5 animate-spin" />
+            ) : (
+              <Mail className="size-3.5" />
+            )}
+            {forgot.isPending ? "Sending…" : "Email me a reset link"}
+          </Button>
+        )}
+      </div>
+    </div>
+  );
+}

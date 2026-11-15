@@ -3,6 +3,7 @@ import "server-only";
 import { sessionQuery, type Session } from "@/api/auth/auth.api";
 import { QueryClient, dehydrate, type DehydratedState } from "@tanstack/react-query";
 import { cookies } from "next/headers";
+import { connection } from "next/server";
 
 const TOKEN_KEY = "clinic-token";
 
@@ -43,6 +44,8 @@ export async function fetchSessionOnServer(token: string): Promise<Session | nul
 
 /** Prefetch `/auth/me` into a per-request QueryClient for HydrationBoundary. */
 export async function dehydrateClinicSession(): Promise<DehydratedState> {
+  // Per request, never prerendered: dehydrate() stamps the current time.
+  await connection();
   const queryClient = new QueryClient({
     defaultOptions: {
       queries: { staleTime: 5 * 60_000, retry: false },

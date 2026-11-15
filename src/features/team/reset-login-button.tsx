@@ -9,8 +9,8 @@ import { Check, Copy, KeyRound } from "lucide-react";
 import { useState } from "react";
 
 /**
- * For a doctor or receptionist who forgot their password and cannot use the email link: the owner
- * gives them a new one. Their old password and every signed-in device stop working.
+ * Owner-issued temporary password. Reception cannot email-reset themselves — this is their path.
+ * Doctors may also use Forgot password by email; use this when that is not enough.
  */
 export function ResetLoginButton({ staffId, name, className }: { staffId: string; name: string; className?: string }) {
   const [open, setOpen] = useState(false);

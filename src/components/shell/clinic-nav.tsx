@@ -22,6 +22,7 @@ import {
   PanelLeftOpen,
   Settings,
   Stethoscope,
+  UserPlus,
   UserRound,
   Users,
   Headset,
@@ -56,6 +57,7 @@ const SECTIONS: Array<{ id: NavLink["section"]; label: string }> = [
 const links: NavLink[] = [
   { section: "today", href: "/app", label: "Dashboard", icon: LayoutDashboard, roles: ["owner", "receptionist", "doctor"] },
   { section: "today", href: "/app/queue", label: "Queue", icon: LayoutList, roles: ["owner", "receptionist", "doctor"] },
+  { section: "today", href: "/app/walk-in", label: "Walk-in", icon: UserPlus, roles: ["owner", "receptionist", "doctor"] },
   { section: "today", href: "/app/appointments", label: "Appointments", icon: CalendarDays, roles: ["owner", "receptionist", "doctor"] },
   { section: "today", href: "/app/doctor", label: "Doctor Desk", icon: Stethoscope, roles: ["owner", "receptionist", "doctor"] },
   { section: "patients", href: "/app/patients", label: "Patients", icon: Users, roles: ["owner", "receptionist", "doctor"] },

@@ -3,7 +3,7 @@
 import { sessionQuery } from "@/api/auth/auth.api";
 import { ApiError } from "@/api/client";
 import { createReceptionist, receptionistsQuery } from "@/api/staff/staff.api";
-import { ErrorText, Page, PageHeader, Panel } from "@/components/shell/page";
+import { ErrorText, Page, Panel } from "@/components/shell/page";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -42,10 +42,6 @@ export function TeamScreen() {
 
   return (
     <Page>
-      <PageHeader
-        title="Reception"
-      />
-
       {!allowed ? (
         <Panel>
           <div className="flex items-start gap-3">
@@ -70,7 +66,10 @@ export function TeamScreen() {
           <div className="flex items-center justify-between gap-3 border-b border-border px-5 py-4">
             <div>
               <h2 className="text-[15px] font-bold tracking-[-0.02em]">Reception team</h2>
-              <p className="mt-0.5 text-xs text-muted-foreground">They run the queue, bookings, and patient chats. They cannot change plans or settings.</p>
+              <p className="mt-0.5 text-xs text-muted-foreground">
+                They run the queue, bookings, and patient chats. They cannot reset their own password — use Reset login
+                when they forget it.
+              </p>
             </div>
             {people.data ? (
               <span className="shrink-0 rounded-full bg-primary/10 px-2.5 py-1 text-xs font-semibold text-primary tabular-nums">

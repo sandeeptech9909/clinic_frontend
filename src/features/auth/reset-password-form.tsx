@@ -38,8 +38,10 @@ export function ResetPasswordForm() {
 
   return (
     <AuthFrame>
-      <h1 className="text-[32px] font-semibold leading-tight tracking-tight">New Password</h1>
-      <p className="mt-2 text-sm text-muted-foreground">This signs you in and ends other sessions.</p>
+      <h1 className="text-[32px] font-semibold leading-tight tracking-tight">New password</h1>
+      <p className="mt-2 text-sm text-muted-foreground">
+        Choose a new password for your owner or doctor login. This signs you in and ends other sessions.
+      </p>
 
       {!token ? (
         <p className="mt-8 text-sm text-muted-foreground">

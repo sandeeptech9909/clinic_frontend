@@ -25,6 +25,7 @@ export const PLAN_CATALOG: Array<{
     icon: Zap,
     features: [
       "Up to 5 doctors",
+      "The clinic's own WhatsApp number",
       "Reception logins & staff inbox",
       "Waiting-room TV display",
       "Desk UPI & card payments",
@@ -38,7 +39,6 @@ export const PLAN_CATALOG: Array<{
     icon: Crown,
     features: [
       "Up to 50 doctors · everything in Pro",
-      "The clinic's own WhatsApp number",
       "Doctors' morning brief on WhatsApp",
       "Long-wait alerts for the desk",
       "Weekly report & CSV export",

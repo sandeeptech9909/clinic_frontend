@@ -71,10 +71,10 @@ export function WhatsAppTemplatesCard({
           </div>
           <p className="mt-1 text-[11px] text-muted-foreground">
             {manageable
-              ? "Your dedicated WhatsApp line — ClinicTurn keeps live templates sending. New layouts are rolled out from ClinicTurn admin when ready."
+              ? "Made in your own Meta account. Send the missing ones to Meta; each shows Registered once approved."
               : dedicated
-                ? "Your dedicated line has no Meta WhatsApp Business Account ID saved yet. Ask ClinicTurn support to add it. Showing shared template status below."
-                : "ClinicTurn shared line — templates are managed by ClinicTurn."}
+                ? "Save your WhatsApp Business Account ID above to make the templates in your own account. Showing the ClinicTurn templates for now."
+                : "On the ClinicTurn number, ClinicTurn makes and keeps these approved. Nothing to do. Tap one to see the message."}
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -96,7 +96,7 @@ export function WhatsAppTemplatesCard({
               onClick={() => submitMissing.mutate(false)}
             >
               <Send className="size-3.5" />
-              Submit missing{list ? ` (${list.missingTotal})` : ""}
+              Send all to Meta{list && list.missingTotal > 0 ? ` (${list.missingTotal})` : ""}
             </Button>
           ) : null}
         </div>
@@ -135,6 +135,9 @@ export function WhatsAppTemplatesCard({
 function Summary({ list }: { list: ClinicWhatsAppTemplatesList }) {
   // Live Meta status = what patients actually receive today.
   const registered = list.templates.filter((row) => (row.liveStatus ?? row.status) === "APPROVED").length;
+  if (!list.connected) {
+    return <p className="text-[11px] text-muted-foreground">Meta status is not available right now. Tap a template to see its message.</p>;
+  }
   return (
     <div className="space-y-1.5">
       <p className="text-[11px] font-medium text-foreground">

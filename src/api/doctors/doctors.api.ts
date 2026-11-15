@@ -51,14 +51,75 @@ export function isDoctorOnLeave(doctor: Doctor, isoDate: string): boolean {
   return doctor.leaves.some((leave) => leave.leaveDate.slice(0, 10) === day);
 }
 
-/** Active doctors who are not on leave for the given visit date. */
+/** True when the doctor has at least one schedule row for this calendar day's weekday. */
+export function doctorHasHoursOnDate(doctor: Doctor, isoDate: string): boolean {
+  if (!isoDate) return false;
+  const [year, month, day] = isoDate.split("-").map(Number);
+  const weekday = new Date(Date.UTC(year ?? 0, (month ?? 1) - 1, day ?? 1)).getUTCDay();
+  return doctor.schedules.some((row) => row.weekday === weekday);
+}
+
+/** Doctor OPD windows for a calendar date (minutes from midnight). */
+export function doctorShiftRangesOnDate(
+  doctor: Doctor,
+  isoDate: string,
+): Array<{ startMin: number; endMin: number; startTime: string; endTime: string }> {
+  if (!isoDate) return [];
+  const [year, month, day] = isoDate.split("-").map(Number);
+  const weekday = new Date(Date.UTC(year ?? 0, (month ?? 1) - 1, day ?? 1)).getUTCDay();
+  return doctor.schedules
+    .filter((row) => row.weekday === weekday)
+    .map((row) => {
+      const [sh, sm] = row.startTime.slice(0, 5).split(":").map(Number);
+      const [eh, em] = row.endTime.slice(0, 5).split(":").map(Number);
+      return {
+        startTime: row.startTime.slice(0, 5),
+        endTime: row.endTime.slice(0, 5),
+        startMin: (sh ?? 0) * 60 + (sm ?? 0),
+        endMin: (eh ?? 0) * 60 + (em ?? 0),
+      };
+    })
+    .filter((row) => row.endMin > row.startMin)
+    .sort((a, b) => a.startMin - b.startMin);
+}
+
+/** Active doctors who are not on leave and have OPD hours for the visit date. */
 export function doctorsAvailableOnDate(doctors: Doctor[], isoDate: string): Doctor[] {
-  return doctors.filter((doctor) => doctor.isActive && !isDoctorOnLeave(doctor, isoDate));
+  return doctors.filter(
+    (doctor) =>
+      doctor.isActive && !isDoctorOnLeave(doctor, isoDate) && doctorHasHoursOnDate(doctor, isoDate),
+  );
 }
 
 /** Active doctors who are on leave for the given visit date. */
 export function doctorsOnLeaveOnDate(doctors: Doctor[], isoDate: string): Doctor[] {
   return doctors.filter((doctor) => doctor.isActive && isDoctorOnLeave(doctor, isoDate));
+}
+
+/**
+ * Walk-in desk list: active, not on leave, has weekly hours — onDuty is not required
+ * (desk can still issue while OPD is open or while tokens remain after hours).
+ */
+export function doctorsForWalkInOnDate(doctors: Doctor[], isoDate: string): Doctor[] {
+  return doctorsAvailableOnDate(doctors, isoDate);
+}
+
+/**
+ * Same-day desk when duty flag matters (e.g. patient-facing). Walk-in uses doctorsForWalkInOnDate.
+ */
+export function doctorsBookableOnDate(doctors: Doctor[], isoDate: string): Doctor[] {
+  return doctorsAvailableOnDate(doctors, isoDate).filter((doctor) => doctor.onDuty !== false);
+}
+
+/** True when clinic-local clock is inside one of the doctor's OPD shifts for that date. */
+export function isDoctorInOpdNow(
+  doctor: Doctor,
+  isoDate: string,
+  nowMinutes: number,
+): boolean {
+  return doctorShiftRangesOnDate(doctor, isoDate).some(
+    (shift) => nowMinutes >= shift.startMin && nowMinutes < shift.endMin,
+  );
 }
 
 export const doctorsQuery = queryOptions({
@@ -197,9 +258,13 @@ export function saveSchedule(
   return apiRequest({ method: "PUT", url: `/doctors/${doctorId}/schedules`, data: { rows } }, okSchema);
 }
 
-export function addLeave(doctorId: string, leaveDate: string) {
+export function addLeave(doctorId: string, leaveDate: string, reason: string | null = "Leave") {
   return apiRequest(
-    { method: "POST", url: `/doctors/${doctorId}/leaves`, data: { leaveDate, reason: "Leave" } },
+    {
+      method: "POST",
+      url: `/doctors/${doctorId}/leaves`,
+      data: { leaveDate, reason: reason?.trim() || "Leave" },
+    },
     z.object({ sent: z.number() }),
   );
 }

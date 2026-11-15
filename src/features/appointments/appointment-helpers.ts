@@ -73,6 +73,22 @@ export function parseSlotRange(slotStr: string): [number, number] | null {
   return null;
 }
 
+/** Start times that fit inside doctor shifts for a given appointment length. */
+export function doctorSlotStartOptions(
+  shiftRanges: Array<{ startMin: number; endMin: number }>,
+  slotMinutes: number,
+  timeOptions: string[] = TIME_OPTIONS,
+): string[] {
+  const duration = Math.max(5, slotMinutes || 15);
+  if (shiftRanges.length === 0) return [];
+  return timeOptions.filter((label) => {
+    const start = parseTimeMinutes(label);
+    if (start == null) return false;
+    const end = start + duration;
+    return shiftRanges.some((shift) => start >= shift.startMin && end <= shift.endMin);
+  });
+}
+
 export function visitLogLine(visit: PatientVisit) {
   const bits = [
     visit.timeSlot || null,

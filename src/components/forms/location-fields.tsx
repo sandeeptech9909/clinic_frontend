@@ -1,10 +1,12 @@
 "use client";
 
 import { citiesForState, INDIAN_STATES, type ClinicLocationValue } from "@/lib/india";
-import { MapPin, Search } from "lucide-react";
-import { useMemo } from "react";
+import { cn } from "@/lib/utils";
+import { Check, ChevronDown, MapPin, Search } from "lucide-react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 
-const FILTER_LIMIT = 80;
+const FILTER_LIMIT = 100;
 
 /**
  * The clinic's address in parts: what patients see on WhatsApp, the token slip, and the
@@ -20,15 +22,30 @@ export function LocationFields({
   idPrefix?: string;
 }) {
   const cities = useMemo(() => citiesForState(value.state), [value.state]);
-  const query = value.city.trim().toLowerCase();
-  // One box: typing filters the state's towns as suggestions, and a town not on the list is typed in full.
+  const [cityOpen, setCityOpen] = useState(false);
+  const [cityQuery, setCityQuery] = useState("");
+  const cityTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const cityPanelRef = useRef<HTMLDivElement | null>(null);
+  const citySearchRef = useRef<HTMLInputElement | null>(null);
+  const [cityPos, setCityPos] = useState<{
+    left: number;
+    width: number;
+    maxHeight: number;
+    top?: number;
+    bottom?: number;
+  } | null>(null);
+
+  const filterText = (cityOpen ? cityQuery : value.city).trim().toLowerCase();
   const suggestions = useMemo(() => {
-    if (!query) return cities.slice(0, FILTER_LIMIT);
-    const starts = cities.filter((city) => city.toLowerCase().startsWith(query));
-    const contains = cities.filter((city) => !city.toLowerCase().startsWith(query) && city.toLowerCase().includes(query));
+    if (!filterText) return cities.slice(0, FILTER_LIMIT);
+    const starts = cities.filter((city) => city.toLowerCase().startsWith(filterText));
+    const contains = cities.filter(
+      (city) => !city.toLowerCase().startsWith(filterText) && city.toLowerCase().includes(filterText),
+    );
     return [...starts, ...contains].slice(0, FILTER_LIMIT);
-  }, [cities, query]);
-  const known = Boolean(query) && cities.some((city) => city.toLowerCase() === query);
+  }, [cities, filterText]);
+
+  const known = Boolean(value.city.trim()) && cities.some((city) => city.toLowerCase() === value.city.trim().toLowerCase());
 
   const set = (patch: Partial<ClinicLocationValue>) => onChange({ ...value, ...patch });
 
@@ -40,8 +57,79 @@ export function LocationFields({
         : nextCities.length === 1
           ? (nextCities[0] ?? "")
           : "";
+    setCityOpen(false);
+    setCityQuery("");
     set({ state: nextState, city: keepCity });
   }
+
+  function pickCity(city: string) {
+    set({ city });
+    setCityQuery("");
+    setCityOpen(false);
+  }
+
+  function applyCustomCity() {
+    const next = cityQuery.trim();
+    if (!next) return;
+    pickCity(next);
+  }
+
+  useEffect(() => {
+    if (!value.state) setCityOpen(false);
+  }, [value.state]);
+
+  useLayoutEffect(() => {
+    if (!cityOpen) {
+      setCityPos(null);
+      return;
+    }
+    function placeMenu() {
+      const trigger = cityTriggerRef.current;
+      if (!trigger) return;
+      const rect = trigger.getBoundingClientRect();
+      const gap = 6;
+      const spaceBelow = window.innerHeight - rect.bottom - gap - 16;
+      const spaceAbove = rect.top - gap - 16;
+      const openDown = spaceBelow >= 220 || spaceBelow >= spaceAbove;
+      const maxHeight = Math.min(360, Math.max(200, openDown ? spaceBelow : spaceAbove));
+      setCityPos(
+        openDown
+          ? { top: rect.bottom + gap, left: rect.left, width: rect.width, maxHeight }
+          : { bottom: window.innerHeight - rect.top + gap, left: rect.left, width: rect.width, maxHeight },
+      );
+    }
+    placeMenu();
+    requestAnimationFrame(() => citySearchRef.current?.focus());
+
+    function onPointerDown(event: MouseEvent) {
+      const target = event.target as Node;
+      if (cityTriggerRef.current?.contains(target) || cityPanelRef.current?.contains(target)) return;
+      setCityOpen(false);
+      setCityQuery("");
+    }
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape") {
+        setCityOpen(false);
+        setCityQuery("");
+      }
+    }
+    function onScroll(event: Event) {
+      // Scrolling the page/section closes the menu; scrolling inside the city list does not.
+      if (cityPanelRef.current?.contains(event.target as Node)) return;
+      setCityOpen(false);
+      setCityQuery("");
+    }
+    window.addEventListener("resize", placeMenu);
+    window.addEventListener("scroll", onScroll, true);
+    document.addEventListener("mousedown", onPointerDown);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      window.removeEventListener("resize", placeMenu);
+      window.removeEventListener("scroll", onScroll, true);
+      document.removeEventListener("mousedown", onPointerDown);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [cityOpen]);
 
   return (
     <div className="grid gap-3 sm:grid-cols-2">
@@ -78,30 +166,128 @@ export function LocationFields({
         </select>
       </label>
 
-      <label className="label" htmlFor={`${idPrefix}-city`}>
-        City / town
-        <div className="relative">
-          <Search className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-muted-foreground" />
-          <input
-            id={`${idPrefix}-city`}
-            className="field pl-10"
-            list={`${idPrefix}-city-list`}
-            placeholder={value.state ? `Search ${cities.length.toLocaleString("en-IN")} towns` : "Choose the state first"}
-            disabled={!value.state}
-            autoComplete="address-level2"
-            value={value.city}
-            onChange={(event) => set({ city: event.target.value })}
+      <div className="label">
+        <span className="mb-1.5 block text-xs font-semibold text-foreground">City / town</span>
+        <button
+          ref={cityTriggerRef}
+          id={`${idPrefix}-city`}
+          type="button"
+          disabled={!value.state}
+          aria-haspopup="listbox"
+          aria-expanded={cityOpen}
+          onClick={() => {
+            if (!value.state) return;
+            setCityOpen((open) => {
+              const next = !open;
+              if (next) setCityQuery(value.city);
+              else setCityQuery("");
+              return next;
+            });
+          }}
+          className={cn(
+            "flex w-full items-center gap-2 rounded-xl border bg-card px-3 py-2.5 text-left transition-colors",
+            !value.state && "cursor-not-allowed opacity-60",
+            cityOpen ? "border-primary ring-2 ring-primary/20" : "border-border hover:border-border/90",
+          )}
+        >
+          <Search className="size-4 shrink-0 text-muted-foreground" />
+          <span
+            className={cn(
+              "min-w-0 flex-1 truncate text-sm",
+              value.city ? "text-foreground" : "text-muted-foreground",
+            )}
+          >
+            {value.city
+              ? value.city
+              : value.state
+                ? `Search ${cities.length.toLocaleString("en-IN")} towns`
+                : "Choose the state first"}
+          </span>
+          <ChevronDown
+            className={cn(
+              "size-4 shrink-0 text-muted-foreground transition-transform",
+              cityOpen && "rotate-180",
+            )}
           />
-          <datalist id={`${idPrefix}-city-list`}>
-            {suggestions.map((city) => (
-              <option key={city} value={city} />
-            ))}
-          </datalist>
-        </div>
-        {value.state && query && !known ? (
-          <span className="text-[11px] font-normal text-muted-foreground">Not on our list? That is fine: we will save it as typed.</span>
+        </button>
+
+        {cityOpen && cityPos && typeof document !== "undefined"
+          ? createPortal(
+              <div
+                ref={cityPanelRef}
+                className="fixed z-[120] flex flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-xl"
+                style={{
+                  left: cityPos.left,
+                  width: cityPos.width,
+                  maxHeight: cityPos.maxHeight,
+                  top: cityPos.top,
+                  bottom: cityPos.bottom,
+                }}
+              >
+                <div className="shrink-0 border-b border-border/70 p-2">
+                  <input
+                    ref={citySearchRef}
+                    className="field h-9 text-sm"
+                    placeholder="Type to search…"
+                    value={cityQuery}
+                    onChange={(event) => setCityQuery(event.target.value)}
+                    onKeyDown={(event) => {
+                      if (event.key !== "Enter") return;
+                      event.preventDefault();
+                      if (suggestions[0]) pickCity(suggestions[0]);
+                      else applyCustomCity();
+                    }}
+                  />
+                </div>
+                <ul role="listbox" className="min-h-0 flex-1 overflow-y-auto p-1.5">
+                  {suggestions.map((city) => {
+                    const active = value.city.trim().toLowerCase() === city.toLowerCase();
+                    return (
+                      <li key={city} role="option" aria-selected={active}>
+                        <button
+                          type="button"
+                          onClick={() => pickCity(city)}
+                          className={cn(
+                            "flex w-full items-center gap-2 rounded-xl px-2.5 py-2 text-left text-sm transition-colors",
+                            active ? "bg-primary/8 font-semibold text-foreground" : "hover:bg-muted/60",
+                          )}
+                        >
+                          <span className="min-w-0 flex-1">{city}</span>
+                          {active ? <Check className="size-4 shrink-0 text-primary" /> : null}
+                        </button>
+                      </li>
+                    );
+                  })}
+                  {suggestions.length === 0 ? (
+                    <li className="px-3 py-4 text-center text-xs text-muted-foreground">
+                      No match. Press Enter or Add to save “{cityQuery.trim() || "…"}”.
+                    </li>
+                  ) : null}
+                </ul>
+                <div className="flex shrink-0 items-center justify-between gap-2 border-t border-border/70 p-2">
+                  <p className="min-w-0 truncate text-[11px] text-muted-foreground">
+                    {cities.length.toLocaleString("en-IN")} towns in {value.state}
+                  </p>
+                  <button
+                    type="button"
+                    className="shrink-0 rounded-lg border border-border px-2.5 py-1.5 text-xs font-semibold hover:bg-muted disabled:opacity-50"
+                    disabled={!cityQuery.trim()}
+                    onClick={applyCustomCity}
+                  >
+                    Add
+                  </button>
+                </div>
+              </div>,
+              document.body,
+            )
+          : null}
+
+        {value.state && value.city.trim() && !known ? (
+          <span className="mt-1 block text-[11px] font-normal text-muted-foreground">
+            Not on our list — we will save it as typed.
+          </span>
         ) : null}
-      </label>
+      </div>
 
       <label className="label" htmlFor={`${idPrefix}-pincode`}>
         PIN code

@@ -10,6 +10,7 @@ import { useEffect } from "react";
 
 const pages = [
   { href: "/app/queue", label: "Queue" },
+  { href: "/app/walk-in", label: "Walk-in" },
   { href: "/app/appointments", label: "Appointments" },
   { href: "/app/doctor", label: "Doctor Desk" },
   { href: "/app/patients", label: "Patients" },
@@ -66,7 +67,7 @@ export function ClinicHeader({ onMenu }: { onMenu: () => void }) {
 
   return (
     <header className="sticky top-0 z-30 flex h-16 w-full shrink-0 items-center border-b border-border/70 bg-card/85 backdrop-blur-xl supports-[backdrop-filter]:bg-card/75">
-      <div className="mx-auto flex h-full w-full min-w-0 max-w-[1600px] items-center justify-between gap-3 px-4 sm:px-6 min-[1600px]:px-8">
+      <div className="flex h-full w-full min-w-0 items-center justify-between gap-3 px-2 sm:px-3">
         <div className="flex min-w-0 flex-1 items-center gap-3">
           <button
             className="grid size-9 shrink-0 place-items-center rounded-lg border border-border text-foreground hover:bg-muted md:hidden"

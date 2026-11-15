@@ -60,17 +60,13 @@ export const text = (body: string) => ({ type: "text", text: { body } });
 export async function issueWalkIn(page: Page, patient: ReturnType<typeof freshPatient>, age = "34") {
   await page.getByRole("button", { name: /walk-in patient/i }).first().click();
   const form = page.getByRole("dialog");
-  await form.getByPlaceholder("e.g. Rahul").fill(patient.first);
-  await form.getByPlaceholder("e.g. Sharma").fill(patient.last);
-  await form.getByPlaceholder("e.g. 28").fill(age);
-  await form.getByPlaceholder("9876543210").fill(patient.phone);
-  // Step 1 is the patient. With a consult fee there is a payment step before the token; without
-  // one, Continue issues the token straight away.
-  await form.getByRole("button", { name: /^Continue( to payment)?$/ }).click();
+  // One screen: the number first, then who, then payment (Pay later by default), then Issue.
+  await form.getByPlaceholder("98765 43210").fill(patient.phone);
+  await form.getByPlaceholder("Rahul").fill(patient.first);
+  await form.getByPlaceholder("Sharma").fill(patient.last);
+  await form.getByPlaceholder("28").fill(age);
   const slip = page.getByRole("dialog", { name: "OPD Token Receipt Slip" });
-  const issue = page.getByRole("button", { name: /Issue Token #/ });
-  await expect(slip.or(issue)).toBeVisible();
-  if (await issue.isVisible()) await issue.click();
+  await form.getByRole("button", { name: /Issue Token #/ }).click();
   await expect(slip).toBeVisible();
   await slip.getByRole("button", { name: "Close", exact: true }).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);

@@ -58,6 +58,7 @@ export function PhonePatientLookup({
   allowNewPerson = true,
   emptyHint,
   className,
+  preferPatientId,
 }: {
   /** Raw phone input; non-digits are stripped. Lookup starts at 10 digits. */
   phone: string;
@@ -71,6 +72,8 @@ export function PhonePatientLookup({
   /** Shown when the number has no patients (defaults depend on allowNewPerson). */
   emptyHint?: string;
   className?: string;
+  /** Opened for a known patient (e.g. from the Patients page): select them once the number resolves. */
+  preferPatientId?: string | null;
 }) {
   const digits = phone.replace(/\D/g, "");
   const debouncedDigits = useDebouncedValue(digits, DEBOUNCE_MS);
@@ -110,11 +113,13 @@ export function PhonePatientLookup({
   }, [ready]);
   useEffect(() => {
     if (!autoSelectSingle || disabled || !resolved || selectedPatientId !== null || choseNew) return;
-    if (patients.length !== 1 || autoSelectedFor.current === debouncedDigits) return;
+    if (autoSelectedFor.current === debouncedDigits) return;
+    const preferred = preferPatientId ? patients.find((patient) => patient.id === preferPatientId) : undefined;
+    if (!preferred && patients.length !== 1) return;
     autoSelectedFor.current = debouncedDigits;
     setChoseNew(false);
-    onSelect(patients[0]);
-  }, [autoSelectSingle, disabled, resolved, selectedPatientId, choseNew, patients, debouncedDigits, onSelect]);
+    onSelect(preferred ?? patients[0]);
+  }, [autoSelectSingle, disabled, resolved, selectedPatientId, choseNew, patients, debouncedDigits, onSelect, preferPatientId]);
 
   // A selected id that is no longer on this number (phone edited, patient deleted) must not linger.
   // Do not clear form fields via "New person" path — only drop the stale id.

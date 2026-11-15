@@ -6,6 +6,7 @@ import { automationSchema } from "@/api/settings/settings.api";
 const sessionSchema = z.object({
   id: z.string(),
   name: z.string(),
+  email: z.string().email(),
   role: z.enum(["owner", "receptionist", "doctor", "superadmin"]),
   clinicId: z.string().nullable(),
   doctorId: z.string().nullable(),
@@ -20,6 +21,10 @@ const sessionSchema = z.object({
       state: z.string().nullable().optional(),
       pincode: z.string().nullable().optional(),
       phone: z.string().nullable(),
+      specialty: z.string().nullable().optional(),
+      googleMapsUrl: z.string().nullable().optional(),
+      facilities: z.string().nullable().optional(),
+      emergencyPhone: z.string().nullable().optional(),
       turnAlertAhead: z.number(),
       bookingLink: z.string(),
       /** The page the QR stand opens: book in the browser, confirmation on WhatsApp. */
@@ -38,6 +43,42 @@ const sessionSchema = z.object({
       whatsappDisplayPhone: z.string().nullable().optional(),
       googleReviewUrl: z.string().nullable().optional(),
       deskUpiVpa: z.string().nullable().optional(),
+      defaultWalkInPaymentStatus: z.enum(["free", "pending", "paid"]).default("paid"),
+      clinicOpenTime: z.string().regex(/^\d{2}:\d{2}$/).default("09:00"),
+      clinicCloseTime: z.string().regex(/^\d{2}:\d{2}$/).default("21:00"),
+      clinicWeeklyHours: z
+        .array(
+          z.object({
+            weekday: z.number().int().min(0).max(6),
+            closed: z.boolean(),
+            open24Hours: z.boolean().optional().default(false),
+            openTime: z.string().optional(),
+            closeTime: z.string().optional(),
+            shifts: z
+              .array(z.object({ openTime: z.string(), closeTime: z.string() }))
+              .optional()
+              .default([]),
+          }),
+        )
+        .default([]),
+      clinicHolidays: z
+        .array(
+          z.object({
+            date: z.string(),
+            closed: z.boolean(),
+            open24Hours: z.boolean().optional().default(false),
+            openTime: z.string().optional(),
+            closeTime: z.string().optional(),
+            label: z.string().optional(),
+            shifts: z
+              .array(z.object({ openTime: z.string(), closeTime: z.string() }))
+              .optional()
+              .default([]),
+          }),
+        )
+        .optional()
+        .default([]),
+      clinicHoursConfigured: z.boolean().default(false),
       logoUrl: z.string().nullable().optional(),
       bannerUrl: z.string().nullable().optional(),
       country: z.enum(["IN"]).default("IN"),

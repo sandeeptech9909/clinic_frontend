@@ -1,7 +1,12 @@
 "use client";
 
 import { sessionQuery } from "@/api/auth/auth.api";
-import { doctorsAvailableOnDate, doctorsOnLeaveOnDate, type Doctor } from "@/api/doctors/doctors.api";
+import {
+  doctorShiftRangesOnDate,
+  doctorsAvailableOnDate,
+  doctorsOnLeaveOnDate,
+  type Doctor,
+} from "@/api/doctors/doctors.api";
 import { appointmentsQuery, bookAppointment } from "@/api/appointments/appointments.api";
 import { type PatientByPhone } from "@/api/patients/patients.api";
 import { Button } from "@/components/ui/button";
@@ -10,12 +15,25 @@ import { PhonePatientLookup, prefillFromPatient } from "@/features/patients/phon
 import { WhatsAppTicketStatus } from "@/features/settings/whatsapp-ticket-status";
 import { GUARDIAN_REQUIRED_MESSAGE, isMinorAge, needsGuardianName, parseAgeYears } from "@/features/patients/guardian";
 import { findOpenVisitDuplicate, typedNameMatchesPatient } from "@/features/patients/patient-match";
+import {
+  clampRangesToClinicDay,
+  effectiveClinicDayForDate,
+  isClinicClosedOnDate,
+  normalizeClinicHolidays,
+  normalizeClinicWeeklyHours,
+} from "@/lib/clinic-hours";
 import { formatDateLabel, getClinicToday } from "@/lib/dates";
 import { cn } from "@/lib/utils";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { AlertCircle, Calendar, CheckCircle2, Clock, MessageCircle, Stethoscope } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { TIME_OPTIONS, formatMinutesToTime, parseSlotRange, parseTimeMinutes } from "../appointment-helpers";
+import {
+  TIME_OPTIONS,
+  doctorSlotStartOptions,
+  formatMinutesToTime,
+  parseSlotRange,
+  parseTimeMinutes,
+} from "../appointment-helpers";
 
 // ------------------------------------------------------------------------------------------------
 // MODAL 1: Book New Appointment Modal (Start Time to End Time + Automated Conflict Engine)
@@ -43,9 +61,20 @@ export function BookAppointmentModal({
   const today = getClinicToday(timezone);
 
   const [visitDate, setVisitDate] = useState(initialDate || today);
+  const clinicClosed = useMemo(
+    () =>
+      isClinicClosedOnDate(
+        clinic?.clinicWeeklyHours,
+        clinic?.clinicHolidays,
+        visitDate,
+        clinic?.clinicOpenTime || "09:00",
+        clinic?.clinicCloseTime || "21:00",
+      ),
+    [clinic, visitDate],
+  );
   const availableDoctors = useMemo(
-    () => doctorsAvailableOnDate(doctors, visitDate),
-    [doctors, visitDate],
+    () => (clinicClosed ? [] : doctorsAvailableOnDate(doctors, visitDate)),
+    [clinicClosed, doctors, visitDate],
   );
   const leaveDoctors = useMemo(
     () => doctorsOnLeaveOnDate(doctors, visitDate),
@@ -78,7 +107,14 @@ export function BookAppointmentModal({
 
     const nextDate = initialDate || today;
     setVisitDate(nextDate);
-    const bookable = doctorsAvailableOnDate(doctors, nextDate);
+    const closedOnOpen = isClinicClosedOnDate(
+      clinic?.clinicWeeklyHours,
+      clinic?.clinicHolidays,
+      nextDate,
+      clinic?.clinicOpenTime || "09:00",
+      clinic?.clinicCloseTime || "21:00",
+    );
+    const bookable = closedOnOpen ? [] : doctorsAvailableOnDate(doctors, nextDate);
     if (initialDoctorId && bookable.some((d) => d.id === initialDoctorId)) {
       setSelectedDoctorId(initialDoctorId);
     } else {
@@ -94,7 +130,7 @@ export function BookAppointmentModal({
     setGuardianName("");
     setSelectedPatient(null);
     setError(null);
-  }, [open, initialDoctorId, initialDate, doctors, today]);
+  }, [open, initialDoctorId, initialDate, doctors, today, clinic]);
 
   // Keep selection valid when leave filter / date changes — never force first doctor on user pick
   useEffect(() => {
@@ -111,6 +147,43 @@ export function BookAppointmentModal({
     () => availableDoctors.find((d) => d.id === selectedDoctorId) || availableDoctors[0],
     [availableDoctors, selectedDoctorId],
   );
+  const slotMinutes = currentDoctor?.avgConsultMinutes || 15;
+  const doctorShifts = useMemo(
+    () => (currentDoctor ? doctorShiftRangesOnDate(currentDoctor, visitDate) : []),
+    [currentDoctor, visitDate],
+  );
+  const clinicDay = useMemo(
+    () =>
+      effectiveClinicDayForDate(
+        normalizeClinicWeeklyHours(
+          clinic?.clinicWeeklyHours,
+          clinic?.clinicOpenTime || "09:00",
+          clinic?.clinicCloseTime || "21:00",
+        ),
+        normalizeClinicHolidays(clinic?.clinicHolidays),
+        visitDate,
+      ),
+    [clinic, visitDate],
+  );
+  // Half-day / custom holiday hours clip doctor OPD so slots stay inside clinic open windows.
+  const bookableShifts = useMemo(
+    () => (clinicClosed ? [] : clampRangesToClinicDay(doctorShifts, clinicDay)),
+    [clinicClosed, doctorShifts, clinicDay],
+  );
+  const startOptions = useMemo(
+    () => doctorSlotStartOptions(bookableShifts, slotMinutes, TIME_OPTIONS),
+    [bookableShifts, slotMinutes],
+  );
+
+  // Keep start/end inside doctor shifts using this doctor's appointment slot length.
+  useEffect(() => {
+    if (!open || startOptions.length === 0) return;
+    const nextStart = startOptions.includes(startTime) ? startTime : startOptions[0]!;
+    if (nextStart !== startTime) setStartTime(nextStart);
+    const start = parseTimeMinutes(nextStart) ?? 0;
+    setEndTime(formatMinutesToTime(start + slotMinutes));
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only realign when doctor/date/slot length changes
+  }, [open, selectedDoctorId, visitDate, slotMinutes, startOptions.join("|")]);
 
   // Fetch all existing booked appointments for this doctor on visitDate (Conflict Engine)
   const dayAppointments = useQuery(
@@ -169,6 +242,12 @@ export function BookAppointmentModal({
   const mutation = useMutation({
     mutationFn: async () => {
       setError(null);
+      if (clinicClosed) {
+        throw new Error("Clinic is closed on this date. All doctors are unavailable.");
+      }
+      if (startOptions.length === 0) {
+        throw new Error("No appointment slot fits this doctor's hours for the selected date.");
+      }
       const cleanPhone = phone.replace(/\D/g, "");
       if (cleanPhone.length < 10) {
         throw new Error("Please enter a valid 10-digit WhatsApp number");
@@ -276,8 +355,10 @@ export function BookAppointmentModal({
 
   const canSubmit =
     !mutation.isPending &&
+    !clinicClosed &&
     !conflictInfo &&
     endMin > startMin &&
+    startOptions.length > 0 &&
     Boolean(selectedDoctorId) &&
     Boolean(selectedPatientId) &&
     availableDoctors.length > 0;
@@ -329,7 +410,17 @@ export function BookAppointmentModal({
           </div>
         ) : null}
 
-        {leaveDoctors.length > 0 ? (
+        {clinicClosed ? (
+          <div className="flex items-start gap-2 rounded-xl border border-destructive/25 bg-destructive/10 p-3 text-xs text-destructive">
+            <AlertCircle className="mt-0.5 size-4 shrink-0" />
+            <div className="min-w-0">
+              <p className="font-semibold">Clinic is closed on this date</p>
+              <p className="mt-0.5 text-[11px] text-destructive/80">
+                All doctors are unavailable. Pick another date, or change clinic hours / holidays in Settings.
+              </p>
+            </div>
+          </div>
+        ) : leaveDoctors.length > 0 ? (
           <div className="flex items-start gap-2 rounded-xl border border-warning/30 bg-warning/10 p-3 text-xs text-warning">
             <AlertCircle className="mt-0.5 size-4 shrink-0 text-warning" />
             <div className="min-w-0">
@@ -366,7 +457,9 @@ export function BookAppointmentModal({
             {availableDoctors.length === 0 ? (
               <div className="flex h-10 items-center gap-2 rounded-xl border border-warning/30 bg-warning/10 px-3 text-xs font-semibold text-warning">
                 <AlertCircle className="size-3.5 shrink-0" />
-                All doctors are on leave for this date
+                {clinicClosed
+                  ? "Clinic closed — no doctors"
+                  : "No doctor has OPD hours this date"}
               </div>
             ) : availableDoctors.length === 1 ? (
               <div className="flex h-10 items-center justify-between gap-2 rounded-xl border border-primary/25 bg-primary/5 px-3">
@@ -428,45 +521,43 @@ export function BookAppointmentModal({
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-1.5">
               <Clock className="size-3.5 text-primary" />
-              <span className="text-xs font-semibold text-foreground">Consultation time *</span>
+              <span className="text-xs font-semibold text-foreground">Appointment slot *</span>
             </div>
-            <div className="flex items-center gap-1">
-              {[15, 30, 45, 60].map((mins) => (
-                <button
-                  key={mins}
-                  type="button"
-                  onClick={() => setEndTime(formatMinutesToTime(startMin + mins))}
-                  className={cn(
-                    "h-7 rounded-lg border px-2 text-[11px] font-semibold transition-colors",
-                    durationMins === mins
-                      ? "border-primary bg-primary text-primary-foreground"
-                      : "border-border bg-card text-muted-foreground hover:bg-muted hover:text-foreground",
-                  )}
-                >
-                  {mins}m
-                </button>
-              ))}
-            </div>
+            <span className="rounded-full bg-primary/10 px-2.5 py-0.5 text-[10px] font-bold text-primary">
+              {slotMinutes} min / visit · doctor setting
+            </span>
           </div>
+
+          {doctorShifts.length > 0 ? (
+            <p className="text-[11px] text-muted-foreground">
+              Doctor hours{" "}
+              {doctorShifts.map((s) => `${s.startTime}–${s.endTime}`).join(" · ")}
+            </p>
+          ) : null}
+
+          {startOptions.length === 0 && !clinicClosed ? (
+            <div className="flex items-center gap-2 rounded-xl border border-warning/30 bg-warning/10 px-3 py-2 text-xs text-warning">
+              <AlertCircle className="size-4 shrink-0 text-warning" />
+              <span>No free slot fits this doctor&apos;s hours for a {slotMinutes}-min visit.</span>
+            </div>
+          ) : null}
 
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <label className="block">
               <span className="mb-1.5 block text-[11px] font-semibold text-muted-foreground">Start</span>
               <select
-                value={startTime}
+                value={startOptions.includes(startTime) ? startTime : startOptions[0] || ""}
                 onChange={(e) => {
                   const newStart = e.target.value;
                   setStartTime(newStart);
                   const newStartMin = parseTimeMinutes(newStart) ?? 600;
-                  const currentEndMin = parseTimeMinutes(endTime) ?? 615;
-                  if (currentEndMin <= newStartMin) {
-                    setEndTime(formatMinutesToTime(newStartMin + 15));
-                  }
+                  setEndTime(formatMinutesToTime(newStartMin + slotMinutes));
                 }}
+                disabled={startOptions.length === 0}
                 className="field h-10 font-mono text-xs font-semibold text-foreground"
                 aria-label="Start time"
               >
-                {TIME_OPTIONS.map((time) => (
+                {startOptions.map((time) => (
                   <option key={`start-${time}`} value={time}>
                     {time}
                   </option>
@@ -475,19 +566,12 @@ export function BookAppointmentModal({
             </label>
 
             <label className="block">
-              <span className="mb-1.5 block text-[11px] font-semibold text-muted-foreground">End</span>
-              <select
-                value={endTime}
-                onChange={(e) => setEndTime(e.target.value)}
-                className="field h-10 font-mono text-xs font-semibold text-foreground"
-                aria-label="End time"
-              >
-                {TIME_OPTIONS.filter((time) => (parseTimeMinutes(time) ?? 0) > startMin).map((time) => (
-                  <option key={`end-${time}`} value={time}>
-                    {time}
-                  </option>
-                ))}
-              </select>
+              <span className="mb-1.5 block text-[11px] font-semibold text-muted-foreground">
+                End ({slotMinutes} min slot)
+              </span>
+              <div className="flex h-10 items-center rounded-xl border border-border/80 bg-background px-3 font-mono text-xs font-semibold text-foreground">
+                {endTime}
+              </div>
             </label>
           </div>
 

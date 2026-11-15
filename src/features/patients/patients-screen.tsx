@@ -1,9 +1,7 @@
 "use client";
 
 import { sessionQuery } from "@/api/auth/auth.api";
-import { useDesk } from "@/api/desk/desk";
-import { invalidateDeskQueries } from "@/api/desk/invalidate";
-import { doctorsAvailableOnDate, doctorsQuery, type Doctor } from "@/api/doctors/doctors.api";
+import { doctorsForWalkInOnDate, doctorsQuery, type Doctor } from "@/api/doctors/doctors.api";
 import {
   createPatient,
   deletePatient,
@@ -16,7 +14,7 @@ import {
   setPatientRecall,
 } from "@/api/patients/patients.api";
 import { useRevealedPhone } from "@/api/patients/phone";
-import { addWalkIn, queueQuery } from "@/api/queue/queue.api";
+import { queueQuery } from "@/api/queue/queue.api";
 import {
   GUARDIAN_REQUIRED_MESSAGE,
   isMinorAge,
@@ -35,6 +33,8 @@ import { Page, Panel } from "@/components/shell/page";
 import { Button } from "@/components/ui/button";
 import { ListToolbar } from "@/components/ui/list-toolbar";
 import { Modal } from "@/components/ui/modal";
+import { toast } from "@/components/ui/toaster";
+import { WalkInModal } from "@/features/queue/walk-in-modal";
 import { PaginationBar } from "@/components/ui/pagination-bar";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
@@ -60,7 +60,7 @@ import {
   X,
   Zap,
 } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 type GenderFilter = "all" | "male" | "female" | "other";
 type SortOption = "default" | "name-asc" | "name-desc" | "age-asc" | "age-desc";
@@ -68,9 +68,7 @@ type SortOption = "default" | "name-asc" | "name-desc" | "age-asc" | "age-desc";
 export function PatientsScreen() {
   const session = useQuery(sessionQuery);
   const queryClient = useQueryClient();
-  const { setDesk } = useDesk();
   const doctors = useQuery(doctorsQuery);
-  const timezone = session.data?.clinic?.timezone || "Asia/Kolkata";
   // Search & Filters
   const [query, setQuery] = useState("");
   const [submitted, setSubmitted] = useState("");
@@ -95,6 +93,7 @@ export function PatientsScreen() {
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [detailPatientId, setDetailPatientId] = useState<string | null>(null);
   const [tokenPatient, setTokenPatient] = useState<Patient | null>(null);
+  const [walkInFor, setWalkInFor] = useState<{ patientId: string; phone: string } | null>(null);
   const [deleteId, setDeleteId] = useState<string | null>(null);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
@@ -397,16 +396,11 @@ export function PatientsScreen() {
       <AddPatientModal
         open={isAddModalOpen}
         onClose={() => setIsAddModalOpen(false)}
-        onSuccess={(name, issuedTokenNo, existing) => {
+        onSuccess={(name, existing, walkIn) => {
           setIsAddModalOpen(false);
           queryClient.invalidateQueries({ queryKey: ["patients"] });
-          void invalidateDeskQueries(queryClient);
-          if (issuedTokenNo) {
-            showToast(
-              existing
-                ? `"${name}" is already registered. Token #${issuedTokenNo} issued for today.`
-                : `Patient registered! Token #${issuedTokenNo} issued for today.`,
-            );
+          if (walkIn) {
+            setWalkInFor(walkIn);
           } else if (existing) {
             showToast(`"${name}" is already registered on this number. No duplicate was created.`);
           } else {
@@ -428,20 +422,29 @@ export function PatientsScreen() {
       />
 
       {/* MODAL 3: Issue Token Directly for Existing Patient */}
-      {tokenPatient && (
-        <IssueTokenModal
-          patient={tokenPatient}
-          doctors={doctors.data ?? []}
-          onClose={() => setTokenPatient(null)}
-          onSuccess={(tokenNo, doctorName, doctorId) => {
+      {tokenPatient ? (
+        <RevealThenWalkIn
+          patientId={tokenPatient.id}
+          onPhone={(phone) => {
+            setWalkInFor({ patientId: tokenPatient.id, phone });
             setTokenPatient(null);
-            if (doctorId) setDesk({ doctorId, date: getClinicToday(timezone) });
-            void invalidateDeskQueries(queryClient);
-            queryClient.invalidateQueries({ queryKey: ["patients"] });
-            showToast(`Token #${tokenNo} issued for ${doctorName}!`);
           }}
+          onFail={() => setTokenPatient(null)}
         />
-      )}
+      ) : null}
+
+      {/* One walk-in screen everywhere: the fee and payment are always asked. */}
+      <WalkInModal
+        open={Boolean(walkInFor)}
+        doctors={doctors.data ?? []}
+        initialPhone={walkInFor?.phone}
+        preferPatientId={walkInFor?.patientId ?? null}
+        onClose={() => setWalkInFor(null)}
+        onCreated={(card, doctorName) => {
+          queryClient.invalidateQueries({ queryKey: ["patients"] });
+          showToast(`Token #${card.tokenNo} issued for ${doctorName}.`);
+        }}
+      />
 
       {/* MODAL 4: Delete Patient Confirmation */}
       <Modal
@@ -688,7 +691,8 @@ function AddPatientModal({
 }: {
   open: boolean;
   onClose: () => void;
-  onSuccess: (name: string, issuedTokenNo?: number, existing?: boolean) => void;
+  /** `walkIn` is set when the desk also wants a token: the walk-in screen (with payment) opens next. */
+  onSuccess: (name: string, existing: boolean, walkIn: { patientId: string; phone: string } | null) => void;
   doctors: Doctor[];
 }) {
   const session = useQuery(sessionQuery);
@@ -708,7 +712,8 @@ function AddPatientModal({
   const [selectedDoctorId, setSelectedDoctorId] = useState("");
   const [error, setError] = useState<string | null>(null);
 
-  const activeDoctors = useMemo(() => doctorsAvailableOnDate(doctors, today), [doctors, today]);
+  // Token-from-register uses walk-in rules (leave + OPD hours), not appointment booking filters.
+  const activeDoctors = useMemo(() => doctorsForWalkInOnDate(doctors, today), [doctors, today]);
 
   useEffect(() => {
     if (!open) return;
@@ -773,24 +778,11 @@ function AddPatientModal({
       });
       const resolvedPatientId = patientResult.id;
 
-      let tokenNo: number | undefined;
-      if (alsoIssueToken && selectedDoctorId) {
-        const walkInRes = await addWalkIn({
-          doctorId: selectedDoctorId,
-          patientId: resolvedPatientId,
-          forceNewPatient: undefined,
-          firstName: firstName.trim(),
-          lastName: lastName.trim(),
-          gender,
-          age: ageYears,
-          phone: cleanPhone,
-          guardianName: guardianName.trim() || null,
-          consent: true,
-        });
-        tokenNo = walkInRes.tokenNo;
-      }
-
-      return { name: patientResult.name, tokenNo, existing: Boolean(patientResult.existing) };
+      return {
+        name: patientResult.name,
+        existing: Boolean(patientResult.existing),
+        walkIn: alsoIssueToken ? { patientId: resolvedPatientId, phone: cleanPhone } : null,
+      };
     },
     onSuccess: (res) => {
       // Reset form
@@ -803,7 +795,7 @@ function AddPatientModal({
       setSelectedPatient(null);
       setForceNewPatient(false);
       setAlsoIssueToken(false);
-      onSuccess(res.name, res.tokenNo, res.existing);
+      onSuccess(res.name, res.existing, res.walkIn);
     },
     onError: (err: any) => {
       setError(err?.message || "Failed to register patient. Please check the inputs.");
@@ -1055,36 +1047,10 @@ function AddPatientModal({
             />
             <span className="text-xs font-bold text-foreground flex items-center gap-1.5">
               <Zap className="size-3.5 text-primary" />
-              Also generate OPD walk-in token right now for today?
+              Also issue a token for today (fee and payment next)
             </span>
           </label>
 
-          {alsoIssueToken && (
-            <div className="pt-2 border-t border-primary/10">
-              <label className="text-xs font-semibold text-foreground mb-1 block">Select Doctor for Today:</label>
-              <select
-                aria-label="Select doctor" value={selectedDoctorId}
-                onChange={(e) => setSelectedDoctorId(e.target.value)}
-                className="field h-10 text-xs bg-card"
-                disabled={activeDoctors.length === 0}
-              >
-                {activeDoctors.length === 0 ? (
-                  <option value="">All doctors are on leave today</option>
-                ) : (
-                  activeDoctors.map((doc) => (
-                    <option key={doc.id} value={doc.id}>
-                      {doc.name} {doc.specialty ? `(${doc.specialty})` : ""}
-                    </option>
-                  ))
-                )}
-              </select>
-              {activeDoctors.length === 0 ? (
-                <p className="mt-1.5 text-[11px] text-warning">
-                  Patient can still be registered. Turn off token issuance or clear leave to issue a token.
-                </p>
-              ) : null}
-            </div>
-          )}
         </div>
 
         {/* Submit Buttons */}
@@ -1094,7 +1060,7 @@ function AddPatientModal({
           </Button>
           <Button
             type="submit"
-            disabled={mutation.isPending || (alsoIssueToken && activeDoctors.length === 0)}
+            disabled={mutation.isPending}
             className="h-10 px-5 text-xs font-semibold bg-primary text-primary-foreground hover:bg-primary/90 shadow-sm"
           >
             {mutation.isPending
@@ -1103,11 +1069,11 @@ function AddPatientModal({
                 : "Registering…"
               : selectedPatient
               ? alsoIssueToken
-                ? "Use Patient & Generate Token"
-                : "Use Existing Patient"
+                ? "Use patient · continue to token"
+                : "Use existing patient"
               : alsoIssueToken
-              ? "Register & Generate Token"
-              : "Register Patient"}
+              ? "Register · continue to token"
+              : "Register patient"}
           </Button>
         </div>
       </form>
@@ -1301,156 +1267,20 @@ function PatientHistoryModal({
   );
 }
 
-// ------------------------------------------------------------------------------------------------
-// MODAL 3: Issue Token Modal for Existing Patient
-// ------------------------------------------------------------------------------------------------
-function IssueTokenModal({
-  patient,
-  doctors,
-  onClose,
-  onSuccess,
-}: {
-  patient: Patient;
-  doctors: Doctor[];
-  onClose: () => void;
-  onSuccess: (tokenNo: number, doctorName: string, doctorId: string) => void;
-}) {
-  const session = useQuery(sessionQuery);
-  const today = getClinicToday(session.data?.clinic?.timezone || "Asia/Kolkata");
-  const activeDoctors = useMemo(() => doctorsAvailableOnDate(doctors, today), [doctors, today]);
-  const [selectedDoctorId, setSelectedDoctorId] = useState("");
-  const [phone, _setPhone] = useState("");
-  const [error, setError] = useState<string | null>(null);
-
+/** The full number is needed for the walk-in; reveal it (audited), then hand over. */
+function RevealThenWalkIn({ patientId, onPhone, onFail }: { patientId: string; onPhone: (phone: string) => void; onFail: () => void }) {
+  const started = useRef(false);
   useEffect(() => {
-    if (activeDoctors.length === 0) {
-      setSelectedDoctorId("");
-      return;
-    }
-    if (!selectedDoctorId || !activeDoctors.some((d) => d.id === selectedDoctorId)) {
-      setSelectedDoctorId(activeDoctors[0].id);
-    }
-  }, [activeDoctors, selectedDoctorId]);
-
-  // If unmasked phone isn't available yet, attempt reveal
-  const revealed = useRevealedPhone(patient.id);
-
-  const mutation = useMutation({
-    mutationFn: async () => {
-      setError(null);
-      if (!selectedDoctorId) throw new Error("Please select an active doctor");
-
-      // Determine phone number
-      let targetPhone = phone.replace(/\D/g, "");
-      if (!targetPhone) {
-        if (revealed.phone) {
-          targetPhone = revealed.phone.replace(/\D/g, "");
-        } else {
-          const rev = await revealPatient(patient.id);
-          targetPhone = rev.phone.replace(/\D/g, "");
-        }
-      }
-
-      if (targetPhone.length < 10) {
-        throw new Error("Valid phone number required to issue walk-in token.");
-      }
-
-      const res = await addWalkIn({
-        doctorId: selectedDoctorId,
-        patientId: patient.id,
-        firstName: patient.firstName || patient.name.split(" ")[0] || "Patient",
-        lastName: patient.lastName || patient.name.split(" ").slice(1).join(" ") || "",
-        gender: patient.gender,
-        phone: targetPhone,
-        age: patient.age,
-        consent: true,
+    if (started.current) return;
+    started.current = true;
+    revealPatient(patientId)
+      .then((result) => onPhone(result.phone.replace(/\D/g, "").slice(-10)))
+      .catch((reason) => {
+        toast.error(reason instanceof Error ? reason.message : "Could not open this patient's number.");
+        onFail();
       });
-
-      const doc = activeDoctors.find((d) => d.id === selectedDoctorId);
-      return { tokenNo: res.tokenNo, doctorName: doc?.name || "Doctor", doctorId: selectedDoctorId };
-    },
-    onSuccess: (res) => {
-      onSuccess(res.tokenNo, res.doctorName, res.doctorId);
-    },
-    onError: (err: any) => {
-      setError(err?.message || "Failed to issue token. Please try again.");
-    },
-  });
-
-  return (
-    <Modal
-      open={true}
-      title="Issue OPD Token"
-      description={`Queue "${patient.name}" for consultation today.`}
-      onClose={onClose}
-      size="md"
-    >
-      <form
-        onSubmit={(e) => {
-          e.preventDefault();
-          mutation.mutate();
-        }}
-        className="flex flex-col gap-4 mt-2"
-      >
-        {error && (
-          <div className="rounded-xl border border-destructive/20 bg-destructive/10 p-3 text-xs text-destructive flex items-center gap-2">
-            <X className="size-4 shrink-0" />
-            <span>{error}</span>
-          </div>
-        )}
-
-        {/* Patient Summary Banner */}
-        <div className="rounded-2xl border border-border/70 bg-muted/20 p-3.5 flex items-center justify-between text-xs">
-          <div>
-            <p className="font-bold text-foreground text-sm">{patient.name}</p>
-            <p className="text-muted-foreground mt-0.5">
-              {patient.gender ? `${patient.gender} · ` : ""}
-              {patient.age ? `${patient.age} yrs · ` : ""}
-              {revealed.phone ?? patient.phoneMasked}
-            </p>
-          </div>
-          <span className="rounded-full bg-primary/10 border border-primary/20 px-2.5 py-1 text-[11px] font-bold text-primary">
-            Walk-in OPD
-          </span>
-        </div>
-
-        {/* Doctor Selector */}
-        <div>
-          <label className="text-xs font-semibold text-foreground mb-1 block">Select Doctor *</label>
-          <select
-            aria-label="Select doctor" value={selectedDoctorId}
-            onChange={(e) => setSelectedDoctorId(e.target.value)}
-            className="field h-10 text-sm bg-card"
-          >
-            {activeDoctors.length === 0 ? (
-              <option value="">All doctors are on leave today</option>
-            ) : (
-              activeDoctors.map((doc) => (
-                <option key={doc.id} value={doc.id}>
-                  {doc.name} {doc.specialty ? `— ${doc.specialty}` : ""}
-                </option>
-              ))
-            )}
-          </select>
-        </div>
-
-        {/* Submit Buttons */}
-        <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-2.5 border-t border-border/60 pt-3">
-          <Button type="button" variant="ghost" onClick={onClose} className="h-10 text-xs font-semibold">
-            Cancel
-          </Button>
-          <Button
-            type="submit"
-            disabled={mutation.isPending || activeDoctors.length === 0}
-            className="h-10 px-5 text-xs font-semibold bg-primary text-primary-foreground hover:bg-primary/90 shadow-sm flex items-center gap-1.5"
-          >
-            <Zap className="size-3.5" />
-            <span>{mutation.isPending ? "Issuing Token…" : "Generate Token Now"}</span>
-          </Button>
-        </div>
-      </form>
-    </Modal>
-  );
+  }, [patientId, onPhone, onFail]);
+  return null;
 }
 
 function SummaryStat({

@@ -255,7 +255,14 @@ export function LoginForm() {
             />
             Remember my email
           </label>
-          <Link href="/forgot-password" className="text-sm text-primary hover:underline">
+          <Link
+            href={
+              email.trim()
+                ? `/forgot-password?email=${encodeURIComponent(email.trim().toLowerCase())}`
+                : "/forgot-password"
+            }
+            className="text-sm font-medium text-primary hover:underline"
+          >
             Forgot password?
           </Link>
         </div>

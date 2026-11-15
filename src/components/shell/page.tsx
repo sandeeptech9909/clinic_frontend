@@ -5,7 +5,7 @@ export function Page({ children, className }: { children: ReactNode; className?:
   return (
     <main
       className={cn(
-        "clinic-page mx-auto flex w-full min-w-0 max-w-[1600px] flex-1 flex-col gap-4 px-4 py-3 sm:gap-5 sm:p-4 lg:p-6 [&>*]:min-w-0",
+        "clinic-page flex w-full min-w-0 flex-1 flex-col gap-3 p-2 sm:gap-4 [&>*]:min-w-0",
         className,
       )}
     >
@@ -218,14 +218,5 @@ export function AvatarMark({
   );
 }
 
-export function ErrorText({ children }: { children: ReactNode }) {
-  return (
-    <div
-      role="alert"
-      className="flex items-center gap-2 rounded-xl border border-destructive/25 bg-destructive/8 px-3.5 py-2.5 text-sm font-medium text-destructive shadow-2xs"
-    >
-      <span className="size-1.5 shrink-0 rounded-full bg-destructive" />
-      <span>{children}</span>
-    </div>
-  );
-}
+/** Errors show as a toast at the top of the screen, not as a band inside the page. */
+export { ErrorToast as ErrorText } from "@/components/ui/toaster";

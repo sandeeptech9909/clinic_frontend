@@ -5,13 +5,11 @@ import { sessionQuery } from "@/api/auth/auth.api";
 import Link from "next/link";
 import { ApiError } from "@/api/client";
 import { useDesk } from "@/api/desk/desk";
-import { invalidateDeskQueries } from "@/api/desk/invalidate";
 import { useClinicNow, useClinicToday } from "@/lib/clinic-clock";
 import { doctorsQuery, type Doctor } from "@/api/doctors/doctors.api";
 import { type QueueCard } from "@/api/queue/queue.api";
 import { AvatarMark, ErrorText, Page, PageHeader, Panel, StatusDot } from "@/components/shell/page";
 import { Button } from "@/components/ui/button";
-import { WalkInModal } from "@/features/queue/walk-in-modal";
 import { Skeleton } from "@/components/ui/skeleton";
 import { isDeskRole, isOwnerRole } from "@/lib/roles";
 import { cn } from "@/lib/utils";
@@ -23,7 +21,6 @@ import {
   Hourglass,
   Plus,
   Stethoscope,
-  X,
   MapPin,
 } from "lucide-react";
 import { useRouter } from "next/navigation";
@@ -47,9 +44,6 @@ export function DashboardScreen() {
   });
   const queryClient = useQueryClient();
   const [mounted, setMounted] = useState(false);
-  const [walkInOpen, setWalkInOpen] = useState(false);
-  const [walkInDoctorId, setWalkInDoctorId] = useState<string | null>(null);
-  const [tokenCreatedToast, setTokenCreatedToast] = useState<{ tokenNo: number; doctorName: string } | null>(null);
   const [liveStatusFilter, setLiveStatusFilter] = useState<
     "all" | "serving" | "waiting" | "done" | "whatsapp" | "walkin"
   >("all");
@@ -193,30 +187,19 @@ export function DashboardScreen() {
     });
   }
 
-  function handleOpenWalkIn(docId?: string) {
-    setWalkInDoctorId(docId || roster[0]?.id || null);
-    setWalkInOpen(true);
+  function walkInHref(docId?: string) {
+    const id = docId || roster[0]?.id;
+    return id ? `/app/walk-in?doctorId=${encodeURIComponent(id)}` : "/app/walk-in";
   }
 
   const greeting = getGreeting(timezone, now);
   const dateFormatted = formatDashboardDate(now, timezone, dateFormat);
 
   return (
-    <Page className="gap-4 sm:gap-5">
+    <Page>
       {failed ? <ErrorText>{messageOf(failed)}</ErrorText> : null}
 
       {owner ? <SetupChecklist /> : null}
-
-      {tokenCreatedToast ? (
-        <div className="flex items-center justify-between gap-2 rounded-xl border border-success/25 bg-success/10 px-3.5 py-2.5 text-sm text-success">
-          <p>
-            Token <strong>#{tokenCreatedToast.tokenNo}</strong> issued for {tokenCreatedToast.doctorName}.
-          </p>
-          <button type="button" onClick={() => setTokenCreatedToast(null)} className="rounded-md p-1 hover:bg-success/20" aria-label="Dismiss">
-            <X className="size-4" />
-          </button>
-        </div>
-      ) : null}
 
       <PageHeader
         hero
@@ -225,10 +208,10 @@ export function DashboardScreen() {
         action={
           <>
             {desk ? (
-              <Button type="button" className="h-10 px-4" onClick={() => handleOpenWalkIn()}>
+              <Link href={walkInHref()} className="inline-flex h-10 items-center justify-center gap-1.5 rounded-xl bg-primary px-4 text-sm font-semibold text-primary-foreground shadow-brand transition-opacity hover:opacity-90">
                 <Plus className="size-3.5" />
                 Walk-in Patient
-              </Button>
+              </Link>
             ) : null}
             <Button
               type="button"
@@ -348,7 +331,7 @@ export function DashboardScreen() {
                     delay={del}
                     next={n}
                     onOpen={() => openQueue(doctor.id)}
-                    onAddWalkIn={() => handleOpenWalkIn(doctor.id)}
+                    onAddWalkIn={() => router.push(walkInHref(doctor.id))}
                     canWalkIn={desk}
                   />
                 ))}
@@ -366,19 +349,6 @@ export function DashboardScreen() {
         onOpenDesk={(doctorId, stage) => (stage === "serving" ? openDoctor(doctorId) : openQueue(doctorId))}
       />
 
-      {desk ? (
-        <WalkInModal
-          open={walkInOpen}
-          onClose={() => setWalkInOpen(false)}
-          doctors={roster}
-          defaultDoctorId={walkInDoctorId || undefined}
-          onCreated={(card, doctorName) => {
-            setTokenCreatedToast({ tokenNo: card.tokenNo, doctorName });
-            playCallingChime();
-            void invalidateDeskQueries(queryClient);
-          }}
-        />
-      ) : null}
     </Page>
   );
 }
@@ -705,34 +675,6 @@ function NextBoard({
       </div>
     </Panel>
   );
-}
-
-function playCallingChime() {
-  try {
-    const AudioContextClass =
-      window.AudioContext ||
-      (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-    if (!AudioContextClass) return;
-    const ctx = new AudioContextClass();
-    const now = ctx.currentTime;
-    const playTone = (freq: number, start: number, duration: number) => {
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      osc.type = "sine";
-      osc.frequency.setValueAtTime(freq, start);
-      gain.gain.setValueAtTime(0.001, start);
-      gain.gain.exponentialRampToValueAtTime(0.15, start + 0.04);
-      gain.gain.exponentialRampToValueAtTime(0.001, start + duration);
-      osc.connect(gain);
-      gain.connect(ctx.destination);
-      osc.start(start);
-      osc.stop(start + duration);
-    };
-    playTone(587.33, now, 0.28);
-    playTone(880, now + 0.16, 0.38);
-  } catch {
-    // Ignore audio restrictions
-  }
 }
 
 function getGreeting(timeZone = "Asia/Kolkata", now = new Date()) {

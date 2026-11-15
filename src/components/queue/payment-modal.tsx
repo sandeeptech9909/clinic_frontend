@@ -7,7 +7,6 @@ import { updateAppointmentPayment } from "@/api/queue/queue.api";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   Banknote,
-  CreditCard,
   QrCode,
   Lock,
   ShieldCheck,
@@ -41,7 +40,7 @@ export function PaymentModal({
   country = "IN",
   plan,
   allowDeskUpi = false,
-  allowDeskCard = false,
+  allowDeskCard: _allowDeskCard = false,
   clinicId: _clinicId = "",
   clinicName = "Clinic",
   deskUpiVpa = null,
@@ -54,8 +53,15 @@ export function PaymentModal({
       : defaultFee,
   );
   const [paymentStatus, setPaymentStatus] = useState<PaymentStatus>(card?.paymentStatus || "paid");
-  const allowedModes = allowedDeskModes({ country, plan, allowDeskUpi, allowDeskCard });
-  const initialMode = card?.paymentMode && allowedModes.includes(card.paymentMode) ? card.paymentMode : "cash";
+  const allowedModes = allowedDeskModes({ country, plan, allowDeskUpi, allowDeskCard: false }).filter(
+    (mode): mode is "cash" | "upi" => mode === "cash" || mode === "upi",
+  );
+  const initialMode: PaymentMode =
+    card?.paymentMode === "cash"
+      ? "cash"
+      : allowedModes.includes("upi")
+        ? "upi"
+        : "cash";
   const [paymentMode, setPaymentMode] = useState<PaymentMode>(initialMode);
   const [paymentConfirmed, setPaymentConfirmed] = useState(initialMode === "cash" || paymentStatus !== "paid");
   const [error, setError] = useState("");
@@ -64,8 +70,7 @@ export function PaymentModal({
 
   const feePresets = [200, 300, 500, 800, 1000];
   const feeAmount = Number(fee);
-  const needsConfirm =
-    paymentStatus === "paid" && (paymentMode === "upi" || paymentMode === "card");
+  const needsConfirm = paymentStatus === "paid" && paymentMode === "upi";
 
   const upiPayUrl = useMemo(
     () =>
@@ -81,7 +86,10 @@ export function PaymentModal({
   const saveMutation = useMutation({
     mutationFn: async () => {
       if (!card) return;
-      if (paymentStatus === "paid" && !allowedModes.includes(paymentMode)) {
+      if (
+        paymentStatus === "paid" &&
+        !(paymentMode === "cash" || (paymentMode === "upi" && allowedModes.includes("upi")))
+      ) {
         throw new ApiError("That payment mode is not included in this clinic's plan.", 403);
       }
       if (needsConfirm && !paymentConfirmed) {
@@ -202,15 +210,7 @@ export function PaymentModal({
             <label className="text-xs font-semibold text-muted-foreground flex items-center gap-1.5">
               <ShieldCheck className="size-3.5" /> Collection Mode
             </label>
-            <div className="grid grid-cols-3 gap-2">
-                <DeskModeButton
-                  active={paymentMode === "cash"}
-                  locked={false}
-                  onClick={() => selectMode("cash")}
-                  icon={<Banknote className="w-4 h-4 mx-auto mb-1 text-success" />}
-                  label="Cash"
-                  activeClass="border-success bg-success/10 text-success font-bold"
-                />
+            <div className="grid grid-cols-2 gap-2">
                 <DeskModeButton
                   active={paymentMode === "upi"}
                   locked={!allowDeskUpi}
@@ -221,24 +221,17 @@ export function PaymentModal({
                   activeClass="border-info bg-info/10 text-info font-bold"
                 />
                 <DeskModeButton
-                  active={paymentMode === "card"}
-                  locked={!allowDeskCard}
-                  lockHint="Pro"
-                  onClick={() => selectMode("card")}
-                  icon={<CreditCard className="w-4 h-4 mx-auto mb-1 text-indigo-600" />}
-                  label="POS / Card"
-                  activeClass="border-indigo-600 bg-indigo-50 dark:bg-indigo-950/40 text-indigo-800 dark:text-indigo-200 font-bold"
+                  active={paymentMode === "cash"}
+                  locked={false}
+                  onClick={() => selectMode("cash")}
+                  icon={<Banknote className="w-4 h-4 mx-auto mb-1 text-success" />}
+                  label="Cash"
+                  activeClass="border-success bg-success/10 text-success font-bold"
                 />
               </div>
-            {(!allowDeskUpi || !allowDeskCard) && (
-              <p className="text-[11px] text-muted-foreground">
-                {!allowDeskUpi
-                  ? "UPI and card are on Pro."
-                  : !allowDeskCard
-                      ? "Card / POS records are on Pro."
-                      : null}
-              </p>
-            )}
+            {!allowDeskUpi ? (
+              <p className="text-[11px] text-muted-foreground">UPI is on Pro. Cash works on every plan.</p>
+            ) : null}
           </div>
         )}
 
@@ -293,28 +286,6 @@ export function PaymentModal({
             )}
           </div>
         ) : null}
-
-        {paymentStatus === "paid" && paymentMode === "card" && allowDeskCard ? (
-          <div className="rounded-xl border border-indigo-500/30 bg-indigo-500/5 p-3.5">
-            <p className="text-xs font-semibold text-foreground">Card / POS collection</p>
-            <p className="mt-0.5 text-[11px] text-muted-foreground">
-              Charge {currencySymbol}
-              {Number.isFinite(feeAmount) ? feeAmount : 0} on the machine, then confirm.
-            </p>
-            <Button
-              type="button"
-              className="mt-3 h-10 text-xs font-semibold"
-              disabled={paymentConfirmed}
-              onClick={() => {
-                setPaymentConfirmed(true);
-                setError("");
-              }}
-            >
-              {paymentConfirmed ? "Card payment confirmed" : "Confirm card payment"}
-            </Button>
-          </div>
-        ) : null}
-
 
         <div className="flex items-center justify-end gap-2 pt-3 border-t border-border">
           <Button type="button" variant="ghost" onClick={onClose} disabled={saveMutation.isPending}>

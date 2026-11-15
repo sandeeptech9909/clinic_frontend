@@ -17,6 +17,35 @@ const settingsSchema = z.object({
       plan: z.string().optional(),
       googleReviewUrl: z.string().nullable().optional(),
       deskUpiVpa: z.string().nullable().optional(),
+      defaultWalkInPaymentStatus: z.enum(["free", "pending", "paid"]).optional(),
+      clinicOpenTime: z.string().optional(),
+      clinicCloseTime: z.string().optional(),
+      clinicWeeklyHours: z
+        .array(
+          z.object({
+            weekday: z.number(),
+            closed: z.boolean(),
+            open24Hours: z.boolean().optional(),
+            openTime: z.string().optional(),
+            closeTime: z.string().optional(),
+            shifts: z.array(z.object({ openTime: z.string(), closeTime: z.string() })).optional(),
+          }),
+        )
+        .optional(),
+      clinicHolidays: z
+        .array(
+          z.object({
+            date: z.string(),
+            closed: z.boolean(),
+            open24Hours: z.boolean().optional(),
+            openTime: z.string().optional(),
+            closeTime: z.string().optional(),
+            label: z.string().optional(),
+            shifts: z.array(z.object({ openTime: z.string(), closeTime: z.string() })).optional(),
+          }),
+        )
+        .optional(),
+      clinicHoursConfigured: z.boolean().optional(),
       logoUrl: z.string().nullable().optional(),
       bannerUrl: z.string().nullable().optional(),
       country: z.enum(["IN"]).optional(),
@@ -35,15 +64,37 @@ export function updateSettings(body: {
   /** Structured address; the API checks it and builds `address` from it. */
   location?: { addressLine: string; city: string; state: string; pincode: string };
   phone: string | null;
+  specialty?: string | null;
   turnAlertAhead: number;
   googleMapsUrl?: string | null;
   googleReviewUrl?: string | null;
   deskUpiVpa?: string | null;
+  defaultWalkInPaymentStatus?: "free" | "pending" | "paid";
   operatingHours?: string | null;
   facilities?: string | null;
+  clinicOpenTime?: string;
+  clinicCloseTime?: string;
+  clinicWeeklyHours?: Array<{
+    weekday: number;
+    closed: boolean;
+    open24Hours?: boolean;
+    openTime?: string;
+    closeTime?: string;
+    shifts?: Array<{ openTime: string; closeTime: string }>;
+  }>;
+  clinicHolidays?: Array<{
+    date: string;
+    closed: boolean;
+    open24Hours?: boolean;
+    openTime?: string;
+    closeTime?: string;
+    label?: string;
+    shifts?: Array<{ openTime: string; closeTime: string }>;
+  }>;
   emergencyPhone?: string | null;
   whatsappDisplayPhone?: string | null;
   whatsappPhoneNumberId?: string | null;
+  whatsappBusinessAccountId?: string | null;
   logoUrl?: string | null;
   bannerUrl?: string | null;
   country?: "IN";
@@ -245,7 +296,10 @@ const whatsAppCheckSchema = z.object({
 });
 export type WhatsAppCheck = z.infer<typeof whatsAppCheckSchema>;
 
-/** Asks Meta (through the API) whether ClinicTurn can send from this Phone Number ID. */
-export function checkWhatsAppConnection(phoneNumberId: string) {
-  return apiRequest({ method: "POST", url: "/settings/whatsapp/check", data: { phoneNumberId } }, whatsAppCheckSchema);
+/** Asks Meta (through the API) whether ClinicTurn can send from this Phone Number ID, in this account. */
+export function checkWhatsAppConnection(phoneNumberId: string, businessAccountId?: string) {
+  return apiRequest(
+    { method: "POST", url: "/settings/whatsapp/check", data: { phoneNumberId, ...(businessAccountId ? { businessAccountId } : {}) } },
+    whatsAppCheckSchema,
+  );
 }

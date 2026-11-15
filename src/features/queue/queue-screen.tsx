@@ -15,9 +15,9 @@ import { PaymentModal } from "@/components/queue/payment-modal";
 import { PrescriptionModal } from "@/components/queue/prescription-modal";
 import { getClinicToday } from "@/lib/dates";
 import { landingUrl } from "@/lib/apps";
-import { WalkInModal } from "./walk-in-modal";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Calendar, ExternalLink, Filter, Plus, RotateCcw, Stethoscope, Tv } from "lucide-react";
+import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { DragState, DropLane, QueueFilter, acceptDrop, laneFromPoint, messageOf, playCallingChime, restoreQueue, snapshotQueue, writeVisit } from "./queue-helpers";
 import { Column } from "./components/column";
@@ -39,7 +39,6 @@ export function QueueScreen() {
     clinicTimezone,
   );
 
-  const [walkInOpen, setWalkInOpen] = useState(false);
   const [detailId, setDetailId] = useState<string | null>(null);
   const [finishModalCard, setFinishModalCard] = useState<QueueCard | null>(null);
   const [handoffModalCard, setHandoffModalCard] = useState<QueueCard | null>(null);
@@ -263,15 +262,14 @@ export function QueueScreen() {
         primary={
           // A doctor without reception adds walk-ins to their own queue too.
           desk || lockedDoctor ? (
-            <Button
-              className="h-10 shrink-0 gap-1.5 px-4 text-sm font-semibold shadow-brand"
-              type="button"
+            <Link
+              href={selected ? `/app/walk-in?doctorId=${encodeURIComponent(selected)}` : "/app/walk-in"}
+              className="inline-flex h-10 shrink-0 items-center justify-center gap-1.5 rounded-xl bg-primary px-4 text-sm font-semibold text-primary-foreground shadow-brand transition-opacity hover:opacity-90"
               aria-label="Add walk-in patient"
-              onClick={() => setWalkInOpen(true)}
             >
               <Plus className="size-4 sm:size-3.5" />
               <span className="hidden sm:inline">Walk-in Patient</span>
-            </Button>
+            </Link>
           ) : null
         }
       />
@@ -349,16 +347,6 @@ export function QueueScreen() {
       )}
 
       {dragged && drag ? <DragGhost card={dragged} x={drag.x} y={drag.y} /> : null}
-      <WalkInModal
-        open={walkInOpen}
-        doctors={(doctors.data ?? []).filter((doctor) => !lockedDoctor || doctor.id === lockedDoctor)}
-        defaultDoctorId={selected}
-        onClose={() => setWalkInOpen(false)}
-        onCreated={(c) => {
-          // Receipt only after the walk-in is saved (UPI/card already confirmed in the form).
-          setPrintModalCard(c);
-        }}
-      />
       <CardModal
         card={detail}
         canReschedule={desk}

@@ -1,15 +1,31 @@
 "use client";
 
 import { OwnWhatsAppSetup } from "./own-whatsapp-setup";
+import { ClinicHolidaysEditor } from "./clinic-holidays-editor";
+import { ClinicHoursEditor } from "./clinic-hours-editor";
 
 import { LocationFields } from "@/components/forms/location-fields";
 import { emptyLocation, isLocationEmpty, locationProblem, type ClinicLocationValue } from "@/lib/india";
+import {
+  clinicHolidayProblem,
+  clinicHoursProblem,
+  clinicHoursWindow,
+  defaultClinicWeeklyHours,
+  normalizeClinicHolidays,
+  normalizeClinicWeeklyHours,
+  serializeClinicHolidays,
+  serializeClinicWeeklyHours,
+  type ClinicDayHours,
+  type ClinicHoliday,
+} from "@/lib/clinic-hours";
+import { kolkataToday } from "@/lib/dates";
 
-import { PasswordRules, passwordIssue } from "@/components/ui/password-rules";
-import { changePassword, requestPlanChange, sessionQuery } from "@/api/auth/auth.api";
+import { requestPlanChange, sessionQuery } from "@/api/auth/auth.api";
 import { defaultPlanPrices, formatPlanPrice } from "@/lib/desk-payment";
-import { ApiError, setToken } from "@/api/client";
+import { ApiError } from "@/api/client";
 import { createPlanPaymentLink, updateSettings, uploadClinicLogo } from "@/api/settings/settings.api";
+import { PasswordAccountForm } from "@/features/auth/password-account-form";
+import { SPECIALTIES } from "@/features/auth/register/register-model";
 import { AutomationCard } from "./automation-card";
 import { CreditsCard } from "./credits-card";
 import { ErrorText, Page } from "@/components/shell/page";
@@ -24,9 +40,12 @@ import {
   AlertCircle,
   BellRing,
   Building,
+  CalendarDays,
   Check,
   CheckCircle2,
+  ChevronDown,
   ChevronRight,
+  Clock,
   Coins,
   Copy,
   Crown,
@@ -48,10 +67,50 @@ import {
   Zap,
   type LucideIcon,
 } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+
+function parseSpecialties(raw: string | null | undefined): string[] {
+  if (!raw?.trim()) return [];
+  return raw
+    .split(/[,·|]/)
+    .map((item) => item.trim())
+    .filter(Boolean);
+}
+
+const CLINIC_FACILITIES = [
+  "Parking",
+  "Pharmacy",
+  "Pathology / Lab",
+  "X-Ray / Imaging",
+  "ECG",
+  "Ultrasound",
+  "AC waiting area",
+  "Wheelchair access",
+  "Lift / Elevator",
+  "Washrooms",
+  "Drinking water",
+  "Wi-Fi",
+  "Card / UPI payment",
+  "Ambulance",
+  "Emergency care",
+  "Minor OT",
+  "Physiotherapy",
+  "Vaccination",
+] as const;
+
+function parseFacilities(raw: string | null | undefined): string[] {
+  if (!raw?.trim()) return [];
+  return raw
+    .split(/[,·|;\n]/)
+    .map((item) => item.trim())
+    .filter(Boolean);
+}
 
 type SettingsTab =
   | "profile"
+  | "hours"
+  | "holidays"
   | "whatsapp"
   | "payments"
   | "booking"
@@ -254,10 +313,30 @@ export function SettingsScreen() {
   const [ahead, setAhead] = useState(2);
   const [whatsappDisplayPhone, setWhatsappDisplayPhone] = useState("");
   const [whatsappPhoneNumberId, setWhatsappPhoneNumberId] = useState("");
+  const [whatsappBusinessAccountId, setWhatsappBusinessAccountId] = useState("");
   const [logoUrl, setLogoUrl] = useState("");
-  const [bannerUrl, setBannerUrl] = useState("");
   const [googleReviewUrl, setGoogleReviewUrl] = useState("");
+  const [googleMapsUrl, setGoogleMapsUrl] = useState("");
+  const [selectedFacilities, setSelectedFacilities] = useState<string[]>([]);
+  const [customFacility, setCustomFacility] = useState("");
+  const [emergencyPhone, setEmergencyPhone] = useState("");
+  const [specialties, setSpecialties] = useState<string[]>([SPECIALTIES[0]]);
+  const [customSpecialty, setCustomSpecialty] = useState("");
+  const [specialtyMenuOpen, setSpecialtyMenuOpen] = useState(false);
+  const [specialtyQuery, setSpecialtyQuery] = useState("");
+  const specialtyTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const specialtyPanelRef = useRef<HTMLDivElement | null>(null);
+  const [specialtyMenuPos, setSpecialtyMenuPos] = useState<{
+    left: number;
+    width: number;
+    maxHeight: number;
+    top?: number;
+    bottom?: number;
+  } | null>(null);
   const [deskUpiVpa, setDeskUpiVpa] = useState("");
+  const [defaultWalkInPaymentStatus, setDefaultWalkInPaymentStatus] = useState<"free" | "pending" | "paid">("paid");
+  const [clinicWeeklyHours, setClinicWeeklyHours] = useState<ClinicDayHours[]>(() => defaultClinicWeeklyHours());
+  const [clinicHolidays, setClinicHolidays] = useState<ClinicHoliday[]>([]);
   // India only: these are fixed, and saved as-is so older clinics are corrected on their next save.
   const country = "IN" as const;
   const currency = "INR" as const;
@@ -271,18 +350,53 @@ export function SettingsScreen() {
   const [copied, setCopied] = useState(false);
   const [qrImgError, setQrImgError] = useState(false);
   const [comparingPlans, setComparingPlans] = useState(false);
-  const [currentPassword, setCurrentPassword] = useState("");
-  const [nextPassword, setNextPassword] = useState("");
-  const [confirmPassword, setConfirmPassword] = useState("");
-  const [passwordSaved, setPasswordSaved] = useState(false);
-  const [activeTab, setActiveTab] = useState<SettingsTab>("profile");
+  const settingsTabs: SettingsTab[] = [
+    "profile",
+    "hours",
+    "holidays",
+    "whatsapp",
+    "payments",
+    "booking",
+    "whatsapp-credits",
+    "whatsapp-messages",
+    "account",
+    "password",
+    "plan",
+  ];
 
-  // Links such as /app/settings#booking (from the setup checklist) open that tab.
+  function tabFromHash(raw: string): SettingsTab | null {
+    const tab = raw === "clinic-address" ? "profile" : raw;
+    return (settingsTabs as string[]).includes(tab) ? (tab as SettingsTab) : null;
+  }
+
+  const [activeTab, setActiveTab] = useState<SettingsTab>(() => {
+    if (typeof window === "undefined") return "profile";
+    return tabFromHash(window.location.hash.slice(1)) ?? "profile";
+  });
+
+  function selectTab(tab: SettingsTab) {
+    setActiveTab(tab);
+    setError("");
+    setSaved(false);
+    const nextHash = `#${tab}`;
+    if (window.location.hash !== nextHash) {
+      window.history.replaceState(null, "", `${window.location.pathname}${window.location.search}${nextHash}`);
+    }
+  }
+
+  // Keep the selected settings tab across refresh and browser back/forward.
   useEffect(() => {
-    const tab = window.location.hash.slice(1);
-    const tabs: SettingsTab[] = ["profile", "whatsapp", "payments", "booking", "whatsapp-credits", "whatsapp-messages", "account", "password", "plan"];
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- reads the URL once, after hydration
-    if ((tabs as string[]).includes(tab)) setActiveTab(tab as SettingsTab);
+    function onHashChange() {
+      const tab = tabFromHash(window.location.hash.slice(1));
+      if (tab) setActiveTab(tab);
+    }
+    window.addEventListener("hashchange", onHashChange);
+    // Ensure first paint also writes a hash when opened as plain /app/settings.
+    if (!window.location.hash) {
+      window.history.replaceState(null, "", `${window.location.pathname}${window.location.search}#${activeTab}`);
+    }
+    return () => window.removeEventListener("hashchange", onHashChange);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only bind once; selectTab owns later writes
   }, []);
 
   useEffect(() => {
@@ -299,12 +413,84 @@ export function SettingsScreen() {
     setAhead(clinic.turnAlertAhead);
     setWhatsappDisplayPhone(clinic.whatsappDisplayPhone ?? "");
     setWhatsappPhoneNumberId(clinic.whatsappPhoneNumberId ?? "");
+    setWhatsappBusinessAccountId(clinic.whatsappBusinessAccountId ?? "");
     setGoogleReviewUrl(clinic.googleReviewUrl ?? "");
+    setGoogleMapsUrl(clinic.googleMapsUrl ?? "");
+    setSelectedFacilities(parseFacilities(clinic.facilities));
+    setCustomFacility("");
+    setEmergencyPhone(clinic.emergencyPhone ?? "");
+    {
+      const parsed = parseSpecialties(clinic.specialty);
+      setSpecialties(parsed.length > 0 ? parsed : [SPECIALTIES[0]]);
+      setCustomSpecialty("");
+    }
     setDeskUpiVpa(clinic.deskUpiVpa ?? "");
+    setDefaultWalkInPaymentStatus(clinic.defaultWalkInPaymentStatus ?? "paid");
+    setClinicWeeklyHours(
+      normalizeClinicWeeklyHours(
+        clinic.clinicWeeklyHours,
+        clinic.clinicOpenTime ?? "09:00",
+        clinic.clinicCloseTime ?? "21:00",
+      ),
+    );
+    setClinicHolidays(normalizeClinicHolidays(clinic.clinicHolidays));
     setLogoUrl(clinic.logoUrl ?? "");
-    setBannerUrl(clinic.bannerUrl ?? "");
     setFilled(true);
   }, [clinic, filled]);
+
+  useLayoutEffect(() => {
+    if (!specialtyMenuOpen) {
+      setSpecialtyMenuPos(null);
+      return;
+    }
+    function placeMenu() {
+      const trigger = specialtyTriggerRef.current;
+      if (!trigger) return;
+      const rect = trigger.getBoundingClientRect();
+      const gap = 6;
+      const spaceBelow = window.innerHeight - rect.bottom - gap - 16;
+      const spaceAbove = rect.top - gap - 16;
+      const openDown = spaceBelow >= 220 || spaceBelow >= spaceAbove;
+      const maxHeight = Math.min(360, Math.max(200, openDown ? spaceBelow : spaceAbove));
+      setSpecialtyMenuPos(
+        openDown
+          ? { top: rect.bottom + gap, left: rect.left, width: rect.width, maxHeight }
+          : { bottom: window.innerHeight - rect.top + gap, left: rect.left, width: rect.width, maxHeight },
+      );
+    }
+    placeMenu();
+    function onPointerDown(event: MouseEvent) {
+      const target = event.target as Node;
+      if (specialtyTriggerRef.current?.contains(target) || specialtyPanelRef.current?.contains(target)) return;
+      setSpecialtyMenuOpen(false);
+    }
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape") setSpecialtyMenuOpen(false);
+    }
+    function onScroll(event: Event) {
+      // Scrolling the page/section closes the menu; scrolling inside the menu list does not.
+      if (specialtyPanelRef.current?.contains(event.target as Node)) return;
+      setSpecialtyMenuOpen(false);
+    }
+    window.addEventListener("resize", placeMenu);
+    window.addEventListener("scroll", onScroll, true);
+    document.addEventListener("mousedown", onPointerDown);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      window.removeEventListener("resize", placeMenu);
+      window.removeEventListener("scroll", onScroll, true);
+      document.removeEventListener("mousedown", onPointerDown);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [specialtyMenuOpen]);
+
+  const specialtyOptions = useMemo(() => {
+    const extras = specialties.filter((item) => !(SPECIALTIES as readonly string[]).includes(item));
+    const all = [...SPECIALTIES, ...extras];
+    const q = specialtyQuery.trim().toLowerCase();
+    if (!q) return all;
+    return all.filter((item) => item.toLowerCase().includes(q));
+  }, [specialties, specialtyQuery]);
 
   const phoneInfo = useMemo(() => parsePhoneInput(phone), [phone]);
 
@@ -318,6 +504,14 @@ export function SettingsScreen() {
       if (clinic?.allowDeskUpi && deskUpiVpa.trim() && !isValidUpiVpa(deskUpiVpa)) {
         throw new ApiError("Enter a valid UPI ID like yourclinic@oksbi or name@paytm", 400);
       }
+      const hoursIssue = clinicHoursProblem(clinicWeeklyHours);
+      if (activeTab === "hours" && hoursIssue) throw new ApiError(hoursIssue, 400);
+      const holidayIssue = clinicHolidayProblem(clinicHolidays, kolkataToday());
+      if (activeTab === "holidays" && holidayIssue) throw new ApiError(holidayIssue, 400);
+      if (activeTab === "profile" && specialties.map((item) => item.trim()).filter(Boolean).length === 0) {
+        throw new ApiError("Pick at least one specialty.", 400);
+      }
+      const window = clinicHoursWindow(clinicWeeklyHours);
       return updateSettings({
         name,
         address: empty ? null : clinic?.address ?? null,
@@ -326,10 +520,27 @@ export function SettingsScreen() {
         turnAlertAhead: ahead,
         whatsappDisplayPhone: clinic?.allowDedicatedWhatsApp ? whatsappDisplayPhone || null : null,
         whatsappPhoneNumberId: clinic?.allowDedicatedWhatsApp ? whatsappPhoneNumberId || null : null,
+        whatsappBusinessAccountId: clinic?.allowDedicatedWhatsApp ? whatsappBusinessAccountId || null : null,
+        specialty: specialties.map((item) => item.trim()).filter(Boolean).join(", ") || null,
+        googleMapsUrl: googleMapsUrl.trim() || null,
+        facilities: selectedFacilities.map((item) => item.trim()).filter(Boolean).join(", ") || null,
+        emergencyPhone: emergencyPhone.trim() || null,
         googleReviewUrl: clinic?.allowGoogleReview ? googleReviewUrl || null : null,
         deskUpiVpa: clinic?.allowDeskUpi ? deskUpiVpa.trim() || null : null,
+        defaultWalkInPaymentStatus,
+        ...(activeTab === "hours"
+          ? {
+              clinicOpenTime: window.openTime,
+              clinicCloseTime: window.closeTime,
+              clinicWeeklyHours: serializeClinicWeeklyHours(clinicWeeklyHours),
+            }
+          : {}),
+        ...(activeTab === "holidays"
+          ? {
+              clinicHolidays: serializeClinicHolidays(clinicHolidays, kolkataToday()),
+            }
+          : {}),
         logoUrl: logoUrl || null,
-        bannerUrl: bannerUrl || null,
         country,
         currency,
         currencySymbol,
@@ -345,23 +556,6 @@ export function SettingsScreen() {
       setTimeout(() => setSaved(false), 3000);
     },
     onError: (reason) => setError(reason instanceof ApiError ? reason.message : "Could not save settings"),
-  });
-
-  const passwordChange = useMutation({
-    mutationFn: () => {
-      if (nextPassword !== confirmPassword) throw new ApiError("New passwords do not match", 400);
-      const issue = passwordIssue(nextPassword);
-      if (issue) throw new ApiError(`New password needs: ${issue.toLowerCase()}`, 400);
-      return changePassword(currentPassword, nextPassword);
-    },
-    onSuccess: (result) => {
-      setToken(result.token);
-      setCurrentPassword("");
-      setNextPassword("");
-      setConfirmPassword("");
-      setPasswordSaved(true);
-      setTimeout(() => setPasswordSaved(false), 3000);
-    },
   });
 
   const testWaUrl = phoneInfo.isValid
@@ -458,6 +652,8 @@ export function SettingsScreen() {
       group: "Clinic",
       items: [
         { id: "profile", label: "Profile", icon: Building },
+        { id: "hours", label: "Clinic hours", icon: Clock },
+        { id: "holidays", label: "Holidays", icon: CalendarDays },
         { id: "whatsapp", label: "WhatsApp", icon: Smartphone },
         { id: "payments", label: "Payments", icon: QrCode },
       ],
@@ -482,7 +678,7 @@ export function SettingsScreen() {
 
   const flatNav = settingsNav.flatMap((g) => g.items);
   const activeMeta = flatNav.find((item) => item.id === activeTab) ?? flatNav[0];
-  const clinicSaveTabs: SettingsTab[] = ["profile", "whatsapp", "payments"];
+  const clinicSaveTabs: SettingsTab[] = ["profile", "hours", "holidays", "whatsapp", "payments"];
   const showClinicSave = clinicSaveTabs.includes(activeTab);
 
   const saveButton = (
@@ -531,11 +727,7 @@ export function SettingsScreen() {
       <button
         key={item.id}
         type="button"
-        onClick={() => {
-          setActiveTab(item.id);
-          setError("");
-          setSaved(false);
-        }}
+        onClick={() => selectTab(item.id)}
         className={cn(
           "inline-flex items-center gap-2 rounded-xl text-left text-[13px] font-medium transition-colors",
           compact ? "shrink-0 px-3 py-2" : "w-full px-3 py-2.5",
@@ -551,7 +743,7 @@ export function SettingsScreen() {
   }
 
   return (
-    <Page className="flex h-full min-h-0 max-w-none flex-1 flex-col gap-0 overflow-hidden !p-0 sm:!p-0 lg:!p-0">
+    <Page className="flex h-full min-h-0 flex-1 flex-col gap-0 overflow-hidden">
       {!filled ? (
         <div className="grid h-full min-h-0 flex-1 grid-cols-1 gap-0 md:grid-cols-[220px_minmax(0,1fr)]">
           <Skeleton className="hidden h-full rounded-none md:block" />
@@ -561,7 +753,7 @@ export function SettingsScreen() {
           </div>
         </div>
       ) : (
-        <div className="flex h-full min-h-0 flex-1 flex-col overflow-hidden md:flex-row">
+        <div className="flex h-full min-h-0 flex-1 flex-col overflow-hidden md:flex-row md:gap-2">
           {/* Desktop sidebar — full height */}
           <aside className="hidden h-full w-[220px] shrink-0 flex-col border-r border-border/70 bg-card md:flex lg:w-[240px]">
             <div className="shrink-0 border-b border-border/60 px-4 py-4">
@@ -596,7 +788,7 @@ export function SettingsScreen() {
               </nav>
             </div>
 
-            <div className="flex min-h-0 flex-1 flex-col overflow-hidden p-3 sm:p-4 lg:p-5">
+            <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
               {showClinicSave ? (
               <form
                 id="clinic-settings-form"
@@ -610,103 +802,446 @@ export function SettingsScreen() {
                 {activeTab === "profile" ? (
                   <SettingsSection
                     title="Clinic profile"
-                    detail="Name, logo, and address on slips, WhatsApp, and prescriptions."
+                    detail="Everything patients see — name, contact, address, maps, and facilities."
                     footer={saveFooter}
                   >
-                <div className="mb-5 flex flex-col items-center gap-4 rounded-2xl border border-dashed border-border bg-muted/15 p-4 sm:flex-row sm:items-center">
-                  <div className="relative shrink-0">
-                    {logoUrl ? (
-                      <img
-                        src={logoUrl}
-                        alt={name || "Clinic logo"}
-                        className="size-20 rounded-2xl border border-border bg-white object-contain p-1"
-                      />
-                    ) : (
-                      <div className="grid size-20 place-items-center rounded-2xl border border-dashed border-border bg-background text-muted-foreground">
-                        <ImageIcon className="size-7" />
+                    <div className="flex flex-col gap-5">
+                      <div className="flex flex-col items-center gap-4 rounded-2xl border border-dashed border-border bg-muted/15 p-4 sm:flex-row sm:items-center">
+                        <div className="relative shrink-0">
+                          {logoUrl ? (
+                            <img
+                              src={logoUrl}
+                              alt={name || "Clinic logo"}
+                              className="size-20 rounded-2xl border border-border bg-white object-contain p-1"
+                            />
+                          ) : (
+                            <div className="grid size-20 place-items-center rounded-2xl border border-dashed border-border bg-background text-muted-foreground">
+                              <ImageIcon className="size-7" />
+                            </div>
+                          )}
+                          {uploadingLogo ? (
+                            <div className="absolute inset-0 flex items-center justify-center rounded-2xl bg-black/45 text-white">
+                              <Loader2 className="size-5 animate-spin" />
+                            </div>
+                          ) : null}
+                        </div>
+                        <div className="min-w-0 flex-1 text-center sm:text-left">
+                          <p className="text-sm font-semibold text-foreground">Clinic logo</p>
+                          <p className="mt-0.5 text-xs text-muted-foreground">
+                            Waiting-room TV, token slip, and desk header.
+                          </p>
+                          <div className="mt-2 flex flex-wrap items-center justify-center gap-2 sm:justify-start">
+                            <label className="relative inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-primary px-3 py-1.5 text-xs font-semibold text-primary-foreground hover:bg-primary/90">
+                              <Upload className="size-3.5" />
+                              <span>{logoUrl ? "Change logo" : "Upload logo"}</span>
+                              <input
+                                type="file"
+                                accept="image/*"
+                                className="sr-only"
+                                disabled={uploadingLogo}
+                                onChange={(e) => {
+                                  const file = e.target.files?.[0];
+                                  if (!file) return;
+                                  setUploadingLogo(true);
+                                  const reader = new FileReader();
+                                  reader.onload = async (ev) => {
+                                    try {
+                                      const data = ev.target?.result as string;
+                                      const res = await uploadClinicLogo(data, file.type);
+                                      setLogoUrl(res.url);
+                                      await queryClient.invalidateQueries({ queryKey: sessionQuery.queryKey });
+                                    } catch (err) {
+                                      setError(err instanceof Error ? err.message : "Could not upload the logo. Please try again.");
+                                    } finally {
+                                      setUploadingLogo(false);
+                                    }
+                                  };
+                                  reader.readAsDataURL(file);
+                                }}
+                              />
+                            </label>
+                            {logoUrl ? (
+                              <button
+                                type="button"
+                                onClick={() => setLogoUrl("")}
+                                className="inline-flex items-center gap-1 rounded-lg border border-destructive/30 bg-destructive/10 px-2.5 py-1.5 text-xs font-semibold text-destructive hover:bg-destructive/20"
+                              >
+                                <Trash2 className="size-3.5" />
+                                Remove
+                              </button>
+                            ) : null}
+                          </div>
+                        </div>
                       </div>
-                    )}
-                    {uploadingLogo ? (
-                      <div className="absolute inset-0 flex items-center justify-center rounded-2xl bg-black/45 text-white">
-                        <Loader2 className="size-5 animate-spin" />
+
+                      <div className="grid gap-4 sm:grid-cols-2">
+                        <label className="label sm:col-span-2">
+                          Clinic name *
+                          <div className="relative">
+                            <Building className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-muted-foreground" />
+                            <input
+                              className="field pl-10"
+                              placeholder="e.g. Apex Health Clinic"
+                              value={name}
+                              onChange={(event) => setName(event.target.value)}
+                              required
+                            />
+                          </div>
+                        </label>
+
+                        <div className="sm:col-span-2">
+                          <p className="text-xs font-semibold text-foreground">Specialties</p>
+                          <div className="relative mt-2">
+                            <button
+                              ref={specialtyTriggerRef}
+                              type="button"
+                              aria-haspopup="listbox"
+                              aria-expanded={specialtyMenuOpen}
+                              onClick={() => setSpecialtyMenuOpen((open) => !open)}
+                              className={cn(
+                                "flex w-full items-center gap-2 rounded-xl border bg-card px-3 py-2.5 text-left transition-colors",
+                                specialtyMenuOpen
+                                  ? "border-primary ring-2 ring-primary/20"
+                                  : "border-border hover:border-border/90",
+                              )}
+                            >
+                              <span className="min-w-0 flex-1 truncate text-sm text-foreground">
+                                {specialties.length === 0
+                                  ? "Select specialties"
+                                  : specialties.length === 1
+                                    ? specialties[0]
+                                    : `${specialties.length} specialties selected`}
+                              </span>
+                              <ChevronDown
+                                className={cn(
+                                  "size-4 shrink-0 text-muted-foreground transition-transform",
+                                  specialtyMenuOpen && "rotate-180",
+                                )}
+                              />
+                            </button>
+
+                            {specialtyMenuOpen && specialtyMenuPos && typeof document !== "undefined"
+                              ? createPortal(
+                                  <div
+                                    ref={specialtyPanelRef}
+                                    className="fixed z-[120] flex flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-xl"
+                                    style={{
+                                      left: specialtyMenuPos.left,
+                                      width: specialtyMenuPos.width,
+                                      maxHeight: specialtyMenuPos.maxHeight,
+                                      top: specialtyMenuPos.top,
+                                      bottom: specialtyMenuPos.bottom,
+                                    }}
+                                  >
+                                    <div className="shrink-0 border-b border-border/70 p-2">
+                                      <input
+                                        className="field h-9 text-sm"
+                                        placeholder="Search specialty…"
+                                        value={specialtyQuery}
+                                        onChange={(event) => setSpecialtyQuery(event.target.value)}
+                                        autoFocus
+                                      />
+                                    </div>
+                                    <ul
+                                      role="listbox"
+                                      aria-multiselectable
+                                      className="min-h-0 flex-1 overflow-y-auto p-1.5"
+                                    >
+                                      {specialtyOptions.map((item) => {
+                                        const active = specialties.includes(item);
+                                        return (
+                                          <li key={item} role="option" aria-selected={active}>
+                                            <button
+                                              type="button"
+                                              onClick={() =>
+                                                setSpecialties((current) =>
+                                                  active
+                                                    ? current.filter((value) => value !== item)
+                                                    : [...current, item],
+                                                )
+                                              }
+                                              className={cn(
+                                                "flex w-full items-center gap-2 rounded-xl px-2.5 py-2 text-left text-sm transition-colors",
+                                                active
+                                                  ? "bg-primary/8 font-semibold text-foreground"
+                                                  : "hover:bg-muted/60",
+                                              )}
+                                            >
+                                              <span className="min-w-0 flex-1">{item}</span>
+                                              {active ? <Check className="size-4 shrink-0 text-primary" /> : null}
+                                            </button>
+                                          </li>
+                                        );
+                                      })}
+                                      {specialtyOptions.length === 0 ? (
+                                        <li className="px-3 py-4 text-center text-xs text-muted-foreground">
+                                          No match. Add a custom specialty below.
+                                        </li>
+                                      ) : null}
+                                    </ul>
+                                    <div className="flex shrink-0 gap-2 border-t border-border/70 p-2">
+                                      <input
+                                        className="field h-9 flex-1 text-sm"
+                                        placeholder="Custom specialty"
+                                        value={customSpecialty}
+                                        onChange={(event) => setCustomSpecialty(event.target.value)}
+                                        onKeyDown={(event) => {
+                                          if (event.key !== "Enter") return;
+                                          event.preventDefault();
+                                          const next = customSpecialty.trim();
+                                          if (!next) return;
+                                          setSpecialties((current) =>
+                                            current.some((item) => item.toLowerCase() === next.toLowerCase())
+                                              ? current
+                                              : [...current, next],
+                                          );
+                                          setCustomSpecialty("");
+                                          setSpecialtyQuery("");
+                                        }}
+                                      />
+                                      <Button
+                                        type="button"
+                                        variant="outline"
+                                        className="h-9 shrink-0 text-xs font-semibold"
+                                        onClick={() => {
+                                          const next = customSpecialty.trim();
+                                          if (!next) return;
+                                          setSpecialties((current) =>
+                                            current.some((item) => item.toLowerCase() === next.toLowerCase())
+                                              ? current
+                                              : [...current, next],
+                                          );
+                                          setCustomSpecialty("");
+                                          setSpecialtyQuery("");
+                                        }}
+                                      >
+                                        Add
+                                      </Button>
+                                    </div>
+                                  </div>,
+                                  document.body,
+                                )
+                              : null}
+                          </div>
+
+                          {specialties.length > 0 ? (
+                            <div className="mt-2 flex flex-wrap gap-1.5">
+                              {specialties.map((item) => (
+                                <button
+                                  key={item}
+                                  type="button"
+                                  onClick={() =>
+                                    setSpecialties((current) => current.filter((value) => value !== item))
+                                  }
+                                  className="inline-flex items-center gap-1 rounded-lg border border-primary/30 bg-primary/5 px-2 py-1 text-[11px] font-medium text-foreground"
+                                >
+                                  {item}
+                                  <span className="text-muted-foreground">×</span>
+                                </button>
+                              ))}
+                            </div>
+                          ) : (
+                            <p className="mt-1.5 text-[11px] text-warning">Pick at least one specialty.</p>
+                          )}
+                        </div>
+
+                        <label className="label">
+                          Clinic phone
+                          <div className="flex gap-2">
+                            <span className="inline-flex h-10 shrink-0 items-center rounded-xl border border-border bg-muted/30 px-3 text-xs font-semibold text-muted-foreground">
+                              {phoneCountryCode}
+                            </span>
+                            <input
+                              className="field font-mono"
+                              type="tel"
+                              inputMode="numeric"
+                              placeholder="98765 43210"
+                              value={phone.replace(/^\+91/, "").replace(/\D/g, "").slice(-10)}
+                              onChange={(event) => setPhone(event.target.value.replace(/\D/g, "").slice(0, 10))}
+                            />
+                          </div>
+                        </label>
+
+                        <label className="label">
+                          Emergency phone
+                          <input
+                            className="field font-mono"
+                            type="tel"
+                            placeholder="Optional alternate number"
+                            value={emergencyPhone}
+                            onChange={(event) => setEmergencyPhone(event.target.value)}
+                          />
+                        </label>
+
+                        <label className="label sm:col-span-2">
+                          Google Maps link
+                          <input
+                            className="field"
+                            type="url"
+                            placeholder="https://maps.google.com/…"
+                            value={googleMapsUrl}
+                            onChange={(event) => setGoogleMapsUrl(event.target.value)}
+                          />
+                          <span className="mt-1 block text-[11px] text-muted-foreground">
+                            Shared on WhatsApp when patients ask for directions.
+                          </span>
+                        </label>
+
+                        {clinic?.allowGoogleReview ? (
+                          <label className="label sm:col-span-2">
+                            Google review link
+                            <input
+                              className="field"
+                              type="url"
+                              placeholder="https://g.page/r/…"
+                              value={googleReviewUrl}
+                              onChange={(event) => setGoogleReviewUrl(event.target.value)}
+                            />
+                          </label>
+                        ) : null}
+
+                        <div className="sm:col-span-2">
+                          <div className="flex items-end justify-between gap-2">
+                            <div>
+                              <p className="text-xs font-semibold text-foreground">Facilities</p>
+                              <p className="mt-0.5 text-[11px] text-muted-foreground">
+                                Tick what patients get at the clinic.
+                              </p>
+                            </div>
+                            {selectedFacilities.length > 0 ? (
+                              <button
+                                type="button"
+                                className="text-[11px] font-semibold text-muted-foreground hover:text-foreground"
+                                onClick={() => setSelectedFacilities([])}
+                              >
+                                Clear all
+                              </button>
+                            ) : null}
+                          </div>
+                          <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                            {CLINIC_FACILITIES.map((item) => {
+                              const checked = selectedFacilities.includes(item);
+                              return (
+                                <label
+                                  key={item}
+                                  className={cn(
+                                    "flex cursor-pointer items-center gap-2.5 rounded-xl border px-3 py-2.5 text-left transition-colors",
+                                    checked
+                                      ? "border-primary/40 bg-primary/5"
+                                      : "border-border/80 bg-card hover:bg-muted/40",
+                                  )}
+                                >
+                                  <input
+                                    type="checkbox"
+                                    className="size-4 rounded border-border text-primary focus:ring-primary/30"
+                                    checked={checked}
+                                    onChange={() =>
+                                      setSelectedFacilities((current) =>
+                                        checked
+                                          ? current.filter((value) => value !== item)
+                                          : [...current, item],
+                                      )
+                                    }
+                                  />
+                                  <span className="text-xs font-medium text-foreground">{item}</span>
+                                </label>
+                              );
+                            })}
+                            {selectedFacilities
+                              .filter((item) => !(CLINIC_FACILITIES as readonly string[]).includes(item))
+                              .map((item) => (
+                                <label
+                                  key={item}
+                                  className="flex cursor-pointer items-center gap-2.5 rounded-xl border border-primary/40 bg-primary/5 px-3 py-2.5 text-left"
+                                >
+                                  <input
+                                    type="checkbox"
+                                    className="size-4 rounded border-border text-primary focus:ring-primary/30"
+                                    checked
+                                    onChange={() =>
+                                      setSelectedFacilities((current) =>
+                                        current.filter((value) => value !== item),
+                                      )
+                                    }
+                                  />
+                                  <span className="min-w-0 flex-1 text-xs font-medium text-foreground">{item}</span>
+                                </label>
+                              ))}
+                          </div>
+                          <div className="mt-3 flex gap-2">
+                            <input
+                              className="field flex-1"
+                              placeholder="Add other facility"
+                              value={customFacility}
+                              onChange={(event) => setCustomFacility(event.target.value)}
+                              onKeyDown={(event) => {
+                                if (event.key !== "Enter") return;
+                                event.preventDefault();
+                                const next = customFacility.trim();
+                                if (!next) return;
+                                setSelectedFacilities((current) =>
+                                  current.some((item) => item.toLowerCase() === next.toLowerCase())
+                                    ? current
+                                    : [...current, next],
+                                );
+                                setCustomFacility("");
+                              }}
+                            />
+                            <Button
+                              type="button"
+                              variant="outline"
+                              className="h-10 shrink-0 text-xs font-semibold"
+                              onClick={() => {
+                                const next = customFacility.trim();
+                                if (!next) return;
+                                setSelectedFacilities((current) =>
+                                  current.some((item) => item.toLowerCase() === next.toLowerCase())
+                                    ? current
+                                    : [...current, next],
+                                );
+                                setCustomFacility("");
+                              }}
+                            >
+                              Add
+                            </Button>
+                          </div>
+                          {selectedFacilities.length > 0 ? (
+                            <p className="mt-2 text-[11px] text-muted-foreground">
+                              {selectedFacilities.length} selected
+                            </p>
+                          ) : null}
+                        </div>
                       </div>
-                    ) : null}
-                  </div>
-                  <div className="min-w-0 flex-1 text-center sm:text-left">
-                    <p className="text-sm font-semibold text-foreground">Clinic logo</p>
-                    <p className="mt-0.5 text-xs text-muted-foreground">
-                      Waiting-room TV, token slip, and desk header.
-                    </p>
-                    <div className="mt-2 flex flex-wrap items-center justify-center gap-2 sm:justify-start">
-                      <label className="relative inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-primary px-3 py-1.5 text-xs font-semibold text-primary-foreground hover:bg-primary/90">
-                        <Upload className="size-3.5" />
-                        <span>{logoUrl ? "Change logo" : "Upload logo"}</span>
-                        <input
-                          type="file"
-                          accept="image/*"
-                          className="sr-only"
-                          disabled={uploadingLogo}
-                          onChange={(e) => {
-                            const file = e.target.files?.[0];
-                            if (!file) return;
-                            setUploadingLogo(true);
-                            const reader = new FileReader();
-                            reader.onload = async (ev) => {
-                              try {
-                                const data = ev.target?.result as string;
-                                const res = await uploadClinicLogo(data, file.type);
-                                setLogoUrl(res.url);
-                                await queryClient.invalidateQueries({ queryKey: sessionQuery.queryKey });
-                              } catch (err) {
-                                setError(err instanceof Error ? err.message : "Could not upload the logo. Please try again.");
-                              } finally {
-                                setUploadingLogo(false);
-                              }
-                            };
-                            reader.readAsDataURL(file);
-                          }}
-                        />
-                      </label>
-                      {logoUrl ? (
-                        <button
-                          type="button"
-                          onClick={() => setLogoUrl("")}
-                          className="inline-flex items-center gap-1 rounded-lg border border-destructive/30 bg-destructive/10 px-2.5 py-1.5 text-xs font-semibold text-destructive hover:bg-destructive/20"
-                        >
-                          <Trash2 className="size-3.5" />
-                          Remove
-                        </button>
-                      ) : null}
-                    </div>
-                  </div>
-                </div>
 
-                <div className="flex flex-col gap-4">
-                  <label className="label">
-                    Clinic name *
-                    <div className="relative">
-                      <Building className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-muted-foreground" />
-                      <input
-                        className="field pl-10"
-                        placeholder="e.g. Apex Health Clinic"
-                        value={name}
-                        onChange={(event) => setName(event.target.value)}
-                        required
-                      />
+                      <div id="clinic-address" className="space-y-2">
+                        <p className="text-sm font-semibold text-foreground">Clinic address</p>
+                        <LocationFields value={location} onChange={setLocation} />
+                      </div>
                     </div>
-                  </label>
+                  </SettingsSection>
+                ) : null}
 
-                  <div className="space-y-2">
-                    <div>
-                      <p className="text-sm font-semibold text-foreground">Clinic address</p>
-                      <p className="text-xs text-muted-foreground">
-                        State first, then city from the list for that state.
-                      </p>
-                    </div>
-                    <LocationFields value={location} onChange={setLocation} />
-                  </div>
-                </div>
-              
+                {activeTab === "hours" ? (
+                  <SettingsSection
+                    title="Clinic hours"
+                    detail="Weekly open days and timings for the clinic."
+                    footer={saveFooter}
+                  >
+                    <ClinicHoursEditor value={clinicWeeklyHours} onChange={setClinicWeeklyHours} />
+                  </SettingsSection>
+                ) : null}
+
+                {activeTab === "holidays" ? (
+                  <SettingsSection
+                    title="Holidays & special days"
+                    detail="Mark full holidays or custom / half-day hours on any future date."
+                    footer={saveFooter}
+                  >
+                    <ClinicHolidaysEditor
+                      value={clinicHolidays}
+                      onChange={setClinicHolidays}
+                      todayIso={kolkataToday()}
+                    />
                   </SettingsSection>
                 ) : null}
 
@@ -792,9 +1327,12 @@ export function SettingsScreen() {
                     slug={clinic?.slug || "clinic"}
                     displayPhone={whatsappDisplayPhone}
                     phoneNumberId={whatsappPhoneNumberId}
+                    businessAccountId={whatsappBusinessAccountId}
+                    savedBusinessAccountId={clinic?.whatsappBusinessAccountId ?? ""}
                     onDisplayPhone={setWhatsappDisplayPhone}
                     onPhoneNumberId={setWhatsappPhoneNumberId}
-                    onShowPlans={() => setActiveTab("plan")}
+                    onBusinessAccountId={setWhatsappBusinessAccountId}
+                    onShowPlans={() => selectTab("plan")}
                   />
 
                   <div className="rounded-xl border border-border/80 bg-muted/15 p-3.5">
@@ -870,29 +1408,65 @@ export function SettingsScreen() {
                 {activeTab === "payments" ? (
                   <SettingsSection
                     title="Desk payments"
-                    detail="Clinic UPI ID powers the walk-in payment QR. Save once — fee is added per visit."
+                    detail="Walk-in default tab, Cash / UPI collection, and clinic UPI ID for the payment QR."
                     footer={saveFooter}
                   >
-                {clinic?.allowDeskUpi ? (
-                  <DeskUpiSettingsCard
-                    clinicName={name || clinic.name || "Clinic"}
-                    deskUpiVpa={deskUpiVpa}
-                    savedVpa={clinic.deskUpiVpa ?? ""}
-                    onChange={setDeskUpiVpa}
-                  />
-                ) : (
-                  <div className="rounded-xl border border-dashed border-border bg-muted/15 px-4 py-4 text-xs text-muted-foreground">
-                    <div className="flex items-center gap-2">
-                      <QrCode className="size-4" />
-                      <span className="font-semibold text-foreground">Desk UPI QR</span>
-                      <span className="rounded-full bg-muted px-2 py-0.5 text-[10px] font-bold">Pro+</span>
+                    <div className="space-y-4">
+                      <div className="rounded-xl border border-border/70 bg-muted/15 px-4 py-3.5">
+                        <p className="text-xs font-semibold text-foreground">Default walk-in payment tab</p>
+                        <p className="mt-0.5 text-[11px] text-muted-foreground">
+                          Opens on this choice when reception registers a walk-in. Desk can still change per visit.
+                        </p>
+                        <div className="mt-3 grid grid-cols-3 gap-2" role="radiogroup" aria-label="Default walk-in payment">
+                          {(
+                            [
+                              { value: "paid" as const, label: "Paid now", hint: "Cash or UPI" },
+                              { value: "pending" as const, label: "Pay later", hint: "Doctor collects" },
+                              { value: "free" as const, label: "Free", hint: "No charge" },
+                            ]
+                          ).map((option) => {
+                            const active = defaultWalkInPaymentStatus === option.value;
+                            return (
+                              <button
+                                key={option.value}
+                                type="button"
+                                role="radio"
+                                aria-checked={active}
+                                onClick={() => setDefaultWalkInPaymentStatus(option.value)}
+                                className={
+                                  active
+                                    ? "rounded-xl border-2 border-primary bg-primary/10 px-2 py-2.5 text-center"
+                                    : "rounded-xl border-2 border-border/70 bg-card px-2 py-2.5 text-center hover:bg-muted/40"
+                                }
+                              >
+                                <span className="block text-xs font-bold text-foreground">{option.label}</span>
+                                <span className="mt-0.5 block text-[10px] text-muted-foreground">{option.hint}</span>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+
+                      {clinic?.allowDeskUpi ? (
+                        <DeskUpiSettingsCard
+                          clinicName={name || clinic.name || "Clinic"}
+                          deskUpiVpa={deskUpiVpa}
+                          savedVpa={clinic.deskUpiVpa ?? ""}
+                          onChange={setDeskUpiVpa}
+                        />
+                      ) : (
+                        <div className="rounded-xl border border-dashed border-border bg-muted/15 px-4 py-4 text-xs text-muted-foreground">
+                          <div className="flex items-center gap-2">
+                            <QrCode className="size-4" />
+                            <span className="font-semibold text-foreground">Desk UPI QR</span>
+                            <span className="rounded-full bg-muted px-2 py-0.5 text-[10px] font-bold">Pro+</span>
+                          </div>
+                          <p className="mt-1.5">
+                            Save a clinic UPI ID and show live payment QR on walk-in. Unlocks on Pro.
+                          </p>
+                        </div>
+                      )}
                     </div>
-                    <p className="mt-1.5">
-                      Save a clinic UPI ID and show live payment QR on walk-in step 2. Unlocks on Pro.
-                    </p>
-                  </div>
-                )}
-              
                   </SettingsSection>
                 ) : null}
               </form>
@@ -1110,73 +1684,13 @@ export function SettingsScreen() {
               {activeTab === "password" ? (
                 <SettingsSection
                   title="Password"
-                  detail="Updating password signs out other devices on this account."
+                  detail="Updating password signs out other devices on this account. Reception logins are reset only by you from Team."
                 >
-                <form
-                  className="flex flex-col gap-3"
-                  onSubmit={(event) => {
-                    event.preventDefault();
-                    passwordChange.mutate();
-                  }}
-                >
-                  <label className="label">
-                    Current password
-                    <input
-                      type="password"
-                      autoComplete="current-password"
-                      value={currentPassword}
-                      onChange={(event) => setCurrentPassword(event.target.value)}
-                      className="field"
-                      required
-                    />
-                  </label>
-                  <label className="label">
-                    New password
-                    <input
-                      type="password"
-                      autoComplete="new-password"
-                      minLength={8}
-                      value={nextPassword}
-                      onChange={(event) => setNextPassword(event.target.value)}
-                      className="field"
-                      required
-                    />
-                    {nextPassword ? <PasswordRules password={nextPassword} className="mt-1 font-normal" /> : null}
-                  </label>
-                  <label className="label">
-                    Confirm new password
-                    <input
-                      type="password"
-                      autoComplete="new-password"
-                      minLength={8}
-                      value={confirmPassword}
-                      onChange={(event) => setConfirmPassword(event.target.value)}
-                      className="field"
-                      required
-                    />
-                  </label>
-                  {passwordChange.error ? (
-                    <ErrorText>
-                      {passwordChange.error instanceof ApiError
-                        ? passwordChange.error.message
-                        : "Could not change password"}
-                    </ErrorText>
-                  ) : null}
-                  {passwordSaved ? (
-                    <p className="flex items-center gap-1.5 text-xs font-semibold text-success">
-                      <Check className="size-3.5" />
-                      Password updated
-                    </p>
-                  ) : null}
-                  <Button
-                    type="submit"
-                    className="action self-start text-xs font-semibold"
-                    disabled={passwordChange.isPending}
-                  >
-                    {passwordChange.isPending ? "Updating…" : "Update password"}
-                  </Button>
-                </form>
-              
+                  {session.data?.email ? (
+                    <PasswordAccountForm email={session.data.email} />
+                  ) : (
+                    <p className="text-xs text-muted-foreground">Sign in again to manage your password.</p>
+                  )}
                 </SettingsSection>
               ) : null}
 
@@ -1239,7 +1753,7 @@ export function SettingsScreen() {
                   <div className="flex items-center justify-between rounded-xl border border-border/70 bg-muted/15 px-3 py-2.5 sm:col-span-2">
                     <dt className="font-medium text-muted-foreground">Desk billing</dt>
                     <dd className="font-semibold text-foreground">
-                      {clinic?.allowDeskCard ? "Cash, UPI, Card" : clinic?.allowDeskUpi ? "Cash, UPI" : "Cash only"}
+                      {clinic?.allowDeskUpi ? "Cash, UPI" : "Cash only"}
                     </dd>
                   </div>
                 </dl>
@@ -1307,8 +1821,8 @@ function planCards(messages: { starter: number; pro: number; enterprise: number 
 }> {
   const desk = {
     starter: "Desk billing: cash only",
-    pro: "Desk billing: cash + UPI + card",
-    enterprise: "Desk billing: cash + UPI + card",
+    pro: "Desk billing: cash + UPI",
+    enterprise: "Desk billing: cash + UPI",
   };
   return [
     {

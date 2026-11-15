@@ -117,6 +117,23 @@ export function formatTimeFromMinutes(totalMinutes: number): string {
   return `${hours12}:${mins.toString().padStart(2, "0")} ${period}`;
 }
 
+/** Minutes from midnight in the clinic timezone (for OPD open-window checks). */
+export function getClinicNowMinutes(timeZone = "Asia/Kolkata", now = new Date()): number {
+  try {
+    const parts = new Intl.DateTimeFormat("en-GB", {
+      timeZone,
+      hour: "2-digit",
+      minute: "2-digit",
+      hourCycle: "h23",
+    }).formatToParts(now);
+    const hour = Number(parts.find((part) => part.type === "hour")?.value ?? "0");
+    const minute = Number(parts.find((part) => part.type === "minute")?.value ?? "0");
+    return hour * 60 + minute;
+  } catch {
+    return now.getHours() * 60 + now.getMinutes();
+  }
+}
+
 
 /** An ISO timestamp in the clinic's clock, as DD/MM/YYYY, h:mm am/pm. */
 export function formatClinicDateTime(iso: string, timeZone = "Asia/Kolkata"): string {

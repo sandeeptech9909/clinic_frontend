@@ -72,6 +72,15 @@ export function SetupChecklist() {
   const roster = (doctors.data ?? []).filter((doctor) => doctor.isActive);
   const items: Item[] = [
     {
+      id: "clinic-hours",
+      title: "Set clinic hours",
+      detail: "Which days the clinic is open, and from when to when — like Google Business hours.",
+      href: "/app/settings#hours",
+      cta: "Set clinic hours",
+      done: clinic?.clinicHoursConfigured === true,
+      required: true,
+    },
+    {
       id: "doctor",
       title: "Add your first doctor",
       detail: "Name, speciality, fee, and their own login. Every booking is with a doctor.",
@@ -83,7 +92,7 @@ export function SetupChecklist() {
     {
       id: "hours",
       title: "Set the doctor's weekly hours",
-      detail: "Which days and times they see patients. Patients can book only inside these hours.",
+      detail: "Which days and times they see patients. Must stay inside clinic hours.",
       href: "/app/doctors",
       cta: "Set hours",
       done: roster.some((doctor) => doctor.schedules.length > 0),

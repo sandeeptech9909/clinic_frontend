@@ -4,17 +4,16 @@ import { sessionQuery } from "@/api/auth/auth.api";
 import { ApiError } from "@/api/client";
 import { invalidateDoctorRosterQueries } from "@/api/desk/invalidate";
 import {
-  addLeave,
   createDoctor,
   deleteDoctor,
   deleteLeave,
   doctorsQuery,
-  saveSchedule,
   updateDoctor,
   uploadDoctorPhoto,
   type Doctor,
 } from "@/api/doctors/doctors.api";
-import { ErrorText, Page, PageHeader, Panel } from "@/components/shell/page";
+import { kolkataToday } from "@/lib/dates";
+import { ErrorText, Page, Panel } from "@/components/shell/page";
 import { Button } from "@/components/ui/button";
 import { Modal } from "@/components/ui/modal";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -44,6 +43,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { DutySwitch } from "./duty-switch";
 import { ResetLoginButton } from "@/features/team/reset-login-button";
+import { DoctorLeavesEditor } from "./doctor-leaves-editor";
 import { WeeklyScheduleEditor } from "./weekly-schedule-editor";
 
 const weekdays = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
@@ -96,7 +96,6 @@ export function DoctorsScreen() {
 
   const clinic = session.data?.clinic;
   const clinicPlan = clinic?.plan || "starter";
-  const clinicSlug = clinic?.slug || "clinic";
   const currencySymbol = "₹";
   const allowDedicatedWhatsApp = clinic?.allowDedicatedWhatsApp === true;
   const isOwner = session.data?.role === "owner";
@@ -148,6 +147,7 @@ export function DoctorsScreen() {
     await invalidateDoctorRosterQueries(queryClient);
   };
   const [hoursFor, setHoursFor] = useState<string | null>(null);
+  const [leaveFor, setLeaveFor] = useState<string | null>(null);
 
   const roster = doctors.data ?? [];
   const activeCount = roster.filter((d) => d.isActive).length;
@@ -321,10 +321,9 @@ export function DoctorsScreen() {
         </div>
       )}
 
-      <PageHeader
-        title="Doctors"
-        action={
-          isLimitReached ? (
+      {/* The header already says "Doctors": only the action here. */}
+      <div className="flex justify-end">
+        {isLimitReached ? (
             <Button size="sm" disabled title="Roster limit reached for this plan">
               <UserPlus className="size-3.5" />
               Add doctor
@@ -336,9 +335,8 @@ export function DoctorsScreen() {
                 Add doctor
               </Button>
             </Link>
-          )
-        }
-      />
+          )}
+      </div>
 
       <div className="rounded-xl border border-border bg-card p-3 sm:p-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -378,8 +376,8 @@ export function DoctorsScreen() {
                 {clinicPlan === "starter"
                   ? "Starter includes 1 doctor seat. Patients book on the ClinicTurn WhatsApp line with the booking QR. Pro adds up to 5 doctors and reception."
                   : clinicPlan === "pro"
-                    ? "Pro includes up to 5 doctors, doctors' own WhatsApp numbers, message log, TV, and staff inbox. Enterprise adds the clinic's own WhatsApp number and up to 50 doctors."
-                    : "Enterprise includes up to 50 doctors, the clinic's own WhatsApp number, doctors' morning briefs, reports, and priority support."}
+                    ? "Pro includes up to 5 doctors, the clinic's own WhatsApp number, doctors' own WhatsApp numbers, message log, TV, and staff inbox. Enterprise adds up to 50 doctors and reports."
+                    : "Enterprise includes up to 50 doctors, doctors' morning briefs, reports, and priority support."}
               </p>
             </div>
           </div>
@@ -538,7 +536,7 @@ export function DoctorsScreen() {
             </label>
 
             <label className="label">
-              Avg Consult Time (Minutes)
+              Appointment slot (minutes)
               <input
                 className="field"
                 type="number"
@@ -1099,7 +1097,7 @@ export function DoctorsScreen() {
                       <p className="text-xs text-muted-foreground flex items-center gap-2 mt-0.5">
                         <span className="font-semibold text-foreground/80">{doctor.specialty ?? "General OPD"}</span>
                         <span>·</span>
-                        <span>Avg {doctor.avgConsultMinutes} min / consultation</span>
+                        <span>{doctor.avgConsultMinutes} min appointment slot</span>
                       </p>
 
                       {/* Doctor Clinical & Fee Badges */}
@@ -1275,11 +1273,10 @@ export function DoctorsScreen() {
                   )}
                 </div>
 
-                {/* Scheduled Leaves */}
-              {doctor.leaves.length > 0 ? (
+                {doctor.leaves.length > 0 ? (
                   <div>
-                    <p className="text-xs font-semibold tracking-wider text-muted-foreground uppercase mb-1.5">
-                      Upcoming Leave Dates
+                    <p className="mb-1.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                      Upcoming leave
                     </p>
                     <div className="flex flex-wrap gap-1.5">
                       {doctor.leaves.map((leave) => {
@@ -1291,12 +1288,15 @@ export function DoctorsScreen() {
                           >
                             <Calendar className="size-3" />
                             <span>{dateStr}</span>
+                            {leave.reason ? (
+                              <span className="max-w-[7rem] truncate text-[10px] opacity-80">{leave.reason}</span>
+                            ) : null}
                             <button
                               type="button"
                               onClick={() => removeLeaveMutation.mutate({ doctorId: doctor.id, leaveDate: dateStr })}
                               disabled={removeLeaveMutation.isPending}
                               title={`Cancel leave on ${dateStr}`}
-                              className="ml-1 rounded p-0.5 hover:bg-destructive/20 transition-colors cursor-pointer"
+                              className="ml-1 cursor-pointer rounded p-0.5 transition-colors hover:bg-destructive/20"
                             >
                               <X className="size-3" />
                             </button>
@@ -1305,23 +1305,38 @@ export function DoctorsScreen() {
                       })}
                     </div>
                   </div>
-              ) : null}
+                ) : null}
 
-                {/* Schedule and Leave Forms */}
-                <div className="flex flex-col gap-3.5 border-t border-border/60 pt-4">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="text-xs font-medium text-muted-foreground">Weekly hours</span>
-                  <Button type="button" variant="outline" size="sm" className="rounded-xl text-xs font-semibold" onClick={() => setHoursFor(doctor.id)}>
-                    <Clock className="size-3.5" />
-                    Edit weekly hours
-                  </Button>
+                <div className="flex flex-col gap-2.5 border-t border-border/60 pt-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-xs font-medium text-muted-foreground">Weekly hours</span>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className="rounded-xl text-xs font-semibold"
+                      onClick={() => setHoursFor(doctor.id)}
+                    >
+                      <Clock className="size-3.5" />
+                      Edit weekly hours
+                    </Button>
+                  </div>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-xs font-medium text-muted-foreground">
+                      Leave (clinic open, doctor away)
+                    </span>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className="rounded-xl text-xs font-semibold"
+                      onClick={() => setLeaveFor(doctor.id)}
+                    >
+                      <Calendar className="size-3.5" />
+                      Manage leave
+                    </Button>
+                  </div>
                 </div>
-                <LeaveForm
-                  doctorId={doctor.id}
-                  onSaved={refresh}
-                  onNotified={(message) => setLoginNote(message)}
-                />
-              </div>
             </Panel>
             );
           })}
@@ -1333,7 +1348,7 @@ export function DoctorsScreen() {
           <Modal
             open={Boolean(doctor)}
             title={doctor ? `Weekly hours · ${doctor.name}` : "Weekly hours"}
-            description="Turn days on or off and set each shift. Patients can book only inside these hours."
+            description="Half day, full day, or Off — even when the clinic is open that weekday."
             size="lg"
             onClose={() => setHoursFor(null)}
           >
@@ -1342,6 +1357,9 @@ export function DoctorsScreen() {
                 key={doctor.id}
                 doctorId={doctor.id}
                 schedules={doctor.schedules}
+                clinicOpenTime={clinic?.clinicOpenTime || "09:00"}
+                clinicCloseTime={clinic?.clinicCloseTime || "21:00"}
+                clinicWeeklyHours={clinic?.clinicWeeklyHours}
                 onSaved={async () => {
                   await refresh();
                   setHoursFor(null);
@@ -1352,63 +1370,33 @@ export function DoctorsScreen() {
           </Modal>
         );
       })()}
+      {(() => {
+        const doctor = roster.find((row) => row.id === leaveFor);
+        return (
+          <Modal
+            open={Boolean(doctor)}
+            title={doctor ? `Leave · ${doctor.name}` : "Leave"}
+            description="Mark one-off leave when the clinic is open but this doctor is away. Booked patients get WhatsApp notice."
+            size="lg"
+            onClose={() => setLeaveFor(null)}
+          >
+            {doctor ? (
+              <DoctorLeavesEditor
+                key={`${doctor.id}-leave-modal`}
+                doctorId={doctor.id}
+                leaves={doctor.leaves}
+                todayIso={kolkataToday()}
+                clinicOpenTime={clinic?.clinicOpenTime || "09:00"}
+                clinicCloseTime={clinic?.clinicCloseTime || "21:00"}
+                clinicWeeklyHours={clinic?.clinicWeeklyHours}
+                clinicHolidays={clinic?.clinicHolidays}
+                onChanged={refresh}
+                onNotified={(message) => setLoginNote(message)}
+              />
+            ) : null}
+          </Modal>
+        );
+      })()}
     </Page>
-  );
-}
-
-function LeaveForm({
-  doctorId,
-  onSaved,
-  onNotified,
-}: {
-  doctorId: string;
-  onSaved: () => Promise<void>;
-  onNotified?: (message: string) => void;
-}) {
-  const [date, setDate] = useState("");
-  const mutation = useMutation({
-    mutationFn: () => addLeave(doctorId, date),
-    onSuccess: async (result) => {
-      const leaveDay = date;
-      setDate("");
-      await onSaved();
-      const sent = result?.sent ?? 0;
-      onNotified?.(
-        sent > 0
-          ? `Leave marked for ${leaveDay}. WhatsApp leave notice sent to ${sent} booked patient${sent === 1 ? "" : "s"}.`
-          : `Leave marked for ${leaveDay}. No bookings that day — desk inbox alert saved.`,
-      );
-    },
-  });
-
-  return (
-    <form
-      className="flex flex-wrap items-center gap-2.5"
-      onSubmit={(event) => {
-        event.preventDefault();
-        if (!date) return;
-        mutation.mutate();
-      }}
-    >
-      <div className="flex items-center gap-1.5 text-xs text-muted-foreground font-semibold">
-        <span>Mark leave:</span>
-      </div>
-      <input
-        className="field h-9 w-40 text-xs py-0"
-        type="date"
-        value={date}
-        onChange={(event) => setDate(event.target.value)}
-        aria-label="Leave date"
-        required
-      />
-      <Button
-        className="h-9 px-3.5 text-xs font-semibold rounded-xl"
-        type="submit"
-        variant="outline"
-        disabled={mutation.isPending || !date}
-      >
-        {mutation.isPending ? "Notifying…" : "Add Leave & Alert Bookings"}
-      </Button>
-    </form>
   );
 }
