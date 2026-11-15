@@ -37,6 +37,8 @@ import {
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
+import { DoctorNameFields, doctorFirstName } from "./doctor-name-fields";
+import { WeeklyScheduleEditor } from "./weekly-schedule-editor";
 
 const specialties = [
   "General Physician / Internal Medicine",
@@ -81,7 +83,6 @@ const qualifications = [
 ];
 
 const consultTimes = [5, 8, 10, 12, 15, 20, 25, 30, 45];
-const weekdays = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
 export function EditDoctorScreen({ doctorId }: { doctorId: string }) {
   const router = useRouter();
@@ -193,6 +194,7 @@ export function EditDoctorScreen({ doctorId }: { doctorId: string }) {
 
   const update = useMutation({
     mutationFn: () => {
+      if (!doctorFirstName(name)) throw new Error("Enter the doctor's first name.");
       const effectiveSpecialty = customSpecialty.trim() || specialty;
       const effectiveQual = customQualification.trim() || qualification;
 
@@ -442,18 +444,7 @@ export function EditDoctorScreen({ doctorId }: { doctorId: string }) {
             </div>
 
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-              <div className="sm:col-span-2">
-                <label className="label">
-                  Doctor Full Name *
-                  <input
-                    className="field font-medium text-sm"
-                    placeholder="e.g. Dr. Rajesh Mehta"
-                    value={name}
-                    onChange={(e) => setName(e.target.value)}
-                    required
-                  />
-                </label>
-              </div>
+              <DoctorNameFields value={name} onChange={setName} />
 
               <div>
                 <label className="label">
@@ -642,27 +633,17 @@ export function EditDoctorScreen({ doctorId }: { doctorId: string }) {
               </div>
             </div>
 
-            {/* Current Schedule Blocks */}
+            {/* Weekly hours: edit in place */}
             <div>
-              <p className="text-xs font-semibold text-foreground mb-2">Active Weekly Shifts</p>
-              {doctor.schedules.length === 0 ? (
-                <p className="text-xs text-muted-foreground italic">No consultation blocks defined yet.</p>
-              ) : (
-                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-                  {doctor.schedules.map((s, idx) => (
-                    <div
-                      key={idx}
-                      className="rounded-xl border border-border/70 bg-muted/30 p-2.5 text-xs flex flex-col gap-1"
-                    >
-                      <span className="font-bold text-primary">{weekdays[s.weekday]}</span>
-                      <span className="font-mono text-[11px] text-foreground">
-                        {s.startTime} – {s.endTime}
-                      </span>
-                      <span className="text-[10px] text-muted-foreground font-medium">Max {s.maxTokens} tokens</span>
-                    </div>
-                  ))}
-                </div>
-              )}
+              <p className="mb-2 text-xs font-semibold text-foreground">Weekly hours</p>
+              <WeeklyScheduleEditor
+                key={doctor.id}
+                doctorId={doctor.id}
+                schedules={doctor.schedules}
+                onSaved={async () => {
+                  await invalidateDoctorRosterQueries(queryClient);
+                }}
+              />
             </div>
 
             {/* Upcoming Leave Dates with Instant Cancellation */}

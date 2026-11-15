@@ -1,5 +1,6 @@
 "use client";
 
+import { DoctorNameFields, doctorFirstName } from "./doctor-name-fields";
 import { sessionQuery } from "@/api/auth/auth.api";
 import { ApiError } from "@/api/client";
 import { invalidateDoctorRosterQueries } from "@/api/desk/invalidate";
@@ -147,7 +148,7 @@ export function AddDoctorScreen() {
 
   const create = useMutation({
     mutationFn: async () => {
-      if (!name.trim()) throw new Error("Enter the doctor name.");
+      if (!doctorFirstName(name)) throw new Error("Enter the doctor's first name.");
       if (!email.trim() || !email.includes("@")) throw new Error("Enter the doctor's own email.");
       if (isLimitReached) {
         throw new Error(`This ${clinicPlan} plan allows ${maxDoctors} doctor seat${maxDoctors === 1 ? "" : "s"}.`);
@@ -233,7 +234,7 @@ export function AddDoctorScreen() {
       setError(reason instanceof ApiError ? reason.message : reason instanceof Error ? reason.message : "Could not add the doctor."),
   });
 
-  const saveDisabled = create.isPending || isLimitReached || !name.trim() || !email.includes("@") || Boolean(createdLogin);
+  const saveDisabled = create.isPending || isLimitReached || !doctorFirstName(name) || !email.includes("@") || Boolean(createdLogin);
 
   async function copyLogin(field: "email" | "password") {
     if (!createdLogin) return;
@@ -359,16 +360,7 @@ export function AddDoctorScreen() {
           <Panel>
             <SectionTitle icon={<Stethoscope className="size-4 text-primary" />} title="Identity" detail="Name and credentials" />
             <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <label className="label sm:col-span-2">
-                Full name *
-                <input
-                  className="field"
-                  placeholder="Dr. Rajesh Mehta"
-                  value={name}
-                  onChange={(event) => setName(event.target.value)}
-                  required
-                />
-              </label>
+              <DoctorNameFields value={name} onChange={setName} />
               <label className="label sm:col-span-2">
                 Doctor email *
                 <input
@@ -630,7 +622,7 @@ export function AddDoctorScreen() {
           <Button type="submit" className="h-10 w-full shadow-brand font-semibold" disabled={saveDisabled}>
             {create.isPending ? "Saving…" : "Save doctor"}
           </Button>
-          {!name.trim() && !isLimitReached ? (
+          {!doctorFirstName(name) && !isLimitReached ? (
             <p className="text-center text-xs text-muted-foreground">Enter the doctor name to save.</p>
           ) : null}
         </div>

@@ -17,6 +17,8 @@ const doctorSchema = z.object({
   specialty: z.string().nullable(),
   avgConsultMinutes: z.number(),
   isActive: z.boolean(),
+  /** Off duty: patients cannot book this doctor on WhatsApp or the QR page. */
+  onDuty: z.boolean().catch(true).default(true),
   staffId: z.string().nullable(),
   whatsappPhone: z.string().nullable().optional(),
   qualification: z.string().nullable().optional(),
@@ -178,6 +180,13 @@ export function uploadDoctorPhoto(doctorId: string, data: string, mimeType?: str
       data: { data, mimeType },
     },
     uploadResponseSchema,
+  );
+}
+
+export function setDoctorDuty(doctorId: string, onDuty: boolean) {
+  return apiRequest(
+    { method: "PATCH", url: `/doctors/${doctorId}/duty`, data: { onDuty } },
+    z.object({ ok: z.literal(true), onDuty: z.boolean() }),
   );
 }
 

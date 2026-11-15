@@ -24,6 +24,7 @@ import {
   AlertTriangle,
   Calendar,
   Check,
+  Clock,
   Copy,
   Crown,
   Edit,
@@ -41,6 +42,9 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
+import { DutySwitch } from "./duty-switch";
+import { ResetLoginButton } from "@/features/team/reset-login-button";
+import { WeeklyScheduleEditor } from "./weekly-schedule-editor";
 
 const weekdays = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const specialties = [
@@ -143,6 +147,7 @@ export function DoctorsScreen() {
   const refresh = async () => {
     await invalidateDoctorRosterQueries(queryClient);
   };
+  const [hoursFor, setHoursFor] = useState<string | null>(null);
 
   const roster = doctors.data ?? [];
   const activeCount = roster.filter((d) => d.isActive).length;
@@ -1170,6 +1175,8 @@ export function DoctorsScreen() {
                     >
                       {doctor.isActive ? "Active in Roster" : "Inactive"}
                     </span>
+                    {doctor.isActive ? <DutySwitch doctorId={doctor.id} onDuty={doctor.onDuty} /> : null}
+                    {isOwner && doctor.staffId ? <ResetLoginButton staffId={doctor.staffId} name={doctor.name} className="rounded-xl text-xs" /> : null}
                   </div>
                 </div>
 
@@ -1302,7 +1309,13 @@ export function DoctorsScreen() {
 
                 {/* Schedule and Leave Forms */}
                 <div className="flex flex-col gap-3.5 border-t border-border/60 pt-4">
-                <ScheduleForm doctorId={doctor.id} schedules={doctor.schedules} onSaved={refresh} />
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-xs font-medium text-muted-foreground">Weekly hours</span>
+                  <Button type="button" variant="outline" size="sm" className="rounded-xl text-xs font-semibold" onClick={() => setHoursFor(doctor.id)}>
+                    <Clock className="size-3.5" />
+                    Edit weekly hours
+                  </Button>
+                </div>
                 <LeaveForm
                   doctorId={doctor.id}
                   onSaved={refresh}
@@ -1314,110 +1327,32 @@ export function DoctorsScreen() {
           })}
         </div>
       )}
+      {(() => {
+        const doctor = roster.find((row) => row.id === hoursFor);
+        return (
+          <Modal
+            open={Boolean(doctor)}
+            title={doctor ? `Weekly hours · ${doctor.name}` : "Weekly hours"}
+            description="Turn days on or off and set each shift. Patients can book only inside these hours."
+            size="lg"
+            onClose={() => setHoursFor(null)}
+          >
+            {doctor ? (
+              <WeeklyScheduleEditor
+                key={doctor.id}
+                doctorId={doctor.id}
+                schedules={doctor.schedules}
+                onSaved={async () => {
+                  await refresh();
+                  setHoursFor(null);
+                }}
+                onCancel={() => setHoursFor(null)}
+              />
+            ) : null}
+          </Modal>
+        );
+      })()}
     </Page>
-  );
-}
-
-function ScheduleForm({
-  doctorId,
-  schedules,
-  onSaved,
-}: {
-  doctorId: string;
-  schedules: Array<{ weekday: number; startTime: string; endTime: string; maxTokens: number }>;
-  onSaved: () => Promise<void>;
-}) {
-  const [weekday, setWeekday] = useState(1);
-  const [start, setStart] = useState("09:00");
-  const [end, setEnd] = useState("13:00");
-  const [tokens, setTokens] = useState(40);
-
-  const mutation = useMutation({
-    mutationFn: () => {
-      const norm = (value: string) => {
-        const match = value.trim().match(/^([01]?\d|2[0-3]):([0-5]\d)/);
-        if (!match) throw new Error("Use a valid start and end time.");
-        return `${match[1]!.padStart(2, "0")}:${match[2]}`;
-      };
-      const startTime = norm(start);
-      const endTime = norm(end);
-      // Keep other blocks on the same weekday (e.g. AM + PM). Only replace an exact time match.
-      const rows = schedules
-        .filter((row) => !(row.weekday === weekday && row.startTime === startTime && row.endTime === endTime))
-        .map((row) => ({
-          weekday: row.weekday,
-          startTime: row.startTime.slice(0, 5),
-          endTime: row.endTime.slice(0, 5),
-          maxTokens: row.maxTokens,
-        }));
-      rows.push({ weekday, startTime, endTime, maxTokens: tokens || 40 });
-      return saveSchedule(doctorId, rows);
-    },
-    onSuccess: onSaved,
-  });
-
-  return (
-    <form
-      className="flex flex-wrap items-center gap-2.5"
-      onSubmit={(event) => {
-        event.preventDefault();
-        mutation.mutate();
-      }}
-    >
-      <div className="flex items-center gap-1.5 text-xs text-muted-foreground font-semibold">
-        <span>Set hours for:</span>
-      </div>
-      <select
-        className="field h-9 w-28 text-xs py-0"
-        value={weekday}
-        aria-label="Weekday"
-        onChange={(event) => setWeekday(Number(event.target.value))}
-      >
-        {weekdays.map((label, index) => (
-          <option key={label} value={index}>
-            {label}
-          </option>
-        ))}
-      </select>
-
-      <input
-        className="field h-9 w-32 text-xs py-0"
-        type="time"
-        value={start}
-        onChange={(event) => setStart(event.target.value)}
-        aria-label="Start time"
-      />
-      <span className="text-xs text-muted-foreground font-medium">to</span>
-      <input
-        className="field h-9 w-32 text-xs py-0"
-        type="time"
-        value={end}
-        onChange={(event) => setEnd(event.target.value)}
-        aria-label="End time"
-      />
-
-      <div className="flex items-center gap-1">
-        <span className="text-xs text-muted-foreground">Max</span>
-        <input
-          className="field h-9 w-16 text-xs py-0 text-center"
-          type="number"
-          min={5}
-          max={100}
-          value={tokens}
-          onChange={(event) => setTokens(Number(event.target.value))}
-          aria-label="Max tokens"
-        />
-      </div>
-
-      <Button
-        className="h-9 px-3.5 text-xs font-semibold rounded-xl"
-        type="submit"
-        variant="outline"
-        disabled={mutation.isPending}
-      >
-        Save Block
-      </Button>
-    </form>
   );
 }
 

@@ -38,6 +38,8 @@ import { useEffect, useState } from "react";
 import { VitalsModal } from "@/components/queue/vitals-modal";
 import { PrescriptionModal } from "@/components/queue/prescription-modal";
 import { ThermalReceiptModal } from "@/components/queue/thermal-receipt-modal";
+import { DutySwitch } from "@/features/doctors/duty-switch";
+import { PendingPayment } from "./pending-payment";
 
 export function DoctorScreen() {
   const session = useQuery(sessionQuery);
@@ -124,7 +126,7 @@ export function DoctorScreen() {
   const totalWaiting = waitingList.length;
   const doneToday = queue.data?.done.length ?? 0;
   const avgMinutes = currentDoctor?.avgConsultMinutes ?? 10;
-  const onDuty = currentDoctor?.isActive !== false;
+  const onDuty = currentDoctor?.onDuty !== false;
   const canEditProfile =
     session.data?.role === "owner" ||
     (session.data?.role === "doctor" && session.data.doctorId === doctorId);
@@ -141,6 +143,8 @@ export function DoctorScreen() {
         detail={`${doctorName}${currentDoctor?.specialty ? ` · ${currentDoctor.specialty}` : ""}`}
         action={
           <div className="flex flex-wrap items-center justify-end gap-2">
+            {/* A doctor switches duty in the sidebar; the owner does it here for any doctor. */}
+            {session.data?.role === "owner" && currentDoctor ? <DutySwitch doctorId={currentDoctor.id} onDuty={currentDoctor.onDuty} /> : null}
             {canEditProfile && currentDoctor ? (
               <Link
                 href={`/app/doctors/${currentDoctor.id}/edit`}
@@ -179,7 +183,8 @@ export function DoctorScreen() {
 
       {currentDoctor && !onDuty ? (
         <div className="rounded-lg border border-warning/30 bg-warning/10 px-3 py-2 text-xs font-medium text-warning">
-          You are marked off duty — use <span className="font-bold">On duty</span> in the sidebar. Walk-ins stay hidden until then.
+          {session.data?.role === "owner" ? "This doctor is off duty" : "You are off duty"}: patients cannot book on WhatsApp or the QR page.{" "}
+          {session.data?.role === "owner" ? "Switch them on duty above." : <>Use <span className="font-bold">On duty</span> in the sidebar.</>} Visits already booked stay.
         </div>
       ) : null}
 
@@ -267,6 +272,10 @@ export function DoctorScreen() {
                     WhatsApp Connected
                   </span>
                 </div>
+
+                {serving.paymentStatus === "pending" ? (
+                  <PendingPayment key={serving.id} appointmentId={serving.id} fee={serving.consultationFee} currencySymbol={currencySymbol} />
+                ) : null}
 
                 {/* Vitals Triage & Rx Bar */}
                 <div className="mt-5 grid grid-cols-1 md:grid-cols-2 gap-3">
@@ -625,7 +634,12 @@ export function DoctorScreen() {
                           #{card.tokenNo}
                         </span>
                         <div className="min-w-0">
-                          <p className="truncate text-sm font-semibold text-foreground">{card.patientName}</p>
+                          <p className="flex items-center gap-1.5 truncate text-sm font-semibold text-foreground">
+                            <span className="truncate">{card.patientName}</span>
+                            {card.paymentStatus === "pending" ? (
+                              <span className="shrink-0 rounded-md bg-warning/15 px-1.5 py-0.5 text-[10px] font-bold text-warning">₹ pending</span>
+                            ) : null}
+                          </p>
                           <p className="text-[11px] text-muted-foreground">
                             {[
                               card.gender ? (card.gender === "male" ? "M" : card.gender === "female" ? "F" : "O") : null,

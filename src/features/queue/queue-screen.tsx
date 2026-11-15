@@ -261,7 +261,8 @@ export function QueueScreen() {
           </>
         }
         primary={
-          desk ? (
+          // A doctor without reception adds walk-ins to their own queue too.
+          desk || lockedDoctor ? (
             <Button
               className="h-10 shrink-0 gap-1.5 px-4 text-sm font-semibold shadow-brand"
               type="button"
@@ -350,7 +351,7 @@ export function QueueScreen() {
       {dragged && drag ? <DragGhost card={dragged} x={drag.x} y={drag.y} /> : null}
       <WalkInModal
         open={walkInOpen}
-        doctors={doctors.data ?? []}
+        doctors={(doctors.data ?? []).filter((doctor) => !lockedDoctor || doctor.id === lockedDoctor)}
         defaultDoctorId={selected}
         onClose={() => setWalkInOpen(false)}
         onCreated={(c) => {

@@ -228,7 +228,11 @@ export function WalkInModal({
     [activeDoctors, selectedDoctorId],
   );
   const returningVisit = isReturningVisit(selectedPatient, forceNewPatient);
-  const hasConsultFee = doctorHasFeeSchedule(currentDoctor);
+  /** The doctor has a fee on file (shown in the doctor picker). */
+  const feeOnFile = doctorHasFeeSchedule(currentDoctor);
+  // Payment is always asked before the token: pay later, paid (cash / UPI / card), or free.
+  // A doctor without a fee on file still gets the step, with the amount typed in.
+  const hasConsultFee = true;
   const feeKind = feeStateFromDoctor(currentDoctor, returningVisit).kind;
 
   function applyFeeFor(doctor: Doctor | undefined, returning: boolean) {
@@ -652,6 +656,10 @@ export function WalkInModal({
             );
             return;
           }
+          if (paymentStatus === "paid" && (!Number.isFinite(feeAmount) || feeAmount <= 0)) {
+            setError("Enter the fee collected, or choose Pay later or Free.");
+            return;
+          }
           if (paymentMode === "upi" && paymentStatus === "paid" && !upiVpa) {
             setError("Set the clinic UPI ID in Settings before collecting UPI.");
             return;
@@ -744,7 +752,7 @@ export function WalkInModal({
                   </select>
                   <p className="mt-1 truncate text-[11px] text-muted-foreground">
                     {currentDoctor?.specialty || "General OPD"} · ~{currentDoctor?.avgConsultMinutes || 8} min/patient
-                    {hasConsultFee
+                    {feeOnFile
                       ? [
                           currentDoctor?.consultationFee != null
                             ? ` · first ₹${currentDoctor.consultationFee}`
@@ -1144,21 +1152,38 @@ export function WalkInModal({
             <div className="min-w-0">
               <span className="label mb-1.5 block">Payment</span>
               <div className="flex flex-col gap-2">
-                <select
-                  aria-label="Payment status"
-                  value={paymentStatus}
-                  onChange={(e) => {
-                    const next = e.target.value as PaymentStatus;
-                    setPaymentStatus(next);
-                    setPaymentConfirmed(false);
-                    if (next === "free") setConsultationFee("0");
-                  }}
-                  className="field h-10 text-xs font-semibold text-foreground"
-                >
-                  <option value="paid">Paid (collected)</option>
-                  <option value="pending">Pending (pay later)</option>
-                  <option value="free">Complimentary (free)</option>
-                </select>
+                <div className="grid grid-cols-3 gap-1.5" role="radiogroup" aria-label="Payment status">
+                  {(
+                    [
+                      { value: "pending", label: "Pay later" },
+                      { value: "paid", label: "Paid now" },
+                      { value: "free", label: "Free" },
+                    ] as const
+                  ).map((option) => (
+                    <button
+                      key={option.value}
+                      type="button"
+                      role="radio"
+                      aria-checked={paymentStatus === option.value}
+                      onClick={() => {
+                        setPaymentStatus(option.value);
+                        setPaymentConfirmed(false);
+                        if (option.value === "free") setConsultationFee("0");
+                        else if (consultationFee === "0") setConsultationFee(currentDoctor?.consultationFee != null ? String(currentDoctor.consultationFee) : "");
+                      }}
+                      className={cn(
+                        "h-10 rounded-lg border text-xs font-semibold transition-colors",
+                        paymentStatus === option.value
+                          ? option.value === "pending"
+                            ? "border-warning bg-warning/15 text-warning"
+                            : "border-primary bg-primary text-primary-foreground"
+                          : "border-border/70 bg-card text-muted-foreground hover:bg-muted hover:text-foreground",
+                      )}
+                    >
+                      {option.label}
+                    </button>
+                  ))}
+                </div>
 
                 {paymentStatus === "paid" ? (
                   <div className="grid grid-cols-3 gap-1.5">
@@ -1380,8 +1405,9 @@ export function WalkInModal({
 
           {hasConsultFee && paymentStatus === "pending" ? (
             <p className="mt-3 rounded-xl border border-dashed border-border/80 bg-card px-3 py-2.5 text-[11px] text-muted-foreground">
-              Pay later selected — Issue Token creates the visit as <span className="font-semibold text-foreground">pending</span>.
-              Switch Payment to <span className="font-semibold text-foreground">Paid</span> only when you are collecting now (QR / cash / card).
+              <span className="font-semibold text-foreground">Pay later:</span> the token is issued with payment{" "}
+              <span className="font-semibold text-warning">pending</span>. The doctor sees it on their desk and can mark it paid
+              (cash or UPI) during the visit.
             </p>
           ) : null}
 

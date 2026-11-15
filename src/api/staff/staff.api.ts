@@ -19,3 +19,11 @@ export const receptionistsQuery = queryOptions({
 export function createReceptionist(input: { name: string; email: string; password: string }) {
   return apiRequest({ url: "/staff", method: "POST", data: input }, receptionistSchema);
 }
+
+/** Owner only: a new temporary password for a doctor or receptionist who forgot theirs. */
+export function resetStaffLogin(staffId: string) {
+  return apiRequest(
+    { url: `/staff/${staffId}/reset-login`, method: "POST" },
+    z.object({ ok: z.literal(true), email: z.string(), temporaryPassword: z.string(), emailed: z.boolean() }),
+  );
+}

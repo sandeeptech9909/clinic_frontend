@@ -14,7 +14,6 @@ import { Button } from "@/components/ui/button";
 import { WalkInModal } from "@/features/queue/walk-in-modal";
 import { Skeleton } from "@/components/ui/skeleton";
 import { isDeskRole, isOwnerRole } from "@/lib/roles";
-import { isLocationComplete } from "@/lib/india";
 import { cn } from "@/lib/utils";
 import { useQuery, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import {
@@ -30,6 +29,7 @@ import {
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { DashboardLiveTable, type PatientRowItem } from "./dashboard-live-table";
+import { SetupChecklist } from "@/features/onboarding/setup-checklist";
 import { dashboardOverviewQuery } from "@/api/dashboard/dashboard.api";
 
 export function DashboardScreen() {
@@ -205,28 +205,7 @@ export function DashboardScreen() {
     <Page className="gap-4 sm:gap-5">
       {failed ? <ErrorText>{messageOf(failed)}</ErrorText> : null}
 
-      {owner && !isLocationComplete(session.data.clinic) ? (
-        <div className="flex flex-col gap-3 rounded-2xl border border-primary/25 bg-primary/[0.05] p-4 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex items-start gap-3">
-            <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-primary/10 text-primary">
-              <MapPin className="size-4" />
-            </span>
-            <div>
-              <p className="text-sm font-semibold text-foreground">Add your clinic&apos;s address</p>
-              <p className="text-xs text-muted-foreground">
-                Patients see it on WhatsApp, the token slip, and prescriptions. Takes a minute.
-              </p>
-            </div>
-          </div>
-          <Link
-            href="/app/settings#clinic-address"
-            className="inline-flex h-9 shrink-0 items-center justify-center gap-1.5 rounded-lg bg-primary px-3.5 text-xs font-semibold text-primary-foreground shadow-brand"
-          >
-            Add address
-            <ArrowRight className="size-3.5" />
-          </Link>
-        </div>
-      ) : null}
+      {owner ? <SetupChecklist /> : null}
 
       {tokenCreatedToast ? (
         <div className="flex items-center justify-between gap-2 rounded-xl border border-success/25 bg-success/10 px-3.5 py-2.5 text-sm text-success">

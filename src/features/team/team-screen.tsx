@@ -9,6 +9,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Eye, EyeOff, Headset, UserPlus, Users, Wand2 } from "lucide-react";
 import { PasswordRules, passwordIssue } from "@/components/ui/password-rules";
+import { ResetLoginButton } from "./reset-login-button";
 import Link from "next/link";
 import { useState } from "react";
 
@@ -116,6 +117,7 @@ export function TeamScreen() {
                     <span className="block truncate text-xs text-muted-foreground">{person.email}</span>
                   </span>
                   <span className="shrink-0 rounded-full bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground">Reception</span>
+                  <ResetLoginButton staffId={person.id} name={person.name} className="shrink-0 rounded-lg text-xs" />
                 </li>
               ))}
             </ul>

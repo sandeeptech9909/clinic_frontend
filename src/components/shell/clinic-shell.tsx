@@ -1,5 +1,6 @@
 "use client";
 
+import { GuidedTour } from "@/features/onboarding/guided-tour";
 import { sessionQuery } from "@/api/auth/auth.api";
 import { ClinicMobileNav } from "./clinic-mobile-nav";
 import { ClinicHeader } from "@/components/shell/clinic-header";
@@ -67,6 +68,7 @@ export function ClinicShell({ children }: { children: ReactNode }) {
   return (
     <div data-clinic-workspace className="clinic-app flex h-dvh max-h-dvh min-h-0 w-full flex-1 overflow-hidden bg-background font-sans [&_button:focus-visible]:outline-2 [&_button:focus-visible]:outline-offset-2 [&_button:focus-visible]:outline-ring [&_[role=button]:focus-visible]:outline-2 [&_[role=button]:focus-visible]:outline-offset-2 [&_[role=button]:focus-visible]:outline-ring [&_h1]:font-sans [&_h2]:font-sans [&_h3]:font-sans [&_h4]:font-sans [&_.font-display]:font-sans [&_input]:min-w-0 [&_input]:max-w-full [&_select]:min-w-0 [&_select]:max-w-full [&_textarea]:min-w-0 [&_textarea]:max-w-full print:h-auto print:overflow-visible">
       <ClinicNav open={open} onClose={() => setOpen(false)} />
+      <GuidedTour />
       {open ? (
         <button className="fixed inset-0 z-40 bg-foreground/40 md:hidden" type="button" aria-label="Close menu" onClick={() => setOpen(false)} />
       ) : null}

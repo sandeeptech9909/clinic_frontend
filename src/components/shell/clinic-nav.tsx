@@ -3,7 +3,7 @@
 import { ClinicTurnLogo } from "@/components/brand/logo";
 import { sessionQuery } from "@/api/auth/auth.api";
 import { ApiError, clearToken } from "@/api/client";
-import { doctorsQuery, updateDoctor } from "@/api/doctors/doctors.api";
+import { doctorsQuery, setDoctorDuty } from "@/api/doctors/doctors.api";
 import { invalidateDoctorRosterQueries } from "@/api/desk/invalidate";
 import { useShell } from "@/components/shell/use-shell";
 import { Button } from "@/components/ui/button";
@@ -56,7 +56,7 @@ const SECTIONS: Array<{ id: NavLink["section"]; label: string }> = [
 const links: NavLink[] = [
   { section: "today", href: "/app", label: "Dashboard", icon: LayoutDashboard, roles: ["owner", "receptionist", "doctor"] },
   { section: "today", href: "/app/queue", label: "Queue", icon: LayoutList, roles: ["owner", "receptionist", "doctor"] },
-  { section: "today", href: "/app/appointments", label: "Appointments", icon: CalendarDays, roles: ["owner", "receptionist"] },
+  { section: "today", href: "/app/appointments", label: "Appointments", icon: CalendarDays, roles: ["owner", "receptionist", "doctor"] },
   { section: "today", href: "/app/doctor", label: "Doctor Desk", icon: Stethoscope, roles: ["owner", "receptionist", "doctor"] },
   { section: "patients", href: "/app/patients", label: "Patients", icon: Users, roles: ["owner", "receptionist", "doctor"] },
   { section: "clinic", href: "/app/doctors", label: "Doctors", icon: UserRound, roles: ["owner"] },
@@ -112,28 +112,15 @@ export function ClinicNav({ open, onClose }: { open: boolean; onClose: () => voi
   const staffId = session.data?.id;
   const myDoctor = doctors.data?.find((d) => d.id === session.data?.doctorId);
   const showDuty = role === "doctor" && Boolean(myDoctor);
-  const onDuty = myDoctor?.isActive !== false;
+  const onDuty = myDoctor?.onDuty !== false;
   const mounted = useSyncExternalStore(emptySubscribe, () => true, () => false);
 
   const setDuty = useMutation({
+    // Duty only: off duty stops patients booking this doctor; the roster seat (isActive) is untouched.
     mutationFn: (nextOnDuty: boolean) => {
       if (!myDoctor) throw new Error("Doctor not found");
-      if (myDoctor.isActive === nextOnDuty) return Promise.resolve({ ok: true as const });
-      return updateDoctor(myDoctor.id, {
-        name: myDoctor.name,
-        specialty: myDoctor.specialty,
-        avgConsultMinutes: myDoctor.avgConsultMinutes,
-        isActive: nextOnDuty,
-        whatsappPhone: myDoctor.whatsappPhone ?? null,
-        qualification: myDoctor.qualification ?? null,
-        experienceYears: myDoctor.experienceYears ?? null,
-        registrationNumber: myDoctor.registrationNumber ?? null,
-        consultationFee: myDoctor.consultationFee ?? null,
-        followUpFee: myDoctor.followUpFee ?? null,
-        roomNumber: myDoctor.roomNumber ?? null,
-        bio: myDoctor.bio ?? null,
-        photoUrl: myDoctor.photoUrl ?? null,
-      });
+      if (myDoctor.onDuty === nextOnDuty) return Promise.resolve({ ok: true as const, onDuty: nextOnDuty });
+      return setDoctorDuty(myDoctor.id, nextOnDuty);
     },
     onSuccess: async () => {
       setDutyError("");
@@ -159,6 +146,11 @@ export function ClinicNav({ open, onClose }: { open: boolean; onClose: () => voi
           return true;
         })
       : [];
+  // A doctor's day starts at their own desk: put it first for them.
+  if (role === "doctor") {
+    const desk = visible.findIndex((link) => link.href === "/app/doctor");
+    if (desk > 0) visible.unshift(...visible.splice(desk, 1));
+  }
   const clinicName = session.data?.clinic?.name ?? "Clinic";
   const logoUrl = session.data?.clinic?.logoUrl;
 
@@ -176,7 +168,7 @@ export function ClinicNav({ open, onClose }: { open: boolean; onClose: () => voi
 
   return (
     <>
-      <aside
+      <aside data-clinic-nav
         data-open={open}
         aria-label="Clinic navigation"
         className={cn(

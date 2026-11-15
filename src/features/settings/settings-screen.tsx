@@ -277,6 +277,14 @@ export function SettingsScreen() {
   const [passwordSaved, setPasswordSaved] = useState(false);
   const [activeTab, setActiveTab] = useState<SettingsTab>("profile");
 
+  // Links such as /app/settings#booking (from the setup checklist) open that tab.
+  useEffect(() => {
+    const tab = window.location.hash.slice(1);
+    const tabs: SettingsTab[] = ["profile", "whatsapp", "payments", "booking", "whatsapp-credits", "whatsapp-messages", "account", "password", "plan"];
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- reads the URL once, after hydration
+    if ((tabs as string[]).includes(tab)) setActiveTab(tab as SettingsTab);
+  }, []);
+
   useEffect(() => {
     if (!clinic || filled) return;
     setName(clinic.name);
