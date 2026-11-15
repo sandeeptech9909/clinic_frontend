@@ -360,22 +360,33 @@ export function SettingsScreen() {
     ? `https://wa.me/${phoneInfo.rawDigits}?text=${encodeURIComponent(`Test message to ${name || "Clinic"}`)}`
     : null;
 
-  const currentBookingUrl = clinic?.bookingLink
-    ? clinic.bookingLink
-    : phoneInfo.isValid && clinic?.slug
-    ? `https://wa.me/${phoneInfo.rawDigits}?text=${encodeURIComponent(`BOOK ${clinic.slug}`)}`
-    : null;
+  // The QR opens the clinic's booking page: the patient books in the browser and gets the
+  // confirmation on WhatsApp, so it works even when the WhatsApp chat is not answering.
+  const currentBookingUrl = clinic?.bookingPageUrl || clinic?.bookingLink || null;
+  // Drawn here, not by a third-party QR service, so the stand always prints and the link is not shared.
+  const bookingQr = useQuery({
+    queryKey: ["booking-qr", currentBookingUrl],
+    enabled: Boolean(currentBookingUrl),
+    staleTime: Infinity,
+    queryFn: async () => {
+      const QRCode = (await import("qrcode")).default;
+      return QRCode.toDataURL(currentBookingUrl ?? "", { width: 640, margin: 1, errorCorrectionLevel: "M", color: { dark: "#0f3d3a", light: "#ffffff" } });
+    },
+  });
+  const qrCodeApiUrl = bookingQr.data ?? null;
 
-  const qrCodeApiUrl = currentBookingUrl
-    ? `https://api.qrserver.com/v1/create-qr-code/?size=320x320&margin=10&data=${encodeURIComponent(currentBookingUrl)}`
-    : null;
+  const bookingWaDigits =
+    (clinic?.bookingWhatsAppPhone || "").replace(/\D/g, "") ||
+    (clinic?.bookingLink?.match(/wa\.me\/(\d+)/)?.[1] ?? "") ||
+    (clinic?.whatsappChannelType === "dedicated"
+      ? (clinic.whatsappDisplayPhone || "").replace(/\D/g, "")
+      : "");
 
-  const bookingPhoneLabel =
-    clinic?.whatsappChannelType === "dedicated" && clinic?.whatsappDisplayPhone
-      ? clinic.whatsappDisplayPhone
-      : phoneInfo.isValid
-        ? phoneInfo.formatted
-        : clinic?.phone || null;
+  const bookingPhoneLabel = bookingWaDigits
+    ? bookingWaDigits.length === 12 && bookingWaDigits.startsWith("91")
+      ? `+91 ${bookingWaDigits.slice(2, 7)} ${bookingWaDigits.slice(7)}`
+      : `+${bookingWaDigits}`
+    : null;
 
   const isDedicatedWa = clinic?.whatsappChannelType === "dedicated";
 
@@ -417,17 +428,13 @@ export function SettingsScreen() {
         <div class="head">
           ${safeLogo ? `<img class="logo" src="${safeLogo}" alt="" />` : ""}
           <p class="name">${safeName}</p>
-          <p class="sub">Scan to book your token</p>
+          <p class="sub">Scan to book your visit</p>
         </div>
         <div class="body">
           <img class="qr" src="${safeQr}" alt="Booking QR" />
           <p class="phone">${safePhone}</p>
-          ${!isDedicatedWa && safeSlug ? `<p class="code">BOOK ${safeSlug}</p>` : ""}
-          <p class="hint">${
-            isDedicatedWa
-              ? "Message this number to join the queue."
-              : "Or WhatsApp the code above to get a token."
-          }</p>
+          <p class="hint">Book in a minute. Your queue number comes on WhatsApp.</p>
+          ${!isDedicatedWa && safeSlug ? `<p class="hint">Or WhatsApp <b>BOOK ${safeSlug}</b> to the number above.</p>` : ""}
         </div>
       </div>
       <script>window.onload=function(){window.focus();window.print();}</script>
@@ -886,7 +893,7 @@ export function SettingsScreen() {
               {activeTab === "booking" ? (
                 <SettingsSection
                   title="Booking QR stand"
-                  detail="Print and place at reception. Patients scan → WhatsApp opens → they get a token."
+                  detail="Print and place at reception. Patients scan, book on the clinic's page, and get their queue number on WhatsApp."
                   footer={
                     <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
                       <p className="text-xs text-muted-foreground">
@@ -922,7 +929,7 @@ export function SettingsScreen() {
                             className="inline-flex items-center gap-1.5 rounded-xl border border-border bg-background px-3 py-2 text-xs font-semibold text-foreground hover:bg-muted"
                           >
                             <ExternalLink className="size-3.5" />
-                            Open WhatsApp
+                            Open booking page
                           </a>
                         ) : null}
                         <Button
@@ -956,7 +963,7 @@ export function SettingsScreen() {
                           {name || clinic?.name || "Clinic"}
                         </p>
                         <p className="mt-1 text-[12px] font-medium text-muted-foreground">
-                          Scan to book your token
+                          Scan to book your visit
                         </p>
                       </div>
 
@@ -965,7 +972,7 @@ export function SettingsScreen() {
                           {qrCodeApiUrl && !qrImgError ? (
                             <img
                               src={qrCodeApiUrl}
-                              alt="Clinic WhatsApp booking QR"
+                              alt="Clinic booking QR"
                               className="size-full object-contain"
                               onError={() => setQrImgError(true)}
                             />
@@ -982,17 +989,15 @@ export function SettingsScreen() {
                           {bookingPhoneLabel || "WhatsApp number not set"}
                         </div>
 
+                        <p className="mt-3 text-[11px] leading-relaxed text-muted-foreground">
+                          Book in a minute. Your queue number comes on WhatsApp.
+                        </p>
                         {!isDedicatedWa && clinic?.slug ? (
-                          <p className="mt-2 rounded-lg bg-muted/60 px-2.5 py-1 font-mono text-[11px] font-semibold text-foreground">
-                            BOOK {clinic.slug}
+                          <p className="mt-2 text-[11px] text-muted-foreground">
+                            Or WhatsApp{" "}
+                            <span className="rounded bg-muted/70 px-1.5 py-0.5 font-mono font-semibold text-foreground">BOOK {clinic.slug}</span>
                           </p>
                         ) : null}
-
-                        <p className="mt-4 text-[11px] leading-relaxed text-muted-foreground">
-                          {isDedicatedWa
-                            ? "Message this number to join the queue."
-                            : "Or WhatsApp the code above to get a token."}
-                        </p>
                       </div>
                     </div>
 
@@ -1016,7 +1021,7 @@ export function SettingsScreen() {
                               2
                             </span>
                             <span className="pt-0.5 text-muted-foreground">
-                              WhatsApp opens with your clinic booking message
+                              Your clinic's booking page opens: they pick the doctor and day
                             </span>
                           </li>
                           <li className="flex gap-2.5">
@@ -1024,7 +1029,7 @@ export function SettingsScreen() {
                               3
                             </span>
                             <span className="pt-0.5 text-muted-foreground">
-                              They get a queue token automatically
+                              They get a queue number at once, with the confirmation on WhatsApp
                             </span>
                           </li>
                         </ol>
@@ -1035,7 +1040,7 @@ export function SettingsScreen() {
                           Patient link
                         </p>
                         <p className="mt-2 break-all rounded-xl border border-border/60 bg-muted/20 px-3 py-2.5 font-mono text-[12px] leading-relaxed text-foreground select-all">
-                          {currentBookingUrl || "Save a valid WhatsApp number to generate this link"}
+                          {currentBookingUrl || "Booking link unavailable — refresh the page or contact support"}
                         </p>
                         <div className="mt-3 flex flex-wrap gap-2 text-[11px] text-muted-foreground">
                           <span className="inline-flex items-center gap-1 rounded-lg border border-border/70 bg-background px-2 py-1 font-medium">
@@ -1054,8 +1059,9 @@ export function SettingsScreen() {
                         <div className="flex items-start gap-2 rounded-2xl border border-warning/30 bg-warning/10 px-3.5 py-3 text-[12px] text-warning">
                           <AlertCircle className="mt-0.5 size-4 shrink-0" />
                           <p>
-                            Go to <span className="font-semibold">WhatsApp</span> and save a valid clinic number —
-                            then this QR will appear.
+                            {isDedicatedWa
+                              ? "Save your dedicated WhatsApp display number under WhatsApp, then refresh."
+                              : "Reload the desk so the shared ClinicTurn booking link can load."}
                           </p>
                         </div>
                       ) : null}

@@ -22,6 +22,10 @@ const sessionSchema = z.object({
       phone: z.string().nullable(),
       turnAlertAhead: z.number(),
       bookingLink: z.string(),
+      /** The page the QR stand opens: book in the browser, confirmation on WhatsApp. */
+      bookingPageUrl: z.string().optional(),
+      /** Digits for the WhatsApp line in bookingLink (shared platform or dedicated). */
+      bookingWhatsAppPhone: z.string().nullable().optional(),
       plan: z.enum(["starter", "pro", "enterprise"]).default("starter"),
       status: z.enum(["active", "inactive", "suspended"]).default("active"),
       statusReason: z.string().nullable().optional(),

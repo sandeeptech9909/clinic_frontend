@@ -13,6 +13,7 @@ const settingsSchema = z.object({
       phone: z.string().nullable().optional(),
       turnAlertAhead: z.number(),
       bookingLink: z.string().optional(),
+      bookingWhatsAppPhone: z.string().nullable().optional(),
       plan: z.string().optional(),
       googleReviewUrl: z.string().nullable().optional(),
       deskUpiVpa: z.string().nullable().optional(),

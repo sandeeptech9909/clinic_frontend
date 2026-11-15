@@ -281,11 +281,12 @@ export function DoctorsScreen() {
     setEditError("");
   }
 
-  function copyDoctorBookingLink(doctor: Doctor) {
-    const phoneToUse = (doctor.whatsappPhone || clinic?.phone || "").replace(/\D/g, "");
-    const directLink = `https://wa.me/${phoneToUse}?text=${encodeURIComponent(`BOOK ${clinicSlug} ${doctor.name}`)}`;
+  function copyDoctorBookingLink(_doctor: Doctor) {
+    // Shared (and dedicated) booking always uses clinic.bookingLink — never clinic.phone or doctor WA.
+    const directLink = clinic?.bookingLink;
+    if (!directLink) return;
     navigator.clipboard.writeText(directLink);
-    setCopiedLinkDoctorId(doctor.id);
+    setCopiedLinkDoctorId(_doctor.id);
     setTimeout(() => setCopiedLinkDoctorId(null), 2500);
   }
 
