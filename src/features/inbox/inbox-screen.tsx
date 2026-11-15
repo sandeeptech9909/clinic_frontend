@@ -43,7 +43,7 @@ export function InboxScreen() {
   const router = useRouter();
   const clinic = session.data?.clinic;
   const allowed = clinic?.allowStaffInbox === true;
-  const inbox = useQuery({ ...inboxQuery, enabled: allowed, refetchInterval: 30_000, refetchIntervalInBackground: false });
+  const inbox = useQuery({ ...inboxQuery, enabled: allowed, staleTime: 5 * 60_000 });
   const timezone = clinic?.timezone || "Asia/Kolkata";
   const dateFormat: "DD/MM/YYYY" = clinic?.dateFormat || "DD/MM/YYYY";
   const role = session.data?.role;

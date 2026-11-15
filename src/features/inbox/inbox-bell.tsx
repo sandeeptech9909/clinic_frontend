@@ -19,8 +19,8 @@ export function InboxBell() {
   const inbox = useQuery({
     ...inboxQuery,
     enabled: doctor || (allowed && desk),
-    refetchInterval: doctor ? 20_000 : open ? 30_000 : 60_000,
-    refetchIntervalInBackground: false,
+    // New alerts arrive through the sync check (useClinicSync), not a timer.
+    staleTime: 5 * 60_000,
   });
   const queryClient = useQueryClient();
   const router = useRouter();

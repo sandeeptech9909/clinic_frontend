@@ -1,6 +1,6 @@
 "use client";
 
-import { choosePlan, sessionQuery } from "@/api/auth/auth.api";
+import { choosePlan, deskEntryPath, sessionQuery } from "@/api/auth/auth.api";
 import { ApiError } from "@/api/client";
 import { createPlanPaymentLink } from "@/api/settings/settings.api";
 import { cn } from "@/lib/utils";
@@ -12,7 +12,7 @@ import { OnboardingFrame } from "./onboarding-frame";
 import { PlanCard } from "./plan-card";
 import { PLAN_CATALOG, type Billing, type Plan } from "./plan-catalog";
 
-const SIGNUP_STEPS = ["Clinic", "You", "Verify", "Password", "Plan"] as const;
+export const SIGNUP_STEPS = ["Clinic", "You", "Verify", "Password", "Plan", "Setup"] as const;
 /** How long to wait for Razorpay's webhook after the owner comes back from paying. */
 const CONFIRM_WINDOW_MS = 2 * 60 * 1000;
 
@@ -46,7 +46,7 @@ export function OnboardingPlanScreen() {
 
   // Plan already chosen (or the payment just opened it): straight to the desk.
   useEffect(() => {
-    if (session.data && (!isOwner || clinic?.needsPlanChoice === false)) router.replace("/app");
+    if (session.data && (!isOwner || clinic?.needsPlanChoice === false)) router.replace(deskEntryPath(session.data));
   }, [session.data, isOwner, clinic?.needsPlanChoice, router]);
 
   useEffect(() => {
@@ -58,8 +58,8 @@ export function OnboardingPlanScreen() {
   const choose = useMutation({
     mutationFn: (plan: Plan) => choosePlan(plan),
     onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: sessionQuery.queryKey });
-      router.replace("/app");
+      const next = await queryClient.fetchQuery({ ...sessionQuery, staleTime: 0 });
+      router.replace(deskEntryPath(next));
     },
     onError: (reason) => {
       setBusy(null);
@@ -109,20 +109,21 @@ export function OnboardingPlanScreen() {
     <OnboardingFrame who={session.data.name}>
       <ol className="mx-auto mt-2 flex flex-wrap items-center justify-center gap-x-3 gap-y-2 text-xs" aria-label="Signup steps">
         {SIGNUP_STEPS.map((label, index) => {
-          const last = index === SIGNUP_STEPS.length - 1;
+          const last = index === SIGNUP_STEPS.indexOf("Plan");
+          const ahead = index > SIGNUP_STEPS.indexOf("Plan");
           return (
             <li key={label} className="flex items-center gap-2">
               <span
                 className={cn(
                   "grid size-6 place-items-center rounded-full text-[11px] font-bold",
-                  last ? "bg-primary text-primary-foreground" : "bg-primary/10 text-primary",
+                  last ? "bg-primary text-primary-foreground" : ahead ? "bg-muted text-muted-foreground" : "bg-primary/10 text-primary",
                 )}
                 aria-current={last ? "step" : undefined}
               >
-                {last ? index + 1 : <Check className="size-3.5" />}
+                {last || ahead ? index + 1 : <Check className="size-3.5" />}
               </span>
               <span className={last ? "font-semibold text-foreground" : "text-muted-foreground"}>{label}</span>
-              {!last ? <span className="h-px w-6 bg-border" aria-hidden /> : null}
+              {index < SIGNUP_STEPS.length - 1 ? <span className="h-px w-6 bg-border" aria-hidden /> : null}
             </li>
           );
         })}

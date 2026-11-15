@@ -58,15 +58,16 @@ export const text = (body: string) => ({ type: "text", text: { body } });
 
 /** Issues a walk-in token from the queue screen and closes the receipt slip that opens after it. */
 export async function issueWalkIn(page: Page, patient: ReturnType<typeof freshPatient>, age = "34") {
-  await page.getByRole("button", { name: /walk-in patient/i }).first().click();
-  const form = page.getByRole("dialog");
-  // One screen: the number first, then who, then payment (Pay later by default), then Issue.
-  await form.getByPlaceholder("98765 43210").fill(patient.phone);
-  await form.getByPlaceholder("Rahul").fill(patient.first);
-  await form.getByPlaceholder("Sharma").fill(patient.last);
-  await form.getByPlaceholder("28").fill(age);
+  // Walk-ins have their own page: the number first, then who, then payment, then Issue.
+  await page.getByRole("link", { name: /walk-in patient/i }).first().click();
+  await expect(page).toHaveURL(/\/app\/walk-in/);
+  await page.getByPlaceholder("98765 43210").fill(patient.phone);
+  await page.getByPlaceholder("Rahul").fill(patient.first);
+  await page.getByPlaceholder("Sharma").fill(patient.last);
+  await page.getByPlaceholder("28").fill(age);
+  await page.getByRole("radio", { name: /Pay later/ }).click();
   const slip = page.getByRole("dialog", { name: "OPD Token Receipt Slip" });
-  await form.getByRole("button", { name: /Issue Token #/ }).click();
+  await page.getByRole("button", { name: /Issue Token #/ }).click();
   await expect(slip).toBeVisible();
   await slip.getByRole("button", { name: "Close", exact: true }).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);

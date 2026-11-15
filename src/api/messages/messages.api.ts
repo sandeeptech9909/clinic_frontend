@@ -26,8 +26,8 @@ export type ChatMessage = z.infer<typeof messageSchema>;
 
 export const messagesQuery = queryOptions({
   queryKey: ["messages"],
-  refetchInterval: 15_000,
-  refetchIntervalInBackground: false,
+  // New messages arrive through the sync check, not a timer.
+  staleTime: 5 * 60_000,
   queryFn: () => apiRequest({ url: "/messages" }, z.array(messageSchema)),
 });
 

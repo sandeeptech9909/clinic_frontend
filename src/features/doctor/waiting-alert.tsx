@@ -45,8 +45,7 @@ export function DoctorWaitingBanner() {
   const inbox = useQuery({
     ...inboxQuery,
     enabled: doctor,
-    refetchInterval: doctor ? 20_000 : false,
-    refetchIntervalInBackground: false,
+    staleTime: 5 * 60_000,
   });
   const queue = useQuery({
     ...queueQuery(doctorId, today),

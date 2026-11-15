@@ -96,6 +96,8 @@ const sessionSchema = z.object({
       trialDaysRemaining: z.number().default(0),
       planDaysRemaining: z.number().nullable().optional(),
       needsPlanChoice: z.boolean().default(false),
+      /** First-run setup still open: "clinic" (address and hours), then "doctor" (the first doctor). */
+      setupStep: z.enum(["clinic", "doctor"]).nullable().default(null),
       automation: automationSchema.optional(),
       onlinePaymentAvailable: z.boolean().default(false),
       planRequest: z
@@ -189,8 +191,12 @@ export interface RegisterClinicInput {
 export type Session = z.infer<typeof sessionSchema>;
 
 /** Desk only after signup’s last step (plan). Until then owners stay on /onboarding/plan. */
-export function deskEntryPath(session: Pick<Session, "role"> & { clinic?: { needsPlanChoice?: boolean } | null }) {
+export function deskEntryPath(
+  session: Pick<Session, "role"> & { clinic?: { needsPlanChoice?: boolean; setupStep?: "clinic" | "doctor" | null } | null },
+) {
   if (session.role === "owner" && session.clinic?.needsPlanChoice) return "/onboarding/plan";
+  // A new clinic sets its address, hours, and first doctor before the desk opens.
+  if (session.role === "owner" && session.clinic?.setupStep) return "/onboarding/setup";
   return "/app";
 }
 

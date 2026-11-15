@@ -1,11 +1,14 @@
 "use client";
 
+import dynamic from "next/dynamic";
+
 import { GuidedTour } from "@/features/onboarding/guided-tour";
+import { DutyPrompt } from "@/features/doctor/duty-prompt";
+import { useClinicSync } from "@/features/sync/use-clinic-sync";
 import { sessionQuery } from "@/api/auth/auth.api";
 import { ClinicMobileNav } from "./clinic-mobile-nav";
 import { ClinicHeader } from "@/components/shell/clinic-header";
 import { ClinicNav } from "@/components/shell/clinic-nav";
-import { PlanSeatPickerModal } from "@/features/doctors/plan-seat-picker-modal";
 import { PlanExpiryPop } from "@/components/shell/plan-expiry-pop";
 import { DoctorWaitingBanner } from "@/features/doctor/waiting-alert";
 import { isOwnerRole } from "@/lib/roles";
@@ -15,6 +18,9 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
 
+// Opened on demand: loaded when first shown, not with the page.
+const PlanSeatPickerModal = dynamic(() => import("@/features/doctors/plan-seat-picker-modal").then((mod) => mod.PlanSeatPickerModal), { ssr: false });
+
 export function ClinicShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
@@ -22,6 +28,8 @@ export function ClinicShell({ children }: { children: ReactNode }) {
   const [prevPath, setPrevPath] = useState(pathname);
   const session = useQuery(sessionQuery);
   const clinic = session.data?.clinic;
+  // Lists refresh when their data changes, not on a timer.
+  useClinicSync();
   const role = session.data?.role;
   const owner = isOwnerRole(role);
 
@@ -31,10 +39,11 @@ export function ClinicShell({ children }: { children: ReactNode }) {
   }
 
   useEffect(() => {
-    // The plan is the last signup step, on its own page outside the desk.
-    if (!owner || !clinic?.needsPlanChoice) return;
-    router.replace("/onboarding/plan");
-  }, [owner, clinic?.needsPlanChoice, pathname, router]);
+    // The plan, then the clinic's setup, come before the desk, each on its own page.
+    if (!owner) return;
+    if (clinic?.needsPlanChoice) router.replace("/onboarding/plan");
+    else if (clinic?.setupStep) router.replace("/onboarding/setup");
+  }, [owner, clinic?.needsPlanChoice, clinic?.setupStep, pathname, router]);
 
   useEffect(() => {
     if (!open) return;
@@ -69,6 +78,7 @@ export function ClinicShell({ children }: { children: ReactNode }) {
     <div data-clinic-workspace className="clinic-app flex h-dvh max-h-dvh min-h-0 w-full flex-1 overflow-hidden bg-background font-sans [&_button:focus-visible]:outline-2 [&_button:focus-visible]:outline-offset-2 [&_button:focus-visible]:outline-ring [&_[role=button]:focus-visible]:outline-2 [&_[role=button]:focus-visible]:outline-offset-2 [&_[role=button]:focus-visible]:outline-ring [&_h1]:font-sans [&_h2]:font-sans [&_h3]:font-sans [&_h4]:font-sans [&_.font-display]:font-sans [&_input]:min-w-0 [&_input]:max-w-full [&_select]:min-w-0 [&_select]:max-w-full [&_textarea]:min-w-0 [&_textarea]:max-w-full print:h-auto print:overflow-visible">
       <ClinicNav open={open} onClose={() => setOpen(false)} />
       <GuidedTour />
+      <DutyPrompt />
       {open ? (
         <button className="fixed inset-0 z-40 bg-foreground/40 md:hidden" type="button" aria-label="Close menu" onClick={() => setOpen(false)} />
       ) : null}

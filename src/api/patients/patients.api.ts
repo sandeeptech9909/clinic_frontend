@@ -65,6 +65,36 @@ export function patientsQuery(query: string) {
   });
 }
 
+export type PatientsPageInput = {
+  q: string;
+  gender: "all" | "male" | "female" | "other";
+  sort: "name-asc" | "name-desc" | "age-asc" | "age-desc" | "recent";
+  page: number;
+  pageSize: number;
+};
+
+const patientsPageSchema = z.object({
+  items: z.array(patientSchema),
+  total: z.number(),
+  page: z.number(),
+  pageSize: z.number(),
+  counts: z.object({ total: z.number(), male: z.number(), female: z.number(), other: z.number() }),
+});
+export type PatientsPage = z.infer<typeof patientsPageSchema>;
+
+export function fetchPatientsPage(input: PatientsPageInput) {
+  return apiRequest({ url: "/patients/page", params: input }, patientsPageSchema);
+}
+
+/** One page of the clinic's patients: searched, filtered, sorted, and counted on the server. */
+export function patientsPageQuery(input: PatientsPageInput) {
+  return queryOptions({
+    queryKey: ["patients", "page", input],
+    queryFn: () => fetchPatientsPage(input),
+    staleTime: 5 * 60_000,
+  });
+}
+
 /** Desk lookup: who is already registered on this mobile (siblings / family). */
 export function patientsByPhoneQuery(phone: string) {
   const digits = phone.replace(/\D/g, "");

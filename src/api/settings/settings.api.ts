@@ -176,7 +176,7 @@ export type CreditPackId = z.infer<typeof creditPackIdSchema>;
 export const creditsQuery = queryOptions({
   queryKey: ["clinic-credits"],
   queryFn: () => apiRequest({ url: "/clinic/credits" }, creditSummarySchema),
-  refetchInterval: 60_000,
+  staleTime: 5 * 60_000,
 });
 
 export function createCreditPaymentLink(input: { packId: CreditPackId } | { credits: number }) {

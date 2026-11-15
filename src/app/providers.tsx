@@ -12,7 +12,8 @@ function makeQueryClient() {
       queries: {
         staleTime: 60 * 1000,
         refetchIntervalInBackground: false,
-        refetchOnWindowFocus: true,
+        // On focus only the sync check runs; it refetches what actually changed.
+        refetchOnWindowFocus: false,
       },
       mutations: {
         retry: 0,
@@ -42,7 +43,8 @@ export function Providers({
     <QueryClientProvider client={queryClient}>
       <HydrationBoundary state={dehydratedState}>{children}</HydrationBoundary>
       <Toaster />
-      {process.env.NODE_ENV === "development" ? (
+      {/* Opt-in only: the floating button covered the bottom-right action on every screen. */}
+      {process.env.NODE_ENV === "development" && process.env.NEXT_PUBLIC_QUERY_DEVTOOLS === "1" ? (
         <ReactQueryDevtools initialIsOpen={false} buttonPosition="bottom-right" />
       ) : null}
     </QueryClientProvider>

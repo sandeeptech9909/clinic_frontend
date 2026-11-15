@@ -1,18 +1,15 @@
 "use client";
 
+import dynamic from "next/dynamic";
+
 import { sessionQuery } from "@/api/auth/auth.api";
 import { useSelectedDoctor } from "@/api/desk/desk";
 import { invalidateDeskQueries } from "@/api/desk/invalidate";
 import { doctorsQuery } from "@/api/doctors/doctors.api";
 import { queueQuery, updateAppointmentStatus, type QueueCard, type VisitStatus } from "@/api/queue/queue.api";
 import { ErrorText, Page } from "@/components/shell/page";
-import { Button } from "@/components/ui/button";
 import { ListToolbar } from "@/components/ui/list-toolbar";
 import { Skeleton } from "@/components/ui/skeleton";
-import { ThermalReceiptModal } from "@/components/queue/thermal-receipt-modal";
-import { VitalsModal } from "@/components/queue/vitals-modal";
-import { PaymentModal } from "@/components/queue/payment-modal";
-import { PrescriptionModal } from "@/components/queue/prescription-modal";
 import { getClinicToday } from "@/lib/dates";
 import { landingUrl } from "@/lib/apps";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -22,9 +19,15 @@ import { useEffect, useRef, useState } from "react";
 import { DragState, DropLane, QueueFilter, acceptDrop, laneFromPoint, messageOf, playCallingChime, restoreQueue, snapshotQueue, writeVisit } from "./queue-helpers";
 import { Column } from "./components/column";
 import { DragGhost } from "./components/drag-ghost";
-import { CardModal } from "./components/card-modal";
-import { FinishFollowUpModal } from "./components/finish-follow-up-modal";
-import { HandoffModal } from "./components/handoff-modal";
+
+// Opened on demand: loaded when first shown, not with the page.
+const ThermalReceiptModal = dynamic(() => import("@/components/queue/thermal-receipt-modal").then((mod) => mod.ThermalReceiptModal), { ssr: false });
+const VitalsModal = dynamic(() => import("@/components/queue/vitals-modal").then((mod) => mod.VitalsModal), { ssr: false });
+const PaymentModal = dynamic(() => import("@/components/queue/payment-modal").then((mod) => mod.PaymentModal), { ssr: false });
+const PrescriptionModal = dynamic(() => import("@/components/queue/prescription-modal").then((mod) => mod.PrescriptionModal), { ssr: false });
+const CardModal = dynamic(() => import("./components/card-modal").then((mod) => mod.CardModal), { ssr: false });
+const FinishFollowUpModal = dynamic(() => import("./components/finish-follow-up-modal").then((mod) => mod.FinishFollowUpModal), { ssr: false });
+const HandoffModal = dynamic(() => import("./components/handoff-modal").then((mod) => mod.HandoffModal), { ssr: false });
 
 export function QueueScreen() {
   const session = useQuery(sessionQuery);

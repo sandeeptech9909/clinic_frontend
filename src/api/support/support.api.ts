@@ -40,8 +40,7 @@ export type SupportStatus = z.infer<typeof supportStatusSchema>;
 
 export const supportTicketsQuery = queryOptions({
   queryKey: ["support-tickets"],
-  refetchInterval: 30_000,
-  refetchIntervalInBackground: false,
+  staleTime: 5 * 60_000,
   queryFn: () => apiRequest({ url: "/support/tickets" }, listSchema),
 });
 

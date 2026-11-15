@@ -3,6 +3,7 @@
 import { sessionQuery } from "@/api/auth/auth.api";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowLeft, ArrowRight, X } from "lucide-react";
+import { isTourDone, useOnboardingHydrated, useOnboardingStore } from "@/stores/onboarding-store";
 import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 
@@ -36,16 +37,9 @@ export function startTour() {
   window.dispatchEvent(new Event(EVENT));
 }
 
-export function tourDoneKey(staffId: string) {
-  return `ct-tour-done-${staffId}`;
-}
-
-function readDone(key: string) {
-  try {
-    return window.localStorage.getItem(key) === "1";
-  } catch {
-    return true;
-  }
+/** Setup just finished on its own page: the tour starts as soon as the desk has drawn. */
+export function startTourWhenDeskOpens() {
+  useOnboardingStore.getState().setStartTourOnOpen(true);
 }
 
 /**
@@ -55,6 +49,7 @@ function readDone(key: string) {
 export function GuidedTour() {
   const session = useQuery(sessionQuery);
   const staffId = session.data?.id;
+  const hydrated = useOnboardingHydrated();
   const [open, setOpen] = useState(false);
   const [index, setIndex] = useState(0);
   const [steps, setSteps] = useState<Step[]>([]);
@@ -77,10 +72,14 @@ export function GuidedTour() {
   // First visit: start once the sidebar has drawn.
   useEffect(() => {
     // Automated browsers (end-to-end tests) are not new staff; the overlay would only block them.
-    if (!staffId || readDone(tourDoneKey(staffId)) || navigator.webdriver) return;
+    if (!staffId || !hydrated || navigator.webdriver) return;
+    const store = useOnboardingStore.getState();
+    const fromSetup = store.startTourOnOpen;
+    if (fromSetup) store.setStartTourOnOpen(false);
+    if (!fromSetup && isTourDone(store, staffId)) return;
     const timer = window.setTimeout(begin, 1200);
     return () => window.clearTimeout(timer);
-  }, [staffId, begin]);
+  }, [staffId, hydrated, begin]);
 
   const step = steps[index];
   const router = useRouter();
@@ -120,14 +119,7 @@ export function GuidedTour() {
 
   const finish = useCallback(() => {
     setOpen(false);
-    if (staffId) {
-      try {
-        window.localStorage.setItem(tourDoneKey(staffId), "1");
-      } catch {
-        // Storage blocked: the tour may show again next time, which is harmless.
-      }
-    }
-    window.dispatchEvent(new Event("clinicturn:tour-done"));
+    if (staffId) useOnboardingStore.getState().markTourDone(staffId);
     // Back to the dashboard, where the setup checklist is.
     router.push("/app");
   }, [staffId, router]);

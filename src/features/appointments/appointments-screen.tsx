@@ -1,5 +1,7 @@
 "use client";
 
+import dynamic from "next/dynamic";
+
 import { sessionQuery } from "@/api/auth/auth.api";
 import { useDesk } from "@/api/desk/desk";
 import { invalidateDeskQueries } from "@/api/desk/invalidate";
@@ -18,10 +20,12 @@ import { Calendar, CalendarDays, CalendarPlus, CheckCircle2, ChevronLeft, Chevro
 import { useEffect, useMemo, useRef, useState } from "react";
 import { StatusFilter, monthNames } from "./appointment-helpers";
 import { AppointmentTableRow } from "./components/appointment-table-row";
-import { BookAppointmentModal } from "./components/book-appointment-modal";
-import { RescheduleAppointmentModal } from "./components/reschedule-appointment-modal";
-import { AppointmentHistoryModal } from "./components/appointment-history-modal";
-import { CancelAppointmentModal } from "./components/cancel-appointment-modal";
+
+// Opened on demand: loaded when first shown, not with the page.
+const BookAppointmentModal = dynamic(() => import("./components/book-appointment-modal").then((mod) => mod.BookAppointmentModal), { ssr: false });
+const RescheduleAppointmentModal = dynamic(() => import("./components/reschedule-appointment-modal").then((mod) => mod.RescheduleAppointmentModal), { ssr: false });
+const AppointmentHistoryModal = dynamic(() => import("./components/appointment-history-modal").then((mod) => mod.AppointmentHistoryModal), { ssr: false });
+const CancelAppointmentModal = dynamic(() => import("./components/cancel-appointment-modal").then((mod) => mod.CancelAppointmentModal), { ssr: false });
 
 export function AppointmentsScreen() {
   const queryClient = useQueryClient();

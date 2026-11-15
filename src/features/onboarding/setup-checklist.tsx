@@ -8,8 +8,9 @@ import { cn } from "@/lib/utils";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowRight, Check, ChevronDown, Compass, Rocket } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useState, useSyncExternalStore } from "react";
-import { startTour, tourDoneKey } from "./guided-tour";
+import { useEffect, useState } from "react";
+import { isMarked, isTourDone, useOnboardingHydrated, useOnboardingStore } from "@/stores/onboarding-store";
+import { startTour } from "./guided-tour";
 
 type Item = {
   id: string;
@@ -22,34 +23,6 @@ type Item = {
   required: boolean;
 };
 
-const subscribeStorage = (onChange: () => void) => {
-  window.addEventListener("storage", onChange);
-  window.addEventListener("clinicturn:tour-done", onChange);
-  window.addEventListener("clinicturn:setup-mark", onChange);
-  return () => {
-    window.removeEventListener("storage", onChange);
-    window.removeEventListener("clinicturn:tour-done", onChange);
-    window.removeEventListener("clinicturn:setup-mark", onChange);
-  };
-};
-
-function readFlag(key: string) {
-  try {
-    return window.localStorage.getItem(key) === "1";
-  } catch {
-    return false;
-  }
-}
-
-function mark(key: string) {
-  try {
-    window.localStorage.setItem(key, "1");
-  } catch {
-    // Blocked storage only means the step shows as not done.
-  }
-  window.dispatchEvent(new Event("clinicturn:setup-mark"));
-}
-
 /**
  * The owner's first steps, in order. A clinic cannot take a booking without a doctor and their
  * hours, so those two come first and are required; the rest make the first week smooth.
@@ -61,12 +34,13 @@ export function SetupChecklist() {
   const staffId = session.data?.id ?? "";
   const allowReception = clinic?.allowReceptionistLogins === true;
   const reception = useQuery({ ...receptionistsQuery, enabled: allowReception });
-  const flags = useSyncExternalStore(
-    subscribeStorage,
-    () => [readFlag(tourDoneKey(staffId)), readFlag(`ct-setup-qr-${staffId}`), readFlag(`ct-setup-walkin-${staffId}`), readFlag(`ct-setup-hidden-${staffId}`)].join(","),
-    () => "1,1,1,1",
-  );
-  const [tourDone, qrDone, walkinDone, hidden] = flags.split(",").map((value) => value === "true");
+  const hydrated = useOnboardingHydrated();
+  const tourDone = useOnboardingStore((state) => isTourDone(state, staffId));
+  const qrDone = useOnboardingStore((state) => isMarked(state, staffId, "qr"));
+  const walkinDone = useOnboardingStore((state) => isMarked(state, staffId, "walkin"));
+  const hidden = useOnboardingStore((state) => isMarked(state, staffId, "hidden"));
+  const markStep = useOnboardingStore((state) => state.mark);
+  const mark = (key: "qr" | "walkin" | "hidden") => markStep(staffId, key);
   const [open, setOpen] = useState(true);
 
   const roster = (doctors.data ?? []).filter((doctor) => doctor.isActive);
@@ -125,7 +99,7 @@ export function SetupChecklist() {
       title: "Print the booking QR",
       detail: "Patients scan it at reception, book in a minute, and get their queue number on WhatsApp.",
       href: "/app/settings#booking",
-      action: () => mark(`ct-setup-qr-${staffId}`),
+      action: () => mark("qr"),
       cta: "Open QR",
       done: qrDone,
       required: false,
@@ -135,7 +109,7 @@ export function SetupChecklist() {
       title: "Try a test walk-in",
       detail: "Issue a token to your own number: you will see the WhatsApp message a patient gets.",
       href: "/app/queue",
-      action: () => mark(`ct-setup-walkin-${staffId}`),
+      action: () => mark("walkin"),
       cta: "Open queue",
       done: walkinDone,
       required: false,
@@ -160,7 +134,7 @@ export function SetupChecklist() {
     if (requiredLeft === 0) setOpen(false);
   }, [requiredLeft]);
 
-  if (!session.data || session.data.role !== "owner" || doctors.isPending) return null;
+  if (!hydrated || !session.data || session.data.role !== "owner" || doctors.isPending) return null;
   if (allDone || (hidden && requiredLeft === 0)) return null;
 
   return (
@@ -235,7 +209,7 @@ export function SetupChecklist() {
           </ol>
           {requiredLeft === 0 ? (
             <div className="flex justify-end px-4 py-2">
-              <button type="button" onClick={() => mark(`ct-setup-hidden-${staffId}`)} className="text-xs font-medium text-muted-foreground hover:text-foreground">
+              <button type="button" onClick={() => mark("hidden")} className="text-xs font-medium text-muted-foreground hover:text-foreground">
                 Hide this checklist
               </button>
             </div>

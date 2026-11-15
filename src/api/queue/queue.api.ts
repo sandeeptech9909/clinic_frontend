@@ -122,10 +122,10 @@ export function queueQuery(doctorId: string, date: string) {
   return queryOptions({
     queryKey: ["queue", doctorId, date],
     // Tokens issued on appointments / walk-in must show up as soon as the desk opens.
-    staleTime: 0,
-    refetchOnMount: "always",
-    refetchOnWindowFocus: "always",
-    refetchInterval: 10_000,
+    // Fresh until the clinic's data changes: the sync check refetches it then (see useClinicSync).
+    staleTime: 5 * 60_000,
+    // A slow safety net in case a change was missed while offline.
+    refetchInterval: 5 * 60_000,
     refetchIntervalInBackground: false,
     enabled: Boolean(doctorId && date),
     queryFn: () => apiRequest({ url: "/queue", params: { doctorId, date } }, queueSchema),

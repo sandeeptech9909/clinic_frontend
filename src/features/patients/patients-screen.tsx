@@ -1,12 +1,15 @@
 "use client";
 
+import dynamic from "next/dynamic";
+
 import { sessionQuery } from "@/api/auth/auth.api";
 import { doctorsForWalkInOnDate, doctorsQuery, type Doctor } from "@/api/doctors/doctors.api";
 import {
   createPatient,
   deletePatient,
   patientDetailQuery,
-  patientsQuery,
+  fetchPatientsPage,
+  patientsPageQuery,
   revealPatient,
   type Patient,
   type PatientByPhone,
@@ -34,7 +37,6 @@ import { Button } from "@/components/ui/button";
 import { ListToolbar } from "@/components/ui/list-toolbar";
 import { Modal } from "@/components/ui/modal";
 import { toast } from "@/components/ui/toaster";
-import { WalkInModal } from "@/features/queue/walk-in-modal";
 import { PaginationBar } from "@/components/ui/pagination-bar";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
@@ -62,6 +64,9 @@ import {
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 
+// Opened on demand: loaded when first shown, not with the page.
+const WalkInModal = dynamic(() => import("@/features/queue/walk-in-modal").then((mod) => mod.WalkInModal), { ssr: false });
+
 type GenderFilter = "all" | "male" | "female" | "other";
 type SortOption = "default" | "name-asc" | "name-desc" | "age-asc" | "age-desc";
 
@@ -75,8 +80,21 @@ export function PatientsScreen() {
   const [genderFilter, setGenderFilter] = useState<GenderFilter>("all");
   const [sortOption, setSortOption] = useState<SortOption>("default");
 
-  // Query server for patients
-  const patients = useQuery({ ...patientsQuery(submitted), placeholderData: keepPreviousData });
+  // Pagination State
+  const [currentPage, setCurrentPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
+
+  // One page from the server: search, gender, sort, and paging all run in the database.
+  const patients = useQuery({
+    ...patientsPageQuery({
+      q: submitted,
+      gender: genderFilter,
+      sort: sortOption === "default" ? "name-asc" : sortOption,
+      page: currentPage,
+      pageSize,
+    }),
+    placeholderData: keepPreviousData,
+  });
 
   // Search as you type: the server query follows the input after a short pause (Enter still searches now).
   useEffect(() => {
@@ -85,7 +103,7 @@ export function PatientsScreen() {
     const timer = window.setTimeout(() => setSubmitted(next), 350);
     return () => window.clearTimeout(timer);
   }, [query, submitted]);
-  const rows = useMemo(() => patients.data ?? [], [patients.data]);
+  const rows = useMemo(() => patients.data?.items ?? [], [patients.data]);
   const isOwner = session.data?.role === "owner";
   const isDesk = session.data?.role === "owner" || session.data?.role === "receptionist";
 
@@ -112,66 +130,19 @@ export function PatientsScreen() {
     },
   });
 
-  // KPI Calculations
-  const stats = useMemo(() => {
-    const total = rows.length;
-    const male = rows.filter((p) => p.gender === "male").length;
-    const female = rows.filter((p) => p.gender === "female").length;
-    const other = rows.filter((p) => !p.gender || p.gender === "other").length;
-    return { total, male, female, other };
-  }, [rows]);
-
-  // Client Filter & Sort
-  const filteredPatients = useMemo(() => {
-    let result = [...rows];
-
-    // Local instant query filter (if typing before submit)
-    if (query.trim() && query.trim() !== submitted) {
-      const q = query.trim().toLowerCase();
-      result = result.filter(
-        (p) =>
-          p.name.toLowerCase().includes(q) ||
-          p.phoneMasked.toLowerCase().includes(q) ||
-          (p.firstName && p.firstName.toLowerCase().includes(q)) ||
-          (p.lastName && p.lastName.toLowerCase().includes(q)),
-      );
-    }
-
-    // Gender Filter
-    if (genderFilter !== "all") {
-      result = result.filter((p) => p.gender === genderFilter);
-    }
-
-    // Sort
-    if (sortOption === "name-asc") {
-      result.sort((a, b) => a.name.localeCompare(b.name));
-    } else if (sortOption === "name-desc") {
-      result.sort((a, b) => b.name.localeCompare(a.name));
-    } else if (sortOption === "age-asc") {
-      result.sort((a, b) => (a.age ?? 0) - (b.age ?? 0));
-    } else if (sortOption === "age-desc") {
-      result.sort((a, b) => (b.age ?? 0) - (a.age ?? 0));
-    }
-
-    return result;
-  }, [rows, query, submitted, genderFilter, sortOption]);
-
-  // Pagination State
-  const [currentPage, setCurrentPage] = useState(1);
-  const [pageSize, setPageSize] = useState(10);
+  // Counts for the whole search (not just this page), from the server.
+  const stats = patients.data?.counts ?? { total: 0, male: 0, female: 0, other: 0 };
 
   useEffect(() => {
     setCurrentPage(1);
-  }, [query, submitted, genderFilter, sortOption, pageSize]);
+  }, [submitted, genderFilter, sortOption, pageSize]);
 
-  const totalFiltered = filteredPatients.length;
+  const totalFiltered = patients.data?.total ?? 0;
   const totalPages = Math.max(1, Math.ceil(totalFiltered / pageSize));
   const startIndex = (currentPage - 1) * pageSize;
-  const endIndex = Math.min(startIndex + pageSize, totalFiltered);
-
-  const paginatedPatients = useMemo(() => {
-    return filteredPatients.slice(startIndex, endIndex);
-  }, [filteredPatients, startIndex, endIndex]);
+  const endIndex = startIndex + rows.length;
+  const paginatedPatients = rows;
+  const filteredPatients = rows;
 
   const pageNumbers = useMemo(() => {
     const pages: number[] = [];
@@ -188,10 +159,18 @@ export function PatientsScreen() {
   }, [currentPage, totalPages]);
 
   // CSV Export
-  const handleExportCsv = () => {
-    if (filteredPatients.length === 0) return;
+  const handleExportCsv = async () => {
+    if (totalFiltered === 0) return;
+    // Every page of the current search, not just the one on screen.
+    const all: typeof rows = [];
+    const sort = sortOption === "default" ? "name-asc" : sortOption;
+    for (let page = 1; all.length < totalFiltered && page <= 100; page += 1) {
+      const next = await fetchPatientsPage({ q: submitted, gender: genderFilter, sort, page, pageSize: 100 });
+      all.push(...next.items);
+      if (next.items.length === 0) break;
+    }
     const headers = ["Patient ID", "Full Name", "First Name", "Last Name", "Gender", "Age", "Phone (Masked)"];
-    const csvRows = filteredPatients.map((p) => [
+    const csvRows = all.map((p) => [
       `"${p.id}"`,
       `"${p.name.replace(/"/g, '""')}"`,
       `"${(p.firstName || "").replace(/"/g, '""')}"`,
@@ -209,7 +188,7 @@ export function PatientsScreen() {
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
-    showToast(`Exported ${filteredPatients.length} patient records to CSV.`);
+    showToast(`Exported ${all.length} patient records to CSV.`);
   };
 
   return (
@@ -276,7 +255,7 @@ export function PatientsScreen() {
               variant="outline"
               size="sm"
               onClick={handleExportCsv}
-              disabled={filteredPatients.length === 0}
+              disabled={totalFiltered === 0}
               className="h-9 gap-1.5 rounded-xl border-border/80 px-3 text-xs font-semibold shadow-2xs sm:h-8.5"
             >
               <Download className="size-3.5 text-muted-foreground" />

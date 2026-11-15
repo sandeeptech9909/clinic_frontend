@@ -1,5 +1,7 @@
 "use client";
 
+import dynamic from "next/dynamic";
+
 import { sessionQuery } from "@/api/auth/auth.api";
 import { ApiError } from "@/api/client";
 import { useSelectedDoctor } from "@/api/desk/desk";
@@ -36,11 +38,13 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { VitalsModal } from "@/components/queue/vitals-modal";
-import { PrescriptionModal } from "@/components/queue/prescription-modal";
-import { ThermalReceiptModal } from "@/components/queue/thermal-receipt-modal";
 import { DutySwitch } from "@/features/doctors/duty-switch";
 import { PendingPayment } from "./pending-payment";
+
+// Opened on demand: loaded when first shown, not with the page.
+const VitalsModal = dynamic(() => import("@/components/queue/vitals-modal").then((mod) => mod.VitalsModal), { ssr: false });
+const PrescriptionModal = dynamic(() => import("@/components/queue/prescription-modal").then((mod) => mod.PrescriptionModal), { ssr: false });
+const ThermalReceiptModal = dynamic(() => import("@/components/queue/thermal-receipt-modal").then((mod) => mod.ThermalReceiptModal), { ssr: false });
 
 function sourceLabel(source: QueueCard["source"]) {
   if (source === "whatsapp") return "WhatsApp";
