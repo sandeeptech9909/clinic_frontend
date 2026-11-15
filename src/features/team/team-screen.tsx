@@ -61,7 +61,7 @@ export function TeamScreen() {
         </Panel>
       ) : null}
 
-      <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,420px)]">
+      <div className="grid grid-cols-1 items-start gap-4 [&>*]:min-w-0 lg:grid-cols-[minmax(0,1fr)_minmax(0,420px)]">
         <Panel className="p-0">
           <div className="flex items-center justify-between gap-3 border-b border-border px-5 py-4">
             <div>

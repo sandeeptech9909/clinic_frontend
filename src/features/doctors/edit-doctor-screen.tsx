@@ -1,5 +1,6 @@
 "use client";
 
+import { Select } from "@/components/ui/select";
 import { sessionQuery } from "@/api/auth/auth.api";
 import { ApiError } from "@/api/client";
 import { invalidateDoctorRosterQueries } from "@/api/desk/invalidate";
@@ -421,8 +422,8 @@ export function EditDoctorScreen({ doctorId }: { doctorId: string }) {
               <div>
                 <label className="label">
                   Specialty / Department *
-                  <select
-                    className="field text-xs bg-card"
+                  <Select
+                    className="text-xs bg-card"
                     value={specialty}
                     onChange={(e) => {
                       setSpecialty(e.target.value);
@@ -435,7 +436,7 @@ export function EditDoctorScreen({ doctorId }: { doctorId: string }) {
                       </option>
                     ))}
                     <option value="Other">Other / Custom Specialty</option>
-                  </select>
+                  </Select>
                 </label>
                 {specialty === "Other" && (
                   <input
@@ -451,8 +452,8 @@ export function EditDoctorScreen({ doctorId }: { doctorId: string }) {
               <div>
                 <label className="label">
                   Medical Qualifications
-                  <select
-                    className="field text-xs bg-card"
+                  <Select
+                    className="text-xs bg-card"
                     value={qualification}
                     onChange={(e) => {
                       setQualification(e.target.value);
@@ -465,7 +466,7 @@ export function EditDoctorScreen({ doctorId }: { doctorId: string }) {
                       </option>
                     ))}
                     <option value="Other">Other Qualifications</option>
-                  </select>
+                  </Select>
                 </label>
                 {qualification === "Other" && (
                   <input

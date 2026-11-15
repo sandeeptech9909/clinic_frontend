@@ -1,5 +1,6 @@
 "use client";
 
+import { Button } from "@/components/ui/button";
 import {
   CLINIC_HOUR_DAYS,
   addClinicShift,
@@ -268,15 +269,15 @@ function DayEditor({
         >
           Cancel
         </button>
-        <button
+        <Button
           type="button"
           disabled={Boolean(error)}
           onClick={onSave}
-          className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-primary px-4 text-xs font-semibold text-primary-foreground shadow-sm transition-colors hover:bg-primary/90 disabled:opacity-50"
+          size="sm"
         >
           <Check className="size-3.5" />
           Save {label}
-        </button>
+        </Button>
       </div>
     </div>
   );

@@ -4,7 +4,8 @@ import { Button } from "@/components/ui/button";
 import { Modal } from "@/components/ui/modal";
 import { useIsMobile } from "@/lib/use-is-mobile";
 import { cn } from "@/lib/utils";
-import { Search, SlidersHorizontal, X } from "lucide-react";
+import { SlidersHorizontal } from "lucide-react";
+import { SearchInput } from "@/components/ui/search-input";
 import { useState, type ReactNode } from "react";
 
 type ListToolbarProps = {
@@ -45,29 +46,13 @@ export function ListToolbar({
   const hasSheet = Boolean(filters || secondary);
 
   const searchBox = (
-    <div className="relative min-w-0 flex-1 sm:min-w-[200px] sm:max-w-md xl:max-w-lg">
-      <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
-      <input
-        className="h-[42px] w-full rounded-lg sm:h-[38px] border border-border bg-background pl-9 pr-8 text-xs outline-none placeholder:text-muted-foreground/60 focus:border-primary focus:ring-2 focus:ring-primary/15"
-        type="search"
-        inputMode="search"
-        enterKeyHint="search"
-        placeholder={placeholder}
-        aria-label={placeholder}
-        value={search}
-        onChange={(event) => onSearch(event.target.value)}
-      />
-      {search ? (
-        <button
-          type="button"
-          onClick={() => onSearch("")}
-          aria-label="Clear search"
-          className="absolute top-1/2 right-2 grid size-6 -translate-y-1/2 place-items-center rounded-lg text-muted-foreground hover:text-foreground"
-        >
-          <X className="size-3.5" />
-        </button>
-      ) : null}
-    </div>
+    <SearchInput
+      className="sm:min-w-[200px] sm:max-w-md xl:max-w-lg"
+      value={search}
+      onChange={onSearch}
+      placeholder={placeholder}
+      onSubmit={onSubmit}
+    />
   );
 
   const body = mobile ? (

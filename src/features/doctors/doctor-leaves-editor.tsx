@@ -1,5 +1,6 @@
 "use client";
 
+import { Button } from "@/components/ui/button";
 import { ApiError } from "@/api/client";
 import { addLeave, deleteLeave, type Doctor } from "@/api/doctors/doctors.api";
 import {
@@ -390,11 +391,11 @@ export function DoctorLeavesEditor({
                       onChange={(event) => setReason(event.target.value)}
                     />
                   </label>
-                  <button
+                  <Button
                     type="button"
                     disabled={addMutation.isPending}
                     onClick={() => addMutation.mutate()}
-                    className="inline-flex h-10 w-full items-center justify-center gap-1.5 rounded-xl bg-destructive px-4 text-xs font-semibold text-white shadow-sm transition-colors hover:bg-destructive/90 disabled:opacity-50"
+                    variant="destructive" size="sm" className="w-full"
                   >
                     {addMutation.isPending ? (
                       <Loader2 className="size-3.5 animate-spin" />
@@ -402,7 +403,7 @@ export function DoctorLeavesEditor({
                       <Check className="size-3.5" />
                     )}
                     {addMutation.isPending ? "Marking leave…" : "Mark leave & notify bookings"}
-                  </button>
+                  </Button>
                 </>
               )}
 

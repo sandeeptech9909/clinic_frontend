@@ -1,5 +1,6 @@
 "use client";
 
+import { Select } from "@/components/ui/select";
 import { citiesForState, INDIAN_STATES, type ClinicLocationValue } from "@/lib/india";
 import { cn } from "@/lib/utils";
 import { Check, ChevronDown, MapPin, Search } from "lucide-react";
@@ -150,9 +151,8 @@ export function LocationFields({
 
       <label className="label" htmlFor={`${idPrefix}-state`}>
         State
-        <select
+        <Select
           id={`${idPrefix}-state`}
-          className="field"
           autoComplete="address-level1"
           value={value.state}
           onChange={(event) => onStateChange(event.target.value)}
@@ -163,7 +163,7 @@ export function LocationFields({
               {state}
             </option>
           ))}
-        </select>
+        </Select>
       </label>
 
       <div className="label">

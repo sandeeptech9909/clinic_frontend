@@ -1295,9 +1295,9 @@ export function WalkInForm({
           submitWalkIn();
         }}
       >
-        <div className="grid min-h-0 flex-1 grid-cols-1 overflow-y-auto lg:grid-cols-[minmax(0,1.15fr)_minmax(320px,0.85fr)] lg:overflow-hidden">
+        <div className="grid min-h-0 flex-1 grid-cols-1 content-start overflow-y-auto lg:content-stretch lg:grid-cols-[minmax(0,1.15fr)_minmax(320px,0.85fr)] lg:overflow-hidden">
           {/* Left — patient information */}
-          <section className="flex min-h-0 flex-col gap-4 border-b border-border/60 p-4 sm:p-5 lg:overflow-y-auto lg:border-r lg:border-b-0">
+          <section className="flex flex-col gap-4 lg:min-h-0 border-b border-border/60 p-4 sm:p-5 lg:overflow-y-auto lg:border-r lg:border-b-0">
             <div>
               <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Patient</p>
               <p className="mt-0.5 text-sm font-semibold text-foreground">Registration details</p>
@@ -1394,7 +1394,7 @@ export function WalkInForm({
           </section>
 
           {/* Right — doctor + payment */}
-          <aside className="flex min-h-0 flex-col bg-muted/15 lg:overflow-hidden">
+          <aside className="flex flex-col bg-muted/15 lg:min-h-0 lg:overflow-hidden">
             <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4 sm:p-5">
               {doctorBlock}
               {paymentBlock}

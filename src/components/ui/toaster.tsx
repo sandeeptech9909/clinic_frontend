@@ -1,64 +1,75 @@
 "use client";
 
-import { cn } from "@/lib/utils";
-import { AlertCircle, CheckCircle2, X } from "lucide-react";
-import { useEffect, useSyncExternalStore, type ReactNode } from "react";
+import { AlertCircle, CheckCircle2, Info, Loader2, TriangleAlert } from "lucide-react";
+import { useEffect, type ReactNode } from "react";
+import { Toaster as SonnerToaster, toast as sonner } from "sonner";
+import { reportProblem } from "@/lib/report-problem";
+import { userMessage } from "@/lib/user-message";
 
-type Tone = "error" | "success";
-type Toast = { id: number; tone: Tone; message: string };
+type Options = { description?: string; id?: string | number; duration?: number };
 
-let toasts: Toast[] = [];
-let nextId = 1;
-const listeners = new Set<() => void>();
-const emit = () => listeners.forEach((listener) => listener());
-
-function dismiss(id: number) {
-  toasts = toasts.filter((item) => item.id !== id);
-  emit();
-}
-
-function push(tone: Tone, message: string) {
-  const text = message.trim();
-  if (!text) return;
-  // The same message again only moves to the top; never a stack of copies.
-  toasts = [...toasts.filter((item) => item.message !== text), { id: nextId++, tone, message: text }].slice(-3);
-  const id = nextId - 1;
-  emit();
-  window.setTimeout(() => dismiss(id), tone === "error" ? 6000 : 3500);
-}
-
-/** App-wide notices: errors and confirmations float at the top, then go away on their own. */
+/**
+ * App-wide notices on Sonner: errors, confirmations, and progress, in one place and one style.
+ * The same message shown twice replaces itself instead of stacking.
+ */
 export const toast = {
-  error: (message: string) => push("error", message),
-  success: (message: string) => push("success", message),
+  /**
+   * Accepts a message or the error itself. Technical text (a crash, a raw server reply) is never
+   * shown: the person sees a plain sentence and the original goes to the developers' inbox.
+   */
+  error: (problem: unknown, options?: Options) => {
+    const { text, technical } = userMessage(problem);
+    if (technical) reportProblem({ kind: "hidden-message", message: technical });
+    if (!text.trim()) return;
+    return sonner.error(text, { id: options?.id ?? text, duration: 6_000, ...options });
+  },
+  success: (message: string, options?: Options) => message.trim() && sonner.success(message, { id: options?.id ?? message, ...options }),
+  info: (message: string, options?: Options) => message.trim() && sonner.info(message, { id: options?.id ?? message, ...options }),
+  warning: (message: string, options?: Options) => message.trim() && sonner.warning(message, { id: options?.id ?? message, ...options }),
+  /** Shows "working…", then the result, on one toast. */
+  promise: <T,>(work: Promise<T>, messages: { loading: string; success: string | ((value: T) => string); error?: string | ((error: unknown) => string) }) =>
+    sonner.promise(work, {
+      loading: messages.loading,
+      success: messages.success,
+      error: messages.error ?? ((error: unknown) => (error instanceof Error ? error.message : "Something went wrong")),
+    }),
+  dismiss: (id?: string | number) => sonner.dismiss(id),
 };
 
-function subscribe(listener: () => void) {
-  listeners.add(listener);
-  return () => listeners.delete(listener);
-}
-
 export function Toaster() {
-  const items = useSyncExternalStore(subscribe, () => toasts, () => toasts);
   return (
-    <div className="pointer-events-none fixed inset-x-0 top-3 z-[120] flex flex-col items-center gap-2 px-3" aria-live="assertive">
-      {items.map((item) => (
-        <div
-          key={item.id}
-          role={item.tone === "error" ? "alert" : "status"}
-          className={cn(
-            "pointer-events-auto flex w-full max-w-md items-start gap-2.5 rounded-xl border bg-card px-3.5 py-3 text-sm font-medium shadow-xl animate-in fade-in slide-in-from-top-2",
-            item.tone === "error" ? "border-destructive/30 text-destructive" : "border-success/30 text-success",
-          )}
-        >
-          {item.tone === "error" ? <AlertCircle className="mt-px size-4 shrink-0" /> : <CheckCircle2 className="mt-px size-4 shrink-0" />}
-          <span className="min-w-0 flex-1 text-foreground">{item.message}</span>
-          <button type="button" onClick={() => dismiss(item.id)} className="grid size-5 shrink-0 place-items-center rounded text-muted-foreground hover:bg-muted" aria-label="Dismiss">
-            <X className="size-3.5" />
-          </button>
-        </div>
-      ))}
-    </div>
+    <SonnerToaster
+      position="top-center"
+      closeButton
+      visibleToasts={3}
+      gap={8}
+      offset={12}
+      mobileOffset={8}
+      icons={{
+        success: <CheckCircle2 className="size-4 text-success" />,
+        error: <AlertCircle className="size-4 text-destructive" />,
+        warning: <TriangleAlert className="size-4 text-warning" />,
+        info: <Info className="size-4 text-primary" />,
+        loading: <Loader2 className="size-4 animate-spin text-primary" />,
+      }}
+      toastOptions={{
+        unstyled: true,
+        classNames: {
+          toast:
+            "group pointer-events-auto flex w-[min(420px,calc(100vw-16px))] items-start gap-2.5 rounded-xl border border-border bg-card px-3.5 py-3 text-sm text-foreground shadow-xl",
+          title: "font-medium leading-snug",
+          description: "mt-0.5 text-xs text-muted-foreground",
+          icon: "mt-px shrink-0",
+          error: "border-destructive/30",
+          success: "border-success/30",
+          warning: "border-warning/30",
+          info: "border-primary/25",
+          closeButton:
+            "!static order-last ml-auto !translate-x-0 !translate-y-0 grid size-6 shrink-0 place-items-center rounded-md !border-0 !bg-transparent text-muted-foreground hover:!bg-muted",
+          actionButton: "rounded-md bg-primary px-2.5 py-1 text-xs font-semibold text-primary-foreground",
+        },
+      }}
+    />
   );
 }
 

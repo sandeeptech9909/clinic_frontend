@@ -1,5 +1,6 @@
 "use client";
 
+import { Select } from "@/components/ui/select";
 import { sessionQuery } from "@/api/auth/auth.api";
 import { ApiError } from "@/api/client";
 import { invalidateDoctorRosterQueries } from "@/api/desk/invalidate";
@@ -522,8 +523,7 @@ export function DoctorsScreen() {
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <label className="label">
               Medical Specialty
-              <select
-                className="field"
+              <Select
                 value={specialty}
                 onChange={(event) => setSpecialty(event.target.value)}
               >
@@ -532,7 +532,7 @@ export function DoctorsScreen() {
                     {item}
                   </option>
                 ))}
-              </select>
+              </Select>
             </label>
 
             <label className="label">
@@ -1136,7 +1136,7 @@ export function DoctorsScreen() {
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-2">
+                  <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">
                     <Link href={`/app/doctors/${doctor.id}/edit`}>
                       <Button
                         variant="outline"

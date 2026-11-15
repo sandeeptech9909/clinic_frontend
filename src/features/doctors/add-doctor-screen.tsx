@@ -1,5 +1,6 @@
 "use client";
 
+import { Select } from "@/components/ui/select";
 import { DoctorNameFields, doctorFirstName } from "./doctor-name-fields";
 import { sessionQuery } from "@/api/auth/auth.api";
 import { ApiError } from "@/api/client";
@@ -416,8 +417,8 @@ export function AddDoctorScreen() {
               </label>
               <label className="label">
                 Specialty
-                <select
-                  className="field bg-card"
+                <Select
+                  className="bg-card"
                   value={specialty}
                   onChange={(event) => {
                     setSpecialty(event.target.value);
@@ -430,7 +431,7 @@ export function AddDoctorScreen() {
                     </option>
                   ))}
                   <option value="Other">Other</option>
-                </select>
+                </Select>
               </label>
               {specialty === "Other" ? (
                 <label className="label">
@@ -445,8 +446,8 @@ export function AddDoctorScreen() {
               ) : null}
               <label className="label">
                 Qualification
-                <select
-                  className="field bg-card"
+                <Select
+                  className="bg-card"
                   value={qualification}
                   onChange={(event) => {
                     setQualification(event.target.value);
@@ -459,7 +460,7 @@ export function AddDoctorScreen() {
                     </option>
                   ))}
                   <option value="Other">Other</option>
-                </select>
+                </Select>
               </label>
               {qualification === "Other" ? (
                 <label className="label">

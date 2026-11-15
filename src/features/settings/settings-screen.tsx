@@ -1,5 +1,6 @@
 "use client";
 
+import { toast } from "@/components/ui/toaster";
 import { OwnWhatsAppSetup } from "./own-whatsapp-setup";
 import { ClinicHolidaysEditor } from "./clinic-holidays-editor";
 import { ClinicHoursEditor } from "./clinic-hours-editor";
@@ -552,6 +553,7 @@ export function SettingsScreen() {
     onSuccess: async () => {
       setError("");
       setSaved(true);
+      toast.success("Settings saved");
       await queryClient.invalidateQueries({ queryKey: sessionQuery.queryKey });
       setTimeout(() => setSaved(false), 3000);
     },

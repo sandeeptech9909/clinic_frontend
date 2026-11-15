@@ -1,5 +1,6 @@
 "use client";
 
+import { Button } from "@/components/ui/button";
 import { sessionQuery } from "@/api/auth/auth.api";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowLeft, ArrowRight, X } from "lucide-react";
@@ -184,14 +185,14 @@ export function GuidedTour() {
                 Back
               </button>
             ) : null}
-            <button
+            <Button
               type="button"
               onClick={() => (last ? finish() : setIndex(index + 1))}
-              className="inline-flex h-9 items-center gap-1 rounded-lg bg-primary px-3.5 text-xs font-semibold text-primary-foreground"
+              size="sm"
             >
               {last ? "Finish" : "Next"}
               {last ? null : <ArrowRight className="size-3.5" />}
-            </button>
+            </Button>
           </div>
         </div>
       </div>

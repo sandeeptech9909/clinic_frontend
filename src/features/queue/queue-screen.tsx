@@ -1,5 +1,6 @@
 "use client";
 
+import { Select } from "@/components/ui/select";
 import dynamic from "next/dynamic";
 
 import { sessionQuery } from "@/api/auth/auth.api";
@@ -177,10 +178,11 @@ export function QueueScreen() {
         onReset={() => setFilterType("all")}
         quick={
           <>
-            <div className="flex min-w-0 items-center gap-1.5 rounded-xl border border-border/70 bg-card px-2.5 py-1 text-xs font-semibold shadow-2xs">
-              <Stethoscope className="size-3.5 shrink-0 text-primary" />
-              <select
-                className="min-w-0 max-w-40 cursor-pointer truncate bg-transparent pr-1 text-xs font-bold text-foreground outline-none sm:max-w-none"
+            <Select
+              variant="pill"
+              icon={<Stethoscope className="size-3.5 shrink-0 text-primary" />}
+              wrapperClassName="min-w-0"
+                className="min-w-0"
                 value={selected}
                 disabled={Boolean(lockedDoctor)}
                 onChange={(event) => setDoctorId(event.target.value)}
@@ -191,8 +193,7 @@ export function QueueScreen() {
                     {doctor.name}
                   </option>
                 ))}
-              </select>
-            </div>
+              </Select>
 
             <div className="flex items-center gap-1.5 rounded-xl border border-border/70 bg-card px-2.5 py-1 text-xs font-semibold shadow-2xs">
               <Calendar className="size-3.5 shrink-0 text-muted-foreground" />
@@ -218,12 +219,11 @@ export function QueueScreen() {
           </>
         }
         filters={
-          <div className="flex items-center gap-1.5 rounded-xl border border-border/70 bg-card px-2.5 py-1 text-xs font-semibold shadow-2xs">
-            <Filter className="size-3 shrink-0 text-muted-foreground" />
-            <select
+          <Select
+            variant="pill"
+            icon={<Filter className="size-3 shrink-0 text-muted-foreground" />}
               value={filterType}
               onChange={(e) => setFilterType(e.target.value as QueueFilter)}
-              className="cursor-pointer bg-transparent pr-1 text-xs font-bold text-foreground outline-none"
               aria-label="Filter queue"
             >
               <option value="all">All ({cards.length})</option>
@@ -232,8 +232,7 @@ export function QueueScreen() {
               <option value="hold">On hold ({cards.filter((c) => c.isHold).length})</option>
               <option value="whatsapp">WhatsApp</option>
               <option value="walkin">Walk-in</option>
-            </select>
-          </div>
+            </Select>
         }
         secondary={
           <>

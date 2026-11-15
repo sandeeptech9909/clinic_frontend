@@ -1,5 +1,6 @@
 "use client";
 
+import { Select } from "@/components/ui/select";
 import { useMemo, useState } from "react";
 import { Stethoscope, Clock, ArrowRight, Phone, DoorOpen, MessageSquare, UserCheck } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -106,13 +107,12 @@ export function DashboardLiveTable({
           filters={
             <>
               {doctors.length > 1 && (
-                <div className="flex items-center gap-1.5 rounded-xl border border-border/80 bg-card px-2.5 py-1 text-xs font-semibold shadow-2xs">
-                  <Stethoscope className="size-3.5 shrink-0 text-primary" />
-                  <select
+                <Select
+                  variant="pill"
+                  icon={<Stethoscope className="size-3.5 shrink-0 text-primary" />}
                     id="chamber-select"
                     value={selectedDoctorId}
                     onChange={(e) => setSelectedDoctorId(e.target.value)}
-                    className="cursor-pointer bg-transparent pr-1 text-xs font-bold text-foreground outline-none"
                     aria-label="Filter by doctor"
                   >
                     <option value="all">All doctors ({doctors.length})</option>
@@ -121,8 +121,7 @@ export function DashboardLiveTable({
                         {doc.name}
                       </option>
                     ))}
-                  </select>
-                </div>
+                  </Select>
               )}
               <div className="flex flex-wrap items-center gap-1.5">
                 {pills.map((pill) => (

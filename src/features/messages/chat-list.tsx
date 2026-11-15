@@ -1,7 +1,8 @@
 "use client";
 
+import { SearchInput } from "@/components/ui/search-input";
 import { cn } from "@/lib/utils";
-import { AlertCircle, Check, CheckCheck, Search } from "lucide-react";
+import { AlertCircle, Check, CheckCheck } from "lucide-react";
 import { initials, isInbound, type Chat } from "./chats";
 import { plainPreview } from "./whatsapp-text";
 
@@ -39,16 +40,7 @@ export function ChatList({
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="shrink-0 space-y-2.5 border-b border-border px-3 pt-3 pb-2.5">
         <div className="flex items-center gap-2">
-          <label className="relative flex-1">
-            <span className="sr-only">Search chats</span>
-            <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
-            <input
-              value={search}
-              onChange={(event) => onSearch(event.target.value)}
-              placeholder="Search name, number or message"
-              className="h-9 w-full rounded-full border border-transparent bg-muted pr-3 pl-9 text-sm outline-none placeholder:text-muted-foreground focus:border-primary/40 focus:bg-card"
-            />
-          </label>
+          <SearchInput value={search} onChange={onSearch} placeholder="Search name, number or message" />
           {action}
         </div>
         <div className="flex gap-1.5 overflow-x-auto">

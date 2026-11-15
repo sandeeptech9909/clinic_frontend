@@ -1,5 +1,6 @@
 "use client";
 
+import { Select } from "@/components/ui/select";
 import dynamic from "next/dynamic";
 
 import { sessionQuery } from "@/api/auth/auth.api";
@@ -9,6 +10,7 @@ import { doctorsQuery } from "@/api/doctors/doctors.api";
 import { appointmentsQuery, type AppointmentItem } from "@/api/appointments/appointments.api";
 import { Page, Panel } from "@/components/shell/page";
 import { Button } from "@/components/ui/button";
+import { toast } from "@/components/ui/toaster";
 import { ListToolbar } from "@/components/ui/list-toolbar";
 import { PaginationBar } from "@/components/ui/pagination-bar";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -16,7 +18,7 @@ import { useClinicToday } from "@/lib/clinic-clock";
 import { addDays, formatDateLabel } from "@/lib/dates";
 import { cn } from "@/lib/utils";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Calendar, CalendarDays, CalendarPlus, CheckCircle2, ChevronLeft, ChevronRight, Filter, Stethoscope, Users } from "lucide-react";
+import { Calendar, CalendarDays, CalendarPlus, ChevronLeft, ChevronRight, Filter, Stethoscope, Users } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { StatusFilter, monthNames } from "./appointment-helpers";
 import { AppointmentTableRow } from "./components/appointment-table-row";
@@ -155,12 +157,7 @@ export function AppointmentsScreen() {
   const [rescheduleItem, setRescheduleItem] = useState<AppointmentItem | null>(null);
   const [historyItem, setHistoryItem] = useState<AppointmentItem | null>(null);
   const [cancelItem, setCancelItem] = useState<AppointmentItem | null>(null);
-  const [toastMessage, setToastMessage] = useState<string | null>(null);
-
-  const showToast = (msg: string) => {
-    setToastMessage(msg);
-    setTimeout(() => setToastMessage(null), 4500);
-  };
+  const showToast = (message: string) => toast.success(message);
 
   // Fetch appointments for selected date & doctor
   const appointments = useQuery(
@@ -318,13 +315,6 @@ export function AppointmentsScreen() {
   return (
     <Page className="h-full max-h-full flex flex-col min-h-0 overflow-hidden">
       <h1 className="sr-only">Appointments</h1>
-      {/* Toast Notification */}
-      {toastMessage && (
-        <div className="fixed top-16 right-3 left-3 z-50 flex items-center gap-2.5 sm:top-5 sm:right-5 sm:left-auto rounded-2xl border border-success/20 bg-success/90 text-white px-4 py-3 shadow-xl backdrop-blur-md animate-in fade-in slide-in-from-top-3">
-          <CheckCircle2 className="size-5 shrink-0" />
-          <p className="text-xs font-semibold">{toastMessage}</p>
-        </div>
-      )}
 
       {viewMode === "table" ? (
         <Panel className="flex min-h-0 flex-1 flex-col overflow-hidden p-0">
@@ -347,12 +337,11 @@ export function AppointmentsScreen() {
             }
             filters={
               <>
-                <div className="flex items-center gap-1.5 rounded-xl border border-border/70 bg-card px-2.5 py-1 text-xs font-semibold shadow-2xs">
-                  <Filter className="size-3 shrink-0 text-muted-foreground" />
-                  <select
+                <Select
+                  variant="pill"
+                  icon={<Filter className="size-3 shrink-0 text-muted-foreground" />}
                     value={statusFilter}
                     onChange={(e) => setStatusFilter(e.target.value as StatusFilter)}
-                    className="cursor-pointer bg-transparent pr-1 text-xs font-bold text-foreground outline-none"
                     aria-label="Filter appointments by status"
                   >
                     <option value="all">All statuses ({deskRows.length})</option>
@@ -361,14 +350,12 @@ export function AppointmentsScreen() {
                     <option value="in_consultation">With doctor ({stats.active})</option>
                     <option value="done">Done ({stats.completed})</option>
                     <option value="cancelled">Cancelled</option>
-                  </select>
-                </div>
-                <div className="flex items-center gap-1.5 rounded-xl border border-border/70 bg-card px-2.5 py-1 text-xs font-semibold shadow-2xs">
-                  <Stethoscope className="size-3.5 shrink-0 text-primary" />
-                  <select
+                  </Select>
+                <Select
+                  variant="pill"
+                  icon={<Stethoscope className="size-3.5 shrink-0 text-primary" />}
                     value={selectedDoctorId}
                     onChange={(e) => setSelectedDoctorId(e.target.value)}
-                    className="cursor-pointer bg-transparent pr-1 text-xs font-bold text-foreground outline-none"
                     aria-label="Filter by doctor"
                   >
                     <option value="all">All doctors ({activeDoctors.length})</option>
@@ -377,8 +364,7 @@ export function AppointmentsScreen() {
                         {doc.name}
                       </option>
                     ))}
-                  </select>
-                </div>
+                  </Select>
               </>
             }
             primary={
@@ -539,12 +525,13 @@ export function AppointmentsScreen() {
             </div>
 
             <div className="flex items-center gap-2">
-              <div className="flex min-w-0 flex-1 items-center gap-1.5 rounded-xl border border-border/70 bg-card px-2.5 py-1 text-xs font-semibold shadow-2xs lg:flex-none">
-                <Stethoscope className="size-3.5 shrink-0 text-primary" />
-                <select
+              <Select
+                variant="pill"
+                icon={<Stethoscope className="size-3.5 shrink-0 text-primary" />}
+                wrapperClassName="min-w-0 flex-1 lg:flex-none"
                   value={selectedDoctorId}
                   onChange={(e) => setSelectedDoctorId(e.target.value)}
-                  className="min-w-0 flex-1 cursor-pointer truncate bg-transparent pr-1 text-xs font-bold text-foreground outline-none"
+                  className="min-w-0 flex-1"
                   aria-label="Filter by doctor"
                 >
                   <option value="all">All doctors ({activeDoctors.length})</option>
@@ -553,8 +540,7 @@ export function AppointmentsScreen() {
                       {doc.name}
                     </option>
                   ))}
-                </select>
-              </div>
+                </Select>
               {switcher("calendar")}
               <Button
                 size="sm"

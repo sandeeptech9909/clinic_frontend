@@ -1,5 +1,6 @@
 "use client";
 
+import { Select } from "@/components/ui/select";
 import dynamic from "next/dynamic";
 
 import { sessionQuery } from "@/api/auth/auth.api";
@@ -43,6 +44,7 @@ import { cn } from "@/lib/utils";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   AlertCircle,
+  ArrowUpDown,
   Banknote,
   CheckCircle2,
   Clock,
@@ -113,12 +115,7 @@ export function PatientsScreen() {
   const [tokenPatient, setTokenPatient] = useState<Patient | null>(null);
   const [walkInFor, setWalkInFor] = useState<{ patientId: string; phone: string } | null>(null);
   const [deleteId, setDeleteId] = useState<string | null>(null);
-  const [toastMessage, setToastMessage] = useState<string | null>(null);
-
-  const showToast = (msg: string) => {
-    setToastMessage(msg);
-    setTimeout(() => setToastMessage(null), 4000);
-  };
+  const showToast = (message: string) => toast.success(message);
 
   // Delete Mutation
   const remove = useMutation({
@@ -194,13 +191,6 @@ export function PatientsScreen() {
   return (
     <Page className="h-full max-h-full flex flex-col min-h-0 overflow-hidden">
       <h1 className="sr-only">Patient directory</h1>
-      {/* Toast Notification */}
-      {toastMessage && (
-        <div className="fixed top-16 right-3 left-3 z-50 flex items-center gap-2.5 sm:top-5 sm:right-5 sm:left-auto rounded-2xl border border-success/20 bg-success/90 text-white px-4 py-3 shadow-xl backdrop-blur-md animate-in fade-in slide-in-from-top-3">
-          <CheckCircle2 className="size-5 shrink-0" />
-          <p className="text-xs font-semibold">{toastMessage}</p>
-        </div>
-      )}
 
       <Panel className="flex min-h-0 flex-1 flex-col overflow-hidden p-0">
         <ListToolbar
@@ -220,25 +210,23 @@ export function PatientsScreen() {
           }}
           filters={
             <>
-              <div className="flex items-center gap-1.5 rounded-xl border border-border/70 bg-card px-2.5 py-1 text-xs font-semibold shadow-2xs">
-                <Filter className="size-3 shrink-0 text-muted-foreground" />
-                <select
+              <Select
+                variant="pill"
+                icon={<Filter className="size-3 shrink-0 text-muted-foreground" />}
                   value={genderFilter}
                   onChange={(e) => setGenderFilter(e.target.value as GenderFilter)}
-                  className="cursor-pointer bg-transparent pr-1 text-xs font-bold text-foreground outline-none"
                   aria-label="Filter by gender"
                 >
                   <option value="all">All genders ({stats.total})</option>
                   <option value="male">Male ({stats.male})</option>
                   <option value="female">Female ({stats.female})</option>
                   <option value="other">Other ({stats.other})</option>
-                </select>
-              </div>
-              <div className="flex items-center gap-1.5 rounded-xl border border-border/70 bg-card px-2.5 py-1 text-xs font-semibold shadow-2xs">
-                <select
+                </Select>
+                <Select
+                  variant="pill"
+                  icon={<ArrowUpDown />}
                   value={sortOption}
                   onChange={(e) => setSortOption(e.target.value as SortOption)}
-                  className="cursor-pointer bg-transparent pr-1 text-xs font-bold text-foreground outline-none"
                   aria-label="Sort patients"
                 >
                   <option value="default">Sort: Default</option>
@@ -246,8 +234,7 @@ export function PatientsScreen() {
                   <option value="name-desc">Name (Z → A)</option>
                   <option value="age-asc">Age (Low → High)</option>
                   <option value="age-desc">Age (High → Low)</option>
-                </select>
-              </div>
+                </Select>
             </>
           }
           secondary={
@@ -1187,8 +1174,9 @@ function PatientHistoryModal({
               </span>
             </span>
             {desk ? (
-              <select
-                className="h-9 rounded-xl border border-border bg-background px-3 text-xs font-semibold"
+              <Select
+                wrapperClassName="w-auto"
+                className="h-9 text-xs font-semibold sm:h-9"
                 value={data.recallEveryMonths ?? ""}
                 disabled={recall.isPending}
                 onChange={(event) => {
@@ -1201,7 +1189,7 @@ function PatientHistoryModal({
                 <option value="3">Every 3 months</option>
                 <option value="6">Every 6 months</option>
                 <option value="12">Every year</option>
-              </select>
+              </Select>
             ) : (
               <span className="text-xs font-semibold text-muted-foreground">
                 {data.recallEveryMonths ? `Every ${data.recallEveryMonths} mo` : "Off"}

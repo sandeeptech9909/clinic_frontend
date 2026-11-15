@@ -1,5 +1,6 @@
 "use client";
 
+import { toast } from "@/components/ui/toaster";
 import { ApiError } from "@/api/client";
 import { saveSchedule } from "@/api/doctors/doctors.api";
 import { Button } from "@/components/ui/button";
@@ -381,15 +382,15 @@ function DayShiftEditor({
         >
           Cancel
         </button>
-        <button
+        <Button
           type="button"
           disabled={Boolean(draftProblem) || clinicClosed}
           onClick={onSave}
-          className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-primary px-4 text-xs font-semibold text-primary-foreground shadow-sm transition-colors hover:bg-primary/90 disabled:opacity-50"
+          size="sm"
         >
           <Check className="size-3.5" />
           Save {label}
-        </button>
+        </Button>
       </div>
     </div>
   );
@@ -442,11 +443,12 @@ export function WeeklyScheduleEditor({
     onSuccess: async () => {
       setError("");
       setSaved(true);
+      toast.success("Weekly hours saved");
       setTimeout(() => setSaved(false), 2500);
       await onSaved();
     },
     onError: (reason) =>
-      setError(reason instanceof ApiError ? reason.message : "The hours could not be saved. Please try again."),
+      toast.error(reason instanceof ApiError ? reason.message : "The hours could not be saved. Please try again."),
   });
 
   function startEdit(weekday: number, shifts: Shift[]) {
@@ -643,15 +645,15 @@ export function WeeklyScheduleEditor({
                         </button>
                       </>
                     ) : !clinicClosed ? (
-                      <button
+                      <Button
                         type="button"
                         disabled={editingWeekday != null}
                         onClick={() => turnOn(day.weekday)}
-                        className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-primary px-3 text-xs font-semibold text-primary-foreground disabled:opacity-40"
+                        size="sm"
                       >
                         <Plus className="size-3.5" />
                         Set hours
-                      </button>
+                      </Button>
                     ) : null}
                   </div>
                 ) : null}

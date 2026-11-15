@@ -1,5 +1,6 @@
 "use client";
 
+import { Select } from "@/components/ui/select";
 import { sessionQuery } from "@/api/auth/auth.api";
 import { doctorShiftRangesOnDate, type Doctor } from "@/api/doctors/doctors.api";
 import { appointmentsQuery, bookAppointment, doctorAvailableDaysQuery, rescheduleAppointment, type AppointmentItem } from "@/api/appointments/appointments.api";
@@ -349,7 +350,7 @@ export function RescheduleAppointmentModal({
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <label className="block">
               <span className="mb-1.5 block text-[11px] font-semibold text-muted-foreground">Start</span>
-              <select
+              <Select
                 value={startOptions.includes(startTime) ? startTime : startOptions[0] || ""}
                 onChange={(e) => {
                   const nextStart = e.target.value;
@@ -358,7 +359,7 @@ export function RescheduleAppointmentModal({
                   setEndTime(formatMinutesToTime(nextStartMin + slotMinutes));
                 }}
                 disabled={startOptions.length === 0}
-                className="field h-10 font-mono text-xs font-semibold text-foreground"
+                className="h-10 font-mono text-xs font-semibold text-foreground"
                 aria-label="Start time"
               >
                 {startOptions.map((time) => (
@@ -366,7 +367,7 @@ export function RescheduleAppointmentModal({
                     {time}
                   </option>
                 ))}
-              </select>
+              </Select>
             </label>
 
             <label className="block">

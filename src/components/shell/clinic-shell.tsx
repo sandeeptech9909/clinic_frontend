@@ -5,6 +5,7 @@ import dynamic from "next/dynamic";
 import { GuidedTour } from "@/features/onboarding/guided-tour";
 import { DutyPrompt } from "@/features/doctor/duty-prompt";
 import { useClinicSync } from "@/features/sync/use-clinic-sync";
+import { ProblemReporter } from "@/components/shell/problem-reporter";
 import { sessionQuery } from "@/api/auth/auth.api";
 import { ClinicMobileNav } from "./clinic-mobile-nav";
 import { ClinicHeader } from "@/components/shell/clinic-header";
@@ -79,6 +80,7 @@ export function ClinicShell({ children }: { children: ReactNode }) {
       <ClinicNav open={open} onClose={() => setOpen(false)} />
       <GuidedTour />
       <DutyPrompt />
+      <ProblemReporter />
       {open ? (
         <button className="fixed inset-0 z-40 bg-foreground/40 md:hidden" type="button" aria-label="Close menu" onClick={() => setOpen(false)} />
       ) : null}

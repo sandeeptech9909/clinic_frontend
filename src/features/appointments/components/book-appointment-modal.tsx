@@ -1,5 +1,6 @@
 "use client";
 
+import { Select } from "@/components/ui/select";
 import { sessionQuery } from "@/api/auth/auth.api";
 import {
   doctorShiftRangesOnDate,
@@ -479,10 +480,10 @@ export function BookAppointmentModal({
                 <CheckCircle2 className="size-4 shrink-0 text-primary" />
               </div>
             ) : (
-              <select
+              <Select
                 value={selectedDoctorId}
                 onChange={(e) => setSelectedDoctorId(e.target.value)}
-                className="field h-10 text-xs font-semibold text-foreground"
+                className="h-10 text-xs font-semibold text-foreground"
                 aria-label="Select doctor"
               >
                 {availableDoctors.map((doc) => (
@@ -491,7 +492,7 @@ export function BookAppointmentModal({
                     {doc.roomNumber ? ` (Room ${doc.roomNumber})` : ""}
                   </option>
                 ))}
-              </select>
+              </Select>
             )}
           </div>
 
@@ -545,7 +546,7 @@ export function BookAppointmentModal({
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <label className="block">
               <span className="mb-1.5 block text-[11px] font-semibold text-muted-foreground">Start</span>
-              <select
+              <Select
                 value={startOptions.includes(startTime) ? startTime : startOptions[0] || ""}
                 onChange={(e) => {
                   const newStart = e.target.value;
@@ -554,7 +555,7 @@ export function BookAppointmentModal({
                   setEndTime(formatMinutesToTime(newStartMin + slotMinutes));
                 }}
                 disabled={startOptions.length === 0}
-                className="field h-10 font-mono text-xs font-semibold text-foreground"
+                className="h-10 font-mono text-xs font-semibold text-foreground"
                 aria-label="Start time"
               >
                 {startOptions.map((time) => (
@@ -562,7 +563,7 @@ export function BookAppointmentModal({
                     {time}
                   </option>
                 ))}
-              </select>
+              </Select>
             </label>
 
             <label className="block">

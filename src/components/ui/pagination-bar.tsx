@@ -1,5 +1,6 @@
 "use client";
 
+import { Select } from "@/components/ui/select";
 import { useIsMobile } from "@/lib/use-is-mobile";
 import { cn } from "@/lib/utils";
 import { ChevronLeft, ChevronRight } from "lucide-react";
@@ -100,16 +101,16 @@ export function PaginationBar({
 
       <div className="flex items-center gap-2">
         <span className="text-[11px] text-muted-foreground">Rows per page:</span>
-        <select
+        <Select
+          variant="compact"
           value={pageSize}
           onChange={(event) => onPageSize(Number(event.target.value))}
-          className="h-7 cursor-pointer rounded-lg border border-border/80 bg-card px-2 text-xs font-semibold text-foreground focus:outline-none"
           aria-label="Rows per page"
         >
           <option value={10}>10</option>
           <option value={20}>20</option>
           <option value={50}>50</option>
-        </select>
+        </Select>
       </div>
 
       <div className="flex items-center gap-1">

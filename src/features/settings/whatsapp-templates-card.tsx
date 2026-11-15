@@ -1,5 +1,6 @@
 "use client";
 
+import { toast } from "@/components/ui/toaster";
 import {
   clinicWhatsAppTemplatesQuery,
   submitClinicMissingWhatsAppTemplates,
@@ -24,8 +25,6 @@ export function WhatsAppTemplatesCard({
 }) {
   const manageable = dedicated && hasWaba;
   const queryClient = useQueryClient();
-  const [banner, setBanner] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
   const [openName, setOpenName] = useState<string | null>(null);
 
   const templates = useQuery(clinicWhatsAppTemplatesQuery);
@@ -36,26 +35,23 @@ export function WhatsAppTemplatesCard({
     mutationFn: (mustHaveOnly: boolean) => submitClinicMissingWhatsAppTemplates({ mustHaveOnly }),
     onSuccess: (data) => {
       const failed = data.results.filter((row) => row.error);
-      setBanner(`Sent ${data.submitted} to Meta for review.`);
-      setError(failed.length ? failed.map((row) => `${row.name}: ${row.error}`).join(" · ") : null);
+      toast.success(`Sent ${data.submitted} to Meta for review.`);
+      if (failed.length) toast.error(failed.map((row) => `${row.name}: ${row.error}`).join(" · "));
       queryClient.setQueryData(queryKey, data.list);
     },
     onError: (err) => {
-      setBanner(null);
-      setError(err instanceof ApiError ? err.message : "Submit failed");
+      toast.error(err instanceof ApiError ? err.message : "Submit failed");
     },
   });
 
   const submitOne = useMutation({
     mutationFn: (name: string) => submitClinicWhatsAppTemplate(name),
     onSuccess: (data) => {
-      setError(null);
-      setBanner(data.action === "unchanged" ? `${data.name} is already up to date.` : `${data.name} sent to Meta for review.`);
+      toast.success(data.action === "unchanged" ? `${data.name} is already up to date.` : `${data.name} sent to Meta for review.`);
       queryClient.setQueryData(queryKey, data.list);
     },
     onError: (err) => {
-      setBanner(null);
-      setError(err instanceof ApiError ? err.message : "Submit failed");
+      toast.error(err instanceof ApiError ? err.message : "Submit failed");
     },
   });
 
@@ -103,8 +99,6 @@ export function WhatsAppTemplatesCard({
       </div>
 
       {list ? <Summary list={list} /> : null}
-      {banner ? <p className="text-xs text-success">{banner}</p> : null}
-      {error ? <p className="text-xs text-destructive">{error}</p> : null}
       {templates.isError ? (
         <p className="text-xs text-destructive">
           {templates.error instanceof ApiError ? templates.error.message : "Could not load templates"}

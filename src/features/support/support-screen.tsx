@@ -1,5 +1,6 @@
 "use client";
 
+import { Select } from "@/components/ui/select";
 import { ResponsiveTable } from "@/components/ui/responsive-table";
 import { sessionQuery } from "@/api/auth/auth.api";
 import { ApiError } from "@/api/client";
@@ -259,8 +260,8 @@ export function SupportScreen() {
         >
           <label className="flex flex-col gap-1">
             <span className="text-[11px] font-semibold text-muted-foreground">Type</span>
-            <select
-              className="field h-9 text-sm"
+            <Select
+              className="h-9 text-sm"
               value={category}
               onChange={(e) => setCategory(e.target.value as SupportCategory)}
             >
@@ -269,7 +270,7 @@ export function SupportScreen() {
                   {item.label}
                 </option>
               ))}
-            </select>
+            </Select>
           </label>
           <label className="flex flex-col gap-1">
             <span className="text-[11px] font-semibold text-muted-foreground">Subject</span>

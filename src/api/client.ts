@@ -113,6 +113,15 @@ export async function apiRequest<T>(config: AxiosRequestConfig, schema: ZodType<
   const response = await api.request<unknown>(config);
   const parsed = schema.safeParse(response.data);
   if (!parsed.success) {
+    // The API and the desk disagree about a shape: a developer needs to know, the person does not.
+    if (typeof window !== "undefined") {
+      const { reportProblem } = await import("@/lib/report-problem");
+      reportProblem({
+        kind: "response",
+        message: `${(config.method ?? "GET").toUpperCase()} ${config.url ?? ""} did not match the expected shape`,
+        detail: parsed.error.issues.slice(0, 5).map((issue) => `${issue.path.join(".")}: ${issue.message}`).join("; "),
+      });
+    }
     throw new ApiError("We got an unexpected response. Please refresh and try again.", response.status);
   }
   return parsed.data;

@@ -1,5 +1,6 @@
 "use client";
 
+import { Select } from "@/components/ui/select";
 import dynamic from "next/dynamic";
 
 import { sessionQuery } from "@/api/auth/auth.api";
@@ -252,8 +253,9 @@ export function DoctorScreen() {
             </Link>
           ) : null}
           {!locked && activeDoctors.length > 1 ? (
-            <select
-              className="h-9 max-w-[14rem] rounded-xl border border-border bg-background px-3 text-sm outline-none"
+            <Select
+              wrapperClassName="w-auto max-w-[14rem]"
+              className="h-9 sm:h-9"
               value={doctorId}
               onChange={(e) => setDoctorId(e.target.value)}
               aria-label="Select doctor"
@@ -264,7 +266,7 @@ export function DoctorScreen() {
                   {d.isActive ? "" : " (inactive)"}
                 </option>
               ))}
-            </select>
+            </Select>
           ) : null}
         </div>
       </div>

@@ -1,5 +1,8 @@
 "use client";
 
+import { useEffect } from "react";
+import { reportProblem } from "@/lib/report-problem";
+
 export default function GlobalError({
   error,
   reset,
@@ -7,12 +10,15 @@ export default function GlobalError({
   error: Error & { digest?: string };
   reset: () => void;
 }) {
+  useEffect(() => {
+    reportProblem({ kind: "crash", message: `${error.name}: ${error.message}`, detail: error.digest });
+  }, [error]);
   return (
     <html lang="en">
       <body className="flex min-h-dvh flex-col items-center justify-center gap-3 bg-white px-6 text-center text-zinc-900">
         <h1 className="text-xl font-bold tracking-tight">ClinicTurn could not load</h1>
         <p className="max-w-sm text-sm text-zinc-600">
-          {error.message || "A critical error stopped the app shell."}
+          Please reload the page. If it happens again, our team has already been told.
         </p>
         <button
           type="button"
