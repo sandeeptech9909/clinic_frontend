@@ -1,6 +1,9 @@
 "use client";
 
 import { Select } from "@/components/ui/select";
+import { AddressSearch, type PickedPlace } from "@/components/forms/address-search";
+
+const GOOGLE_SEARCH_ON = Boolean(process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY?.trim());
 import { citiesForState, INDIAN_STATES, type ClinicLocationValue } from "@/lib/india";
 import { cn } from "@/lib/utils";
 import { Check, ChevronDown, MapPin, Search } from "lucide-react";
@@ -17,13 +20,23 @@ export function LocationFields({
   value,
   onChange,
   idPrefix = "clinic-location",
+  onMapsUrl,
+  onPlace,
+  search = true,
 }: {
+  /** Everything else Google knows about the picked clinic: phone, hours, review link. */
+  onPlace?: (place: PickedPlace) => void;
   value: ClinicLocationValue;
   onChange: (next: ClinicLocationValue) => void;
   idPrefix?: string;
+  /** Called with the clinic's Google Maps link when it is found on Google. */
+  onMapsUrl?: (url: string) => void;
+  /** Offer "Search your clinic on Google" above the fields (shown only when a Maps key is set). */
+  search?: boolean;
 }) {
   const cities = useMemo(() => citiesForState(value.state), [value.state]);
   const [cityOpen, setCityOpen] = useState(false);
+  const [filled, setFilled] = useState<string[] | null>(null);
   const [cityQuery, setCityQuery] = useState("");
   const cityTriggerRef = useRef<HTMLButtonElement | null>(null);
   const cityPanelRef = useRef<HTMLDivElement | null>(null);
@@ -134,6 +147,43 @@ export function LocationFields({
 
   return (
     <div className="grid gap-3 sm:grid-cols-2">
+      {search && GOOGLE_SEARCH_ON ? (
+        <div className="flex flex-col gap-2 sm:col-span-2">
+          <AddressSearch
+            onPick={(place) => {
+              // Google fills what it knows; anything it lacks keeps what was typed.
+              onChange({
+                addressLine: place.location.addressLine || value.addressLine,
+                state: place.location.state || value.state,
+                city: place.location.city || value.city,
+                pincode: place.location.pincode || value.pincode,
+              });
+              if (place.mapsUrl) onMapsUrl?.(place.mapsUrl);
+              onPlace?.(place);
+              const missing = [
+                !place.location.addressLine && "street",
+                !place.location.state && "state",
+                !place.location.city && "city",
+                !place.location.pincode && "PIN code",
+              ].filter((part): part is string => Boolean(part));
+              setFilled(missing);
+            }}
+          />
+          {filled ? (
+            <p className={cn("flex items-start gap-1.5 text-xs font-medium", filled.length ? "text-warning" : "text-success")}>
+              <Check className="mt-px size-3.5 shrink-0" />
+              {filled.length
+                ? `Filled from Google. Add the ${filled.join(", ")} below.`
+                : "Filled from Google. Check the fields below, then save."}
+            </p>
+          ) : null}
+          <p className="flex items-center gap-2 text-[11px] text-muted-foreground">
+            <span className="h-px flex-1 bg-border" />
+            or type it in, and fix anything Google got wrong
+            <span className="h-px flex-1 bg-border" />
+          </p>
+        </div>
+      ) : null}
       <label className="label sm:col-span-2" htmlFor={`${idPrefix}-line`}>
         Address
         <div className="relative">

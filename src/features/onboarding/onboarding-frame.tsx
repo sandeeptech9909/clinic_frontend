@@ -11,7 +11,9 @@ export function OnboardingFrame({ who, children }: { who?: string; children: Rea
   const router = useRouter();
   const queryClient = useQueryClient();
   return (
-    <div className="flex min-h-dvh flex-col bg-background">
+    // The page body never scrolls (the desk scrolls its own panes), so this frame is the scroll box:
+    // without it a step taller than the screen hides its own Save button.
+    <div className="flex h-dvh flex-col overflow-y-auto overscroll-contain bg-background">
       <header className="flex items-center justify-between gap-3 px-4 py-4 sm:px-8 sm:py-5">
         <span className="inline-flex items-center gap-2.5">
           <ClinicTurnLogo className="size-9 rounded-xl" iconClassName="size-7" />

@@ -16,29 +16,32 @@ import {
   dayShifts,
   normalizeClinicWeeklyHours,
   serializeClinicWeeklyHours,
+  summarizeClinicHours,
   type ClinicDayHours,
 } from "@/lib/clinic-hours";
-import { emptyLocation, locationProblem, type ClinicLocationValue } from "@/lib/india";
+import { emptyLocation, isLocationComplete, locationProblem, type ClinicLocationValue } from "@/lib/india";
 import { cn } from "@/lib/utils";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Building2, Check, Copy, KeyRound, Loader2, Stethoscope } from "lucide-react";
+import { ArrowLeft, ArrowRight, CalendarClock, Check, Clock, Copy, KeyRound, Loader2, MapPin, Stethoscope } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { OnboardingFrame } from "./onboarding-frame";
 import { startTourWhenDeskOpens } from "./guided-tour";
 
-type Stage = "clinic" | "doctor" | "hours";
+type Stage = "address" | "hours" | "doctor" | "doctorHours";
 
-const STAGES: Array<{ id: Stage; label: string }> = [
-  { id: "clinic", label: "Clinic address & hours" },
-  { id: "doctor", label: "First doctor" },
-  { id: "hours", label: "Doctor's hours" },
+const STAGES: Array<{ id: Stage; title: string; detail: string; icon: typeof MapPin }> = [
+  { id: "address", title: "Clinic address", detail: "Where patients come", icon: MapPin },
+  { id: "hours", title: "Clinic hours", detail: "When you are open", icon: Clock },
+  { id: "doctor", title: "First doctor", detail: "Who patients see", icon: Stethoscope },
+  { id: "doctorHours", title: "Doctor's hours", detail: "When they can be booked", icon: CalendarClock },
 ];
 
 /**
  * First-run setup, before the desk opens: the clinic's address and weekly hours, then the first
- * doctor and their hours (pre-filled from the clinic's). Every booking needs all three, so the
- * desk, the tour, and the checklist only start once this is done.
+ * doctor and their hours (pre-filled from the clinic's). Every booking needs all of them, so the
+ * desk, the tour, and the checklist only start once this is done. Each step saves on Next, so a
+ * clinic that stops half-way picks up where it left off.
  */
 export function SetupWizard() {
   const router = useRouter();
@@ -47,13 +50,22 @@ export function SetupWizard() {
   const clinic = session.data?.clinic;
   const [stage, setStage] = useState<Stage | null>(null);
   const [location, setLocation] = useState<ClinicLocationValue>(emptyLocation);
+  const [mapsUrl, setMapsUrl] = useState("");
   const [hours, setHours] = useState<ClinicDayHours[]>([]);
+  // The hours Google has for the clinic, used on the hours step until the owner saves their own.
+  const [hoursFromGoogle, setHoursFromGoogle] = useState(false);
   const [doctorName, setDoctorName] = useState("Dr. ");
   const [doctorEmail, setDoctorEmail] = useState("");
   const [specialty, setSpecialty] = useState("");
   const [fee, setFee] = useState("");
   const [created, setCreated] = useState<{ id: string; email: string; password: string; emailed: boolean } | null>(null);
+  const [saveSlot, setSaveSlot] = useState<HTMLDivElement | null>(null);
   const started = useRef(false);
+
+  // An error from the last step should not hang over the next one.
+  useEffect(() => {
+    toast.dismiss();
+  }, [stage]);
 
   // Start where the clinic left off, once. Later session refreshes must not jump the steps.
   useEffect(() => {
@@ -71,28 +83,46 @@ export function SetupWizard() {
       return;
     }
     started.current = true;
-    setStage(clinic.setupStep);
-    setLocation({
+    const saved = {
       addressLine: clinic.addressLine ?? clinic.address ?? "",
       city: clinic.city ?? "",
       state: clinic.state ?? "",
       pincode: clinic.pincode ?? "",
-    });
+    };
+    setLocation(saved);
+    setMapsUrl(clinic.googleMapsUrl ?? "");
     setHours(normalizeClinicWeeklyHours(clinic.clinicWeeklyHours, clinic.clinicOpenTime ?? "09:00", clinic.clinicCloseTime ?? "21:00"));
     setSpecialty(clinic.specialty?.split(",")[0]?.trim() ?? "");
+    setStage(clinic.setupStep === "doctor" ? "doctor" : isLocationComplete(saved) ? "hours" : "address");
   }, [session.data, clinic, router]);
 
-  const saveClinic = useMutation({
+  const base = () => ({
+    name: clinic!.name,
+    address: clinic!.address ?? null,
+    phone: clinic!.phone ?? null,
+    turnAlertAhead: clinic!.turnAlertAhead,
+  });
+
+  const saveAddress = useMutation({
     mutationFn: () => {
-      const problem = locationProblem(location) ?? clinicHoursProblem(hours);
+      const problem = locationProblem(location);
+      if (problem) throw new ApiError(problem, 400);
+      return updateSettings({ ...base(), location, ...(mapsUrl ? { googleMapsUrl: mapsUrl } : {}) });
+    },
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: sessionQuery.queryKey });
+      setStage("hours");
+    },
+    onError: (reason) => toast.error(reason),
+  });
+
+  const saveHours = useMutation({
+    mutationFn: () => {
+      const problem = clinicHoursProblem(hours);
       if (problem) throw new ApiError(problem, 400);
       const window = clinicHoursWindow(hours);
       return updateSettings({
-        name: clinic!.name,
-        address: clinic!.address ?? null,
-        location,
-        phone: clinic!.phone ?? null,
-        turnAlertAhead: clinic!.turnAlertAhead,
+        ...base(),
         clinicOpenTime: window.openTime,
         clinicCloseTime: window.closeTime,
         clinicWeeklyHours: serializeClinicWeeklyHours(hours),
@@ -102,7 +132,7 @@ export function SetupWizard() {
       await queryClient.invalidateQueries({ queryKey: sessionQuery.queryKey });
       setStage("doctor");
     },
-    onError: (reason) => toast.error(reason instanceof Error ? reason.message : "That did not save. Try again."),
+    onError: (reason) => toast.error(reason),
   });
 
   const addDoctor = useMutation({
@@ -122,9 +152,9 @@ export function SetupWizard() {
     onSuccess: async (result) => {
       setCreated({ id: result.id, email: result.loginEmail, password: result.temporaryPassword, emailed: result.passwordSent });
       await queryClient.invalidateQueries({ queryKey: doctorsQuery.queryKey });
-      setStage("hours");
+      setStage("doctorHours");
     },
-    onError: (reason) => toast.error(reason instanceof Error ? reason.message : "The doctor was not added. Try again."),
+    onError: (reason) => toast.error(reason),
   });
 
   // The doctor's first week follows the clinic's hours; the owner trims it if they see fewer days.
@@ -153,115 +183,216 @@ export function SetupWizard() {
   }
 
   const current = STAGES.findIndex((item) => item.id === stage);
+  const step = STAGES[current]!;
+  const window = clinicHoursWindow(hours);
+
+  // The step's primary action, in the bar that is always on screen.
+  const action =
+    stage === "address"
+      ? { label: "Save and continue", run: () => saveAddress.mutate(), busy: saveAddress.isPending }
+      : stage === "hours"
+        ? { label: "Save hours", run: () => saveHours.mutate(), busy: saveHours.isPending }
+        : stage === "doctor"
+          ? { label: "Add doctor", run: () => addDoctor.mutate(), busy: addDoctor.isPending }
+          : null;
+  const back = stage === "hours" ? () => setStage("address") : stage === "doctor" ? () => setStage("hours") : null;
 
   return (
     <OnboardingFrame who={session.data.name}>
-      <div className="mx-auto w-full max-w-3xl">
-        <header className="mt-2 text-center">
-          <p className="text-xs font-semibold uppercase tracking-wide text-primary">Set up {clinic?.name}</p>
-          <h1 className="mt-1 text-2xl font-bold tracking-tight">Three things before your first patient</h1>
-          <p className="mt-1 text-sm text-muted-foreground">Patients can book only inside your hours, and only with a doctor. Takes about two minutes.</p>
-        </header>
+      <div className="mx-auto grid w-full max-w-5xl flex-1 gap-6 pt-2 pb-28 lg:grid-cols-[240px_minmax(0,1fr)] lg:pb-10">
+        {/* Steps: a rail on wide screens, a progress line on phones. */}
+        <aside className="hidden lg:block">
+          <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-primary">Set up</p>
+          <h1 className="mt-1 text-xl font-bold leading-tight tracking-tight">{clinic?.name}</h1>
+          <p className="mt-1 text-xs text-muted-foreground">Four short steps. Patients can book once a doctor has hours.</p>
+          <ol className="mt-6 flex flex-col gap-1">
+            {STAGES.map((item, index) => {
+              const done = index < current;
+              const here = index === current;
+              const Icon = item.icon;
+              return (
+                <li
+                  key={item.id}
+                  aria-current={here ? "step" : undefined}
+                  className={cn("flex items-center gap-3 rounded-xl px-3 py-2.5", here && "bg-card shadow-sm ring-1 ring-border")}
+                >
+                  <span
+                    className={cn(
+                      "grid size-8 shrink-0 place-items-center rounded-full",
+                      done ? "bg-success text-white" : here ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground",
+                    )}
+                  >
+                    {done ? <Check className="size-4" /> : <Icon className="size-4" />}
+                  </span>
+                  <span className="min-w-0">
+                    <span className={cn("block text-sm font-semibold", here ? "text-foreground" : "text-muted-foreground")}>{item.title}</span>
+                    <span className="block text-[11px] text-muted-foreground">{item.detail}</span>
+                  </span>
+                </li>
+              );
+            })}
+          </ol>
+        </aside>
 
-        <ol className="mt-5 grid grid-cols-3 gap-2" aria-label="Setup steps">
-          {STAGES.map((item, index) => (
-            <li
-              key={item.id}
-              aria-current={index === current ? "step" : undefined}
-              className={cn(
-                "flex items-center gap-2 rounded-xl border px-3 py-2 text-xs font-semibold",
-                index === current ? "border-primary bg-primary/5 text-foreground" : index < current ? "border-success/30 bg-success/5 text-success" : "border-border text-muted-foreground",
-              )}
-            >
-              <span className={cn("grid size-5 shrink-0 place-items-center rounded-full text-[10px]", index < current ? "bg-success text-white" : index === current ? "bg-primary text-primary-foreground" : "bg-muted")}>
-                {index < current ? <Check className="size-3" /> : index + 1}
+        <div className="min-w-0">
+          <div className="mb-4 lg:hidden">
+            <div className="flex items-center justify-between text-xs">
+              <span className="font-semibold text-primary">
+                Step {current + 1} of {STAGES.length}
               </span>
-              <span className="truncate">{item.label}</span>
-            </li>
-          ))}
-        </ol>
+              <span className="text-muted-foreground">{clinic?.name}</span>
+            </div>
+            <div className="mt-2 grid grid-cols-4 gap-1.5" aria-hidden>
+              {STAGES.map((item, index) => (
+                <span key={item.id} className={cn("h-1.5 rounded-full", index <= current ? "bg-primary" : "bg-muted")} />
+              ))}
+            </div>
+          </div>
 
-        {stage === "clinic" ? (
-          <section className="mt-5 flex flex-col gap-5 rounded-2xl border border-border bg-card p-4 sm:p-5">
-            <div className="flex items-center gap-2">
-              <Building2 className="size-5 text-primary" />
-              <h2 className="text-base font-semibold">Where and when is the clinic open?</h2>
-            </div>
-            <div>
-              <p className="mb-2 text-xs font-semibold text-foreground">Clinic address</p>
-              <p className="mb-3 text-xs text-muted-foreground">Printed on the token slip and sent with every booking on WhatsApp.</p>
-              <LocationFields value={location} onChange={setLocation} idPrefix="setup-location" />
-            </div>
-            <div>
-              <p className="mb-2 text-xs font-semibold text-foreground">Clinic hours</p>
-              <p className="mb-3 text-xs text-muted-foreground">Doctors' hours stay inside these. Add an evening shift on any day.</p>
-              <ClinicHoursEditor value={hours} onChange={setHours} />
-            </div>
-            <div className="flex justify-end">
-              <Button type="button" className="h-11 px-6" loading={saveClinic.isPending} onClick={() => saveClinic.mutate()}>
-                Save and add a doctor
-              </Button>
+          <section className="rounded-2xl border border-border bg-card shadow-sm">
+            <header className="flex items-start gap-3 border-b border-border/70 px-5 py-4 sm:px-6">
+              <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-primary/10 text-primary">
+                <step.icon className="size-5" />
+              </span>
+              <div className="min-w-0">
+                <h2 className="text-lg font-bold tracking-tight">{HEADINGS[stage].title}</h2>
+                <p className="text-sm text-muted-foreground">{HEADINGS[stage].detail}</p>
+              </div>
+            </header>
+
+            <div className="px-5 py-5 sm:px-6">
+              {stage === "address" ? (
+                <form
+                  onSubmit={(event) => {
+                    event.preventDefault();
+                    saveAddress.mutate();
+                  }}
+                >
+                  <LocationFields
+                    value={location}
+                    onChange={setLocation}
+                    onMapsUrl={setMapsUrl}
+                    onPlace={(place) => {
+                      if (place.weeklyHours && !clinic?.clinicHoursConfigured) {
+                        setHours(normalizeClinicWeeklyHours(place.weeklyHours));
+                        setHoursFromGoogle(true);
+                      }
+                    }}
+                    idPrefix="setup-location"
+                  />
+                  {mapsUrl ? (
+                    <p className="mt-3 flex items-center gap-1.5 text-xs text-success">
+                      <Check className="size-3.5" /> Google Maps link added: patients get directions with every booking.
+                    </p>
+                  ) : null}
+                  <button type="submit" className="sr-only" tabIndex={-1} aria-hidden>
+                    Save
+                  </button>
+                </form>
+              ) : null}
+
+              {stage === "hours" ? (
+                <div className="flex flex-col gap-3">
+                  {hoursFromGoogle ? (
+                    <p className="flex items-center gap-1.5 rounded-xl bg-success/8 px-3 py-2 text-xs font-medium text-success">
+                      <Check className="size-3.5 shrink-0" /> Filled from your Google listing. Change any day that is wrong.
+                    </p>
+                  ) : null}
+                  <ClinicHoursEditor value={hours} onChange={setHours} />
+                </div>
+              ) : null}
+
+              {stage === "doctor" ? (
+                <form
+                  className="grid grid-cols-1 gap-3 sm:grid-cols-2"
+                  onSubmit={(event) => {
+                    event.preventDefault();
+                    addDoctor.mutate();
+                  }}
+                >
+                  <DoctorNameFields value={doctorName} onChange={setDoctorName} />
+                  <label className="label">
+                    Doctor&apos;s email *
+                    <input className="field" type="email" autoComplete="off" placeholder="doctor@example.com" value={doctorEmail} onChange={(event) => setDoctorEmail(event.target.value)} required />
+                    <span className="text-[11px] font-normal text-muted-foreground">Their login is sent here. If you are the doctor, use another email.</span>
+                  </label>
+                  <label className="label">
+                    Speciality
+                    <input className="field" placeholder="General Physician" value={specialty} onChange={(event) => setSpecialty(event.target.value)} />
+                  </label>
+                  <label className="label">
+                    Consultation fee (₹)
+                    <input className="field" type="number" min={0} inputMode="numeric" placeholder="500" value={fee} onChange={(event) => setFee(event.target.value)} />
+                    <span className="text-[11px] font-normal text-muted-foreground">Shown at the desk when a walk-in pays. Change it any time.</span>
+                  </label>
+                  <button type="submit" className="sr-only" tabIndex={-1} aria-hidden>
+                    Add doctor
+                  </button>
+                </form>
+              ) : null}
+
+              {stage === "doctorHours" && created ? (
+                <div className="flex flex-col gap-4">
+                  <LoginCard created={created} />
+                  <WeeklyScheduleEditor
+                    doctorId={created.id}
+                    schedules={startingSchedule}
+                    clinicWeeklyHours={hours}
+                    clinicOpenTime={window.openTime}
+                    clinicCloseTime={window.closeTime}
+                    onSaved={finish}
+                    actionsTarget={saveSlot}
+                  />
+                </div>
+              ) : null}
             </div>
           </section>
-        ) : null}
-
-        {stage === "doctor" ? (
-          <form
-            className="mt-5 flex flex-col gap-4 rounded-2xl border border-border bg-card p-4 sm:p-5"
-            onSubmit={(event) => {
-              event.preventDefault();
-              addDoctor.mutate();
-            }}
-          >
-            <div className="flex items-center gap-2">
-              <Stethoscope className="size-5 text-primary" />
-              <h2 className="text-base font-semibold">Add your first doctor</h2>
-            </div>
-            <p className="-mt-2 text-xs text-muted-foreground">
-              The doctor gets their own login. If you are the doctor, add yourself with another email. Reception can be added later.
-            </p>
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <DoctorNameFields value={doctorName} onChange={setDoctorName} />
-              <label className="label">
-                Doctor&apos;s email *
-                <input className="field h-10" type="email" autoComplete="off" placeholder="doctor@example.com" value={doctorEmail} onChange={(event) => setDoctorEmail(event.target.value)} required />
-              </label>
-              <label className="label">
-                Speciality
-                <input className="field h-10" placeholder="General Physician" value={specialty} onChange={(event) => setSpecialty(event.target.value)} />
-              </label>
-              <label className="label">
-                Consultation fee (₹)
-                <input className="field h-10" type="number" min={0} inputMode="numeric" placeholder="500" value={fee} onChange={(event) => setFee(event.target.value)} />
-              </label>
-            </div>
-            <div className="flex justify-end">
-              <Button type="submit" className="h-11 px-6" loading={addDoctor.isPending}>
-                Add doctor
-              </Button>
-            </div>
-          </form>
-        ) : null}
-
-        {stage === "hours" && created ? (
-          <section className="mt-5 flex flex-col gap-4">
-            <LoginCard created={created} />
-            <div className="rounded-2xl border border-border bg-card p-4 sm:p-5">
-              <h2 className="text-base font-semibold">{doctorName.trim()}&apos;s hours</h2>
-              <p className="mb-3 text-xs text-muted-foreground">Filled in from the clinic&apos;s hours. Turn off the days they do not come, then save.</p>
-              <WeeklyScheduleEditor
-                doctorId={created.id}
-                schedules={startingSchedule}
-                clinicWeeklyHours={hours}
-                clinicOpenTime={clinicHoursWindow(hours).openTime}
-                clinicCloseTime={clinicHoursWindow(hours).closeTime}
-                onSaved={finish}
-              />
-            </div>
-          </section>
-        ) : null}
+        </div>
       </div>
+
+      {/* Always on screen, however long the step is. */}
+      <ActionBar>
+        <div className="min-w-0">
+          {back ? (
+            <Button type="button" variant="ghost" onClick={back}>
+              <ArrowLeft className="size-4" />
+              Back
+            </Button>
+          ) : stage === "doctorHours" ? (
+            <button type="button" className="text-xs font-medium text-muted-foreground underline-offset-2 hover:text-foreground hover:underline" onClick={() => void finish()}>
+              Set hours later
+            </button>
+          ) : null}
+        </div>
+        <div className="flex min-w-0 items-center gap-3">
+          {stage === "hours" ? <span className="hidden truncate text-xs text-muted-foreground sm:inline">{summarizeClinicHours(hours)}</span> : null}
+          {action ? (
+            <Button type="button" size="lg" loading={action.busy} onClick={action.run} className="min-w-[10rem]">
+              {action.label}
+              <ArrowRight className="size-4" />
+            </Button>
+          ) : (
+            <div ref={setSaveSlot} className="contents" />
+          )}
+        </div>
+      </ActionBar>
     </OnboardingFrame>
+  );
+}
+
+const HEADINGS: Record<Stage, { title: string; detail: string }> = {
+  address: { title: "Where is the clinic?", detail: "Search it on Google, or type it in. It goes on the token slip and every WhatsApp booking." },
+  hours: { title: "When is the clinic open?", detail: "Tap a day to change it. Doctors' hours stay inside these, and patients book only inside them." },
+  doctor: { title: "Add your first doctor", detail: "They get their own login. You can add more doctors and reception later." },
+  doctorHours: { title: "When does the doctor see patients?", detail: "Filled in from the clinic's hours. Turn off the days they do not come, then save." },
+};
+
+function ActionBar({ children }: { children: ReactNode }) {
+  return (
+    // Bleeds past the page's side and bottom padding so it spans the screen and sits on its edge.
+    <div className="sticky bottom-0 z-20 -mx-4 mt-auto -mb-12 border-t border-border bg-card/95 backdrop-blur supports-[backdrop-filter]:bg-card/80 sm:-mx-8">
+      <div className="mx-auto flex w-full max-w-5xl items-center justify-between gap-3 px-4 py-3 sm:px-8 lg:pl-[calc(240px+1.5rem+2rem)]">{children}</div>
+    </div>
   );
 }
 
@@ -274,7 +405,7 @@ function LoginCard({ created }: { created: { email: string; password: string; em
       <div className="mt-2 grid grid-cols-1 gap-2 text-xs sm:grid-cols-2">
         <p className="rounded-lg bg-card px-3 py-2">
           <span className="block text-[10px] uppercase tracking-wide text-muted-foreground">Email</span>
-          <span className="font-mono font-semibold">{created.email}</span>
+          <span className="font-mono font-semibold break-all">{created.email}</span>
         </p>
         <p className="flex items-center justify-between gap-2 rounded-lg bg-card px-3 py-2">
           <span>

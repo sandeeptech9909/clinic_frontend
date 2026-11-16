@@ -16,7 +16,7 @@ export const PLAN_CATALOG: Array<{
     title: "Starter",
     who: "A single doctor",
     icon: Shield,
-    features: ["1 doctor", "WhatsApp booking & live queue", "Digital prescriptions", "Owner login only"],
+    features: ["1 doctor", "WhatsApp booking & live queue", "Essential visit messages (fixed set)", "Digital prescriptions", "Owner login only"],
   },
   {
     plan: "pro",
@@ -30,6 +30,8 @@ export const PLAN_CATALOG: Array<{
       "Waiting-room TV display",
       "Desk UPI & card payments",
       "Google review requests",
+      "Every WhatsApp automation, your choice",
+      "Doctors' morning brief & long-wait alerts",
     ],
   },
   {
@@ -39,9 +41,7 @@ export const PLAN_CATALOG: Array<{
     icon: Crown,
     features: [
       "Up to 50 doctors · everything in Pro",
-      "Doctors' morning brief on WhatsApp",
-      "Long-wait alerts for the desk",
-      "Weekly report & CSV export",
+      "Visit reports & CSV export",
       "Priority support",
     ],
   },

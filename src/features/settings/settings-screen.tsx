@@ -1217,7 +1217,16 @@ export function SettingsScreen() {
 
                       <div id="clinic-address" className="space-y-2">
                         <p className="text-sm font-semibold text-foreground">Clinic address</p>
-                        <LocationFields value={location} onChange={setLocation} />
+                        <LocationFields
+                          value={location}
+                          onChange={setLocation}
+                          onMapsUrl={setGoogleMapsUrl}
+                          onPlace={(place) => {
+                            // Fill only what is still empty; never overwrite what the clinic typed.
+                            if (place.phone && !phone) setPhone(place.phone);
+                            if (place.reviewUrl && clinic?.allowGoogleReview && !googleReviewUrl) setGoogleReviewUrl(place.reviewUrl);
+                          }}
+                        />
                       </div>
                     </div>
                   </SettingsSection>

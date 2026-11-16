@@ -378,7 +378,7 @@ export function DoctorsScreen() {
                   ? "Starter includes 1 doctor seat. Patients book on the ClinicTurn WhatsApp line with the booking QR. Pro adds up to 5 doctors and reception."
                   : clinicPlan === "pro"
                     ? "Pro includes up to 5 doctors, the clinic's own WhatsApp number, doctors' own WhatsApp numbers, message log, TV, and staff inbox. Enterprise adds up to 50 doctors and reports."
-                    : "Enterprise includes up to 50 doctors, doctors' morning briefs, reports, and priority support."}
+                    : "Enterprise includes up to 50 doctors, every Pro feature, visit reports, and priority support."}
               </p>
             </div>
           </div>

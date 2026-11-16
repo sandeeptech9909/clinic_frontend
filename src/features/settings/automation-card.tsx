@@ -25,7 +25,7 @@ type Switch = {
 
 const NEEDS_LABEL: Record<NonNullable<Switch["needs"]>, string> = {
   allowGoogleReview: "Pro",
-  allowAdvancedAutomation: "Enterprise",
+  allowAdvancedAutomation: "Pro",
 };
 
 const GROUPS: Array<{ title: string; note?: string; items: Switch[] }> = [
@@ -67,7 +67,7 @@ const GROUPS: Array<{ title: string; note?: string; items: Switch[] }> = [
   },
   {
     title: "Run the clinic",
-    note: "Enterprise",
+    note: "Pro and Enterprise",
     items: [
       {
         key: "doctorBrief",
@@ -117,6 +117,8 @@ export function AutomationCard() {
   if (!clinic?.automation) return null;
   const automation = clinic.automation;
   const usage = credits.data?.usage ?? {};
+  // Starter sends a fixed set of the essential messages; Pro and Enterprise choose their own.
+  const canChoose = clinic.allowChooseAutomation === true;
   const onCount = GROUPS.flatMap((group) => group.items).filter((item) => automation[item.key]).length;
   const total = GROUPS.flatMap((group) => group.items).length;
 
@@ -132,7 +134,9 @@ export function AutomationCard() {
             WhatsApp messages
           </h2>
           <p className="mt-1 text-[12px] leading-relaxed text-muted-foreground sm:text-[13px]">
-            Choose what your clinic sends on its own. {onCount} of {total} are on. Each send uses 1 credit; patient replies stay free.
+            {canChoose
+              ? `Choose what your clinic sends on its own. ${onCount} of ${total} are on. Each send uses 1 credit; patient replies stay free.`
+              : `Starter sends the ${onCount} essential visit messages below, within your monthly message limit. Choosing messages, recalls and reviews come with Pro.`}
           </p>
         </div>
       </div>
@@ -146,8 +150,10 @@ export function AutomationCard() {
           </div>
           <div className="divide-y divide-border/70 overflow-hidden rounded-xl border border-border/80">
             {group.items.map((item) => {
-              const locked = item.needs ? !clinic[item.needs] : false;
-              const on = automation[item.key] && !locked;
+              // On Starter nothing is switchable: a message is either part of the fixed set or a Pro one.
+              const included = !canChoose && automation[item.key];
+              const locked = !canChoose || (item.needs ? !clinic[item.needs] : false);
+              const on = automation[item.key] && (included || !locked);
               const sent = item.template ? (usage[item.template] ?? 0) : 0;
               const row = item.template ? findTemplateRow(templateRows, item.template) : undefined;
               const info = row ? templateStatusInfo(row.status) : null;
@@ -156,7 +162,9 @@ export function AutomationCard() {
                   <div className="min-w-0 flex-1">
                     <p className="flex flex-wrap items-center gap-1.5 text-[13.5px] font-semibold text-foreground">
                       {item.title}
-                      {locked ? (
+                      {included ? (
+                        <span className="rounded-full bg-success/10 px-1.5 py-px text-[10px] font-semibold text-success">Included in Starter</span>
+                      ) : locked ? (
                         <span className="inline-flex items-center gap-1 rounded-full bg-muted px-1.5 py-px text-[10px] font-semibold text-muted-foreground">
                           <Lock className="size-2.5" /> {item.needs ? NEEDS_LABEL[item.needs] : "Pro"}
                         </span>
@@ -201,7 +209,7 @@ export function AutomationCard() {
         <Toggle
           label="Evening summary email"
           checked={automation.dailySummary}
-          disabled={save.isPending}
+          disabled={save.isPending || !canChoose}
           onChange={(next) => save.mutate({ dailySummary: next })}
         />
       </div>

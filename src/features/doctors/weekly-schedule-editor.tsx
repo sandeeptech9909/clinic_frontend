@@ -1,5 +1,6 @@
 "use client";
 
+import { createPortal } from "react-dom";
 import { toast } from "@/components/ui/toaster";
 import { ApiError } from "@/api/client";
 import { saveSchedule } from "@/api/doctors/doctors.api";
@@ -407,7 +408,10 @@ export function WeeklyScheduleEditor({
   clinicOpenTime = "09:00",
   clinicCloseTime = "21:00",
   clinicWeeklyHours,
+  actionsTarget,
 }: {
+  /** Render Save in another place, such as a page's sticky action bar. */
+  actionsTarget?: HTMLElement | null;
   doctorId: string;
   schedules: Row[];
   onSaved: () => Promise<void> | void;
@@ -690,6 +694,12 @@ export function WeeklyScheduleEditor({
         </p>
       )}
 
+      {actionsTarget ? createPortal(actions(true), actionsTarget) : actions(false)}
+    </div>
+  );
+
+  function actions(inBar: boolean) {
+    return (
       <div className="flex flex-wrap items-center justify-end gap-2">
         {saved ? (
           <span className="mr-auto inline-flex items-center gap-1 text-xs font-medium text-success">
@@ -704,13 +714,13 @@ export function WeeklyScheduleEditor({
         ) : null}
         <Button
           type="button"
-          size="sm"
+          size={inBar ? "lg" : "sm"}
           disabled={Boolean(problem) || editingWeekday != null || save.isPending}
           onClick={() => save.mutate()}
         >
           {save.isPending ? "Saving…" : "Save hours"}
         </Button>
       </div>
-    </div>
-  );
+    );
+  }
 }
