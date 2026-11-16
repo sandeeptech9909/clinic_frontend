@@ -527,9 +527,9 @@ export function serializeClinicHolidays(rows: ClinicHoliday[], todayIso?: string
 }
 
 export function clinicHolidayProblem(rows: ClinicHoliday[], todayIso: string): string | null {
-  const normalized = normalizeClinicHolidays(rows);
+  // Past dates are dropped on serialize/save — never block saving because yesterday's holiday is still in state.
+  const normalized = normalizeClinicHolidays(rows).filter((row) => row.date >= todayIso);
   for (const row of normalized) {
-    if (row.date < todayIso) return `${row.date}: use today or a future date.`;
     if (row.closed) continue;
     const asDay: ClinicDayHours = {
       weekday: 0,

@@ -46,11 +46,11 @@ export function PaymentModal({
   deskUpiVpa = null,
 }: PaymentModalProps) {
   const queryClient = useQueryClient();
-  const defaultFee = "500";
+  // Never invent ₹500 — empty forces the desk to type the real fee when the card has none.
   const [fee, setFee] = useState<string>(
     card?.consultationFee !== null && card?.consultationFee !== undefined
       ? String(card.consultationFee)
-      : defaultFee,
+      : "",
   );
   const [paymentStatus, setPaymentStatus] = useState<PaymentStatus>(card?.paymentStatus || "paid");
   const allowedModes = allowedDeskModes({ country, plan, allowDeskUpi, allowDeskCard: false }).filter(

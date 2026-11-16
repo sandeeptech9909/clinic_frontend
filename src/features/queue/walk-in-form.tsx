@@ -514,6 +514,7 @@ export function WalkInForm({
         gender,
         age: age ? Number(age) : null,
         source: "walkin",
+        doctorId: selectedDoctorId || undefined,
         status: (res.status === "arrived" || res.status === "in_consultation" || res.status === "done" || res.status === "no_show" || res.status === "cancelled"
           ? res.status
           : "booked") as QueueCard["status"],

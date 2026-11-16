@@ -1,8 +1,10 @@
 "use client";
 
 import { sessionQuery } from "@/api/auth/auth.api";
+import { ApiError, clearToken } from "@/api/client";
 import { QUERIES_BY_TOPIC, SYNC_TOPICS, syncQuery, type SyncVersions } from "@/api/sync/sync.api";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useRouter } from "next/navigation";
 import { useEffect, useRef } from "react";
 
 /**
@@ -11,11 +13,24 @@ import { useEffect, useRef } from "react";
  * whoever changed them: another desk, the doctor, a patient on WhatsApp, or the scheduler.
  */
 export function useClinicSync() {
+  const router = useRouter();
   const session = useQuery(sessionQuery);
   const inClinic = Boolean(session.data?.clinic);
   const sync = useQuery({ ...syncQuery, enabled: inClinic });
   const queryClient = useQueryClient();
   const last = useRef<SyncVersions | null>(null);
+
+  useEffect(() => {
+    // Revoked sessions must not keep polling with a warm cache on an open desk tab.
+    if (
+      sync.error instanceof ApiError &&
+      (sync.error.status === 401 || sync.error.status === 403)
+    ) {
+      clearToken();
+      queryClient.clear();
+      router.replace("/login");
+    }
+  }, [sync.error, queryClient, router]);
 
   useEffect(() => {
     const next = sync.data;

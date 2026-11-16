@@ -97,6 +97,7 @@ export function BookAppointmentModal({
   const [guardianName, setGuardianName] = useState("");
   const [selectedPatient, setSelectedPatient] = useState<PatientByPhone | null>(null);
   const selectedPatientId = selectedPatient?.id ?? null;
+  const [consent, setConsent] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const wasOpenRef = useRef(false);
 
@@ -130,6 +131,7 @@ export function BookAppointmentModal({
     setPhone("");
     setGuardianName("");
     setSelectedPatient(null);
+    setConsent(false);
     setError(null);
   }, [open, initialDoctorId, initialDate, doctors, today, clinic]);
 
@@ -281,6 +283,10 @@ export function BookAppointmentModal({
 
       const finalTimeSlot = `${startTime} - ${endTime}`;
 
+      if (!consent) {
+        throw new Error("Confirm the patient agreed to store their visit details before booking.");
+      }
+
       const res = await bookAppointment({
         doctorId: selectedDoctorId,
         patientId: selectedPatientId,
@@ -293,7 +299,7 @@ export function BookAppointmentModal({
         phone: cleanPhone,
         guardianName: guardianName.trim() || null,
         source: "web",
-        consent: true,
+        consent,
       });
 
       return res;
@@ -358,6 +364,7 @@ export function BookAppointmentModal({
     !mutation.isPending &&
     !clinicClosed &&
     !conflictInfo &&
+    consent &&
     endMin > startMin &&
     startOptions.length > 0 &&
     Boolean(selectedDoctorId) &&
@@ -539,7 +546,11 @@ export function BookAppointmentModal({
           {startOptions.length === 0 && !clinicClosed ? (
             <div className="flex items-center gap-2 rounded-xl border border-warning/30 bg-warning/10 px-3 py-2 text-xs text-warning">
               <AlertCircle className="size-4 shrink-0 text-warning" />
-              <span>No free slot fits this doctor&apos;s hours for a {slotMinutes}-min visit.</span>
+              <span>
+                {doctorShifts.length > 0 && bookableShifts.length === 0
+                  ? "Doctor hours fall outside clinic open windows that day (check half-day / holiday hours)."
+                  : `No free slot fits this doctor's hours for a ${slotMinutes}-min visit.`}
+              </span>
             </div>
           ) : null}
 
@@ -754,6 +765,19 @@ export function BookAppointmentModal({
               />
             </label>
           )}
+
+          <label className="sm:col-span-2 flex items-start gap-2.5 rounded-xl border border-border/70 bg-muted/20 px-3 py-2.5 text-xs text-foreground">
+            <input
+              type="checkbox"
+              className="mt-0.5 size-4 shrink-0 rounded border-border"
+              checked={consent}
+              onChange={(event) => setConsent(event.target.checked)}
+            />
+            <span>
+              Patient agreed that the clinic may store this visit and WhatsApp contact details for care and reminders
+              (DPDP).
+            </span>
+          </label>
         </section>
       </form>
     </Modal>

@@ -41,6 +41,8 @@ export const cardSchema = z.object({
   age: z.number().nullable().optional().catch(null),
   source: z.enum(["whatsapp", "walkin", "web"]).catch("walkin"),
   status: z.string(),
+  /** Present when the card is built locally (e.g. walk-in receipt) or returned by some queue payloads. */
+  doctorId: z.string().optional(),
   phoneMasked: z.string().nullable().optional(),
   patientId: z.string(),
   position: z.number().catch(0),

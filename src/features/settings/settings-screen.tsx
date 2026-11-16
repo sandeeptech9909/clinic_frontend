@@ -434,7 +434,9 @@ export function SettingsScreen() {
         clinic.clinicCloseTime ?? "21:00",
       ),
     );
-    setClinicHolidays(normalizeClinicHolidays(clinic.clinicHolidays));
+    setClinicHolidays(
+      normalizeClinicHolidays(clinic.clinicHolidays).filter((row) => row.date >= kolkataToday()),
+    );
     setLogoUrl(clinic.logoUrl ?? "");
     setFilled(true);
   }, [clinic, filled]);

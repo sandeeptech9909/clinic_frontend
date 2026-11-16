@@ -45,7 +45,7 @@ export function WalkInScreen() {
         <ThermalReceiptModal
           card={receipt.card}
           doctorName={receipt.doctorName}
-          doctorId={receipt.card ? doctorId : undefined}
+          doctorId={receipt.card.doctorId || doctorId}
           clinicName={clinic?.name}
           clinicSlug={clinic?.slug}
           timezone={clinic?.timezone}

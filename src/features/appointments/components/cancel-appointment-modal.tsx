@@ -4,6 +4,7 @@ import { cancelAppointment, type AppointmentItem } from "@/api/appointments/appo
 import { Button } from "@/components/ui/button";
 import { Modal } from "@/components/ui/modal";
 import { useMutation } from "@tanstack/react-query";
+import { useState } from "react";
 
 // ------------------------------------------------------------------------------------------------
 // MODAL 3: Cancel Appointment Modal
@@ -17,9 +18,16 @@ export function CancelAppointmentModal({
   onClose: () => void;
   onSuccess: () => void;
 }) {
+  const [error, setError] = useState<string | null>(null);
   const mutation = useMutation({
-    mutationFn: () => cancelAppointment(appointment.id),
+    mutationFn: () => {
+      setError(null);
+      return cancelAppointment(appointment.id);
+    },
     onSuccess: () => onSuccess(),
+    onError: (err: unknown) => {
+      setError(err instanceof Error ? err.message : "Could not cancel. Refresh and try again.");
+    },
   });
 
   return (
@@ -37,6 +45,12 @@ export function CancelAppointmentModal({
             Token #{appointment.tokenNo} for {appointment.doctorName} on {appointment.visitDate} will be cancelled.
           </p>
         </div>
+
+        {error ? (
+          <p className="rounded-xl border border-destructive/25 bg-destructive/8 px-3 py-2 text-xs font-medium text-destructive" role="alert">
+            {error}
+          </p>
+        ) : null}
 
         <div className="flex flex-col gap-2.5 sm:flex-row sm:justify-end border-t border-border/50 pt-3">
           <Button className="action w-full sm:w-fit" type="button" variant="ghost" onClick={onClose}>

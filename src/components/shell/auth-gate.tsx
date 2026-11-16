@@ -3,12 +3,13 @@
 import { deskEntryPath, sessionQuery } from "@/api/auth/auth.api";
 import { ApiError, clearToken, getToken } from "@/api/client";
 import { DashboardPageSkeleton } from "@/components/ui/modern-loader";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import { useEffect, type ReactNode } from "react";
 
 export function AuthGate({ children }: { children: ReactNode }) {
   const router = useRouter();
+  const queryClient = useQueryClient();
   const session = useQuery({
     ...sessionQuery,
     enabled: typeof window !== "undefined",
@@ -28,11 +29,13 @@ export function AuthGate({ children }: { children: ReactNode }) {
     // must not discard a valid session.
     if (authRejected) {
       clearToken();
+      queryClient.clear();
       router.replace("/login");
       return;
     }
     if (role === "superadmin") {
       clearToken();
+      queryClient.clear();
       router.replace("/login");
       return;
     }
@@ -40,7 +43,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
     if (needsPlan) {
       router.replace("/onboarding/plan");
     }
-  }, [authRejected, needsPlan, role, router, session.data, session.isFetched]);
+  }, [authRejected, needsPlan, queryClient, role, router, session.data, session.isFetched]);
 
   const show = Boolean(session.data) && role !== "superadmin" && !needsPlan;
   const unreachable = session.isError && !authRejected;
