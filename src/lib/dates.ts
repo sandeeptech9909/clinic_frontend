@@ -82,7 +82,12 @@ export function formatClinicLiveTime(date: Date, timeZone = "Asia/Kolkata"): str
       .replace(/\s+/g, " ")
       .trim();
   } catch {
-    return date.toLocaleTimeString();
+    return new Intl.DateTimeFormat("en-IN", {
+      timeZone: "Asia/Kolkata",
+      hour: "2-digit",
+      minute: "2-digit",
+      hour12: true,
+    }).format(date);
   }
 }
 
@@ -105,7 +110,12 @@ export function formatClinicLiveDate(
       .replace(/\s+/g, " ")
       .trim();
   } catch {
-    return date.toLocaleDateString();
+    return new Intl.DateTimeFormat("en-IN", {
+      timeZone: "Asia/Kolkata",
+      weekday: "short",
+      day: "numeric",
+      month: "short",
+    }).format(date);
   }
 }
 
@@ -130,7 +140,15 @@ export function getClinicNowMinutes(timeZone = "Asia/Kolkata", now = new Date())
     const minute = Number(parts.find((part) => part.type === "minute")?.value ?? "0");
     return hour * 60 + minute;
   } catch {
-    return now.getHours() * 60 + now.getMinutes();
+    const parts = new Intl.DateTimeFormat("en-GB", {
+      timeZone: "Asia/Kolkata",
+      hour: "2-digit",
+      minute: "2-digit",
+      hourCycle: "h23",
+    }).formatToParts(now);
+    const hour = Number(parts.find((part) => part.type === "hour")?.value ?? "0");
+    const minute = Number(parts.find((part) => part.type === "minute")?.value ?? "0");
+    return hour * 60 + minute;
   }
 }
 
@@ -148,4 +166,25 @@ export function formatClinicDateTime(iso: string, timeZone = "Asia/Kolkata"): st
     minute: "2-digit",
     hour12: true,
   }).format(date);
+}
+
+/** Instant → short calendar date in the clinic timezone (ledger / trial labels). */
+export function formatClinicInstantDate(iso: string, timeZone = "Asia/Kolkata"): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return iso;
+  try {
+    return new Intl.DateTimeFormat("en-IN", {
+      timeZone,
+      day: "numeric",
+      month: "short",
+      year: "numeric",
+    }).format(date);
+  } catch {
+    return new Intl.DateTimeFormat("en-IN", {
+      timeZone: "Asia/Kolkata",
+      day: "numeric",
+      month: "short",
+      year: "numeric",
+    }).format(date);
+  }
 }

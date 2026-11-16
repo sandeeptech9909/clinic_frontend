@@ -1,6 +1,7 @@
 "use client";
 
 import { type QueueCard } from "@/api/queue/queue.api";
+import { formatClinicLiveTime } from "@/lib/dates";
 import { cn } from "@/lib/utils";
 import { Activity, Calendar, CheckCircle2, Clock, GripVertical, MessageCircle, Pause, Pill, Printer } from "lucide-react";
 import { useRef } from "react";
@@ -13,9 +14,17 @@ const REPLY_BADGE = {
 } as const;
 
 /** What the patient tapped on WhatsApp, with the time, so the desk sees it without opening the inbox. */
-function PatientReplyBadge({ reply, at }: { reply: keyof typeof REPLY_BADGE; at: string | null }) {
+function PatientReplyBadge({
+  reply,
+  at,
+  timeZone,
+}: {
+  reply: keyof typeof REPLY_BADGE;
+  at: string | null;
+  timeZone: string;
+}) {
   const badge = REPLY_BADGE[reply];
-  const time = at ? new Date(at).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" }) : null;
+  const time = at ? formatClinicLiveTime(new Date(at), timeZone) : null;
   return (
     <span
       className={cn("inline-flex items-center gap-0.5 rounded-md px-1.5 py-0.5 text-[9px] font-bold", badge.className)}
@@ -35,6 +44,7 @@ export function ModernQueueCard({
   onDragStart,
   onOpen,
   onPrint,
+  timeZone = "Asia/Kolkata",
 }: {
   card: QueueCard;
   isServing?: boolean;
@@ -42,6 +52,7 @@ export function ModernQueueCard({
   onDragStart: (drag: DragState) => void;
   onOpen: () => void;
   onPrint?: (card: QueueCard) => void;
+  timeZone?: string;
 }) {
   const pointerDownPos = useRef<{ x: number; y: number } | null>(null);
   const dragTriggered = useRef(false);
@@ -140,7 +151,9 @@ export function ModernQueueCard({
                 VIP
               </span>
             )}
-            {card.patientReply ? <PatientReplyBadge reply={card.patientReply} at={card.patientReplyAt ?? null} /> : null}
+            {card.patientReply ? (
+              <PatientReplyBadge reply={card.patientReply} at={card.patientReplyAt ?? null} timeZone={timeZone} />
+            ) : null}
             {card.isHold && (
               <span className="inline-flex items-center gap-0.5 rounded-md bg-warning/20 text-warning font-bold px-1.5 py-0.5 text-[9px]">
                 <Pause className="size-2" />

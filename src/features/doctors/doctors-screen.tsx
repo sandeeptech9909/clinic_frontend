@@ -13,7 +13,7 @@ import {
   uploadDoctorPhoto,
   type Doctor,
 } from "@/api/doctors/doctors.api";
-import { kolkataToday } from "@/lib/dates";
+import { getClinicToday } from "@/lib/dates";
 import { ErrorText, Page, Panel } from "@/components/shell/page";
 import { Button } from "@/components/ui/button";
 import { Modal } from "@/components/ui/modal";
@@ -1385,7 +1385,7 @@ export function DoctorsScreen() {
                 key={`${doctor.id}-leave-modal`}
                 doctorId={doctor.id}
                 leaves={doctor.leaves}
-                todayIso={kolkataToday()}
+                todayIso={getClinicToday(clinic?.timezone || "Asia/Kolkata")}
                 clinicOpenTime={clinic?.clinicOpenTime || "09:00"}
                 clinicCloseTime={clinic?.clinicCloseTime || "21:00"}
                 clinicWeeklyHours={clinic?.clinicWeeklyHours}

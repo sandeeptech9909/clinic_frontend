@@ -717,7 +717,13 @@ function formatDashboardDate(
       .replace(/\s+/g, " ")
       .trim();
   } catch {
-    return now.toLocaleDateString();
+    return new Intl.DateTimeFormat("en-IN", {
+      timeZone: "Asia/Kolkata",
+      weekday: "short",
+      day: "numeric",
+      month: "short",
+      year: "numeric",
+    }).format(now);
   }
 }
 

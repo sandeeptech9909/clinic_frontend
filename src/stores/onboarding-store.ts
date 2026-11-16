@@ -7,8 +7,8 @@ import { persist } from "zustand/middleware";
 export type SetupMark = "qr" | "walkin" | "hidden";
 
 type OnboardingState = {
-  /** Staff ids that finished or skipped the tour on this device. */
-  tourDone: Record<string, true>;
+  /** Staff ids that finished or skipped the full desk+settings tour (v2) on this device. */
+  tourDoneV2: Record<string, true>;
   /** Optional checklist steps the owner ticked by opening them, per staff id. */
   marks: Record<string, Partial<Record<SetupMark, true>>>;
   /** Setup just finished: start the tour as soon as the desk draws (this tab only, not saved). */
@@ -30,23 +30,38 @@ function legacyFlag(key: string) {
 export const useOnboardingStore = create<OnboardingState>()(
   persist(
     (set) => ({
-      tourDone: {},
+      tourDoneV2: {},
       marks: {},
       startTourOnOpen: false,
-      markTourDone: (staffId) => set((state) => ({ tourDone: { ...state.tourDone, [staffId]: true } })),
+      markTourDone: (staffId) => set((state) => ({ tourDoneV2: { ...state.tourDoneV2, [staffId]: true } })),
       mark: (staffId, key) =>
         set((state) => ({ marks: { ...state.marks, [staffId]: { ...state.marks[staffId], [key]: true } } })),
       setStartTourOnOpen: (value) => set({ startTourOnOpen: value }),
     }),
     {
       name: "clinicturn-onboarding",
-      partialize: (state) => ({ tourDone: state.tourDone, marks: state.marks }),
+      partialize: (state) => ({ tourDoneV2: state.tourDoneV2, marks: state.marks }),
+      // v2 adds full settings tour. Staff who already finished the short v1 tour keep "done"
+      // so busy desks are not forced through 20 steps again; new owners still get the full tour.
+      version: 2,
+      migrate: (persisted) => {
+        const raw = (persisted ?? {}) as {
+          marks?: OnboardingState["marks"];
+          tourDoneV2?: OnboardingState["tourDoneV2"];
+          tourDone?: Record<string, true>;
+        };
+        return {
+          tourDoneV2: { ...(raw.tourDone ?? {}), ...(raw.tourDoneV2 ?? {}) },
+          marks: raw.marks ?? {},
+          startTourOnOpen: false,
+        };
+      },
     },
   ),
 );
 
 export function isTourDone(state: OnboardingState, staffId: string) {
-  return Boolean(state.tourDone[staffId]) || legacyFlag(`ct-tour-done-${staffId}`);
+  return Boolean(state.tourDoneV2[staffId]);
 }
 
 export function isMarked(state: OnboardingState, staffId: string, key: SetupMark) {

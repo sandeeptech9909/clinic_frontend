@@ -315,6 +315,7 @@ export function QueueScreen() {
             onDragStart={setDrag}
             onOpen={setDetailId}
             onPrint={setPrintModalCard}
+            timeZone={timezone}
           />
 
           {/* Active Consultation Column */}
@@ -330,6 +331,7 @@ export function QueueScreen() {
             onDragStart={setDrag}
             onOpen={setDetailId}
             onPrint={setPrintModalCard}
+            timeZone={timezone}
           />
 
           {/* Completed Column */}
@@ -344,6 +346,7 @@ export function QueueScreen() {
             onDragStart={setDrag}
             onOpen={setDetailId}
             onPrint={setPrintModalCard}
+            timeZone={timezone}
           />
         </div>
       )}

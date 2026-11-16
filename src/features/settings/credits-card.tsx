@@ -5,6 +5,7 @@ import { ApiError } from "@/api/client";
 import { createCreditPaymentLink, creditsQuery, type CreditPackId, type CreditSummary } from "@/api/settings/settings.api";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { formatClinicInstantDate } from "@/lib/dates";
 import { cn } from "@/lib/utils";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { AlertTriangle, ArrowUpRight, Coins, History } from "lucide-react";
@@ -27,6 +28,7 @@ type BuyTarget = CreditPackId | `manual:${number}`;
 export function CreditsCard() {
   const session = useQuery(sessionQuery);
   const isOwner = session.data?.role === "owner";
+  const timeZone = session.data?.clinic?.timezone || "Asia/Kolkata";
   const credits = useQuery({ ...creditsQuery, enabled: isOwner });
   const buy = useMutation({
     mutationFn: (input: { packId: CreditPackId } | { credits: number }) => createCreditPaymentLink(input),
@@ -74,6 +76,7 @@ export function CreditsCard() {
           <CreditBody
             data={credits.data}
             buying={buying}
+            timeZone={timeZone}
             onBuyPack={(id) => buy.mutate({ packId: id })}
             onBuyManual={(creditsCount) => buy.mutate({ credits: creditsCount })}
           />
@@ -92,11 +95,13 @@ export function CreditsCard() {
 function CreditBody({
   data,
   buying,
+  timeZone,
   onBuyPack,
   onBuyManual,
 }: {
   data: CreditSummary;
   buying: BuyTarget | null;
+  timeZone: string;
   onBuyPack: (id: CreditPackId) => void;
   onBuyManual: (credits: number) => void;
 }) {
@@ -239,7 +244,7 @@ function CreditBody({
                     {row.amountInr ? ` · ₹${n(row.amountInr)}` : ""}
                   </span>
                   <span className="block truncate text-muted-foreground">
-                    {new Date(row.createdAt).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })}
+                    {formatClinicInstantDate(row.createdAt, timeZone)}
                     {row.note ? ` · ${row.note}` : ""}
                   </span>
                 </span>

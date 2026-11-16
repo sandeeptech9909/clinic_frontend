@@ -143,9 +143,7 @@ export function FinishFollowUpModal({
                     onClick={() => setQuickDays(7)}
                     className={cn(
                       "rounded-xl border px-2 py-1.5 text-xs font-bold transition-all cursor-pointer text-center",
-                      followUpDate &&
-                        followUpDate ===
-                          new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10)
+                      followUpDate && followUpDate === addDays(getClinicToday(clinicTz), 7)
                         ? "bg-primary text-white border-primary shadow-2xs"
                         : "border-border/70 bg-muted/30 hover:bg-muted text-foreground",
                     )}
@@ -157,9 +155,7 @@ export function FinishFollowUpModal({
                     onClick={() => setQuickDays(15)}
                     className={cn(
                       "rounded-xl border px-2 py-1.5 text-xs font-bold transition-all cursor-pointer text-center",
-                      followUpDate &&
-                        followUpDate ===
-                          new Date(Date.now() + 15 * 86400000).toISOString().slice(0, 10)
+                      followUpDate && followUpDate === addDays(getClinicToday(clinicTz), 15)
                         ? "bg-primary text-white border-primary shadow-2xs"
                         : "border-border/70 bg-muted/30 hover:bg-muted text-foreground",
                     )}
@@ -171,9 +167,7 @@ export function FinishFollowUpModal({
                     onClick={() => setQuickDays(30)}
                     className={cn(
                       "rounded-xl border px-2 py-1.5 text-xs font-bold transition-all cursor-pointer text-center",
-                      followUpDate &&
-                        followUpDate ===
-                          new Date(Date.now() + 30 * 86400000).toISOString().slice(0, 10)
+                      followUpDate && followUpDate === addDays(getClinicToday(clinicTz), 30)
                         ? "bg-primary text-white border-primary shadow-2xs"
                         : "border-border/70 bg-muted/30 hover:bg-muted text-foreground",
                     )}

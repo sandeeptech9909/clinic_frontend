@@ -127,10 +127,10 @@ export function PlanCard({
         ) : (
           <>
             <Button type="button" variant="outline" className="h-11 w-full font-semibold" disabled={disabled} loading={busy === "request"} onClick={() => onRequest(choice.plan)}>
-              Request {choice.title}
+              Continue with {choice.title}
             </Button>
             <p className="text-center text-[11px] text-muted-foreground">
-              Online pay is not configured on this server yet. Ask ClinicTurn — your Pro trial still runs.
+              Online pay is not set up yet on this server. Prefer the Pro free trial to open the desk now.
             </p>
           </>
         )}

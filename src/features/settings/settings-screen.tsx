@@ -19,7 +19,8 @@ import {
   type ClinicDayHours,
   type ClinicHoliday,
 } from "@/lib/clinic-hours";
-import { kolkataToday } from "@/lib/dates";
+import { getClinicToday } from "@/lib/dates";
+import { useOnboardingStore } from "@/stores/onboarding-store";
 
 import { requestPlanChange, sessionQuery } from "@/api/auth/auth.api";
 import { defaultPlanPrices, formatPlanPrice } from "@/lib/desk-payment";
@@ -50,6 +51,7 @@ import {
   Coins,
   Copy,
   Crown,
+  Download,
   ExternalLink,
   Image as ImageIcon,
   Info,
@@ -435,7 +437,7 @@ export function SettingsScreen() {
       ),
     );
     setClinicHolidays(
-      normalizeClinicHolidays(clinic.clinicHolidays).filter((row) => row.date >= kolkataToday()),
+      normalizeClinicHolidays(clinic.clinicHolidays).filter((row) => row.date >= getClinicToday(timezone)),
     );
     setLogoUrl(clinic.logoUrl ?? "");
     setFilled(true);
@@ -509,7 +511,7 @@ export function SettingsScreen() {
       }
       const hoursIssue = clinicHoursProblem(clinicWeeklyHours);
       if (activeTab === "hours" && hoursIssue) throw new ApiError(hoursIssue, 400);
-      const holidayIssue = clinicHolidayProblem(clinicHolidays, kolkataToday());
+      const holidayIssue = clinicHolidayProblem(clinicHolidays, getClinicToday(timezone));
       if (activeTab === "holidays" && holidayIssue) throw new ApiError(holidayIssue, 400);
       if (activeTab === "profile" && specialties.map((item) => item.trim()).filter(Boolean).length === 0) {
         throw new ApiError("Pick at least one specialty.", 400);
@@ -540,7 +542,7 @@ export function SettingsScreen() {
           : {}),
         ...(activeTab === "holidays"
           ? {
-              clinicHolidays: serializeClinicHolidays(clinicHolidays, kolkataToday()),
+              clinicHolidays: serializeClinicHolidays(clinicHolidays, getClinicToday(timezone)),
             }
           : {}),
         logoUrl: logoUrl || null,
@@ -603,8 +605,168 @@ export function SettingsScreen() {
     setTimeout(() => setCopied(false), 2000);
   }
 
+  function markQrDownloaded() {
+    const staffId = session.data?.id;
+    if (staffId) useOnboardingStore.getState().mark(staffId, "qr");
+  }
+
+  function downloadDataUrl(dataUrl: string, filename: string) {
+    const anchor = document.createElement("a");
+    anchor.href = dataUrl;
+    anchor.download = filename;
+    anchor.rel = "noopener";
+    document.body.appendChild(anchor);
+    anchor.click();
+    anchor.remove();
+  }
+
+  /** High-res QR PNG for the clinic to keep on phone / drive. */
+  async function handleDownloadQrPng() {
+    if (!currentBookingUrl) return;
+    try {
+      const QRCode = (await import("qrcode")).default;
+      const dataUrl = await QRCode.toDataURL(currentBookingUrl, {
+        width: 1024,
+        margin: 2,
+        errorCorrectionLevel: "H",
+        color: { dark: "#0f3d3a", light: "#ffffff" },
+      });
+      const slug = clinic?.slug || "clinic";
+      downloadDataUrl(dataUrl, `${slug}-booking-qr.png`);
+      markQrDownloaded();
+      toast.success("QR downloaded — save it for reception.");
+    } catch {
+      toast.error("Could not download the QR. Try again.");
+    }
+  }
+
+  /** Full reception stand card as one PNG (logo + name + QR + phone). */
+  async function handleDownloadStandPng() {
+    if (!currentBookingUrl || !qrCodeApiUrl) return;
+    try {
+      const QRCode = (await import("qrcode")).default;
+      const qr = await QRCode.toDataURL(currentBookingUrl, {
+        width: 720,
+        margin: 1,
+        errorCorrectionLevel: "H",
+        color: { dark: "#0f3d3a", light: "#ffffff" },
+      });
+      const width = 720;
+      const height = 980;
+      const canvas = document.createElement("canvas");
+      canvas.width = width;
+      canvas.height = height;
+      const ctx = canvas.getContext("2d");
+      if (!ctx) throw new Error("canvas");
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(0, 0, width, height);
+      ctx.fillStyle = "#f3faf8";
+      ctx.fillRect(0, 0, width, 220);
+      ctx.strokeStyle = "#e4e4e7";
+      ctx.lineWidth = 2;
+      ctx.strokeRect(1, 1, width - 2, height - 2);
+
+      const clinicName = name || clinic?.name || "Clinic";
+      ctx.fillStyle = "#0f3d3a";
+      ctx.font = "bold 36px system-ui, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText(clinicName.slice(0, 36), width / 2, logoUrl ? 150 : 110, width - 80);
+      ctx.fillStyle = "#71717a";
+      ctx.font = "500 22px system-ui, sans-serif";
+      ctx.fillText("Scan to book your visit", width / 2, logoUrl ? 190 : 150);
+
+      // Cross-origin logos (R2 without CORS) taint the canvas — draw only if export still works.
+      let drewLogo = false;
+      if (logoUrl) {
+        try {
+          const logo = await new Promise<HTMLImageElement>((resolve, reject) => {
+            const img = new Image();
+            img.crossOrigin = "anonymous";
+            img.onload = () => resolve(img);
+            img.onerror = reject;
+            img.src = logoUrl;
+          });
+          const size = 72;
+          ctx.drawImage(logo, (width - size) / 2, 36, size, size);
+          drewLogo = true;
+        } catch {
+          /* logo optional */
+        }
+      }
+
+      const qrImg = await new Promise<HTMLImageElement>((resolve, reject) => {
+        const img = new Image();
+        img.onload = () => resolve(img);
+        img.onerror = reject;
+        img.src = qr;
+      });
+      const qrSize = 420;
+      const qrX = (width - qrSize) / 2;
+      const qrY = 260;
+      ctx.strokeStyle = "#e4e4e7";
+      ctx.strokeRect(qrX - 16, qrY - 16, qrSize + 32, qrSize + 32);
+      ctx.drawImage(qrImg, qrX, qrY, qrSize, qrSize);
+
+      ctx.fillStyle = "#18181b";
+      ctx.font = "600 26px system-ui, sans-serif";
+      ctx.fillText(bookingPhoneLabel || "WhatsApp", width / 2, qrY + qrSize + 70);
+      ctx.fillStyle = "#71717a";
+      ctx.font = "500 20px system-ui, sans-serif";
+      ctx.fillText("Queue number comes on WhatsApp", width / 2, qrY + qrSize + 110);
+      if (!isDedicatedWa && clinic?.slug) {
+        ctx.font = "600 18px ui-monospace, monospace";
+        ctx.fillStyle = "#0f3d3a";
+        ctx.fillText(`Or WhatsApp BOOK ${clinic.slug}`, width / 2, qrY + qrSize + 150);
+      }
+
+      let dataUrl: string;
+      try {
+        dataUrl = canvas.toDataURL("image/png");
+      } catch {
+        if (!drewLogo) throw new Error("canvas");
+        // Tainted by logo — rebuild the same card without it so download still works.
+        ctx.fillStyle = "#ffffff";
+        ctx.fillRect(0, 0, width, height);
+        ctx.fillStyle = "#f3faf8";
+        ctx.fillRect(0, 0, width, 220);
+        ctx.strokeStyle = "#e4e4e7";
+        ctx.lineWidth = 2;
+        ctx.strokeRect(1, 1, width - 2, height - 2);
+        ctx.fillStyle = "#0f3d3a";
+        ctx.font = "bold 36px system-ui, sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText(clinicName.slice(0, 36), width / 2, 110, width - 80);
+        ctx.fillStyle = "#71717a";
+        ctx.font = "500 22px system-ui, sans-serif";
+        ctx.fillText("Scan to book your visit", width / 2, 150);
+        ctx.strokeStyle = "#e4e4e7";
+        ctx.strokeRect(qrX - 16, qrY - 16, qrSize + 32, qrSize + 32);
+        ctx.drawImage(qrImg, qrX, qrY, qrSize, qrSize);
+        ctx.fillStyle = "#18181b";
+        ctx.font = "600 26px system-ui, sans-serif";
+        ctx.fillText(bookingPhoneLabel || "WhatsApp", width / 2, qrY + qrSize + 70);
+        ctx.fillStyle = "#71717a";
+        ctx.font = "500 20px system-ui, sans-serif";
+        ctx.fillText("Queue number comes on WhatsApp", width / 2, qrY + qrSize + 110);
+        if (!isDedicatedWa && clinic?.slug) {
+          ctx.font = "600 18px ui-monospace, monospace";
+          ctx.fillStyle = "#0f3d3a";
+          ctx.fillText(`Or WhatsApp BOOK ${clinic.slug}`, width / 2, qrY + qrSize + 150);
+        }
+        dataUrl = canvas.toDataURL("image/png");
+      }
+      const slug = clinic?.slug || "clinic";
+      downloadDataUrl(dataUrl, `${slug}-booking-stand.png`);
+      markQrDownloaded();
+      toast.success("Reception stand PNG downloaded.");
+    } catch {
+      toast.error("Could not build the stand image. Try Download QR instead.");
+    }
+  }
+
   function handlePrintQr() {
     if (!currentBookingUrl || !qrCodeApiUrl) return;
+    markQrDownloaded();
     const win = window.open("", "_blank", "noopener,noreferrer,width=480,height=720");
     if (!win) {
       window.print();
@@ -731,6 +893,7 @@ export function SettingsScreen() {
       <button
         key={item.id}
         type="button"
+        data-tour={`settings-${item.id}`}
         onClick={() => selectTab(item.id)}
         className={cn(
           "inline-flex items-center gap-2 rounded-xl text-left text-[13px] font-medium transition-colors",
@@ -1253,7 +1416,7 @@ export function SettingsScreen() {
                     <ClinicHolidaysEditor
                       value={clinicHolidays}
                       onChange={setClinicHolidays}
-                      todayIso={kolkataToday()}
+                      todayIso={getClinicToday(timezone)}
                     />
                   </SettingsSection>
                 ) : null}
@@ -1487,16 +1650,45 @@ export function SettingsScreen() {
 
               {activeTab === "booking" ? (
                 <SettingsSection
-                  title="Booking QR stand"
-                  detail="Print and place at reception. Patients scan, book on the clinic's page, and get their queue number on WhatsApp."
+                  title="Booking QR for reception"
+                  detail="Download the QR or full stand card, keep it on your phone or print it. Patients scan, book on your page, and get the queue number on WhatsApp."
                   footer={
-                    <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                    <div className="flex flex-col gap-3">
                       <p className="text-xs text-muted-foreground">
                         {currentBookingUrl
-                          ? "Ready to print for the front desk."
+                          ? "Keep a copy offline — download PNG works without internet at the desk printer later."
                           : "Set a valid WhatsApp number in WhatsApp settings first."}
                       </p>
                       <div className="flex flex-wrap gap-2">
+                        <Button
+                          type="button"
+                          className="action text-xs font-semibold shadow-brand"
+                          onClick={() => void handleDownloadStandPng()}
+                          disabled={!currentBookingUrl || !qrCodeApiUrl}
+                        >
+                          <Download className="size-3.5" />
+                          Download stand PNG
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          className="action text-xs font-semibold"
+                          onClick={() => void handleDownloadQrPng()}
+                          disabled={!currentBookingUrl}
+                        >
+                          <Download className="size-3.5" />
+                          Download QR only
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          className="action text-xs font-semibold"
+                          onClick={handlePrintQr}
+                          disabled={!currentBookingUrl}
+                        >
+                          <Printer className="size-3.5" />
+                          Print stand
+                        </Button>
                         <Button
                           type="button"
                           variant="outline"
@@ -1527,15 +1719,6 @@ export function SettingsScreen() {
                             Open booking page
                           </a>
                         ) : null}
-                        <Button
-                          type="button"
-                          className="action text-xs font-semibold shadow-brand"
-                          onClick={handlePrintQr}
-                          disabled={!currentBookingUrl}
-                        >
-                          <Printer className="size-3.5" />
-                          Print stand
-                        </Button>
                       </div>
                     </div>
                   }
@@ -1563,7 +1746,7 @@ export function SettingsScreen() {
                       </div>
 
                       <div className="flex flex-col items-center px-5 py-5">
-                        <div className="grid size-[200px] place-items-center rounded-2xl border border-border bg-white p-3">
+                        <div className="grid size-[200px] place-items-center rounded-2xl border border-border bg-white p-3 shadow-sm">
                           {qrCodeApiUrl && !qrImgError ? (
                             <img
                               src={qrCodeApiUrl}
@@ -1593,6 +1776,28 @@ export function SettingsScreen() {
                             <span className="rounded bg-muted/70 px-1.5 py-0.5 font-mono font-semibold text-foreground">BOOK {clinic.slug}</span>
                           </p>
                         ) : null}
+
+                        <div className="mt-4 flex w-full flex-col gap-2 print:hidden">
+                          <Button
+                            type="button"
+                            className="action h-10 w-full text-xs font-semibold shadow-brand"
+                            onClick={() => void handleDownloadStandPng()}
+                            disabled={!currentBookingUrl || !qrCodeApiUrl}
+                          >
+                            <Download className="size-3.5" />
+                            Download stand (PNG)
+                          </Button>
+                          <Button
+                            type="button"
+                            variant="outline"
+                            className="action h-9 w-full text-xs font-semibold"
+                            onClick={() => void handleDownloadQrPng()}
+                            disabled={!currentBookingUrl}
+                          >
+                            <Download className="size-3.5" />
+                            Download QR only
+                          </Button>
+                        </div>
                       </div>
                     </div>
 
