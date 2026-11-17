@@ -8,7 +8,7 @@ import { ApiError } from "@/api/client";
 import { useSelectedDoctor } from "@/api/desk/desk";
 import { invalidateDeskQueries } from "@/api/desk/invalidate";
 import { useClinicToday } from "@/lib/clinic-clock";
-import { callNext, sendDelay } from "@/api/doctor/doctor.api";
+import { callNext, pauseQueue, sendDelay } from "@/api/doctor/doctor.api";
 import { doctorsQuery } from "@/api/doctors/doctors.api";
 import { queueQuery, type QueueCard } from "@/api/queue/queue.api";
 import { ErrorText, Page } from "@/components/shell/page";
@@ -29,6 +29,7 @@ import {
   FileText,
   Hourglass,
   MessageCircle,
+  Pause,
   Pencil,
   Pill,
   Play,
@@ -187,6 +188,25 @@ export function DoctorScreen() {
     onError: (reason) => setError(reason instanceof ApiError ? reason.message : "Could not move the queue"),
   });
 
+  // Rounds or a break: the room stays empty and nobody is called until the doctor resumes.
+  const pause = useMutation({
+    mutationFn: (input: { paused: boolean; finishCurrent?: boolean; callNext?: boolean }) =>
+      pauseQueue(doctorId, { paused: input.paused, finishCurrent: input.finishCurrent, note: input.paused ? "Rounds" : null }).then(async (result) => {
+        if (!input.paused && input.callNext) await callNext(doctorId);
+        return result;
+      }),
+    onSuccess: async (_result, input) => {
+      setError("");
+      if (input.paused) setDoctorNotes("");
+      if (!input.paused && input.callNext) {
+        setCallingNotice("Calling next patient into the room…");
+        setTimeout(() => setCallingNotice(null), 4000);
+      }
+      await invalidateDeskQueries(queryClient);
+    },
+    onError: (reason) => setError(reason instanceof ApiError ? reason.message : "Could not change the queue"),
+  });
+
   const delay = useMutation({
     mutationFn: () => sendDelay(doctorId, minutes),
     onSuccess: async () => {
@@ -214,6 +234,10 @@ export function DoctorScreen() {
   const avgMinutes = currentDoctor?.avgConsultMinutes ?? 10;
   const onDuty = currentDoctor?.onDuty !== false;
   const delayMinutes = queue.data?.delayMinutes ?? 0;
+  const paused = queue.data?.paused ?? null;
+  const pausedAt = paused
+    ? new Intl.DateTimeFormat("en-IN", { hour: "numeric", minute: "2-digit", timeZone: timezone }).format(new Date(paused.since))
+    : "";
   const estWait = totalWaiting * avgMinutes + delayMinutes;
   const canEditProfile =
     session.data?.role === "owner" ||
@@ -522,6 +546,42 @@ export function DoctorScreen() {
             )}
           </div>
 
+          {paused ? (
+            <div className="flex flex-col gap-2 border-t border-warning/30 bg-warning/10 px-4 py-3 sm:px-5" role="status">
+              <div className="flex items-start gap-2.5">
+                <span className="grid size-8 shrink-0 place-items-center rounded-xl bg-warning/20 text-warning">
+                  <Pause className="size-4" />
+                </span>
+                <div className="min-w-0">
+                  <p className="text-sm font-semibold text-foreground">Queue paused since {pausedAt}</p>
+                  <p className="text-[12px] text-muted-foreground">
+                    Nobody is called in until you resume. {totalWaiting > 0 ? `${totalWaiting} waiting keep their places.` : ""} Patients see that the doctor has stepped out.
+                  </p>
+                </div>
+              </div>
+              <div className="flex flex-col gap-2 sm:flex-row">
+                <Button
+                  type="button"
+                  className="h-11 flex-1 gap-2 font-semibold shadow-brand"
+                  disabled={!doctorId || pause.isPending || totalWaiting === 0}
+                  onClick={() => pause.mutate({ paused: false, callNext: true })}
+                >
+                  <Play className="size-4 fill-current" />
+                  {pause.isPending ? "Resuming…" : "Resume & call next"}
+                  <ArrowRight className="size-4" />
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="h-11 font-semibold"
+                  disabled={pause.isPending}
+                  onClick={() => pause.mutate({ paused: false })}
+                >
+                  Resume only
+                </Button>
+              </div>
+            </div>
+          ) : (
           <div className="flex flex-col gap-2 border-t border-border/60 bg-muted/15 px-4 py-3 sm:flex-row sm:items-center sm:px-5">
             <Button
               className="h-11 flex-1 gap-2 font-semibold shadow-brand"
@@ -548,6 +608,17 @@ export function DoctorScreen() {
               <BellRing className="size-4 text-warning" />
               Running late
             </Button>
+            <Button
+              type="button"
+              variant="outline"
+              className="h-11 gap-2 font-semibold"
+              disabled={!doctorId || pause.isPending}
+              title="For rounds or a break: nobody is called in until you resume"
+              onClick={() => pause.mutate({ paused: true, finishCurrent: Boolean(serving) })}
+            >
+              <Pause className="size-4" />
+              {serving ? "Finish & pause" : "Pause queue"}
+            </Button>
             {delayMinutes > 0 ? (
               <Button
                 type="button"
@@ -560,6 +631,7 @@ export function DoctorScreen() {
               </Button>
             ) : null}
           </div>
+          )}
         </section>
 
         {/* Waiting list — hero */}

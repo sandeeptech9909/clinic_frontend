@@ -2,7 +2,7 @@
 
 import { Button } from "@/components/ui/button";
 import { ApiError } from "@/api/client";
-import { addLeave, deleteLeave, type Doctor } from "@/api/doctors/doctors.api";
+import { addLeaves, deleteLeave, type Doctor } from "@/api/doctors/doctors.api";
 import {
   CLINIC_HOUR_DAYS,
   isClinicClosedOnDate,
@@ -21,6 +21,7 @@ import {
   ChevronRight,
   Loader2,
   Trash2,
+  X,
 } from "lucide-react";
 import { useMemo, useState } from "react";
 
@@ -60,6 +61,23 @@ function formatDayBadge(iso: string) {
   };
 }
 
+/** Every date from one ISO day to another, both included. */
+function datesBetween(from: string, to: string) {
+  const [start, end] = from <= to ? [from, to] : [to, from];
+  const out: string[] = [];
+  const { y, m, d } = parseIso(start);
+  const cursor = new Date(Date.UTC(y, m - 1, d));
+  for (let guard = 0; guard < 400; guard += 1) {
+    const iso = cursor.toISOString().slice(0, 10);
+    out.push(iso);
+    if (iso >= end) break;
+    cursor.setUTCDate(cursor.getUTCDate() + 1);
+  }
+  return out;
+}
+
+const MAX_DAYS = 60;
+
 function monthLabel(y: number, m: number) {
   return new Intl.DateTimeFormat("en-IN", {
     month: "long",
@@ -98,7 +116,11 @@ export function DoctorLeavesEditor({
   const today = parseIso(todayIso);
   const [viewYear, setViewYear] = useState(today.y);
   const [viewMonth, setViewMonth] = useState(today.m);
+  // A saved leave day the person opened (to see or remove it).
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
+  // Days picked for new leave: tap several, or tap a day and then shift-tap / "Fill the days between".
+  const [picked, setPicked] = useState<string[]>([]);
+  const [anchor, setAnchor] = useState<string | null>(null);
   const [reason, setReason] = useState("");
   const [error, setError] = useState("");
 
@@ -166,26 +188,57 @@ export function DoctorLeavesEditor({
 
   const addMutation = useMutation({
     mutationFn: () => {
-      if (!selectedDate) throw new ApiError("Pick a date", 400);
-      if (selectedDate < todayIso) throw new ApiError("Leave must be today or a future date", 400);
-      if (leaveByDate.has(selectedDate)) throw new ApiError("Leave is already marked for that day", 400);
-      return addLeave(doctorId, selectedDate, reason.trim() || "Leave");
+      const days = [...picked].sort();
+      if (days.length === 0) throw new ApiError("Pick at least one date", 400);
+      if (days[0]! < todayIso) throw new ApiError("Leave must be today or a future date", 400);
+      return addLeaves(doctorId, days, reason.trim() || "Leave");
     },
     onSuccess: async (result) => {
-      const day = selectedDate!;
+      const days = [...picked].sort();
+      const span =
+        days.length === 1 ? formatDisplayDate(days[0]!) : `${days.length} days (${formatDisplayDate(days[0]!)} to ${formatDisplayDate(days.at(-1)!)})`;
       setError("");
       setReason("");
+      setPicked([]);
+      setAnchor(null);
       await onChanged();
       const sent = result?.sent ?? 0;
       onNotified?.(
         sent > 0
-          ? `Leave marked for ${formatDisplayDate(day)}. WhatsApp notice sent to ${sent} booked patient${sent === 1 ? "" : "s"}.`
-          : `Leave marked for ${formatDisplayDate(day)}. No bookings that day — desk inbox alert saved.`,
+          ? `Leave marked for ${span}. WhatsApp notice sent to ${sent} booked patient${sent === 1 ? "" : "s"}.`
+          : `Leave marked for ${span}. No bookings on these days.`,
       );
     },
     onError: (reasonErr) =>
       setError(reasonErr instanceof ApiError ? reasonErr.message : "Could not mark leave. Try again."),
   });
+
+  /** Free days a person can still put on leave: today or later, not already on leave. */
+  const canPick = (iso: string) => iso >= todayIso && !leaveByDate.has(iso);
+
+  function togglePick(iso: string, range: boolean) {
+    setSelectedDate(null);
+    setError("");
+    setPicked((current) => {
+      if (range && anchor) {
+        const span = datesBetween(anchor, iso).filter(canPick);
+        return [...new Set([...current, ...span])].sort().slice(0, MAX_DAYS);
+      }
+      if (current.includes(iso)) return current.filter((day) => day !== iso);
+      if (current.length >= MAX_DAYS) return current;
+      return [...current, iso].sort();
+    });
+    setAnchor(iso);
+  }
+
+  const sortedPicked = useMemo(() => [...picked].sort(), [picked]);
+  // Gaps between the first and last picked day, for "Fill the days between".
+  const gapDays = useMemo(() => {
+    if (sortedPicked.length < 2) return [];
+    return datesBetween(sortedPicked[0]!, sortedPicked.at(-1)!).filter((day) => canPick(day) && !picked.includes(day));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sortedPicked, leaveByDate, todayIso]);
+  const closedPicked = sortedPicked.filter((day) => clinicClosedOn(day)).length;
 
   const removeMutation = useMutation({
     mutationFn: (dateStr: string) => deleteLeave(doctorId, dateStr),
@@ -234,7 +287,12 @@ export function DoctorLeavesEditor({
             onClick={() => {
               setViewYear(today.y);
               setViewMonth(today.m);
-              setSelectedDate(todayIso);
+              if (leaveByDate.has(todayIso)) {
+                setPicked([]);
+                setSelectedDate(todayIso);
+              } else if (!picked.includes(todayIso)) {
+                togglePick(todayIso, false);
+              }
             }}
             className="inline-flex h-8 items-center rounded-full border border-border/70 bg-background px-3 text-[11px] font-bold text-foreground transition-colors hover:border-primary/30 hover:text-primary"
           >
@@ -258,7 +316,7 @@ export function DoctorLeavesEditor({
               }
               const isPast = cell.iso < todayIso;
               const isToday = cell.iso === todayIso;
-              const isSelected = cell.iso === selectedDate;
+              const isSelected = cell.iso === selectedDate || picked.includes(cell.iso);
               const onLeave = leaveByDate.has(cell.iso);
               const clinicClosed = clinicClosedOn(cell.iso);
               return (
@@ -266,10 +324,17 @@ export function DoctorLeavesEditor({
                   key={cell.iso}
                   type="button"
                   disabled={isPast}
-                  onClick={() => {
-                    setSelectedDate(cell.iso);
-                    setError("");
-                    setReason("");
+                  aria-pressed={!onLeave ? picked.includes(cell.iso) : undefined}
+                  onClick={(event) => {
+                    const iso = cell.iso!;
+                    if (onLeave) {
+                      setPicked([]);
+                      setAnchor(null);
+                      setSelectedDate(iso);
+                      setError("");
+                      return;
+                    }
+                    togglePick(iso, event.shiftKey);
                   }}
                   className={cn(
                     "relative flex aspect-square flex-col items-center justify-center rounded-2xl text-[13px] font-semibold transition-all",
@@ -313,7 +378,7 @@ export function DoctorLeavesEditor({
       </div>
 
       <div className="flex flex-col gap-3.5">
-        {selectedDate && !selectedPast && badge ? (
+        {selectedDate && selectedLeave && !selectedPast && badge ? (
           <div className="overflow-hidden rounded-2xl border border-border/70 bg-card shadow-sm">
             <div className="flex items-start gap-3 border-b border-border/50 bg-muted/20 px-4 py-3.5">
               <div
@@ -368,45 +433,104 @@ export function DoctorLeavesEditor({
                     <p className="mt-2 text-[12px] font-medium text-foreground">Reason: {selectedLeave.reason}</p>
                   ) : null}
                 </div>
-              ) : (
-                <>
-                  {selectedClinicClosed ? (
-                    <p className="rounded-xl border border-border/70 bg-muted/25 px-3 py-2.5 text-[12px] text-muted-foreground">
-                      Clinic is closed this day, so patients already cannot book. You can still mark leave for the roster.
-                    </p>
-                  ) : (
-                    <p className="rounded-xl border border-border/70 bg-muted/25 px-3 py-2.5 text-[12px] text-muted-foreground">
-                      Clinic is open, but this doctor will not take patients. Use weekly hours Off for every {weekdayLabel(selectedDate)}; use leave for one-off dates.
-                    </p>
-                  )}
-                  <label className="block">
-                    <span className="mb-1.5 block text-[11px] font-bold uppercase tracking-wide text-muted-foreground">
-                      Reason (optional)
-                    </span>
-                    <input
-                      className="field h-10 text-sm"
-                      placeholder="e.g. Personal, Conference, Family"
-                      value={reason}
-                      maxLength={200}
-                      onChange={(event) => setReason(event.target.value)}
-                    />
-                  </label>
-                  <Button
-                    type="button"
-                    disabled={addMutation.isPending}
-                    onClick={() => addMutation.mutate()}
-                    variant="destructive" size="sm" className="w-full"
-                  >
-                    {addMutation.isPending ? (
-                      <Loader2 className="size-3.5 animate-spin" />
-                    ) : (
-                      <Check className="size-3.5" />
-                    )}
-                    {addMutation.isPending ? "Marking leave…" : "Mark leave & notify bookings"}
-                  </Button>
-                </>
-              )}
+              ) : null}
 
+              {error ? (
+                <p className="flex items-start gap-1.5 text-xs font-medium text-destructive" role="alert">
+                  <AlertCircle className="mt-px size-3.5 shrink-0" />
+                  {error}
+                </p>
+              ) : null}
+            </div>
+          </div>
+        ) : sortedPicked.length > 0 ? (
+          <div className="overflow-hidden rounded-2xl border border-border/70 bg-card shadow-sm">
+            <div className="flex items-start justify-between gap-3 border-b border-border/50 bg-muted/20 px-4 py-3.5">
+              <div className="min-w-0">
+                <p className="text-[15px] font-semibold tracking-tight text-foreground">
+                  {sortedPicked.length === 1 ? formatDisplayDate(sortedPicked[0]!) : `${sortedPicked.length} days selected`}
+                </p>
+                <p className="mt-0.5 text-[12px] text-muted-foreground">
+                  {sortedPicked.length === 1
+                    ? "Tap more days to add them, or a later day to make a range."
+                    : `${formatDisplayDate(sortedPicked[0]!)} to ${formatDisplayDate(sortedPicked.at(-1)!)}`}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setPicked([]);
+                  setAnchor(null);
+                  setError("");
+                }}
+                className="shrink-0 rounded-lg px-2 py-1 text-[11px] font-semibold text-muted-foreground hover:bg-muted hover:text-foreground"
+              >
+                Clear
+              </button>
+            </div>
+
+            <div className="space-y-3 p-4">
+              <ul className="flex flex-wrap gap-1.5" aria-label="Days selected for leave">
+                {sortedPicked.map((day) => {
+                  const chip = formatDayBadge(day);
+                  return (
+                    <li key={day}>
+                      <button
+                        type="button"
+                        onClick={() => setPicked((current) => current.filter((row) => row !== day))}
+                        className="inline-flex items-center gap-1 rounded-full border border-primary/25 bg-primary/8 py-1 pr-1.5 pl-2.5 text-[11px] font-semibold text-foreground hover:border-destructive/40 hover:bg-destructive/8"
+                        aria-label={`Remove ${formatDisplayDate(day)}`}
+                      >
+                        {chip.weekday} {chip.day} {chip.month}
+                        <X className="size-3 text-muted-foreground" />
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+
+              {gapDays.length > 0 ? (
+                <button
+                  type="button"
+                  onClick={() => setPicked((current) => [...new Set([...current, ...gapDays])].sort().slice(0, MAX_DAYS))}
+                  className="w-full rounded-xl border border-dashed border-primary/40 px-3 py-2 text-[12px] font-semibold text-primary hover:bg-primary/5"
+                >
+                  Fill the {gapDays.length} day{gapDays.length === 1 ? "" : "s"} between
+                </button>
+              ) : null}
+
+              {closedPicked > 0 ? (
+                <p className="rounded-xl border border-border/70 bg-muted/25 px-3 py-2.5 text-[12px] text-muted-foreground">
+                  {closedPicked === sortedPicked.length ? "The clinic is closed on these days" : `The clinic is closed on ${closedPicked} of these days`}, so
+                  nobody can book then anyway. Leave still shows on the doctor&apos;s roster.
+                </p>
+              ) : null}
+
+              <label className="block">
+                <span className="mb-1.5 block text-[11px] font-bold uppercase tracking-wide text-muted-foreground">Reason (optional)</span>
+                <input
+                  className="field h-10 text-sm"
+                  placeholder="e.g. Personal, Conference, Family"
+                  value={reason}
+                  maxLength={200}
+                  onChange={(event) => setReason(event.target.value)}
+                />
+              </label>
+              <Button
+                type="button"
+                disabled={addMutation.isPending}
+                onClick={() => addMutation.mutate()}
+                variant="destructive"
+                size="sm"
+                className="w-full"
+              >
+                {addMutation.isPending ? <Loader2 className="size-3.5 animate-spin" /> : <Check className="size-3.5" />}
+                {addMutation.isPending
+                  ? "Marking leave…"
+                  : sortedPicked.length === 1
+                    ? "Mark leave & notify bookings"
+                    : `Mark ${sortedPicked.length} days leave & notify bookings`}
+              </Button>
               {error ? (
                 <p className="flex items-start gap-1.5 text-xs font-medium text-destructive" role="alert">
                   <AlertCircle className="mt-px size-3.5 shrink-0" />
@@ -420,9 +544,10 @@ export function DoctorLeavesEditor({
             <span className="grid size-12 place-items-center rounded-2xl bg-destructive/10 text-destructive">
               <CalendarDays className="size-5" />
             </span>
-            <p className="mt-3 text-sm font-semibold text-foreground">Pick a date for leave</p>
-            <p className="mt-1 max-w-[17rem] text-[12px] leading-relaxed text-muted-foreground">
-              When the clinic is open but this doctor is away for a day — mark leave here. Recurring off days stay in Weekly hours.
+            <p className="mt-3 text-sm font-semibold text-foreground">Pick the days for leave</p>
+            <p className="mt-1 max-w-[18rem] text-[12px] leading-relaxed text-muted-foreground">
+              Tap every day the doctor will be away. For a week off, tap the first and last day, then Fill the days between.
+              Recurring off days stay in Weekly hours.
             </p>
           </div>
         )}

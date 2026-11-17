@@ -70,6 +70,7 @@ export function DashboardScreen() {
       done: lane?.done.filter((card) => card.status === "done").length ?? 0,
       patientsCheckedTotal: lane?.patientsCheckedTotal ?? 0,
       delay: lane?.delayMinutes ?? 0,
+      paused: Boolean(lane?.paused),
       next: lane?.waiting[0] ?? null,
     };
   });
@@ -318,7 +319,7 @@ export function DashboardScreen() {
                 </tr>
               </thead>
               <tbody>
-                {rows.map(({ doctor, waiting: w, serving: s, done: d, patientsCheckedTotal: checked, delay: del, next: n }) => (
+                {rows.map(({ doctor, waiting: w, serving: s, done: d, patientsCheckedTotal: checked, delay: del, paused: p, next: n }) => (
                   <DoctorLaneRow
                     key={doctor.id}
                     doctor={doctor}
@@ -329,6 +330,7 @@ export function DashboardScreen() {
                     doneLabel={isDoctorLogin ? "Today" : "Done"}
                     lifetime={isDoctorLogin ? checked : undefined}
                     delay={del}
+                    paused={p}
                     next={n}
                     onOpen={() => openQueue(doctor.id)}
                     onAddWalkIn={() => router.push(walkInHref(doctor.id))}
@@ -362,6 +364,7 @@ function DoctorLaneRow({
   doneLabel = "Done",
   lifetime,
   delay,
+  paused = false,
   next,
   onOpen,
   onAddWalkIn,
@@ -375,6 +378,8 @@ function DoctorLaneRow({
   doneLabel?: string;
   lifetime?: number;
   delay: number;
+  /** The doctor paused the queue (rounds, a break). */
+  paused?: boolean;
   next: QueueCard | null;
   onOpen: () => void;
   onAddWalkIn: () => void;
@@ -406,6 +411,8 @@ function DoctorLaneRow({
               <span>·</span>
               {away ? (
                 <StatusDot tone="danger" label="On Leave" />
+              ) : paused ? (
+                <StatusDot tone="warn" label="Paused · rounds" />
               ) : delay > 0 ? (
                 <StatusDot tone="warn" label={`+${delay}m late`} />
               ) : serving ? (

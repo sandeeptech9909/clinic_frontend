@@ -269,6 +269,18 @@ export function addLeave(doctorId: string, leaveDate: string, reason: string | n
   );
 }
 
+/** Leave on several days in one go; days already on leave are skipped. */
+export function addLeaves(doctorId: string, leaveDates: string[], reason: string | null = "Leave") {
+  return apiRequest(
+    {
+      method: "POST",
+      url: `/doctors/${doctorId}/leaves/batch`,
+      data: { leaveDates, reason: reason?.trim() || "Leave" },
+    },
+    z.object({ sent: z.number(), added: z.number(), skipped: z.number() }),
+  );
+}
+
 export function deleteLeave(doctorId: string, leaveDate: string) {
   return apiRequest({ method: "DELETE", url: `/doctors/${doctorId}/leaves/${leaveDate}` }, okSchema);
 }

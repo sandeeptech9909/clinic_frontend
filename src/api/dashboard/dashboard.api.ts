@@ -17,6 +17,7 @@ export const dashboardDoctorSchema = z.object({
 export const dashboardLaneSchema = z.object({
   doctor: dashboardDoctorSchema,
   delayMinutes: z.number().catch(0),
+  paused: z.object({ since: z.string(), note: z.string().nullable() }).nullable().catch(null),
   nowServing: cardSchema.nullable().catch(null),
   waiting: z.unknown().transform(cardsFromUnknown),
   done: z.unknown().transform(cardsFromUnknown),

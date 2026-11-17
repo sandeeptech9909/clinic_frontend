@@ -79,6 +79,8 @@ export function cardsFromUnknown(value: unknown) {
 const queueSchema = z.object({
   doctor: z.object({ id: z.string(), name: z.string() }),
   delayMinutes: z.number().catch(0),
+  /** The doctor paused calling patients (rounds, a break) until they resume. */
+  paused: z.object({ since: z.string(), note: z.string().nullable() }).nullable().catch(null),
   nowServing: cardSchema.nullable().catch(null),
   waiting: z.unknown().transform(cardsFromUnknown),
   done: z.unknown().transform(cardsFromUnknown),
