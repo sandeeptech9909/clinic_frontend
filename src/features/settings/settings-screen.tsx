@@ -815,10 +815,10 @@ export function SettingsScreen() {
     items: Array<{ id: SettingsTab; label: string; icon: LucideIcon }>;
   }> = [
     {
-      group: "Clinic",
+      group: clinic?.kind === "lab" ? "Lab" : "Clinic",
       items: [
         { id: "profile", label: "Profile", icon: Building },
-        { id: "hours", label: "Clinic hours", icon: Clock },
+        { id: "hours", label: clinic?.kind === "lab" ? "Lab hours" : "Clinic hours", icon: Clock },
         { id: "holidays", label: "Holidays", icon: CalendarDays },
         { id: "whatsapp", label: "WhatsApp", icon: Smartphone },
         { id: "payments", label: "Payments", icon: QrCode },

@@ -74,6 +74,8 @@ export const STEPS: Array<{ id: RegisterStep | "plan"; label: string }> = [
 ];
 
 export type ClinicDetails = {
+  /** A clinic with doctors, or a diagnostic lab. */
+  kind: "clinic" | "lab";
   clinicName: string;
   slug: string;
   slugTouched: boolean;
@@ -84,6 +86,7 @@ export type ClinicDetails = {
 export type OwnerDetails = { firstName: string; lastName: string; ownerEmail: string };
 
 export const emptyClinic: ClinicDetails = {
+  kind: "clinic",
   clinicName: "",
   slug: "",
   slugTouched: false,

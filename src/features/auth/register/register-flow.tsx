@@ -159,6 +159,7 @@ export function RegisterFlow() {
         return;
       }
       const result = await registerClinic({
+        kind: clinic.kind,
         clinicName: clinic.clinicName.trim(),
         // A preference only: the server keeps the code unique.
         slug: checks.slug.state === "taken" && checks.slug.suggestion ? checks.slug.suggestion : clinic.slug,

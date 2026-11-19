@@ -21,11 +21,11 @@ import {
   Hourglass,
   Plus,
   Stethoscope,
-  MapPin,
 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { DashboardLiveTable, type PatientRowItem } from "./dashboard-live-table";
+import { TodayCollection } from "./today-collection";
 import { SetupChecklist } from "@/features/onboarding/setup-checklist";
 import { dashboardOverviewQuery } from "@/api/dashboard/dashboard.api";
 
@@ -342,6 +342,8 @@ export function DashboardScreen() {
           </div>
         )}
       </Panel>
+
+      <TodayCollection lanes={lanes} title={isDoctorLogin ? "Your collection today" : "Today's collection"} />
 
       <DashboardLiveTable
         patients={allPatients}

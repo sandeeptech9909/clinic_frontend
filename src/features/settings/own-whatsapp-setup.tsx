@@ -1,10 +1,11 @@
 "use client";
 
+import { sessionQuery } from "@/api/auth/auth.api";
 import { checkWhatsAppConnection, type WhatsAppCheck } from "@/api/settings/settings.api";
 import { ApiError } from "@/api/client";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { BadgeCheck, CheckCircle2, ExternalLink, Headset, Lock, MessageCircle, ShieldCheck, Smartphone, XCircle } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
@@ -51,6 +52,8 @@ export function OwnWhatsAppSetup({
   onBusinessAccountId: (value: string) => void;
   onShowPlans: () => void;
 }) {
+  const session = useQuery(sessionQuery);
+  const place = session.data?.clinic?.kind === "lab" ? "lab" : "clinic";
   const [result, setResult] = useState<WhatsAppCheck | null>(null);
   const [wantsOwn, setWantsOwn] = useState(false);
   const check = useMutation({
@@ -86,11 +89,11 @@ export function OwnWhatsAppSetup({
       <OptionCard
         selected={connected}
         icon={<Smartphone className="size-4" />}
-        title="Your clinic's own number"
+        title={`Your ${place}'s own number`}
         badge={allowed || connected ? "Pro · Enterprise" : "Pro plan"}
         locked={!allowed && !connected}
         points={[
-          "Chats show your clinic's verified name and number.",
+          `Chats show your ${place}'s verified name and number.`,
           "No booking code for patients to type.",
           "Templates are made in your own Meta account (one click below).",
         ]}
@@ -127,7 +130,7 @@ export function OwnWhatsAppSetup({
       body: (
         <ul className="mt-1 list-disc space-y-0.5 pl-4">
           <li>A mobile or landline that is not on the WhatsApp or WhatsApp Business app (delete the account there first).</li>
-          <li>A Meta Business account for the clinic. Business verification helps Meta approve the display name quickly.</li>
+          <li>A Meta Business account for the {place}. Business verification helps Meta approve the display name quickly.</li>
         </ul>
       ),
     },
@@ -140,7 +143,7 @@ export function OwnWhatsAppSetup({
             <a className={metaLink} href="https://business.facebook.com/wa/manage/home/" target="_blank" rel="noreferrer">
               WhatsApp Manager <ExternalLink className="inline size-3" />
             </a>{" "}
-            → Phone numbers → Add phone number. Enter the clinic name as the display name and verify by SMS or call.
+            → Phone numbers → Add phone number. Enter the {place} name as the display name and verify by SMS or call.
           </li>
           <li>
             In{" "}

@@ -26,13 +26,33 @@ export function ClinicStep({
   return (
     <fieldset className="auth-fieldset">
       <legend className="sr-only">Your clinic</legend>
+      <div role="radiogroup" aria-label="What do you run?" className="grid grid-cols-2 gap-2">
+        {(
+          [
+            ["clinic", "A clinic", "Doctors see patients"],
+            ["lab", "A lab", "Tests and home collection"],
+          ] as const
+        ).map(([kind, title, hint]) => (
+          <button
+            key={kind}
+            type="button"
+            role="radio"
+            aria-checked={value.kind === kind}
+            onClick={() => onChange({ ...value, kind })}
+            className={`rounded-xl border px-3 py-2.5 text-left transition-colors ${value.kind === kind ? "border-primary bg-primary/5 ring-1 ring-primary" : "border-border bg-card hover:border-primary/50"}`}
+          >
+            <span className="block text-sm font-semibold">{title}</span>
+            <span className="block text-[11px] text-muted-foreground">{hint}</span>
+          </button>
+        ))}
+      </div>
       <div>
-        <label htmlFor="reg-clinic">Clinic name</label>
+        <label htmlFor="reg-clinic">{value.kind === "lab" ? "Lab name" : "Clinic name"}</label>
         <input
           id="reg-clinic"
           className={AUTH_FIELD}
           value={value.clinicName}
-          placeholder="e.g. Greenfield Clinic"
+          placeholder={value.kind === "lab" ? "e.g. Greenfield Diagnostics" : "e.g. Greenfield Clinic"}
           autoComplete="organization"
           autoFocus
           onChange={(event) => {
@@ -58,6 +78,7 @@ export function ClinicStep({
         </p>
       ) : null}
 
+      {value.kind === "clinic" ? (
       <div>
         <label htmlFor="reg-specialty">Specialty</label>
         <select
@@ -73,6 +94,7 @@ export function ClinicStep({
           ))}
         </select>
       </div>
+      ) : null}
 
       <div>
         <label htmlFor="reg-phone">Clinic mobile number</label>

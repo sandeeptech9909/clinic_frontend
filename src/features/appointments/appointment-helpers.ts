@@ -109,6 +109,7 @@ export function canRescheduleAppointment(status: string) {
   return status === "booked" || status === "arrived" || status === "in_consultation" || status === "no_show";
 }
 
+/** A next visit can be booked from any live or finished visit; the current one stays as it is. */
 export function canBookNextAppointment(status: string) {
-  return status === "done";
+  return status === "done" || status === "booked" || status === "arrived" || status === "in_consultation";
 }

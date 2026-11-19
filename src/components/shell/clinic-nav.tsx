@@ -28,6 +28,8 @@ import {
   Headset,
   X,
   BarChart3,
+  FlaskConical,
+  TestTube,
 } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
@@ -46,6 +48,10 @@ type NavLink = {
   /** When set, link only shows if that clinic plan flag is true (PLAN_LIMITS). */
   require?: "dedicatedWhatsApp" | "staffInbox" | "prioritySupport";
   section: "today" | "patients" | "clinic";
+  /** Only for clinics, or only for labs. Unset: both. */
+  kind?: "clinic" | "lab";
+  /** The name a lab sees for the same page. */
+  labLabel?: string;
 };
 
 const SECTIONS: Array<{ id: NavLink["section"]; label: string }> = [
@@ -57,11 +63,13 @@ const SECTIONS: Array<{ id: NavLink["section"]; label: string }> = [
 const links: NavLink[] = [
   { section: "today", href: "/app", label: "Dashboard", icon: LayoutDashboard, roles: ["owner", "receptionist", "doctor"] },
   { section: "today", href: "/app/queue", label: "Queue", icon: LayoutList, roles: ["owner", "receptionist", "doctor"] },
-  { section: "today", href: "/app/walk-in", label: "Walk-in", icon: UserPlus, roles: ["owner", "receptionist", "doctor"] },
+  { section: "today", href: "/app/lab", label: "Samples", icon: FlaskConical, roles: ["owner", "receptionist"], kind: "lab" },
+  { section: "today", href: "/app/walk-in", label: "Walk-in", icon: UserPlus, roles: ["owner", "receptionist", "doctor"], kind: "clinic" },
   { section: "today", href: "/app/appointments", label: "Appointments", icon: CalendarDays, roles: ["owner", "receptionist", "doctor"] },
-  { section: "today", href: "/app/doctor", label: "Doctor Desk", icon: Stethoscope, roles: ["owner", "receptionist", "doctor"] },
+  { section: "today", href: "/app/doctor", label: "Doctor Desk", icon: Stethoscope, roles: ["owner", "receptionist", "doctor"], kind: "clinic" },
   { section: "patients", href: "/app/patients", label: "Patients", icon: Users, roles: ["owner", "receptionist", "doctor"] },
-  { section: "clinic", href: "/app/doctors", label: "Doctors", icon: UserRound, roles: ["owner"] },
+  { section: "clinic", href: "/app/lab/tests", label: "Tests", icon: TestTube, roles: ["owner", "receptionist"], kind: "lab" },
+  { section: "clinic", href: "/app/doctors", label: "Doctors", labLabel: "Counters", icon: UserRound, roles: ["owner"] },
   { section: "clinic", href: "/app/doctors/me", label: "My profile", icon: UserRound, roles: ["doctor"] },
   { section: "clinic", href: "/app/team", label: "Reception", icon: Headset, roles: ["owner"] },
   { section: "clinic", href: "/app/reports", label: "Reports", icon: BarChart3, roles: ["owner"] },
@@ -142,6 +150,7 @@ export function ClinicNav({ open, onClose }: { open: boolean; onClose: () => voi
     mounted && role && role !== "superadmin"
       ? links.filter((link) => {
           if (!link.roles.includes(role)) return false;
+          if (link.kind && link.kind !== (clinic?.kind ?? "clinic")) return false;
           if (link.require === "dedicatedWhatsApp") return clinic?.allowDedicatedWhatsApp === true;
           if (link.require === "staffInbox") return clinic?.allowStaffInbox === true;
           if (link.require === "prioritySupport") return clinic?.allowPrioritySupport === true;
@@ -241,7 +250,7 @@ export function ClinicNav({ open, onClose }: { open: boolean; onClose: () => voi
                     collapsed && "md:hidden",
                   )}
                 >
-                  {section.label}
+                  {clinic?.kind === "lab" && section.id === "clinic" ? "Lab" : section.label}
                 </p>
                 {items.map((link) => {
                   const active =
@@ -255,7 +264,7 @@ export function ClinicNav({ open, onClose }: { open: boolean; onClose: () => voi
                       href={link.href}
                       prefetch={link.href === "/app" || link.href === "/app/settings" || link.href === "/app/doctors" ? true : undefined}
                       aria-current={active ? "page" : undefined}
-                      title={link.label}
+                      title={clinic?.kind === "lab" && link.labLabel ? link.labLabel : link.label}
                       className={cn(
                         "group/nav relative flex min-h-11 items-center gap-3 rounded-[10px] px-2.5 py-2 text-sm font-medium transition-colors md:min-h-10 md:text-[13.5px] focus-visible:outline-2 focus-visible:outline-ring focus-visible:outline-offset-2",
                         collapsed && "md:justify-center md:px-0",
@@ -273,7 +282,7 @@ export function ClinicNav({ open, onClose }: { open: boolean; onClose: () => voi
                       >
                         <Icon className="size-[15px]" />
                       </span>
-                      <span className={cn("truncate", collapsed && "md:hidden")}>{link.label}</span>
+                      <span className={cn("truncate", collapsed && "md:hidden")}>{clinic?.kind === "lab" && link.labLabel ? link.labLabel : link.label}</span>
                     </Link>
                   );
                 })}

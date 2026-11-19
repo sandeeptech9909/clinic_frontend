@@ -92,6 +92,50 @@ const GROUPS: Array<{ title: string; note?: string; items: Switch[] }> = [
   },
 ];
 
+/** A lab sends its own lab_* messages on the same switches; doctor-only ones are left out. */
+const LAB_GROUPS: Array<{ title: string; note?: string; items: Switch[] }> = [
+  {
+    title: "Booking",
+    items: [
+      { key: "bookingConfirmation", template: "lab_booked", title: "Tests booked", detail: "Tests, total, time and fasting, right after a booking. Patients can cancel or change from the message." },
+      { key: "bookingCancelled", template: "booking_cancelled", title: "Cancelled by the lab", detail: "When the desk cancels a booking. Patients can reply REBOOK." },
+    ],
+  },
+  {
+    title: "Collection day",
+    items: [
+      { key: "reminderEvening", template: "reminder_tomorrow", title: "Evening reminder", detail: "6 pm the day before, so the patient remembers to fast." },
+      { key: "reminderMorning", template: "reminder_today", title: "Morning reminder", detail: "About an hour before the lab opens." },
+      { key: "turnAlert", template: "lab_collector_on_way", title: "Collector on the way", detail: "Home collection: when the desk taps On the way, with the collector's name." },
+      { key: "yourTurn", template: "lab_sample_collected", title: "Sample collected", detail: "When the sample is taken, with when the report will be ready." },
+    ],
+  },
+  {
+    title: "Reports",
+    items: [
+      { key: "prescriptionSummary", template: "lab_report_ready", title: "Report ready", detail: "A private PDF link when you upload the report. The link works for 90 days." },
+      { key: "npsFeedback", template: "nps_feedback", title: "Google review request", detail: "After the visit, with your review link.", needs: "allowGoogleReview" },
+    ],
+  },
+  {
+    title: "Bring patients back",
+    note: "Sent 9 am to 8 pm. Patients can reply STOP to end them.",
+    items: [{ key: "noShowRebook", template: "no_show_rebook", title: "Missed visit", detail: "Asks patients who did not come to pick a new day." }],
+  },
+  {
+    title: "Run the lab",
+    note: "Pro and Enterprise",
+    items: [
+      {
+        key: "weeklyReport",
+        title: "Weekly report email",
+        detail: "Every Monday morning: last week's visits, new patients and money collected. Free.",
+        needs: "allowAdvancedAutomation",
+      },
+    ],
+  },
+];
+
 export function AutomationCard() {
   const session = useQuery(sessionQuery);
   const credits = useQuery({ ...creditsQuery, enabled: session.data?.role === "owner" });
@@ -119,8 +163,10 @@ export function AutomationCard() {
   const usage = credits.data?.usage ?? {};
   // Starter sends a fixed set of the essential messages; Pro and Enterprise choose their own.
   const canChoose = clinic.allowChooseAutomation === true;
-  const onCount = GROUPS.flatMap((group) => group.items).filter((item) => automation[item.key]).length;
-  const total = GROUPS.flatMap((group) => group.items).length;
+  const isLab = clinic.kind === "lab";
+  const groups = isLab ? LAB_GROUPS : GROUPS;
+  const onCount = groups.flatMap((group) => group.items).filter((item) => automation[item.key]).length;
+  const total = groups.flatMap((group) => group.items).length;
 
   return (
     <section
@@ -135,14 +181,14 @@ export function AutomationCard() {
           </h2>
           <p className="mt-1 text-[12px] leading-relaxed text-muted-foreground sm:text-[13px]">
             {canChoose
-              ? `Choose what your clinic sends on its own. ${onCount} of ${total} are on. Each send uses 1 credit; patient replies stay free.`
+              ? `Choose what your ${isLab ? "lab" : "clinic"} sends on its own. ${onCount} of ${total} are on. Each send uses 1 credit; patient replies stay free.`
               : `Starter sends the ${onCount} essential visit messages below, within your monthly message limit. Choosing messages, recalls and reviews come with Pro.`}
           </p>
         </div>
       </div>
 
       <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-4 py-4 sm:px-5 sm:py-5">
-      {GROUPS.map((group) => (
+      {groups.map((group) => (
         <div key={group.title} className="flex flex-col gap-1.5">
           <div className="flex items-baseline justify-between gap-2 px-0.5">
             <p className="text-[11px] font-semibold uppercase tracking-[0.1em] text-muted-foreground">{group.title}</p>

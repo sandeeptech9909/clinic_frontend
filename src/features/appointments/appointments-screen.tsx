@@ -56,6 +56,8 @@ export function AppointmentsScreen() {
   });
   const [selectedDoctorId, setSelectedDoctorId] = useState<string>("all");
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
+  // How the visit was booked: walk-in at the desk, WhatsApp, or the QR / online page.
+  const [sourceFilter, setSourceFilter] = useState<"all" | "walkin" | "whatsapp" | "web">("all");
   const [searchQuery, setSearchQuery] = useState("");
 
   // Month appointments for entire month calendar badges
@@ -155,6 +157,8 @@ export function AppointmentsScreen() {
   // Modals
   const [isBookModalOpen, setIsBookModalOpen] = useState(false);
   const [rescheduleItem, setRescheduleItem] = useState<AppointmentItem | null>(null);
+  // "Next appointment" on a visit that is still booked: a further booking, not a move.
+  const [bookNextFor, setBookNextFor] = useState(false);
   const [historyItem, setHistoryItem] = useState<AppointmentItem | null>(null);
   const [cancelItem, setCancelItem] = useState<AppointmentItem | null>(null);
   const showToast = (message: string) => toast.success(message);
@@ -181,6 +185,9 @@ export function AppointmentsScreen() {
     if (statusFilter !== "all") {
       result = result.filter((a) => a.status === statusFilter);
     }
+    if (sourceFilter !== "all") {
+      result = result.filter((a) => a.source === sourceFilter);
+    }
     if (searchQuery.trim()) {
       const q = searchQuery.toLowerCase().trim();
       result = result.filter(
@@ -192,7 +199,7 @@ export function AppointmentsScreen() {
       );
     }
     return result;
-  }, [deskRows, statusFilter, searchQuery]);
+  }, [deskRows, statusFilter, sourceFilter, searchQuery]);
 
   // KPIs for the selected date
   const stats = useMemo(() => {
@@ -200,7 +207,8 @@ export function AppointmentsScreen() {
     const booked = deskRows.filter((r) => r.status === "booked").length;
     const active = deskRows.filter((r) => r.status === "arrived" || r.status === "in_consultation").length;
     const completed = deskRows.filter((r) => r.status === "done").length;
-    return { total, booked, active, completed };
+    const bySource = (source: "walkin" | "whatsapp" | "web") => deskRows.filter((r) => r.source === source).length;
+    return { total, booked, active, completed, walkin: bySource("walkin"), whatsapp: bySource("whatsapp"), web: bySource("web") };
   }, [deskRows]);
 
   const [viewMode, setViewMode] = useState<"calendar" | "table">("table");
@@ -210,7 +218,7 @@ export function AppointmentsScreen() {
   // Reset pagination on filter or date change
   useEffect(() => {
     setCurrentPage(1);
-  }, [searchQuery, statusFilter, selectedDate, selectedDoctorId, pageSize]);
+  }, [searchQuery, statusFilter, sourceFilter, selectedDate, selectedDoctorId, pageSize]);
 
   // Active doctors list
   const activeDoctors = useMemo(() => (doctors.data ?? []).filter((d) => d.isActive), [doctors.data]);
@@ -324,9 +332,10 @@ export function AppointmentsScreen() {
             onSearch={setSearchQuery}
             placeholder="Search name, phone or token"
             filterTitle="Filter appointments"
-            activeCount={(statusFilter !== "all" ? 1 : 0) + (selectedDoctorId !== "all" ? 1 : 0)}
+            activeCount={(statusFilter !== "all" ? 1 : 0) + (sourceFilter !== "all" ? 1 : 0) + (selectedDoctorId !== "all" ? 1 : 0)}
             onReset={() => {
               setStatusFilter("all");
+              setSourceFilter("all");
               setSelectedDoctorId("all");
             }}
             quick={
@@ -351,6 +360,17 @@ export function AppointmentsScreen() {
                     <option value="done">Done ({stats.completed})</option>
                     <option value="cancelled">Cancelled</option>
                   </Select>
+                <Select
+                  variant="pill"
+                  value={sourceFilter}
+                  onChange={(e) => setSourceFilter(e.target.value as typeof sourceFilter)}
+                  aria-label="Filter appointments by how they were booked"
+                >
+                  <option value="all">All sources</option>
+                  <option value="walkin">Walk-in ({stats.walkin})</option>
+                  <option value="whatsapp">WhatsApp ({stats.whatsapp})</option>
+                  <option value="web">QR / online ({stats.web})</option>
+                </Select>
                 <Select
                   variant="pill"
                   icon={<Stethoscope className="size-3.5 shrink-0 text-primary" />}
@@ -447,6 +467,10 @@ export function AppointmentsScreen() {
                       index={startIndex + i + 1}
                       appointment={appt}
                       onReschedule={() => setRescheduleItem(appt)}
+                      onBookNext={() => {
+                        setBookNextFor(true);
+                        setRescheduleItem(appt);
+                      }}
                       onHistory={() => setHistoryItem(appt)}
                       onCancel={() => setCancelItem(appt)}
                       onSuccessAction={(msg) => {
@@ -729,9 +753,14 @@ export function AppointmentsScreen() {
         <RescheduleAppointmentModal
           appointment={rescheduleItem}
           doctors={activeDoctors}
-          onClose={() => setRescheduleItem(null)}
+          bookNext={bookNextFor}
+          onClose={() => {
+            setRescheduleItem(null);
+            setBookNextFor(false);
+          }}
           onSuccess={(newDate, mode) => {
             setRescheduleItem(null);
+            setBookNextFor(false);
             setSelectedDate(newDate);
             queryClient.invalidateQueries({ queryKey: ["appointments"] });
             void invalidateDeskQueries(queryClient);

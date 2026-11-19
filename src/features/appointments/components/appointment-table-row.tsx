@@ -15,6 +15,7 @@ export function AppointmentTableRow({
   appointment,
   index,
   onReschedule,
+  onBookNext,
   onHistory,
   onCancel,
   onSuccessAction: _onSuccessAction,
@@ -22,6 +23,8 @@ export function AppointmentTableRow({
   appointment: AppointmentItem;
   index?: number;
   onReschedule: () => void;
+  /** Books a further visit for this patient; this one stays as it is. */
+  onBookNext?: () => void;
   onHistory: () => void;
   onCancel: () => void;
   onSuccessAction: (msg: string) => void;
@@ -195,7 +198,7 @@ export function AppointmentTableRow({
           {showNextAppointment ? (
             <button
               type="button"
-              onClick={onReschedule}
+              onClick={appointment.status === "done" ? onReschedule : (onBookNext ?? onReschedule)}
               className="inline-flex h-10 items-center gap-1 rounded-lg border border-primary/30 bg-primary/5 px-2.5 text-[11px] font-semibold text-primary transition-all hover:bg-primary/10"
               title="Book the patient's next visit — completed visit stays on record"
             >

@@ -98,6 +98,9 @@ const sessionSchema = z.object({
       needsPlanChoice: z.boolean().default(false),
       /** First-run setup still open: "clinic" (address and hours), then "doctor" (the first doctor). */
       setupStep: z.enum(["clinic", "doctor"]).nullable().default(null),
+      /** A clinic with doctors, or a diagnostic lab with collection counters. */
+      kind: z.enum(["clinic", "lab"]).catch("clinic").default("clinic"),
+      allowHomeCollection: z.boolean().default(false),
       automation: automationSchema.optional(),
       onlinePaymentAvailable: z.boolean().default(false),
       planRequest: z
@@ -174,6 +177,7 @@ export const registerResponseSchema = z.object({
 });
 
 export interface RegisterClinicInput {
+  kind?: "clinic" | "lab";
   clinicName: string;
   slug: string;
   ownerName: string;

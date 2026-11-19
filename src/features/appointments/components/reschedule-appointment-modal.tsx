@@ -36,17 +36,20 @@ export function RescheduleAppointmentModal({
   doctors,
   onClose,
   onSuccess,
+  bookNext = false,
 }: {
   appointment: AppointmentItem;
   doctors: Doctor[];
   onClose: () => void;
   onSuccess: (newDate: string, mode: "reschedule" | "next") => void;
+  /** Book a further visit and keep this one, even while it is still booked. */
+  bookNext?: boolean;
 }) {
   const session = useQuery(sessionQuery);
   const clinic = session.data?.clinic;
   const timezone = clinic?.timezone || "Asia/Kolkata";
   const today = getClinicToday(timezone);
-  const isNextVisit = appointment.status === "done";
+  const isNextVisit = bookNext || appointment.status === "done";
   const priorSlot = appointment.timeSlot ? parseSlotRange(appointment.timeSlot) : null;
   const [newDate, setNewDate] = useState(today);
   const doctor = useMemo(

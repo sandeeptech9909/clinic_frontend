@@ -39,7 +39,7 @@ import {
   Volume2,
 } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { DutySwitch } from "@/features/doctors/duty-switch";
 import { PendingPayment } from "./pending-payment";
 
@@ -234,6 +234,19 @@ export function DoctorScreen() {
   const avgMinutes = currentDoctor?.avgConsultMinutes ?? 10;
   const onDuty = currentDoctor?.onDuty !== false;
   const delayMinutes = queue.data?.delayMinutes ?? 0;
+  // This doctor's money today, from the queue already on screen: paid fees, and fees owed by patients already seen.
+  const money = useMemo(() => {
+    const cards = [...(queue.data?.nowServing ? [queue.data.nowServing] : []), ...(queue.data?.waiting ?? []), ...(queue.data?.done ?? [])];
+    let collected = 0;
+    let pending = 0;
+    for (const card of cards) {
+      const fee = card.consultationFee ?? 0;
+      if (fee <= 0 || card.status === "cancelled") continue;
+      if (card.paymentStatus === "paid") collected += fee;
+      else if (card.paymentStatus === "pending" && (card.status === "done" || card.status === "in_consultation" || card.status === "arrived")) pending += fee;
+    }
+    return { collected, pending };
+  }, [queue.data]);
   const paused = queue.data?.paused ?? null;
   const pausedAt = paused
     ? new Intl.DateTimeFormat("en-IN", { hour: "numeric", minute: "2-digit", timeZone: timezone }).format(new Date(paused.since))
@@ -312,7 +325,7 @@ export function DoctorScreen() {
       {error ? <ErrorText>{error}</ErrorText> : null}
 
       {/* KPI strip */}
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-6">
         <div className="rounded-2xl border border-border/70 bg-card px-3.5 py-3">
           <p className="text-[10px] font-bold uppercase tracking-wide text-muted-foreground">In room</p>
           <p className="mt-1 text-xl font-bold tabular-nums text-primary">
@@ -338,6 +351,14 @@ export function DoctorScreen() {
           <p className="mt-1 text-xl font-bold tabular-nums text-foreground">
             {totalWaiting > 0 ? `~${estWait}m` : "—"}
           </p>
+        </div>
+        <div className="rounded-2xl border border-success/25 bg-success/[0.07] px-3.5 py-3">
+          <p className="text-[10px] font-bold uppercase tracking-wide text-success">Collected today</p>
+          <p className="mt-1 text-xl font-bold tabular-nums text-foreground">₹{money.collected.toLocaleString("en-IN")}</p>
+        </div>
+        <div className={cn("rounded-2xl border px-3.5 py-3", money.pending > 0 ? "border-warning/30 bg-warning/10" : "border-border/70 bg-card")}>
+          <p className={cn("text-[10px] font-bold uppercase tracking-wide", money.pending > 0 ? "text-warning" : "text-muted-foreground")}>Fee pending</p>
+          <p className="mt-1 text-xl font-bold tabular-nums text-foreground">₹{money.pending.toLocaleString("en-IN")}</p>
         </div>
       </div>
 

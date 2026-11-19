@@ -129,6 +129,8 @@ export function SetupWizard() {
       });
     },
     onSuccess: async () => {
+      // A lab has no doctors: its collection counters are made from these hours, and the desk opens.
+      if (clinic?.kind === "lab") return finish();
       await queryClient.invalidateQueries({ queryKey: sessionQuery.queryKey });
       setStage("doctor");
     },
@@ -182,8 +184,11 @@ export function SetupWizard() {
     );
   }
 
-  const current = STAGES.findIndex((item) => item.id === stage);
-  const step = STAGES[current]!;
+  const isLab = clinic?.kind === "lab";
+  const stages = isLab ? LAB_STAGES : STAGES;
+  const headings = isLab ? LAB_HEADINGS : HEADINGS;
+  const current = stages.findIndex((item) => item.id === stage);
+  const step = stages[current]!;
   const window = clinicHoursWindow(hours);
 
   // The step's primary action, in the bar that is always on screen.
@@ -204,9 +209,9 @@ export function SetupWizard() {
         <aside className="hidden lg:block">
           <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-primary">Set up</p>
           <h1 className="mt-1 text-xl font-bold leading-tight tracking-tight">{clinic?.name}</h1>
-          <p className="mt-1 text-xs text-muted-foreground">Four short steps. Patients can book once a doctor has hours.</p>
+          <p className="mt-1 text-xs text-muted-foreground">{clinic?.kind === "lab" ? "Two short steps, then add your tests." : "Four short steps. Patients can book once a doctor has hours."}</p>
           <ol className="mt-6 flex flex-col gap-1">
-            {STAGES.map((item, index) => {
+            {stages.map((item, index) => {
               const done = index < current;
               const here = index === current;
               const Icon = item.icon;
@@ -238,12 +243,12 @@ export function SetupWizard() {
           <div className="mb-4 lg:hidden">
             <div className="flex items-center justify-between text-xs">
               <span className="font-semibold text-primary">
-                Step {current + 1} of {STAGES.length}
+                Step {current + 1} of {stages.length}
               </span>
               <span className="text-muted-foreground">{clinic?.name}</span>
             </div>
-            <div className="mt-2 grid grid-cols-4 gap-1.5" aria-hidden>
-              {STAGES.map((item, index) => (
+            <div className="mt-2 grid gap-1.5" style={{ gridTemplateColumns: `repeat(${stages.length}, minmax(0, 1fr))` }} aria-hidden>
+              {stages.map((item, index) => (
                 <span key={item.id} className={cn("h-1.5 rounded-full", index <= current ? "bg-primary" : "bg-muted")} />
               ))}
             </div>
@@ -255,8 +260,8 @@ export function SetupWizard() {
                 <step.icon className="size-5" />
               </span>
               <div className="min-w-0">
-                <h2 className="text-lg font-bold tracking-tight">{HEADINGS[stage].title}</h2>
-                <p className="text-sm text-muted-foreground">{HEADINGS[stage].detail}</p>
+                <h2 className="text-lg font-bold tracking-tight">{headings[stage].title}</h2>
+                <p className="text-sm text-muted-foreground">{headings[stage].detail}</p>
               </div>
             </header>
 
@@ -385,6 +390,21 @@ const HEADINGS: Record<Stage, { title: string; detail: string }> = {
   hours: { title: "When is the clinic open?", detail: "Tap a day to change it. Doctors' hours stay inside these, and patients book only inside them." },
   doctor: { title: "Add your first doctor", detail: "They get their own login. You can add more doctors and reception later." },
   doctorHours: { title: "When does the doctor see patients?", detail: "Filled in from the clinic's hours. Turn off the days they do not come, then save." },
+};
+
+/** A lab has collection counters instead of doctors, so it stops after its hours. */
+const LAB_STAGES = [
+  { ...STAGES[0], title: "Lab address", detail: "Where patients come" },
+  { ...STAGES[1], title: "Lab hours", detail: "When samples are taken" },
+];
+
+const LAB_HEADINGS: Record<Stage, { title: string; detail: string }> = {
+  ...HEADINGS,
+  address: { title: "Where is the lab?", detail: "Search it on Google, or type it in. It goes on every WhatsApp booking and the home-collection map." },
+  hours: {
+    title: "When is the lab open?",
+    detail: "Tap a day to change it. Lab visits are booked in 15-minute slots and home collections in 1-hour windows inside these hours.",
+  },
 };
 
 function ActionBar({ children }: { children: ReactNode }) {
