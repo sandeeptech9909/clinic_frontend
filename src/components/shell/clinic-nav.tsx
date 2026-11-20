@@ -69,9 +69,10 @@ const links: NavLink[] = [
   { section: "today", href: "/app/doctor", label: "Doctor Desk", icon: Stethoscope, roles: ["owner", "receptionist", "doctor"], kind: "clinic" },
   { section: "patients", href: "/app/patients", label: "Patients", icon: Users, roles: ["owner", "receptionist", "doctor"] },
   { section: "clinic", href: "/app/lab/tests", label: "Tests", icon: TestTube, roles: ["owner", "receptionist"], kind: "lab" },
+  { section: "clinic", href: "/app/lab/referrals", label: "Referrals", icon: Stethoscope, roles: ["owner", "receptionist"], kind: "lab" },
   { section: "clinic", href: "/app/doctors", label: "Doctors", labLabel: "Counters", icon: UserRound, roles: ["owner"] },
   { section: "clinic", href: "/app/doctors/me", label: "My profile", icon: UserRound, roles: ["doctor"] },
-  { section: "clinic", href: "/app/team", label: "Reception", icon: Headset, roles: ["owner"] },
+  { section: "clinic", href: "/app/team", label: "Reception", labLabel: "Team", icon: Headset, roles: ["owner"] },
   { section: "clinic", href: "/app/reports", label: "Reports", icon: BarChart3, roles: ["owner"] },
   { section: "clinic", href: "/app/settings", label: "Settings", icon: Settings, roles: ["owner"] },
   {
@@ -147,7 +148,7 @@ export function ClinicNav({ open, onClose }: { open: boolean; onClose: () => voi
     deskArmedAt.current = Date.now() + SIGN_OUT_ARM_MS;
   }, [staffId]);
   const visible =
-    mounted && role && role !== "superadmin"
+    mounted && role && role !== "superadmin" && role !== "collector"
       ? links.filter((link) => {
           if (!link.roles.includes(role)) return false;
           if (link.kind && link.kind !== (clinic?.kind ?? "clinic")) return false;
@@ -253,8 +254,9 @@ export function ClinicNav({ open, onClose }: { open: boolean; onClose: () => voi
                   {clinic?.kind === "lab" && section.id === "clinic" ? "Lab" : section.label}
                 </p>
                 {items.map((link) => {
-                  const active =
-                    link.href === "/app" ? pathname === "/app" : pathname === link.href || pathname.startsWith(`${link.href}/`);
+                  const matches = (href: string) => (href === "/app" ? pathname === "/app" : pathname === href || pathname.startsWith(`${href}/`));
+                  // The most specific link wins: Tests, not Samples, on /app/lab/tests.
+                  const active = matches(link.href) && !visible.some((other) => other.href.length > link.href.length && other.href.startsWith(`${link.href}/`) && matches(other.href));
                   const Icon = link.icon;
                   // Partial Prefetching: default Link prefetches the App Shell.
                   // Live desk routes stay on default (no prefetch={true}) so uncached queue/inbox stream fresh.

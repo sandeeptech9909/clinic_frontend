@@ -1,6 +1,6 @@
 export type ClinicRole = "owner" | "receptionist" | "doctor";
 
-export type StaffRole = ClinicRole | "superadmin";
+export type StaffRole = ClinicRole | "collector" | "superadmin";
 
 export function isClinicRole(role: string | undefined | null): role is ClinicRole {
   return role === "owner" || role === "receptionist" || role === "doctor";

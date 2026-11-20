@@ -1,8 +1,23 @@
 "use client";
 
 import { sessionQuery } from "@/api/auth/auth.api";
-import { assignCollector, labTeamQuery, labVisitsQuery, markOnTheWay, setSampleStatus, uploadLabReport, type LabVisit, type SampleStatus } from "@/api/lab/lab.api";
-import { updateAppointmentPayment } from "@/api/queue/queue.api";
+import {
+  assignCollector,
+  giveLabDiscount,
+  labFieldQuery,
+  labHandover,
+  labTeamQuery,
+  labVisitsQuery,
+  markLabPaid,
+  markOnTheWay,
+  markReached,
+  setLabReferral,
+  setSampleStatus,
+  uploadLabReport,
+  type LabField,
+  type LabVisit,
+  type SampleStatus,
+} from "@/api/lab/lab.api";
 import { SearchInput } from "@/components/ui/search-input";
 import { Select } from "@/components/ui/select";
 import { Page } from "@/components/shell/page";
@@ -13,7 +28,7 @@ import { useClinicToday } from "@/lib/clinic-clock";
 import { addDays } from "@/lib/dates";
 import { cn } from "@/lib/utils";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Bike, CheckCircle2, ChevronLeft, ChevronRight, ExternalLink, FileUp, FlaskConical, Home, Lock, MapPin, Plus, RotateCcw, Wallet } from "lucide-react";
+import { Bike, Building2, CheckCircle2, ChevronLeft, ChevronRight, ExternalLink, FileUp, FlaskConical, Home, Lock, MapPin, Navigation, Percent, Plus, Printer, RotateCcw, Stethoscope, Wallet } from "lucide-react";
 import Link from "next/link";
 import { useMemo, useRef, useState } from "react";
 
@@ -84,11 +99,18 @@ export function LabDeskScreen() {
             </button>
           ) : null}
         </div>
-        {bookingUrl ? (
-          <Button render={<a href={bookingUrl} target="_blank" rel="noreferrer" />} nativeButton={false} size="sm" className="gap-1.5">
-            <Plus className="size-4" /> New booking
-          </Button>
-        ) : null}
+        <div className="flex flex-wrap items-center gap-2">
+          {homeAllowed ? (
+            <Button render={<Link href="/collect" />} nativeButton={false} size="sm" variant="outline" className="gap-1.5">
+              <Bike className="size-4" /> My collections
+            </Button>
+          ) : null}
+          {bookingUrl ? (
+            <Button render={<a href={bookingUrl} target="_blank" rel="noreferrer" />} nativeButton={false} size="sm" className="gap-1.5">
+              <Plus className="size-4" /> New booking
+            </Button>
+          ) : null}
+        </div>
       </div>
 
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
@@ -97,6 +119,8 @@ export function LabDeskScreen() {
         <Kpi label="Reports pending" value={String(counts.pending)} tone={counts.pending ? "warn" : undefined} />
         <Kpi label="Collected" value={`₹${collected.toLocaleString("en-IN")}`} tone="good" />
       </div>
+
+      {homeAllowed ? <FieldBoard date={date} /> : null}
 
       {!homeAllowed ? (
         <div className="flex flex-wrap items-center gap-2 rounded-xl border border-border bg-muted/40 px-3 py-2.5 text-xs text-muted-foreground">
@@ -150,7 +174,7 @@ export function LabDeskScreen() {
       ) : (
         <ul className="grid gap-2">
           {shown.map((row) => (
-            <VisitCard key={row.id} row={row} bookingUrl={bookingUrl} homeAllowed={homeAllowed} />
+            <VisitCard key={row.id} row={row} bookingUrl={bookingUrl} homeAllowed={homeAllowed} clinic={session.data?.clinic} />
           ))}
         </ul>
       )}
@@ -158,7 +182,132 @@ export function LabDeskScreen() {
   );
 }
 
-function Kpi({ label, value, tone }: { label: string; value: string; tone?: "good" | "warn" }) {
+const FIELD_STATE: Record<LabField["people"][number]["state"], { label: string; tone: string }> = {
+  at_lab: { label: "At the lab", tone: "bg-muted text-muted-foreground" },
+  on_the_way: { label: "On the way", tone: "bg-primary/10 text-primary" },
+  at_patient: { label: "At the patient's home", tone: "bg-amber-500/15 text-amber-700" },
+  returning: { label: "Coming back with samples", tone: "bg-success/10 text-success" },
+};
+
+const clock = (iso: string | null) => (iso ? new Date(iso).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" }) : "");
+
+/**
+ * Where the team is right now: who is at the lab, who is on the way and to whom, who is at a
+ * patient's home, and who is coming back with samples and cash. Reception takes them in here.
+ */
+export function FieldBoard({ date }: { date: string }) {
+  const queryClient = useQueryClient();
+  const field = useQuery(labFieldQuery(date));
+  const handover = useMutation({
+    mutationFn: (staffId: string) => labHandover(date, staffId),
+    onSuccess: async (result) => {
+      toast.success(result.samples || result.cash ? `Taken in: ${result.samples} samples${result.cash ? ` and ₹${result.cash.toLocaleString("en-IN")} cash` : ""}.` : "Nothing to take in.");
+      await queryClient.invalidateQueries({ queryKey: ["lab-field"] });
+      await queryClient.invalidateQueries({ queryKey: ["lab-visits"] });
+    },
+    onError: (error) => toast.error(error),
+  });
+  const people = field.data?.people ?? [];
+  if (!field.data || (field.data.homeVisits === 0 && people.length === 0)) return null;
+  return (
+    <section className="rounded-2xl border border-border bg-card" aria-label="Collectors">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/70 px-4 py-3">
+        <h2 className="flex items-center gap-2 text-sm font-bold">
+          <Bike className="size-4 text-primary" /> Collectors
+        </h2>
+        {field.data.unassigned > 0 ? (
+          <span className="rounded-full bg-warning/10 px-2.5 py-1 text-[11px] font-semibold text-warning">
+            {field.data.unassigned} home {field.data.unassigned === 1 ? "visit" : "visits"} not assigned
+          </span>
+        ) : (
+          <span className="text-[11px] text-muted-foreground">Every home visit has a collector</span>
+        )}
+      </div>
+      {people.length === 0 ? (
+        <p className="px-4 py-4 text-xs text-muted-foreground">
+          Add collectors in{" "}
+          <Link href="/app/team" className="font-semibold text-primary hover:underline">
+            Team
+          </Link>
+          , then choose one on each home visit below.
+        </p>
+      ) : (
+        <ul className="grid sm:grid-cols-2">
+          {people.map((person) => {
+            const state = FIELD_STATE[person.state];
+            return (
+              <li key={person.staffId} className="flex flex-col gap-1.5 border-t border-border/60 px-4 py-3 first:border-t-0 sm:odd:border-r sm:[&:nth-child(2)]:border-t-0">
+                <div className="flex items-center justify-between gap-2">
+                  <p className="truncate text-sm font-semibold">{person.name}</p>
+                  <span className={cn("inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold", state.tone)}>
+                    {person.state === "at_lab" ? <Building2 className="size-3" /> : person.state === "at_patient" ? <Home className="size-3" /> : <Navigation className="size-3" />}
+                    {state.label}
+                    {person.since && person.state !== "at_lab" ? ` · ${clock(person.since)}` : ""}
+                  </span>
+                </div>
+                {person.current ? (
+                  <p className="text-xs">
+                    {person.state === "at_patient" ? "With" : "Going to"} <span className="font-semibold">{person.current.patientName}</span>
+                    {person.current.area ? <span className="text-muted-foreground"> · {person.current.area}</span> : null}
+                  </p>
+                ) : null}
+                <p className="text-[11px] text-muted-foreground">
+                  {person.collected} of {person.assigned} collected
+                  {person.next.length ? ` · next: ${person.next[0]!.patientName}${person.next[0]!.timeSlot ? ` at ${person.next[0]!.timeSlot.split(" - ")[0]}` : ""}` : ""}
+                </p>
+                {person.samplesWithThem || person.cashWithThem ? (
+                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-success/5 px-2.5 py-1.5">
+                    <span className="text-[11px] font-semibold">
+                      Has {person.samplesWithThem} {person.samplesWithThem === 1 ? "sample" : "samples"}
+                      {person.cashWithThem ? ` · ₹${person.cashWithThem.toLocaleString("en-IN")} cash` : ""}
+                    </span>
+                    <Button size="xs" variant="outline" loading={handover.isPending && handover.variables === person.staffId} onClick={() => handover.mutate(person.staffId)}>
+                      Take in at lab
+                    </Button>
+                  </div>
+                ) : null}
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+type ReceiptClinic = { name: string; address?: string | null; phone?: string | null } | null | undefined;
+
+/** A printable receipt for one visit (the browser's print, or Save as PDF). */
+function printReceipt(row: LabVisit, clinic: ReceiptClinic) {
+  const win = window.open("", "_blank", "width=480,height=720");
+  if (!win) {
+    toast.error("Allow pop-ups to print the receipt.");
+    return;
+  }
+  const esc = (value: string) => value.replace(/[&<>"']/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char]!);
+  const money = (value: number) => `₹${value.toLocaleString("en-IN")}`;
+  const lines = row.lab.tests
+    .map((test) => `<tr><td>${esc(test.name)}${test.includes?.length ? `<div class="sub">${esc(test.includes.join(", "))}</div>` : ""}</td><td class="r">${money(test.price)}</td></tr>`)
+    .join("");
+  const extra = [
+    row.lab.homeCharge ? `<tr><td>Home collection</td><td class="r">${money(row.lab.homeCharge)}</td></tr>` : "",
+    row.lab.discount ? `<tr><td>Discount (${esc(row.lab.discount.reason)})</td><td class="r">- ${money(row.lab.discount.amount)}</td></tr>` : "",
+  ].join("");
+  win.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>Receipt #${row.tokenNo}</title><style>
+body{font-family:system-ui,sans-serif;color:#0f172a;margin:24px;font-size:13px}h1{font-size:18px;margin:0}.muted{color:#64748b}
+table{width:100%;border-collapse:collapse;margin-top:14px}td{padding:6px 0;border-bottom:1px solid #e2e8f0;vertical-align:top}.r{text-align:right;white-space:nowrap}
+.sub{color:#64748b;font-size:11px}.total td{font-weight:700;font-size:15px;border-bottom:0}.paid{margin-top:10px;font-weight:600}
+</style></head><body>
+<h1>${esc(clinic?.name ?? "Lab")}</h1><div class="muted">${esc(clinic?.address ?? "")}${clinic?.phone ? ` · ${esc(clinic.phone)}` : ""}</div>
+<p><b>Receipt</b> · #${row.tokenNo} · ${new Date().toLocaleDateString("en-IN")}<br>${esc(row.patientName)}${row.age != null ? `, ${row.age} y` : ""}${row.lab.referredBy ? `<br><span class="muted">Referred by ${esc(row.lab.referredBy.name)}</span>` : ""}</p>
+<table>${lines}${extra}<tr class="total"><td>Total</td><td class="r">${money(row.total)}</td></tr></table>
+<p class="paid">${row.paymentStatus === "paid" ? `Paid${row.paymentMode ? ` by ${esc(row.paymentMode.toUpperCase())}` : ""}` : `Due: ${money(row.total)}`}</p>
+<p class="muted">Thank you. Your report comes on WhatsApp as a private link.</p>
+<script>window.onload=()=>window.print()</script></body></html>`);
+  win.document.close();
+}
+
+export function Kpi({ label, value, tone }: { label: string; value: string; tone?: "good" | "warn" }) {
   return (
     <div className={cn("rounded-2xl border px-3.5 py-3", tone === "warn" ? "border-warning/30 bg-warning/10" : tone === "good" ? "border-success/25 bg-success/[0.07]" : "border-border bg-card")}>
       <p className="text-[10px] font-bold uppercase tracking-wide text-muted-foreground">{label}</p>
@@ -167,12 +316,12 @@ function Kpi({ label, value, tone }: { label: string; value: string; tone?: "goo
   );
 }
 
-function VisitCard({ row, bookingUrl, homeAllowed }: { row: LabVisit; bookingUrl?: string; homeAllowed: boolean }) {
+function VisitCard({ row, bookingUrl, homeAllowed, clinic }: { row: LabVisit; bookingUrl?: string; homeAllowed: boolean; clinic: ReceiptClinic }) {
   const queryClient = useQueryClient();
   const team = useQuery({ ...labTeamQuery, enabled: homeAllowed && row.lab.collection === "home" });
   const [payMode, setPayMode] = useState<"cash" | "upi" | "card">("cash");
   const pay = useMutation({
-    mutationFn: () => updateAppointmentPayment(row.id, { consultationFee: row.total, paymentStatus: "paid", paymentMode: payMode }),
+    mutationFn: () => markLabPaid(row.id, payMode),
     onSuccess: async () => {
       toast.success(`₹${row.total.toLocaleString("en-IN")} marked paid.`);
       await refresh();
@@ -192,8 +341,36 @@ function VisitCard({ row, bookingUrl, homeAllowed }: { row: LabVisit; bookingUrl
     },
     onError: (error) => toast.error(error),
   });
+  const reached = useMutation({
+    mutationFn: () => markReached(row.id),
+    onSuccess: async () => refresh(),
+    onError: (error) => toast.error(error),
+  });
+  const [editing, setEditing] = useState<"discount" | "referral" | null>(null);
+  const [discountAmount, setDiscountAmount] = useState(String(row.lab.discount?.amount ?? ""));
+  const [discountReason, setDiscountReason] = useState(row.lab.discount?.reason ?? "");
+  const [refName, setRefName] = useState(row.lab.referredBy?.name ?? "");
+  const [refPhone, setRefPhone] = useState(row.lab.referredBy?.phone?.replace(/^\+91/, "") ?? "");
+  const discount = useMutation({
+    mutationFn: () => giveLabDiscount(row.id, Number(discountAmount || 0), discountReason),
+    onSuccess: async (result) => {
+      toast.success(`Total is now ₹${result.total.toLocaleString("en-IN")}.`);
+      setEditing(null);
+      await refresh();
+    },
+    onError: (error) => toast.error(error),
+  });
+  const referral = useMutation({
+    mutationFn: () => setLabReferral(row.id, refName, refPhone.trim() || null),
+    onSuccess: async () => {
+      toast.success(refName.trim() ? "Referring doctor saved." : "Referring doctor removed.");
+      setEditing(null);
+      await refresh();
+    },
+    onError: (error) => toast.error(error),
+  });
   const file = useRef<HTMLInputElement>(null);
-  const refresh = () => queryClient.invalidateQueries({ queryKey: ["lab-visits"] });
+  const refresh = () => Promise.all([queryClient.invalidateQueries({ queryKey: ["lab-visits"] }), queryClient.invalidateQueries({ queryKey: ["lab-field"] })]);
   const status = useMutation({
     mutationFn: (next: "collected" | "processing") => setSampleStatus(row.id, next),
     onSuccess: async (_result, next) => {
@@ -232,15 +409,35 @@ function VisitCard({ row, bookingUrl, homeAllowed }: { row: LabVisit; bookingUrl
           </span>
           <span className="rounded-full bg-muted px-2.5 py-1">{row.timeSlot ? row.timeSlot.split(" - ")[0] : "Queue"}</span>
           <span className={cn("rounded-full px-2.5 py-1", row.paymentStatus === "paid" ? "bg-success/10 text-success" : "bg-warning/10 text-warning")}>
-            ₹{row.total.toLocaleString("en-IN")} {row.paymentStatus === "paid" ? "paid" : "due"}
+            ₹{row.total.toLocaleString("en-IN")} {row.paymentStatus === "paid" ? `paid${row.paymentMode ? ` · ${row.paymentMode.toUpperCase()}` : ""}${row.lab.paidTo && row.paymentMode === "cash" && row.lab.collection === "home" ? ` to ${row.lab.paidTo.name.split(" ")[0]}` : ""}` : "due"}
           </span>
         </div>
       </div>
 
       <p className="mt-3 text-xs">
-        <span className="font-semibold">Tests:</span> {row.lab.tests.map((test) => test.name).join(", ")}
+        <span className="font-semibold">Tests:</span>{" "}
+        {row.lab.tests.map((test, index) => (
+          <span key={test.id}>
+            {index ? ", " : ""}
+            {test.name}
+            {test.includes?.length ? <span className="text-muted-foreground"> ({test.includes.join(", ")})</span> : null}
+          </span>
+        ))}
         {row.lab.fastingHours > 0 ? <span className="ml-2 rounded-full bg-amber-500/10 px-2 py-0.5 font-semibold text-amber-700">Fasting {row.lab.fastingHours} h</span> : null}
       </p>
+      {row.lab.homeCharge || row.lab.discount ? (
+        <p className="mt-1 text-[11px] text-muted-foreground">
+          Tests ₹{row.lab.subtotal.toLocaleString("en-IN")}
+          {row.lab.homeCharge ? ` + home collection ₹${row.lab.homeCharge.toLocaleString("en-IN")}` : ""}
+          {row.lab.discount ? ` − discount ₹${row.lab.discount.amount.toLocaleString("en-IN")} (${row.lab.discount.reason}, by ${row.lab.discount.by})` : ""}
+        </p>
+      ) : null}
+      {row.lab.referredBy ? (
+        <p className="mt-1 flex items-center gap-1.5 text-[11px] text-muted-foreground">
+          <Stethoscope className="size-3.5 text-primary" /> Referred by <span className="font-semibold text-foreground">{row.lab.referredBy.name}</span>
+          {row.lab.referredBy.phone ? ` · ${row.lab.referredBy.phone}` : ""}
+        </p>
+      ) : null}
       {home && row.lab.address ? (
         <p className="mt-1.5 flex items-start gap-1.5 text-xs text-muted-foreground">
           <MapPin className="mt-0.5 size-3.5 shrink-0 text-primary" />
@@ -270,12 +467,20 @@ function VisitCard({ row, bookingUrl, homeAllowed }: { row: LabVisit; bookingUrl
             {(team.data ?? []).map((person) => (
               <option key={person.id} value={person.id}>
                 {person.name}
+                {person.role === "collector" ? " · Collector" : person.role === "owner" ? " · Owner" : " · Reception"}
               </option>
             ))}
           </Select>
           {row.lab.assignedTo ? (
-            row.lab.onTheWayAt ? (
-              <span className="text-xs font-semibold text-primary">On the way · patient told</span>
+            row.lab.reachedAt ? (
+              <span className="text-xs font-semibold text-amber-700">At the patient&apos;s home · {clock(row.lab.reachedAt)}</span>
+            ) : row.lab.onTheWayAt ? (
+              <span className="flex items-center gap-2 text-xs font-semibold text-primary">
+                On the way · patient told
+                <Button size="xs" variant="outline" loading={reached.isPending} onClick={() => reached.mutate()}>
+                  Reached
+                </Button>
+              </span>
             ) : (
               <Button size="sm" variant="outline" loading={onTheWay.isPending} onClick={() => onTheWay.mutate()}>
                 On the way
@@ -301,6 +506,68 @@ function VisitCard({ row, bookingUrl, homeAllowed }: { row: LabVisit; bookingUrl
           </Button>
         </div>
       ) : null}
+
+      {editing === "discount" ? (
+        <form
+          className="mt-2 flex flex-wrap items-end gap-2 rounded-xl bg-muted/30 px-3 py-2"
+          onSubmit={(event) => {
+            event.preventDefault();
+            discount.mutate();
+          }}
+        >
+          <label className="label w-24 text-xs">
+            Discount ₹
+            <input className="field" inputMode="numeric" value={discountAmount} onChange={(event) => setDiscountAmount(event.target.value.replace(/\D/g, ""))} placeholder="50" />
+          </label>
+          <label className="label min-w-40 flex-1 text-xs">
+            Why
+            <input className="field" value={discountReason} onChange={(event) => setDiscountReason(event.target.value)} placeholder="Senior citizen" maxLength={80} />
+          </label>
+          <Button size="sm" type="submit" loading={discount.isPending}>
+            Save
+          </Button>
+          <Button size="sm" type="button" variant="ghost" onClick={() => setEditing(null)}>
+            Cancel
+          </Button>
+        </form>
+      ) : null}
+      {editing === "referral" ? (
+        <form
+          className="mt-2 flex flex-wrap items-end gap-2 rounded-xl bg-muted/30 px-3 py-2"
+          onSubmit={(event) => {
+            event.preventDefault();
+            referral.mutate();
+          }}
+        >
+          <label className="label min-w-40 flex-1 text-xs">
+            Referring doctor
+            <input className="field" value={refName} onChange={(event) => setRefName(event.target.value)} placeholder="Dr. Mehta" maxLength={80} />
+          </label>
+          <label className="label w-36 text-xs">
+            Mobile (optional)
+            <input className="field" inputMode="numeric" value={refPhone} onChange={(event) => setRefPhone(event.target.value.replace(/\D/g, "").slice(0, 10))} placeholder="98765 43210" />
+          </label>
+          <Button size="sm" type="submit" loading={referral.isPending}>
+            Save
+          </Button>
+          <Button size="sm" type="button" variant="ghost" onClick={() => setEditing(null)}>
+            Cancel
+          </Button>
+        </form>
+      ) : null}
+      <div className="mt-2 flex flex-wrap gap-1">
+        {row.paymentStatus !== "paid" ? (
+          <Button size="xs" variant="ghost" onClick={() => setEditing(editing === "discount" ? null : "discount")}>
+            <Percent /> {row.lab.discount ? "Change discount" : "Discount"}
+          </Button>
+        ) : null}
+        <Button size="xs" variant="ghost" onClick={() => setEditing(editing === "referral" ? null : "referral")}>
+          <Stethoscope /> {row.lab.referredBy ? "Change referring doctor" : "Referring doctor"}
+        </Button>
+        <Button size="xs" variant="ghost" onClick={() => printReceipt(row, clinic)}>
+          <Printer /> Receipt
+        </Button>
+      </div>
 
       <div className="mt-3 flex flex-wrap items-center justify-between gap-3 border-t border-border/70 pt-3">
         <ol className="flex flex-wrap items-center gap-1.5 text-[11px]" aria-label="Sample progress">

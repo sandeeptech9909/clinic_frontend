@@ -7,7 +7,7 @@ const sessionSchema = z.object({
   id: z.string(),
   name: z.string(),
   email: z.string().email(),
-  role: z.enum(["owner", "receptionist", "doctor", "superadmin"]),
+  role: z.enum(["owner", "receptionist", "doctor", "collector", "superadmin"]),
   clinicId: z.string().nullable(),
   doctorId: z.string().nullable(),
   clinic: z
@@ -148,7 +148,7 @@ const loginSchema = z.object({
   staff: z.object({
     id: z.string(),
     name: z.string(),
-    role: z.enum(["owner", "receptionist", "doctor", "superadmin"]),
+    role: z.enum(["owner", "receptionist", "doctor", "collector", "superadmin"]),
     clinicId: z.string().nullable(),
     doctorId: z.string().nullable(),
   }),
@@ -199,6 +199,8 @@ export type Session = z.infer<typeof sessionSchema>;
 export function deskEntryPath(
   session: Pick<Session, "role"> & { clinic?: { needsPlanChoice?: boolean; setupStep?: "clinic" | "doctor" | null } | null },
 ) {
+  // A lab's collector has one screen: the home visits it is sent on.
+  if (session.role === "collector") return "/collect";
   if (session.role === "owner" && session.clinic?.needsPlanChoice) return "/onboarding/plan";
   // A new clinic sets its address, hours, and first doctor before the desk opens.
   if (session.role === "owner" && session.clinic?.setupStep) return "/onboarding/setup";

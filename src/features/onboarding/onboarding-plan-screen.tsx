@@ -10,7 +10,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { OnboardingFrame } from "./onboarding-frame";
 import { PlanCard } from "./plan-card";
-import { PLAN_CATALOG, type Billing, type Plan } from "./plan-catalog";
+import { planCatalogFor, type Billing, type Plan } from "./plan-catalog";
 
 export const SIGNUP_STEPS = ["Clinic", "You", "Verify", "Password", "Plan", "Setup"] as const;
 /** How long to wait for Razorpay's webhook after the owner comes back from paying. */
@@ -122,7 +122,7 @@ export function OnboardingPlanScreen() {
               >
                 {last || ahead ? index + 1 : <Check className="size-3.5" />}
               </span>
-              <span className={last ? "font-semibold text-foreground" : "text-muted-foreground"}>{label}</span>
+              <span className={last ? "font-semibold text-foreground" : "text-muted-foreground"}>{label === "Clinic" && clinic?.kind === "lab" ? "Lab" : label}</span>
               {index < SIGNUP_STEPS.length - 1 ? <span className="h-px w-6 bg-border" aria-hidden /> : null}
             </li>
           );
@@ -163,7 +163,7 @@ export function OnboardingPlanScreen() {
       </div>
 
       <div className="mt-8 grid items-stretch gap-5 md:grid-cols-3">
-        {PLAN_CATALOG.map((choice) => (
+        {planCatalogFor(clinic?.kind).map((choice) => (
           <PlanCard
             key={choice.plan}
             choice={choice}

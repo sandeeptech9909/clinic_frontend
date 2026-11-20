@@ -1,5 +1,6 @@
 "use client";
 
+import { bookingSourceLabel } from "@/lib/booking-source";
 import { type AppointmentItem } from "@/api/appointments/appointments.api";
 import { useRevealedPhone } from "@/api/patients/phone";
 import { formatTimeFromMinutes } from "@/lib/dates";
@@ -62,13 +63,25 @@ export function AppointmentTableRow({
             #{appointment.tokenNo}
           </span>
           <div>
-            <p className="hidden font-semibold text-xs text-foreground sm:flex sm:items-center sm:gap-1">
-              <Clock className="size-3 text-muted-foreground" />
-              <span title="Estimated time">≈ {estTimeFormatted}</span>
-            </p>
-            <p className="hidden text-[10px] text-muted-foreground sm:block">
-              {appointment.estWaitMinutes > 0 ? `+${appointment.estWaitMinutes}m queue time` : "First in chamber"}
-            </p>
+            {appointment.timeSlot ? (
+              <>
+                <p className="hidden font-semibold text-xs text-foreground sm:flex sm:items-center sm:gap-1">
+                  <Clock className="size-3 text-muted-foreground" />
+                  <span title={appointment.timeSlot}>{appointment.timeSlot.split(" - ")[0]}</span>
+                </p>
+                <p className="hidden text-[10px] text-muted-foreground sm:block">Booked time</p>
+              </>
+            ) : (
+              <>
+                <p className="hidden font-semibold text-xs text-foreground sm:flex sm:items-center sm:gap-1">
+                  <Clock className="size-3 text-muted-foreground" />
+                  <span title="Estimated time">≈ {estTimeFormatted}</span>
+                </p>
+                <p className="hidden text-[10px] text-muted-foreground sm:block">
+                  {appointment.estWaitMinutes > 0 ? `+${appointment.estWaitMinutes}m queue time` : "First in queue"}
+                </p>
+              </>
+            )}
           </div>
         </div>
       </td>
@@ -157,8 +170,13 @@ export function AppointmentTableRow({
               : "bg-info/10 text-info border border-info/20",
           )}
         >
-          {appointment.source === "walkin" ? "Walk-in" : appointment.source === "whatsapp" ? "WhatsApp" : "Reception"}
+          {bookingSourceLabel(appointment.source, appointment.online)}
         </span>
+        {appointment.online && appointment.phoneVerified === false ? (
+          <span className="mt-1 block text-[10px] font-semibold text-warning" title="The WhatsApp number was not checked with a code">
+            Not verified
+          </span>
+        ) : null}
       </td>
 
       {/* Status */}

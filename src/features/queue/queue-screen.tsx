@@ -7,7 +7,8 @@ import { sessionQuery } from "@/api/auth/auth.api";
 import { useSelectedDoctor } from "@/api/desk/desk";
 import { invalidateDeskQueries } from "@/api/desk/invalidate";
 import { doctorsQuery } from "@/api/doctors/doctors.api";
-import { queueQuery, updateAppointmentStatus, type QueueCard, type VisitStatus } from "@/api/queue/queue.api";
+import { queueQuery, remindPatient, updateAppointmentStatus, type QueueCard, type VisitStatus } from "@/api/queue/queue.api";
+import { toast } from "@/components/ui/toaster";
 import { ErrorText, Page } from "@/components/shell/page";
 import { ListToolbar } from "@/components/ui/list-toolbar";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -97,6 +98,15 @@ export function QueueScreen() {
   const filteredServing = serving.filter(matches);
   const filteredDone = done.filter(matches);
 
+  // Waiting lane: ask a patient on WhatsApp to come in now (once per visit).
+  const remind = useMutation({
+    mutationFn: (card: QueueCard) => remindPatient(card.id),
+    onSuccess: async (result, card) => {
+      toast.success(result.alreadySent ? `${card.patientName} was already asked to come in.` : `${card.patientName} is asked on WhatsApp to come in now.`);
+      await queryClient.invalidateQueries({ queryKey: ["queue"] });
+    },
+    onError: (error) => toast.error(error),
+  });
   const drop = useMutation({
     mutationFn: async ({ card, lane }: { card: QueueCard; lane: DropLane }) => {
       if (lane === "done") {
@@ -315,6 +325,8 @@ export function QueueScreen() {
             onDragStart={setDrag}
             onOpen={setDetailId}
             onPrint={setPrintModalCard}
+            onRemind={(card) => remind.mutate(card)}
+            remindingId={remind.isPending ? (remind.variables?.id ?? null) : null}
             timeZone={timezone}
           />
 

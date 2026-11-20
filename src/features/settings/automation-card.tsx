@@ -41,7 +41,7 @@ const GROUPS: Array<{ title: string; note?: string; items: Switch[] }> = [
     title: "Visit day",
     items: [
       { key: "reminderEvening", template: "reminder_tomorrow", title: "Evening reminder", detail: "6 pm the day before the visit." },
-      { key: "reminderMorning", template: "reminder_today", title: "Morning reminder", detail: "About an hour before the doctor's first shift, with the live queue link." },
+      { key: "reminderMorning", template: "reminder_today", title: "Reminder on the day", detail: "About an hour before the booked time, with the live queue link. Queue visits booked earlier get it before the doctor's first shift." },
       { key: "turnAlert", template: "turn_alert", title: "Turn alert", detail: "When only a few patients are ahead. Set how many in Clinic profile." },
       { key: "yourTurn", template: "your_turn", title: "It's your turn", detail: "When the patient is called into the room." },
       { key: "delayNotice", template: "delay_update", title: "Running late", detail: "When the desk marks the doctor late." },
@@ -98,14 +98,14 @@ const LAB_GROUPS: Array<{ title: string; note?: string; items: Switch[] }> = [
     title: "Booking",
     items: [
       { key: "bookingConfirmation", template: "lab_booked", title: "Tests booked", detail: "Tests, total, time and fasting, right after a booking. Patients can cancel or change from the message." },
-      { key: "bookingCancelled", template: "booking_cancelled", title: "Cancelled by the lab", detail: "When the desk cancels a booking. Patients can reply REBOOK." },
+      { key: "bookingCancelled", template: "lab_cancelled", title: "Cancelled by the lab", detail: "When the desk cancels a booking, with a button to book a new day." },
     ],
   },
   {
     title: "Collection day",
     items: [
-      { key: "reminderEvening", template: "reminder_tomorrow", title: "Evening reminder", detail: "6 pm the day before, so the patient remembers to fast." },
-      { key: "reminderMorning", template: "reminder_today", title: "Morning reminder", detail: "About an hour before the lab opens." },
+      { key: "reminderEvening", template: "lab_reminder_tomorrow", title: "Evening reminder", detail: "6 pm the day before: tests, time, place and how long to fast." },
+      { key: "reminderMorning", template: "lab_reminder_today", title: "Reminder on the day", detail: "About an hour before the booked time. Not sent when the booking was made less than 90 minutes before." },
       { key: "turnAlert", template: "lab_collector_on_way", title: "Collector on the way", detail: "Home collection: when the desk taps On the way, with the collector's name." },
       { key: "yourTurn", template: "lab_sample_collected", title: "Sample collected", detail: "When the sample is taken, with when the report will be ready." },
     ],
@@ -114,13 +114,13 @@ const LAB_GROUPS: Array<{ title: string; note?: string; items: Switch[] }> = [
     title: "Reports",
     items: [
       { key: "prescriptionSummary", template: "lab_report_ready", title: "Report ready", detail: "A private PDF link when you upload the report. The link works for 90 days." },
-      { key: "npsFeedback", template: "nps_feedback", title: "Google review request", detail: "After the visit, with your review link.", needs: "allowGoogleReview" },
+      { key: "npsFeedback", template: "lab_review", title: "Google review request", detail: "After the report is sent, with your review link.", needs: "allowGoogleReview" },
     ],
   },
   {
     title: "Bring patients back",
     note: "Sent 9 am to 8 pm. Patients can reply STOP to end them.",
-    items: [{ key: "noShowRebook", template: "no_show_rebook", title: "Missed visit", detail: "Asks patients who did not come to pick a new day." }],
+    items: [{ key: "noShowRebook", template: "lab_missed", title: "Missed visit", detail: "Asks patients who did not come for their tests to pick a new day." }],
   },
   {
     title: "Run the lab",

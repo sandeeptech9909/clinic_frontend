@@ -47,4 +47,50 @@ export const PLAN_CATALOG: Array<{
   },
 ];
 
+/** The same three plans for a diagnostic lab, in a lab's words. Kept in line with PLAN_LIMITS too. */
+export const LAB_PLAN_CATALOG: typeof PLAN_CATALOG = [
+  {
+    plan: "starter",
+    title: "Starter",
+    who: "A small lab or collection centre",
+    icon: Shield,
+    features: [
+      "Lab visits in 15-minute slots",
+      "Tests and packages menu with prices",
+      "Online booking page & WhatsApp booking",
+      "Reports as private WhatsApp links",
+      "Essential messages (fixed set)",
+      "Owner login only",
+    ],
+  },
+  {
+    plan: "pro",
+    title: "Pro",
+    who: "Most labs",
+    icon: Zap,
+    features: [
+      "Home sample collection in time windows",
+      "Up to 3 collector logins on their phone",
+      "Live collectors board & cash handover",
+      "Reception logins & staff inbox",
+      "The lab's own WhatsApp number",
+      "Home collection charge, discounts & receipts",
+      "Google review requests",
+      "Every WhatsApp automation, your choice",
+    ],
+  },
+  {
+    plan: "enterprise",
+    title: "Enterprise",
+    who: "Lab chains & large centres",
+    icon: Crown,
+    features: ["Up to 25 collectors · everything in Pro", "Visit reports & CSV export", "Priority support"],
+  },
+];
+
+/** A clinic sees doctor plans; a lab sees lab plans. */
+export function planCatalogFor(kind: "clinic" | "lab" | null | undefined) {
+  return kind === "lab" ? LAB_PLAN_CATALOG : PLAN_CATALOG;
+}
+
 export const rupees = (amount: number) => `₹${amount.toLocaleString("en-IN")}`;

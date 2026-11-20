@@ -812,6 +812,12 @@ export function WalkInForm({
 
   const doctorMeta = doctorMetaLine(currentDoctor) || "On duty today";
   const canPickDoctor = bookableDoctors.length > 1;
+  // A few doctors: one tap each, always in view. Many: the dropdown below.
+  const showDoctorChips = bookableDoctors.length > 1 && bookableDoctors.length <= 4;
+  // Active doctors who cannot take a walk-in today, and why, so nobody wonders where they went.
+  const notToday = doctors.filter(
+    (doctor) => doctor.isActive && !bookableDoctors.some((row) => row.id === doctor.id) && !leaveDoctors.some((row) => row.id === doctor.id),
+  );
 
   const doctorBlock = (
     <section className="flex flex-col gap-3">
@@ -869,15 +875,48 @@ export function WalkInForm({
         </div>
       ) : (
         <>
-          <div ref={doctorMenuRef} className="relative">
+          {showDoctorChips ? (
+            <div className="grid grid-cols-2 gap-1.5" role="radiogroup" aria-label="Doctor for this visit">
+              {bookableDoctors.map((doctor: Doctor) => {
+                const on = doctor.id === selectedDoctorId;
+                return (
+                  <button
+                    key={doctor.id}
+                    type="button"
+                    role="radio"
+                    aria-checked={on}
+                    onClick={() => selectDoctor(doctor.id)}
+                    className={cn(
+                      "flex min-w-0 items-center gap-2 rounded-xl border px-2.5 py-2 text-left transition-colors",
+                      on ? "border-primary bg-primary/8 ring-1 ring-primary" : "border-border bg-card hover:border-primary/40",
+                    )}
+                  >
+                    <span
+                      className={cn(
+                        "grid size-7 shrink-0 place-items-center rounded-lg text-[10px] font-bold",
+                        on ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground",
+                      )}
+                    >
+                      {doctorInitialsOf(doctor.name)}
+                    </span>
+                    <span className="min-w-0">
+                      <span className="block truncate text-xs font-semibold text-foreground">{doctor.name}</span>
+                      <span className="block truncate text-[10px] text-muted-foreground">{doctorMetaLine(doctor) || "Available today"}</span>
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          ) : null}
+          <div ref={doctorMenuRef} className={cn("relative", showDoctorChips && "hidden")}>
             <button
               type="button"
-              disabled={!canPickDoctor}
+              disabled={!canPickDoctor || showDoctorChips}
               aria-haspopup="listbox"
               aria-expanded={doctorMenuOpen}
               aria-label="Doctor for this visit"
               onClick={() => {
-                if (!canPickDoctor) return;
+                if (!canPickDoctor || showDoctorChips) return;
                 setDoctorMenuOpen((open) => !open);
               }}
               className={cn(
@@ -885,7 +924,7 @@ export function WalkInForm({
                 doctorMenuOpen
                   ? "border-primary ring-2 ring-primary/20"
                   : "border-border hover:border-border/90",
-                canPickDoctor ? "cursor-pointer" : "cursor-default",
+                canPickDoctor && !showDoctorChips ? "cursor-pointer" : "cursor-default",
               )}
             >
               {currentDoctor?.photoUrl ? (
@@ -905,17 +944,15 @@ export function WalkInForm({
                 </span>
                 <span className="mt-0.5 block truncate text-[11px] text-muted-foreground">{doctorMeta}</span>
               </span>
-              {canPickDoctor ? (
-                <ChevronDown
-                  className={cn(
-                    "size-4 shrink-0 text-muted-foreground transition-transform",
-                    doctorMenuOpen && "rotate-180",
-                  )}
-                />
+              {canPickDoctor && !showDoctorChips ? (
+                <span className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-primary/10 px-2 py-1 text-[11px] font-semibold text-primary">
+                  Change doctor
+                  <ChevronDown className={cn("size-3.5 transition-transform", doctorMenuOpen && "rotate-180")} />
+                </span>
               ) : null}
             </button>
 
-            {doctorMenuOpen && canPickDoctor ? (
+            {doctorMenuOpen && canPickDoctor && !showDoctorChips ? (
               <ul
                 role="listbox"
                 aria-label="Choose doctor"
@@ -989,9 +1026,18 @@ export function WalkInForm({
             </div>
           </div>
 
-          {leaveDoctors.length > 0 ? (
-            <p className="text-[10px] text-muted-foreground">
-              On leave today: {leaveDoctors.map((doctor) => doctor.name).join(", ")}
+          {leaveDoctors.length > 0 || notToday.length > 0 ? (
+            <p className="text-[10px] leading-relaxed text-muted-foreground">
+              {leaveDoctors.length > 0 ? `On leave today: ${leaveDoctors.map((doctor) => doctor.name).join(", ")}. ` : ""}
+              {notToday.length > 0 ? `No OPD hours today: ${notToday.map((doctor) => doctor.name).join(", ")}.` : ""}
+              {notToday.length > 0 && canAddDoctor ? (
+                <>
+                  {" "}
+                  <Link href={doctorsHref} onClick={onCancel} className="font-semibold text-primary hover:underline">
+                    Set hours
+                  </Link>
+                </>
+              ) : null}
             </p>
           ) : null}
 

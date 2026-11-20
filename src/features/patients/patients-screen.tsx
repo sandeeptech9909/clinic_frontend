@@ -1,5 +1,6 @@
 "use client";
 
+import { bookingSourceLabel } from "@/lib/booking-source";
 import { Select } from "@/components/ui/select";
 import dynamic from "next/dynamic";
 
@@ -1274,11 +1275,8 @@ function SummaryStat({
   );
 }
 
-function visitSourceLabel(source?: string) {
-  if (source === "walkin") return "Walk-in";
-  if (source === "whatsapp") return "WhatsApp";
-  if (source === "web") return "Reception";
-  return source ? source : null;
+function visitSourceLabel(source?: string, online?: boolean) {
+  return bookingSourceLabel(source, online);
 }
 
 function paymentStatusMeta(status: string | null | undefined) {
@@ -1323,7 +1321,7 @@ function VisitHistoryCard({
 }) {
   const pay = paymentStatusMeta(visit.paymentStatus);
   const mode = paymentModeMeta(visit.paymentMode);
-  const source = visitSourceLabel(visit.source);
+  const source = visitSourceLabel(visit.source, (visit as { online?: boolean }).online);
   const otherPerson =
     showHouseholdName && visit.patientName && (visit.patientId ?? patientId) !== patientId
       ? visit.patientName

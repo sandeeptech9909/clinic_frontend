@@ -39,13 +39,18 @@ export function AuthGate({ children }: { children: ReactNode }) {
       router.replace("/login");
       return;
     }
+    // A collector never opens the desk; its screen lives at /collect.
+    if (role === "collector") {
+      router.replace("/collect");
+      return;
+    }
     // Signup’s plan step must finish before the desk shell opens.
     if (needsPlan) {
       router.replace("/onboarding/plan");
     }
   }, [authRejected, needsPlan, queryClient, role, router, session.data, session.isFetched]);
 
-  const show = Boolean(session.data) && role !== "superadmin" && !needsPlan;
+  const show = Boolean(session.data) && role !== "superadmin" && role !== "collector" && !needsPlan;
   const unreachable = session.isError && !authRejected;
 
   // Always render `{children}` so App Router does not drop the page segment.

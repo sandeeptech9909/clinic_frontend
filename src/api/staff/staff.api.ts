@@ -6,7 +6,7 @@ const receptionistSchema = z.object({
   id: z.string(),
   name: z.string(),
   email: z.string(),
-  role: z.literal("receptionist"),
+  role: z.enum(["receptionist", "collector"]).catch("receptionist"),
 });
 
 export type Receptionist = z.infer<typeof receptionistSchema>;
@@ -16,7 +16,7 @@ export const receptionistsQuery = queryOptions({
   queryFn: () => apiRequest({ url: "/staff" }, z.object({ staff: z.array(receptionistSchema) })),
 });
 
-export function createReceptionist(input: { name: string; email: string; password: string }) {
+export function createReceptionist(input: { name: string; email: string; password: string; role?: "receptionist" | "collector" }) {
   return apiRequest({ url: "/staff", method: "POST", data: input }, receptionistSchema);
 }
 

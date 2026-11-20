@@ -56,6 +56,12 @@ export const cardSchema = z.object({
   holdReason: z.string().nullable().optional(),
   patientReply: z.enum(["coming", "on_way", "late"]).nullable().optional().catch(null),
   patientReplyAt: z.string().nullable().optional(),
+  online: z.boolean().optional().catch(false),
+  phoneVerified: z.boolean().nullable().optional().catch(null),
+  /** Waiting list: can they get WhatsApp, and when they were alerted / asked to come in. */
+  hasWhatsApp: z.boolean().optional().catch(true),
+  alertedAt: z.string().nullable().optional().catch(null),
+  remindedAt: z.string().nullable().optional().catch(null),
   consultationFee: z.number().nullable().optional().catch(null),
   paymentStatus: z.enum(["paid", "pending", "free"]).catch("pending").default("pending"),
   paymentMode: z
@@ -134,6 +140,11 @@ export function queueQuery(doctorId: string, date: string) {
     enabled: Boolean(doctorId && date),
     queryFn: () => apiRequest({ url: "/queue", params: { doctorId, date } }, queueSchema),
   });
+}
+
+/** "You are next": asks a waiting patient on WhatsApp to come in now (once per visit). */
+export function remindPatient(appointmentId: string) {
+  return apiRequest({ method: "POST", url: `/appointments/${appointmentId}/remind` }, z.object({ ok: z.literal(true), alreadySent: z.boolean() }));
 }
 
 export function updateAppointmentStatus(appointmentId: string, status: VisitStatus) {

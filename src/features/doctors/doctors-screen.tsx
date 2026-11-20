@@ -322,9 +322,17 @@ export function DoctorsScreen() {
         </div>
       )}
 
-      {/* The header already says "Doctors": only the action here. */}
+      {/* The header already says "Doctors": only the action here. A lab's counters come from its hours. */}
       <div className="flex justify-end">
-        {isLimitReached ? (
+        {clinic?.kind === "lab" ? (
+          <p className="text-xs text-muted-foreground">
+            Counters are made from the lab&apos;s hours. Add reception or collectors in{" "}
+            <Link href="/app/team" className="font-semibold text-primary hover:underline">
+              Team
+            </Link>
+            .
+          </p>
+        ) : isLimitReached ? (
             <Button size="sm" disabled title="Roster limit reached for this plan">
               <UserPlus className="size-3.5" />
               Add doctor

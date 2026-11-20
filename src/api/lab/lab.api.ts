@@ -14,10 +14,12 @@ const testSchema = z.object({
   reportTime: z.string().catch(""),
   homeCollection: z.boolean().catch(true),
   active: z.boolean().catch(true),
+  /** A package: the ids of the tests inside it. */
+  includes: z.array(z.string()).catch([]),
 });
 export type LabTest = z.infer<typeof testSchema>;
 
-export type LabTestInput = Omit<LabTest, "id" | "active"> & { active?: boolean };
+export type LabTestInput = Omit<LabTest, "id" | "active" | "includes"> & { active?: boolean; includes?: string[] };
 
 const sampleStatus = z.enum(["booked", "collected", "processing", "ready"]);
 export type SampleStatus = z.infer<typeof sampleStatus>;
@@ -35,8 +37,13 @@ const visitSchema = z.object({
   paymentMode: z.string().nullable().catch(null),
   total: z.number().catch(0),
   lab: z.object({
-    tests: z.array(z.object({ id: z.string(), name: z.string(), price: z.number() })),
+    tests: z.array(z.object({ id: z.string(), name: z.string(), price: z.number(), includes: z.array(z.string()).optional() })),
     total: z.number(),
+    subtotal: z.number().catch(0),
+    homeCharge: z.number().catch(0),
+    discount: z.object({ amount: z.number(), reason: z.string(), by: z.string() }).nullable().catch(null),
+    referredBy: z.object({ name: z.string(), phone: z.string().nullable() }).nullable().catch(null),
+    paidTo: z.object({ staffId: z.string(), name: z.string() }).nullable().catch(null),
     collection: z.enum(["lab", "home"]),
     address: z.object({ line: z.string(), pincode: z.string(), landmark: z.string().nullable() }).nullable(),
     fastingHours: z.number().catch(0),
@@ -46,9 +53,65 @@ const visitSchema = z.object({
     reportId: z.string().nullable(),
     assignedTo: z.object({ staffId: z.string(), name: z.string() }).nullable().optional().catch(null),
     onTheWayAt: z.string().nullable().optional().catch(null),
+    reachedAt: z.string().nullable().optional().catch(null),
+    handedOverAt: z.string().nullable().optional().catch(null),
+    cashHandedOverAt: z.string().nullable().optional().catch(null),
   }),
 });
 export type LabVisit = z.infer<typeof visitSchema>;
+
+/** A collector's visit: its own, so it comes with the full phone number to call. */
+const myVisitSchema = visitSchema.omit({ phoneMasked: true }).extend({ phone: z.string().nullable() });
+export type MyLabVisit = z.infer<typeof myVisitSchema>;
+
+export function myLabVisitsQuery(date: string) {
+  return queryOptions({
+    queryKey: ["lab-my-visits", date],
+    queryFn: () => apiRequest({ url: "/lab/my-visits", params: { date } }, z.object({ visits: z.array(myVisitSchema) })).then((data) => data.visits),
+    refetchInterval: 30_000,
+  });
+}
+
+/** Money taken for a lab visit. A collector takes cash or UPI at the door. */
+export function markLabPaid(appointmentId: string, mode: "cash" | "upi" | "card") {
+  return apiRequest({ method: "POST", url: `/lab/visits/${appointmentId}/paid`, data: { mode } }, z.object({ ok: z.literal(true), total: z.number() }));
+}
+
+export function giveLabDiscount(appointmentId: string, amount: number, reason: string) {
+  return apiRequest({ method: "POST", url: `/lab/visits/${appointmentId}/discount`, data: { amount, reason } }, z.object({ ok: z.literal(true), total: z.number() }));
+}
+
+export function setLabReferral(appointmentId: string, name: string, phone: string | null) {
+  return apiRequest({ method: "POST", url: `/lab/visits/${appointmentId}/referral`, data: { name, phone } }, z.object({ ok: z.literal(true) }));
+}
+
+const referralsSchema = z.object({
+  month: z.string(),
+  patients: z.number(),
+  business: z.number(),
+  doctors: z.array(z.object({ name: z.string(), phone: z.string().nullable(), patients: z.number(), business: z.number(), paid: z.number(), lastVisit: z.string() })),
+});
+export type LabReferrals = z.infer<typeof referralsSchema>;
+
+export function labReferralsQuery(month: string) {
+  return queryOptions({
+    queryKey: ["lab-referrals", month],
+    queryFn: () => apiRequest({ url: "/lab/referrals", params: { month } }, referralsSchema),
+  });
+}
+
+const settingsSchema = z.object({ homeCharge: z.number(), freeAbove: z.number().nullable() });
+export type LabSettings = z.infer<typeof settingsSchema>;
+
+export const labSettingsQuery = queryOptions({
+  queryKey: ["lab-settings"],
+  queryFn: () => apiRequest({ url: "/lab/settings" }, settingsSchema),
+  staleTime: 5 * 60_000,
+});
+
+export function saveLabSettings(input: LabSettings) {
+  return apiRequest({ method: "PUT", url: "/lab/settings", data: input }, settingsSchema);
+}
 
 export const labTestsQuery = queryOptions({
   queryKey: ["lab-tests"],
@@ -105,4 +168,45 @@ export async function uploadLabReport(appointmentId: string, file: File) {
     { method: "POST", url: `/lab/visits/${appointmentId}/report`, data: { fileName: file.name, data }, timeout: 60_000 },
     z.object({ ok: z.literal(true), reportId: z.string() }),
   );
+}
+
+/** The collector is at the patient's door. */
+export function markReached(appointmentId: string) {
+  return apiRequest({ method: "POST", url: `/lab/visits/${appointmentId}/reached` }, z.object({ ok: z.literal(true) }));
+}
+
+const fieldStop = z.object({ appointmentId: z.string(), patientName: z.string(), area: z.string(), timeSlot: z.string().nullable() });
+const fieldSchema = z.object({
+  people: z.array(
+    z.object({
+      staffId: z.string(),
+      name: z.string(),
+      role: z.string(),
+      state: z.enum(["at_patient", "on_the_way", "returning", "at_lab"]),
+      since: z.string().nullable(),
+      current: fieldStop.nullable(),
+      next: z.array(fieldStop),
+      assigned: z.number(),
+      collected: z.number(),
+      samplesWithThem: z.number(),
+      cashWithThem: z.number(),
+    }),
+  ),
+  unassigned: z.number(),
+  homeVisits: z.number(),
+});
+export type LabField = z.infer<typeof fieldSchema>;
+
+/** Where the lab's people are today: at the lab, on the way, at a patient's home, or coming back. */
+export function labFieldQuery(date: string) {
+  return queryOptions({
+    queryKey: ["lab-field", date],
+    queryFn: () => apiRequest({ url: "/lab/field", params: { date } }, fieldSchema),
+    refetchInterval: 20_000,
+  });
+}
+
+/** Samples and cash handed in at the lab: a collector's own, or anyone's when the desk takes them in. */
+export function labHandover(date: string, staffId?: string) {
+  return apiRequest({ method: "POST", url: "/lab/handover", data: { date, staffId: staffId ?? null } }, z.object({ ok: z.literal(true), samples: z.number(), cash: z.number() }));
 }

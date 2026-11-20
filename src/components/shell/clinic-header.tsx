@@ -11,6 +11,7 @@ import { useEffect } from "react";
 const pages = [
   { href: "/app/queue", label: "Queue" },
   { href: "/app/lab/tests", label: "Tests" },
+  { href: "/app/lab/referrals", label: "Referrals" },
   { href: "/app/lab", label: "Samples" },
   { href: "/app/walk-in", label: "Walk-in" },
   { href: "/app/appointments", label: "Appointments" },

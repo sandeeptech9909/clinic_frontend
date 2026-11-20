@@ -1,9 +1,11 @@
 "use client";
 
+import { bookingSourceLabel } from "@/lib/booking-source";
 import { type QueueCard } from "@/api/queue/queue.api";
 import { formatClinicLiveTime } from "@/lib/dates";
 import { cn } from "@/lib/utils";
-import { Activity, Calendar, CheckCircle2, Clock, GripVertical, MessageCircle, Pause, Pill, Printer } from "lucide-react";
+import { Activity, BellRing, Calendar, CheckCircle2, Clock, GripVertical, MessageCircle, Pause, Pill, Printer } from "lucide-react";
+import { canRemind, turnStatus } from "@/lib/turn-status";
 import { useRef } from "react";
 import { DragState } from "../queue-helpers";
 
@@ -44,6 +46,8 @@ export function ModernQueueCard({
   onDragStart,
   onOpen,
   onPrint,
+  onRemind,
+  reminding,
   timeZone = "Asia/Kolkata",
 }: {
   card: QueueCard;
@@ -52,8 +56,13 @@ export function ModernQueueCard({
   onDragStart: (drag: DragState) => void;
   onOpen: () => void;
   onPrint?: (card: QueueCard) => void;
+  /** Waiting lane: ask the patient on WhatsApp to come in now. */
+  onRemind?: (card: QueueCard) => void;
+  reminding?: boolean;
   timeZone?: string;
 }) {
+  // A WhatsApp reply has its own badge; otherwise show what they were told.
+  const told = !isServing && !card.patientReply ? turnStatus(card) : null;
   const pointerDownPos = useRef<{ x: number; y: number } | null>(null);
   const dragTriggered = useRef(false);
   const currencySymbol = "₹";
@@ -162,6 +171,23 @@ export function ModernQueueCard({
             )}
           </div>
 
+          {told ? <p className={cn("mt-0.5 text-[10px] font-semibold leading-tight", told.tone)}>{told.text}</p> : null}
+          {onRemind && !isServing && canRemind(card) ? (
+            <button
+              type="button"
+              disabled={reminding}
+              onClick={(e) => {
+                e.stopPropagation();
+                onRemind(card);
+              }}
+              className="mt-1 inline-flex items-center gap-1 rounded-md bg-primary/10 px-1.5 py-0.5 text-[10px] font-semibold text-primary transition-colors hover:bg-primary/20 disabled:opacity-50"
+              title={`Ask ${card.patientName} on WhatsApp to come in now`}
+              aria-label={`Remind ${card.patientName} to come in`}
+            >
+              <BellRing className="size-3" />
+              Remind
+            </button>
+          ) : null}
           <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
             {card.gender ? (
               <span className="font-semibold text-foreground/80">
@@ -178,8 +204,13 @@ export function ModernQueueCard({
                 <span>WA</span>
               </span>
             ) : (
-              <span className="text-muted-foreground font-medium">Walk-in</span>
+              <span className="text-muted-foreground font-medium">{bookingSourceLabel(card.source, card.online)}</span>
             )}
+            {card.online && card.phoneVerified === false ? (
+              <span className="rounded bg-warning/15 px-1 font-semibold text-warning" title="Booked online before WhatsApp codes were on: the number was not checked">
+                Not verified
+              </span>
+            ) : null}
 
             <span>·</span>
             <span className="flex items-center gap-1 font-mono">

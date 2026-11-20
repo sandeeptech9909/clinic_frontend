@@ -446,7 +446,7 @@ function LoginCard({ created }: { created: { email: string; password: string; em
         </p>
       </div>
       <p className="mt-2 text-[11px] text-muted-foreground">
-        {created.emailed ? "Also sent to the doctor's email." : "Share it with the doctor."} After signing in they switch On duty, and patients can book them.
+        {created.emailed ? "Also sent to the doctor's email." : "Share it with the doctor."} They are on duty already, so patients can book them inside their hours.
       </p>
     </div>
   );

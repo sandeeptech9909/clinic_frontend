@@ -15,6 +15,8 @@ import { Stethoscope } from "lucide-react";
 
 /** How early before the first shift the question may come up. */
 const EARLY_MINUTES = 60;
+/** Too close to the end of the OPD for new bookings to matter: do not ask. */
+const LATE_MINUTES = 30;
 
 function minutesNow(now: Date, timeZone: string) {
   const parts = new Intl.DateTimeFormat("en-GB", { timeZone, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(now);
@@ -64,7 +66,7 @@ export function DutyPrompt() {
   const minutes = minutesNow(now, timeZone);
   const first = Math.min(...shifts.map((row) => toMinutes(row.startTime)));
   const last = Math.max(...shifts.map((row) => toMinutes(row.endTime)));
-  if (minutes < first - EARLY_MINUTES || minutes >= last) return null;
+  if (minutes < first - EARLY_MINUTES || minutes >= last - LATE_MINUTES) return null;
 
   const hoursLabel = shifts
     .slice()

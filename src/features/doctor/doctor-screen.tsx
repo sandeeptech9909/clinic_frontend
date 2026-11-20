@@ -1,5 +1,6 @@
 "use client";
 
+import { bookingSourceLabel } from "@/lib/booking-source";
 import { Select } from "@/components/ui/select";
 import dynamic from "next/dynamic";
 
@@ -10,7 +11,9 @@ import { invalidateDeskQueries } from "@/api/desk/invalidate";
 import { useClinicToday } from "@/lib/clinic-clock";
 import { callNext, pauseQueue, sendDelay } from "@/api/doctor/doctor.api";
 import { doctorsQuery } from "@/api/doctors/doctors.api";
-import { queueQuery, type QueueCard } from "@/api/queue/queue.api";
+import { queueQuery, remindPatient, type QueueCard } from "@/api/queue/queue.api";
+import { toast } from "@/components/ui/toaster";
+import { canRemind, turnStatus } from "@/lib/turn-status";
 import { ErrorText, Page } from "@/components/shell/page";
 import { Button } from "@/components/ui/button";
 import { Modal } from "@/components/ui/modal";
@@ -48,10 +51,8 @@ const VitalsModal = dynamic(() => import("@/components/queue/vitals-modal").then
 const PrescriptionModal = dynamic(() => import("@/components/queue/prescription-modal").then((mod) => mod.PrescriptionModal), { ssr: false });
 const ThermalReceiptModal = dynamic(() => import("@/components/queue/thermal-receipt-modal").then((mod) => mod.ThermalReceiptModal), { ssr: false });
 
-function sourceLabel(source: QueueCard["source"]) {
-  if (source === "whatsapp") return "WhatsApp";
-  if (source === "web") return "Booked";
-  return "Walk-in";
+function sourceLabel(source: QueueCard["source"], online?: boolean) {
+  return bookingSourceLabel(source, online) ?? "Walk-in";
 }
 
 function sourceTone(source: QueueCard["source"]) {
@@ -64,11 +65,16 @@ function WaitingRow({
   card,
   index,
   isNext,
+  onRemind,
+  reminding,
 }: {
   card: QueueCard;
   index: number;
   isNext: boolean;
+  onRemind: (card: QueueCard) => void;
+  reminding: boolean;
 }) {
+  const status = turnStatus(card);
   return (
     <li
       className={cn(
@@ -117,20 +123,29 @@ function WaitingRow({
             card.gender === "male" ? "M" : card.gender === "female" ? "F" : card.gender === "other" ? "O" : null,
             card.age != null ? `Age ${card.age}` : null,
             card.waitLabel ? `Waited ${card.waitLabel}` : null,
-            card.patientReply === "on_way"
-              ? "On the way"
-              : card.patientReply === "coming"
-                ? "Coming"
-                : card.patientReply === "late"
-                  ? "Running late"
-                  : null,
+            card.patientReply === "coming" ? "Coming" : null,
           ]
             .filter(Boolean)
             .join(" · ")}
         </p>
+        {status ? <p className={cn("mt-0.5 truncate text-[11px] font-semibold", status.tone)}>{status.text}</p> : null}
       </div>
+      {canRemind(card) ? (
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          className="h-8 shrink-0 gap-1 px-2 text-[11px]"
+          loading={reminding}
+          onClick={() => onRemind(card)}
+          title={`Ask ${card.patientName} on WhatsApp to come in now`}
+        >
+          <BellRing className="size-3.5" />
+          Remind
+        </Button>
+      ) : null}
       <span className={cn("shrink-0 rounded-lg px-2 py-1 text-[10px] font-bold", sourceTone(card.source))}>
-        {sourceLabel(card.source)}
+        {sourceLabel(card.source, card.online)}
       </span>
     </li>
   );
@@ -155,6 +170,8 @@ export function DoctorScreen() {
   const queryClient = useQueryClient();
   const [minutes, setMinutes] = useState(15);
   const [delayOpen, setDelayOpen] = useState(false);
+  // Pausing asks how long, so the waiting patients are told something true.
+  const [pauseOpen, setPauseOpen] = useState(false);
   const [error, setError] = useState("");
   const [vitalsOpen, setVitalsOpen] = useState(false);
   const [prescriptionOpen, setPrescriptionOpen] = useState(false);
@@ -190,14 +207,27 @@ export function DoctorScreen() {
 
   // Rounds or a break: the room stays empty and nobody is called until the doctor resumes.
   const pause = useMutation({
-    mutationFn: (input: { paused: boolean; finishCurrent?: boolean; callNext?: boolean }) =>
-      pauseQueue(doctorId, { paused: input.paused, finishCurrent: input.finishCurrent, note: input.paused ? "Rounds" : null }).then(async (result) => {
+    mutationFn: (input: { paused: boolean; finishCurrent?: boolean; callNext?: boolean; backInMinutes?: number | null }) =>
+      pauseQueue(doctorId, {
+        paused: input.paused,
+        finishCurrent: input.finishCurrent,
+        note: input.paused ? "Rounds" : null,
+        backInMinutes: input.paused ? (input.backInMinutes ?? null) : undefined,
+      }).then(async (result) => {
         if (!input.paused && input.callNext) await callNext(doctorId);
         return result;
       }),
-    onSuccess: async (_result, input) => {
+    onSuccess: async (result, input) => {
       setError("");
+      setPauseOpen(false);
       if (input.paused) setDoctorNotes("");
+      if (result.told > 0) {
+        toast.success(
+          input.paused
+            ? `${result.told} waiting ${result.told === 1 ? "patient is" : "patients are"} told on WhatsApp that you stepped out.`
+            : `${result.told} ${result.told === 1 ? "patient" : "patients"} at the front ${result.told === 1 ? "is" : "are"} asked to come in now.`,
+        );
+      }
       if (!input.paused && input.callNext) {
         setCallingNotice("Calling next patient into the room…");
         setTimeout(() => setCallingNotice(null), 4000);
@@ -227,6 +257,14 @@ export function DoctorScreen() {
 
   const waitingList = queue.data?.waiting ?? [];
   const nextPatient = waitingList[0] ?? null;
+  const remind = useMutation({
+    mutationFn: (card: QueueCard) => remindPatient(card.id),
+    onSuccess: async (result, card) => {
+      toast.success(result.alreadySent ? `${card.patientName} was already asked to come in.` : `${card.patientName} is asked on WhatsApp to come in now.`);
+      await queryClient.invalidateQueries({ queryKey: ["queue"] });
+    },
+    onError: (error) => toast.error(error),
+  });
   const currentDoctor = doctors.data?.find((doctor) => doctor.id === doctorId);
   const doctorName = currentDoctor?.name ?? "Doctor";
   const totalWaiting = waitingList.length;
@@ -409,7 +447,7 @@ export function DoctorScreen() {
                         serving.gender ? serving.gender : null,
                         serving.age != null ? `Age ${serving.age}` : null,
                         serving.waitLabel ? `Waited ${serving.waitLabel}` : null,
-                        sourceLabel(serving.source),
+                        sourceLabel(serving.source, serving.online),
                       ]
                         .filter(Boolean)
                         .join(" · ")}
@@ -635,7 +673,7 @@ export function DoctorScreen() {
               className="h-11 gap-2 font-semibold"
               disabled={!doctorId || pause.isPending}
               title="For rounds or a break: nobody is called in until you resume"
-              onClick={() => pause.mutate({ paused: true, finishCurrent: Boolean(serving) })}
+              onClick={() => setPauseOpen(true)}
             >
               <Pause className="size-4" />
               {serving ? "Finish & pause" : "Pause queue"}
@@ -686,9 +724,22 @@ export function DoctorScreen() {
                   <p className="text-[10px] font-bold uppercase tracking-wide text-primary">Up next</p>
                   <p className="truncate text-sm font-semibold text-foreground">{nextPatient.patientName}</p>
                 </div>
-                <span className="shrink-0 text-[11px] font-medium text-muted-foreground">
-                  {nextPatient.waitLabel || "Ready"}
-                </span>
+                {canRemind(nextPatient) ? (
+                  <Button
+                    type="button"
+                    size="sm"
+                    className="h-8 shrink-0 gap-1 px-2.5 text-[11px]"
+                    loading={remind.isPending && remind.variables?.id === nextPatient.id}
+                    onClick={() => remind.mutate(nextPatient)}
+                  >
+                    <BellRing className="size-3.5" />
+                    Ask to come in
+                  </Button>
+                ) : (
+                  <span className={cn("shrink-0 text-[11px] font-semibold", turnStatus(nextPatient)?.tone ?? "text-muted-foreground")}>
+                    {turnStatus(nextPatient)?.text ?? (nextPatient.waitLabel || "Ready")}
+                  </span>
+                )}
               </div>
             ) : null}
           </div>
@@ -735,7 +786,14 @@ export function DoctorScreen() {
             ) : (
               <ul className="space-y-2">
                 {waitingList.map((card, index) => (
-                  <WaitingRow key={card.id} card={card} index={index} isNext={index === 0} />
+                  <WaitingRow
+                    key={card.id}
+                    card={card}
+                    index={index}
+                    isNext={index === 0}
+                    onRemind={(row) => remind.mutate(row)}
+                    reminding={remind.isPending && remind.variables?.id === card.id}
+                  />
                 ))}
               </ul>
             )}
@@ -750,6 +808,43 @@ export function DoctorScreen() {
           </div>
         </section>
       </div>
+
+      <Modal
+        open={pauseOpen}
+        title={serving ? "Finish & pause the queue" : "Pause the queue"}
+        description="Nobody is called in until you resume. Waiting patients keep their places and get a WhatsApp that you stepped out."
+        onClose={() => setPauseOpen(false)}
+      >
+        <div className="flex flex-col gap-3">
+          <p className="text-sm font-semibold">Back in about how long?</p>
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+            {(
+              [
+                [15, "15 min"],
+                [30, "30 min"],
+                [60, "1 hour"],
+                [null, "Not sure"],
+              ] as const
+            ).map(([minutes, label]) => (
+              <Button
+                key={label}
+                type="button"
+                variant={minutes === 30 ? "default" : "outline"}
+                className="h-11 font-semibold"
+                loading={pause.isPending && pause.variables?.backInMinutes === minutes}
+                disabled={pause.isPending}
+                onClick={() => pause.mutate({ paused: true, finishCurrent: Boolean(serving), backInMinutes: minutes })}
+              >
+                {label}
+              </Button>
+            ))}
+          </div>
+          <p className="text-[11px] text-muted-foreground">
+            {waitingList.filter((card) => card.status === "booked" && card.hasWhatsApp !== false).length} waiting {""}
+            patients away from the clinic will be told. When you resume, the next few are asked to come in.
+          </p>
+        </div>
+      </Modal>
 
       <Modal
         open={delayOpen}

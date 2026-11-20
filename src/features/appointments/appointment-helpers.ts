@@ -1,3 +1,4 @@
+import { bookingSourceLabel } from "@/lib/booking-source";
 import { type PatientVisit } from "@/api/patients/patients.api";
 
 export type StatusFilter = "all" | "booked" | "arrived" | "in_consultation" | "done" | "cancelled";
@@ -89,10 +90,22 @@ export function doctorSlotStartOptions(
   });
 }
 
+/** Minutes after midnight on the clinic's clock. */
+export function clinicMinutesNow(timeZone: string, now: Date = new Date()) {
+  const parts = new Intl.DateTimeFormat("en-GB", { timeZone, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(now);
+  return Number(parts.find((part) => part.type === "hour")?.value ?? 0) * 60 + Number(parts.find((part) => part.type === "minute")?.value ?? 0);
+}
+
+/** Today: only start times still ahead. Any other day keeps every start time. */
+export function upcomingStartOptions(options: string[], visitDate: string, today: string, nowMinutes: number) {
+  if (visitDate !== today) return options;
+  return options.filter((label) => (parseTimeMinutes(label) ?? 0) > nowMinutes);
+}
+
 export function visitLogLine(visit: PatientVisit) {
   const bits = [
     visit.timeSlot || null,
-    visit.source === "walkin" ? "Walk-in" : visit.source === "whatsapp" ? "WhatsApp" : visit.source === "web" ? "Reception" : null,
+    bookingSourceLabel(visit.source, (visit as { online?: boolean }).online),
     visit.paymentStatus || null,
     visit.consultationFee != null ? `₹${visit.consultationFee}` : null,
   ].filter(Boolean);

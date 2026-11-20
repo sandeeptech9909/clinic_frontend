@@ -1,5 +1,6 @@
 "use client";
 
+import { LAB_PLAN_CATALOG } from "@/features/onboarding/plan-catalog";
 import { toast } from "@/components/ui/toaster";
 import { OwnWhatsAppSetup } from "./own-whatsapp-setup";
 import { ClinicHolidaysEditor } from "./clinic-holidays-editor";
@@ -2029,7 +2030,7 @@ export function SettingsScreen() {
 }
 
 
-function planCards(messages: { starter: number; pro: number; enterprise: number }): Array<{
+function planCards(messages: { starter: number; pro: number; enterprise: number }, kind: "clinic" | "lab" = "clinic"): Array<{
   id: "starter" | "pro" | "enterprise";
   title: string;
   blurb: string;
@@ -2037,6 +2038,18 @@ function planCards(messages: { starter: number; pro: number; enterprise: number 
   accent: "muted" | "primary" | "purple";
   features: string[];
 }> {
+  // A lab sees its own plans: samples, home collection and collectors instead of doctor seats.
+  if (kind === "lab") {
+    const accents = { starter: "muted", pro: "primary", enterprise: "purple" } as const;
+    return LAB_PLAN_CATALOG.map((row) => ({
+      id: row.plan,
+      title: row.title,
+      blurb: row.who,
+      popular: row.plan === "pro",
+      accent: accents[row.plan],
+      features: [`${messages[row.plan].toLocaleString("en-IN")} WhatsApp messages / month`, ...row.features],
+    }));
+  }
   const desk = {
     starter: "Desk billing: cash only",
     pro: "Desk billing: cash + UPI",
@@ -2119,6 +2132,7 @@ function PlansCompare({
 }) {
   const current = (plan || "starter") as "starter" | "pro" | "enterprise";
   const prices = planPrices ?? defaultPlanPrices();
+  const planKind = useQuery(sessionQuery).data?.clinic?.kind ?? "clinic";
   const queryClient = useQueryClient();
   const request = useMutation({
     mutationFn: (next: "starter" | "pro" | "enterprise") => requestPlanChange(next),
@@ -2138,7 +2152,7 @@ function PlansCompare({
   return (
     <div className="flex flex-col gap-3">
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-        {planCards(planMessages ?? { starter: 1000, pro: 5000, enterprise: 25000 }).map((card) => {
+        {planCards(planMessages ?? { starter: 1000, pro: 5000, enterprise: 25000 }, planKind).map((card) => {
           const active = current === card.id;
           const price = formatPlanPrice(prices[card.id], currencySymbol);
           const trialing = active && card.id === "pro" && subscriptionStatus === "trialing";

@@ -2,10 +2,14 @@ import { apiRequest } from "@/api/client";
 import { z } from "zod";
 
 /** Stop calling patients (rounds, a break) until resume; optionally close the visit in the room first. */
-export function pauseQueue(doctorId: string, input: { paused: boolean; finishCurrent?: boolean; note?: string | null }) {
+export function pauseQueue(
+  doctorId: string,
+  input: { paused: boolean; finishCurrent?: boolean; note?: string | null; backInMinutes?: number | null },
+) {
   return apiRequest(
     { method: "POST", url: `/doctors/${doctorId}/pause`, data: input },
-    z.object({ ok: z.literal(true), paused: z.boolean() }),
+    // `told`: how many waiting patients got the WhatsApp (pause notice, or "come in now" on resume).
+    z.object({ ok: z.literal(true), paused: z.boolean(), told: z.number().catch(0) }),
   );
 }
 

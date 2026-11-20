@@ -17,6 +17,8 @@ export function Column({
   onDragStart,
   onOpen,
   onPrint,
+  onRemind,
+  remindingId,
   timeZone = "Asia/Kolkata",
 }: {
   title: string;
@@ -30,6 +32,8 @@ export function Column({
   onDragStart: (drag: DragState) => void;
   onOpen: (id: string) => void;
   onPrint?: (card: QueueCard) => void;
+  onRemind?: (card: QueueCard) => void;
+  remindingId?: string | null;
   timeZone?: string;
 }) {
   const hot = drag?.over === lane;
@@ -90,6 +94,8 @@ export function Column({
               onDragStart={onDragStart}
               onOpen={() => onOpen(card.id)}
               onPrint={onPrint}
+              onRemind={onRemind}
+              reminding={remindingId === card.id}
               timeZone={timeZone}
             />
           ))}

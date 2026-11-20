@@ -21,6 +21,8 @@ export const appointmentItemSchema = z.object({
   avgConsultMinutes: z.number().optional().default(8),
   followUpDate: z.string().nullable().optional(),
   timeSlot: z.string().nullable().optional(),
+  online: z.boolean().optional().catch(false),
+  phoneVerified: z.boolean().nullable().optional().catch(null),
 });
 
 export type AppointmentItem = z.infer<typeof appointmentItemSchema>;

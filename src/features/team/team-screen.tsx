@@ -18,6 +18,9 @@ export function TeamScreen() {
   const people = useQuery(receptionistsQuery);
   const queryClient = useQueryClient();
   const allowed = session.data?.clinic?.allowReceptionistLogins === true;
+  // A lab on Pro can also add collectors: a login that only sees the home visits it is sent on.
+  const canCollect = session.data?.clinic?.kind === "lab" && session.data.clinic.allowHomeCollection === true;
+  const [role, setRole] = useState<"receptionist" | "collector">("receptionist");
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -27,7 +30,7 @@ export function TeamScreen() {
   const canSubmit = name.trim().length >= 2 && email.trim().length > 0 && !passwordIssue(password);
 
   const create = useMutation({
-    mutationFn: () => createReceptionist({ name: name.trim(), email: email.trim(), password }),
+    mutationFn: () => createReceptionist({ name: name.trim(), email: email.trim(), password, role: canCollect ? role : "receptionist" }),
     onSuccess: async () => {
       setCreated({ name: name.trim(), email: email.trim(), password });
       setName("");
@@ -65,10 +68,11 @@ export function TeamScreen() {
         <Panel className="p-0">
           <div className="flex items-center justify-between gap-3 border-b border-border px-5 py-4">
             <div>
-              <h2 className="text-[15px] font-bold tracking-[-0.02em]">Reception team</h2>
+              <h2 className="text-[15px] font-bold tracking-[-0.02em]">{canCollect ? "Reception and collectors" : "Reception team"}</h2>
               <p className="mt-0.5 text-xs text-muted-foreground">
-                They run the queue, bookings, and patient chats. They cannot reset their own password — use Reset login
-                when they forget it.
+                {canCollect
+                  ? "Reception runs the lab desk. Collectors see only the home visits you send them on, on their phone. Nobody resets their own password — use Reset login."
+                  : "They run the queue, bookings, and patient chats. They cannot reset their own password — use Reset login when they forget it."}
               </p>
             </div>
             {people.data ? (
@@ -115,7 +119,9 @@ export function TeamScreen() {
                     <span className="block truncate text-sm font-semibold">{person.name}</span>
                     <span className="block truncate text-xs text-muted-foreground">{person.email}</span>
                   </span>
-                  <span className="shrink-0 rounded-full bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground">Reception</span>
+                  <span className={person.role === "collector" ? "shrink-0 rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-medium text-primary" : "shrink-0 rounded-full bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground"}>
+                    {person.role === "collector" ? "Collector" : "Reception"}
+                  </span>
                   <ResetLoginButton staffId={person.id} name={person.name} className="shrink-0 rounded-lg text-xs" />
                 </li>
               ))}
@@ -130,8 +136,8 @@ export function TeamScreen() {
                 <UserPlus className="size-4" />
               </span>
               <div>
-                <h2 className="text-[15px] font-bold tracking-[-0.02em]">Add a receptionist</h2>
-                <p className="text-xs text-muted-foreground">They sign in on the clinic app with this email and password.</p>
+                <h2 className="text-[15px] font-bold tracking-[-0.02em]">{canCollect ? "Add a team login" : "Add a receptionist"}</h2>
+                <p className="text-xs text-muted-foreground">They sign in on the {canCollect ? "lab" : "clinic"} app with this email and password.</p>
               </div>
             </div>
             <form
@@ -143,6 +149,23 @@ export function TeamScreen() {
                 create.mutate();
               }}
             >
+              {canCollect ? (
+                <fieldset className="grid grid-cols-2 gap-2">
+                  <legend className="mb-1.5 text-sm font-medium">Their job</legend>
+                  {(
+                    [
+                      ["receptionist", "Reception", "Runs the lab desk"],
+                      ["collector", "Collector", "Home visits on the phone"],
+                    ] as const
+                  ).map(([value, label, hint]) => (
+                    <label key={value} className={role === value ? "cursor-pointer rounded-xl border border-primary bg-primary/5 px-3 py-2" : "cursor-pointer rounded-xl border border-border px-3 py-2"}>
+                      <input type="radio" name="team-role" className="sr-only" checked={role === value} onChange={() => setRole(value)} />
+                      <span className="block text-sm font-semibold">{label}</span>
+                      <span className="block text-[11px] text-muted-foreground">{hint}</span>
+                    </label>
+                  ))}
+                </fieldset>
+              ) : null}
               <label className="label">
                 Full name
                 <input className="field" value={name} onChange={(event) => setName(event.target.value)} required minLength={2} placeholder="e.g. Priya Shah" autoComplete="off" />

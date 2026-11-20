@@ -1,5 +1,6 @@
 "use client";
 
+import { bookingSourceLabel } from "@/lib/booking-source";
 import { Select } from "@/components/ui/select";
 import { useMemo, useState } from "react";
 import { Stethoscope, Clock, ArrowRight, Phone, DoorOpen, MessageSquare, UserCheck } from "lucide-react";
@@ -226,7 +227,7 @@ export function DashboardLiveTable({
                         </span>
                       ) : (
                         <span className="inline-flex items-center gap-1 rounded-md bg-muted px-2 py-0.5 text-[11px] font-semibold text-muted-foreground">
-                          Web
+                          {bookingSourceLabel(p.source, (p as { online?: boolean }).online)}
                         </span>
                       )}
                     </td>

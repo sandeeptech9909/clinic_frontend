@@ -65,7 +65,8 @@ export function RegisterFlow() {
   const queryClient = useQueryClient();
 
   const [step, setStep] = useState<RegisterStep>("clinic");
-  const [clinic, setClinic] = useState<ClinicDetails>(emptyClinic);
+  // "?kind=lab" from the landing page's lab plans opens signup as a lab.
+  const [clinic, setClinic] = useState<ClinicDetails>(() => (search.get("kind") === "lab" ? { ...emptyClinic, kind: "lab" } : emptyClinic));
   const [owner, setOwner] = useState<OwnerDetails>(emptyOwner);
   const [email, setEmail] = useState("");
   const [code, setCode] = useState("");
