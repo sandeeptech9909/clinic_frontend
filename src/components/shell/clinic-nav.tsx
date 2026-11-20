@@ -70,6 +70,7 @@ const links: NavLink[] = [
   { section: "patients", href: "/app/patients", label: "Patients", icon: Users, roles: ["owner", "receptionist", "doctor"] },
   { section: "clinic", href: "/app/lab/tests", label: "Tests", icon: TestTube, roles: ["owner", "receptionist"], kind: "lab" },
   { section: "clinic", href: "/app/lab/referrals", label: "Referrals", icon: Stethoscope, roles: ["owner", "receptionist"], kind: "lab" },
+  { section: "clinic", href: "/app/referrals", label: "Referrals", icon: Stethoscope, roles: ["owner", "receptionist"], kind: "clinic" },
   { section: "clinic", href: "/app/doctors", label: "Doctors", labLabel: "Counters", icon: UserRound, roles: ["owner"] },
   { section: "clinic", href: "/app/doctors/me", label: "My profile", icon: UserRound, roles: ["doctor"] },
   { section: "clinic", href: "/app/team", label: "Reception", labLabel: "Team", icon: Headset, roles: ["owner"] },

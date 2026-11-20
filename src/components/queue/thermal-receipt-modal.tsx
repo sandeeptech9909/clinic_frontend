@@ -3,7 +3,8 @@
 import { Modal } from "@/components/ui/modal";
 import { Button } from "@/components/ui/button";
 import type { QueueCard } from "@/api/queue/queue.api";
-import { Printer } from "lucide-react";
+import { useRevealedPhone } from "@/api/patients/phone";
+import { MessageCircle, Printer } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { landingUrl } from "@/lib/apps";
 
@@ -13,6 +14,8 @@ type ThermalReceiptModalProps = {
   doctorId?: string;
   clinicName?: string;
   clinicSlug?: string;
+  clinicAddress?: string | null;
+  clinicPhone?: string | null;
   currencySymbol?: string;
   dateFormat?: "DD/MM/YYYY";
   timezone?: string;
@@ -25,14 +28,18 @@ export function ThermalReceiptModal({
   doctorId,
   clinicName = "City Clinic",
   clinicSlug = "clinic",
+  clinicAddress = null,
+  clinicPhone = null,
   currencySymbol = "₹",
   timezone = "Asia/Kolkata",
   onClose,
 }: ThermalReceiptModalProps) {
   const [paperWidth, setPaperWidth] = useState<"80mm" | "58mm">("80mm");
+  const [sharing, setSharing] = useState(false);
   const frameRef = useRef<HTMLDivElement>(null);
   const slipRef = useRef<HTMLDivElement>(null);
   const [fit, setFit] = useState({ scale: 1, width: 0, height: 0 });
+  const { phone: revealedPhone, reveal } = useRevealedPhone(card?.patientId ?? "");
 
   useEffect(() => {
     const frame = frameRef.current;
@@ -67,6 +74,42 @@ export function ThermalReceiptModal({
   const trackUrl = doctorId
     ? `${landingUrl()}/q/${clinicSlug}/${doctorId}?token=${card.tokenNo}`
     : `${landingUrl()}/q/${clinicSlug}?token=${card.tokenNo}`;
+
+  const shareText = [
+    `${clinicName}`,
+    clinicAddress?.trim() || null,
+    clinicPhone?.trim() ? `Phone: ${clinicPhone.trim()}` : null,
+    `Token #${String(card.tokenNo).padStart(2, "0")} · ${doctorName}`,
+    card.patientName ? `Patient: ${card.patientName}` : null,
+    card.timeSlot ? `Slot: ${card.timeSlot}` : null,
+    `Show this at the desk.`,
+    `Live queue: ${trackUrl}`,
+  ]
+    .filter(Boolean)
+    .join("\n");
+
+  const handleShareWhatsApp = async () => {
+    setSharing(true);
+    try {
+      let digits = (revealedPhone || "").replace(/\D/g, "");
+      if (!digits && card.patientId) {
+        try {
+          const result = await reveal.mutateAsync();
+          digits = (result.phone || "").replace(/\D/g, "");
+        } catch {
+          // Fall back to chooser if reveal is blocked (e.g. doctor role).
+        }
+      }
+      if (digits.startsWith("91") && digits.length > 10) digits = digits.slice(-10);
+      const to = digits.length === 10 ? `91${digits}` : digits.length >= 10 ? digits : "";
+      const url = to
+        ? `https://wa.me/${to}?text=${encodeURIComponent(shareText)}`
+        : `https://wa.me/?text=${encodeURIComponent(shareText)}`;
+      window.open(url, "_blank", "noopener,noreferrer");
+    } finally {
+      setSharing(false);
+    }
+  };
 
   const qrImageUrl = `https://api.qrserver.com/v1/create-qr-code/?size=140x140&margin=0&data=${encodeURIComponent(trackUrl)}`;
 
@@ -135,6 +178,16 @@ export function ThermalReceiptModal({
           </Button>
           <Button
             type="button"
+            variant="outline"
+            className="h-10 shrink-0 gap-2 px-3"
+            disabled={sharing || reveal.isPending}
+            onClick={() => void handleShareWhatsApp()}
+          >
+            <MessageCircle className="size-4" />
+            {sharing || reveal.isPending ? "…" : "Share"}
+          </Button>
+          <Button
+            type="button"
             onClick={handlePrint}
             className="h-10 shrink-0 gap-2 bg-success px-4 font-semibold text-white hover:bg-success"
           >
@@ -155,6 +208,12 @@ export function ThermalReceiptModal({
             <div className="text-center border-b-2 border-dashed border-black pb-3">
               <h2 className="text-base font-black uppercase tracking-tight">{clinicName}</h2>
               <p className="text-[11px] text-gray-700 font-sans mt-0.5">OPD Token Receipt</p>
+              {clinicAddress ? (
+                <p className="mt-0.5 text-[9px] leading-snug text-gray-600 font-sans">{clinicAddress}</p>
+              ) : null}
+              {clinicPhone ? (
+                <p className="mt-0.5 text-[9px] text-gray-600 font-sans">{clinicPhone}</p>
+              ) : null}
               <p className="text-[10px] text-gray-600 mt-0.5">
                 {new Intl.DateTimeFormat("en-IN", {
                   timeZone: timezone,

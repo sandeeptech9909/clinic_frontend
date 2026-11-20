@@ -26,11 +26,18 @@ import { useOnboardingStore } from "@/stores/onboarding-store";
 import { requestPlanChange, sessionQuery } from "@/api/auth/auth.api";
 import { defaultPlanPrices, formatPlanPrice } from "@/lib/desk-payment";
 import { ApiError } from "@/api/client";
-import { createPlanPaymentLink, updateSettings, uploadClinicLogo } from "@/api/settings/settings.api";
+import {
+  connectClinicRazorpay,
+  createPlanPaymentLink,
+  disconnectClinicRazorpay,
+  updateSettings,
+  uploadClinicLogo,
+} from "@/api/settings/settings.api";
 import { PasswordAccountForm } from "@/features/auth/password-account-form";
 import { SPECIALTIES } from "@/features/auth/register/register-model";
 import { AutomationCard } from "./automation-card";
 import { CreditsCard } from "./credits-card";
+import { BranchesPanel } from "@/features/org/branches-panel";
 import { ErrorText, Page } from "@/components/shell/page";
 import { Button } from "@/components/ui/button";
 import { Modal } from "@/components/ui/modal";
@@ -43,6 +50,7 @@ import {
   AlertCircle,
   BellRing,
   Building,
+  Building2,
   CalendarDays,
   Check,
   CheckCircle2,
@@ -122,6 +130,7 @@ type SettingsTab =
   | "whatsapp-messages"
   | "account"
   | "password"
+  | "branches"
   | "plan";
 
 function SettingsSection({
@@ -211,11 +220,23 @@ function DeskUpiSettingsCard({
   deskUpiVpa,
   savedVpa,
   onChange,
+  webBookingHoldEnabled,
+  webBookingHoldAmountInr,
+  onHoldEnabledChange,
+  onHoldAmountChange,
+  razorpayConnected,
+  isLab,
 }: {
   clinicName: string;
   deskUpiVpa: string;
   savedVpa: string;
   onChange: (value: string) => void;
+  webBookingHoldEnabled: boolean;
+  webBookingHoldAmountInr: string;
+  onHoldEnabledChange: (value: boolean) => void;
+  onHoldAmountChange: (value: string) => void;
+  razorpayConnected: boolean;
+  isLab: boolean;
 }) {
   const trimmed = deskUpiVpa.trim();
   const valid = trimmed.length > 0 && isValidUpiVpa(trimmed);
@@ -231,6 +252,7 @@ function DeskUpiSettingsCard({
     [valid, trimmed, clinicName],
   );
   const savedAndReady = Boolean(savedVpa.trim()) && isValidUpiVpa(savedVpa) && trimmed === savedVpa.trim();
+  const canHold = valid || savedAndReady || razorpayConnected;
 
   return (
     <div className="flex flex-col gap-4">
@@ -273,7 +295,7 @@ function DeskUpiSettingsCard({
             </p>
           ) : (
             <p className="text-[11px] text-muted-foreground">
-              Use the same VPA patients already pay to. Each clinic has its own ID.
+              Optional if Razorpay is connected. Use the same VPA patients already pay to.
             </p>
           )}
 
@@ -288,6 +310,44 @@ function DeskUpiSettingsCard({
               <span className="font-semibold text-foreground">3.</span> Patient scans → pays → desk taps Payment received → Issue token
             </li>
           </ol>
+
+          <div className="rounded-xl border border-border/70 bg-muted/20 px-3 py-3">
+            <label className="flex items-start gap-2.5 text-xs font-semibold text-foreground">
+              <input
+                type="checkbox"
+                className="mt-0.5 size-4 rounded border-border"
+                checked={webBookingHoldEnabled}
+                onChange={(e) => onHoldEnabledChange(e.target.checked)}
+                disabled={!canHold}
+              />
+              <span>
+                Ask for optional advance after online booking
+                <span className="mt-0.5 block font-normal text-muted-foreground">
+                  Visit stays booked even if they pay later. Needs a UPI ID and/or Razorpay below.
+                  {razorpayConnected
+                    ? " Razorpay marks Paid automatically when they finish paying."
+                    : " With UPI only, reception marks Payment received."}
+                </span>
+              </span>
+            </label>
+            {webBookingHoldEnabled ? (
+              <label className="mt-3 block text-xs font-semibold text-foreground">
+                Advance amount (₹)
+                <input
+                  className="field mt-1.5 font-mono text-xs"
+                  inputMode="numeric"
+                  placeholder={isLab ? "Leave blank = lab bill total" : "Leave blank = doctor fee"}
+                  value={webBookingHoldAmountInr}
+                  onChange={(e) => onHoldAmountChange(e.target.value.replace(/\D/g, "").slice(0, 6))}
+                />
+                <span className="mt-1 block text-[11px] font-normal text-muted-foreground">
+                  {isLab
+                    ? "Empty uses the booked tests total (with home charge if any)."
+                    : "Empty uses the doctor's consultation fee when set."}
+                </span>
+              </label>
+            ) : null}
+          </div>
         </div>
 
         <div className="flex flex-col items-center gap-2 sm:pt-1">
@@ -303,6 +363,169 @@ function DeskUpiSettingsCard({
           </p>
         </div>
       </div>
+    </div>
+  );
+}
+
+function ClinicRazorpayCard({
+  connected,
+  keyId,
+  webhookConfigured,
+  webhookUrl,
+  onChanged,
+}: {
+  connected: boolean;
+  keyId: string | null;
+  webhookConfigured: boolean;
+  webhookUrl: string;
+  onChanged: () => void;
+}) {
+  const [keyIdDraft, setKeyIdDraft] = useState("");
+  const [keySecret, setKeySecret] = useState("");
+  const [webhookSecret, setWebhookSecret] = useState("");
+  const [error, setError] = useState("");
+
+  const connect = useMutation({
+    mutationFn: () =>
+      connectClinicRazorpay({
+        keyId: connected ? keyId || keyIdDraft.trim() : keyIdDraft.trim(),
+        keySecret: keySecret.trim() || null,
+        webhookSecret: webhookSecret.trim() || null,
+      }),
+    onSuccess: async () => {
+      setError("");
+      setKeySecret("");
+      setWebhookSecret("");
+      toast.success(connected ? "Razorpay webhook updated" : "Razorpay connected — advances go to your account");
+      onChanged();
+    },
+    onError: (err) => {
+      setError(err instanceof ApiError ? err.message : "Could not connect Razorpay");
+    },
+  });
+
+  const disconnect = useMutation({
+    mutationFn: () => disconnectClinicRazorpay(),
+    onSuccess: async () => {
+      setError("");
+      setKeyIdDraft("");
+      setKeySecret("");
+      setWebhookSecret("");
+      toast.success("Razorpay disconnected");
+      onChanged();
+    },
+    onError: (err) => {
+      setError(err instanceof ApiError ? err.message : "Could not disconnect");
+    },
+  });
+
+  return (
+    <div className="flex flex-col gap-3 rounded-xl border border-border/70 bg-card/80 px-3 py-3">
+      <div className="flex items-start justify-between gap-2">
+        <div>
+          <p className="text-xs font-semibold text-foreground">Razorpay (optional)</p>
+          <p className="mt-0.5 text-[11px] text-muted-foreground">
+            Connect your clinic Razorpay account so online advances settle to you and the queue marks Paid
+            automatically. Skip this if you only want UPI QR + desk confirm.
+          </p>
+        </div>
+        <span className="shrink-0 rounded-full border border-primary/25 bg-primary/10 px-2.5 py-0.5 text-[10px] font-bold text-primary">
+          Pro+
+        </span>
+      </div>
+
+      {connected ? (
+        <div className="space-y-2">
+          <p className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-success">
+            <CheckCircle2 className="size-3.5" />
+            Connected{keyId ? ` · ${keyId}` : ""}
+            {webhookConfigured ? " · webhook ready" : " · webhook secret missing"}
+          </p>
+          <p className="break-all rounded-lg bg-muted/40 px-2.5 py-2 font-mono text-[10px] text-muted-foreground">
+            Webhook URL: {webhookUrl}
+          </p>
+          <p className="text-[10px] text-muted-foreground">
+            Razorpay Dashboard → Settings → Webhooks → this URL → enable{" "}
+            <span className="font-semibold text-foreground">payment_link.paid</span>, then paste the secret here.
+            Patient redirect after pay still marks Paid even without a webhook.
+          </p>
+          <label className="block text-xs font-semibold text-foreground">
+            Webhook secret
+            <input
+              className="field mt-1 font-mono text-xs"
+              type="password"
+              placeholder={webhookConfigured ? "•••••••• (paste to replace)" : "From Razorpay webhook setup"}
+              value={webhookSecret}
+              onChange={(e) => setWebhookSecret(e.target.value)}
+              autoComplete="off"
+            />
+          </label>
+          <div className="flex flex-wrap gap-2">
+            <Button
+              type="button"
+              size="sm"
+              disabled={connect.isPending || !keyId || webhookSecret.trim().length < 8}
+              onClick={() => connect.mutate()}
+            >
+              {connect.isPending ? "Saving…" : "Save webhook secret"}
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={disconnect.isPending}
+              onClick={() => disconnect.mutate()}
+            >
+              {disconnect.isPending ? "Disconnecting…" : "Disconnect"}
+            </Button>
+          </div>
+        </div>
+      ) : (
+        <div className="grid gap-2">
+          <label className="text-xs font-semibold text-foreground">
+            Key ID
+            <input
+              className="field mt-1 font-mono text-xs"
+              placeholder="rzp_live_… or rzp_test_…"
+              value={keyIdDraft}
+              onChange={(e) => setKeyIdDraft(e.target.value)}
+              autoComplete="off"
+              spellCheck={false}
+            />
+          </label>
+          <label className="text-xs font-semibold text-foreground">
+            Key Secret
+            <input
+              className="field mt-1 font-mono text-xs"
+              type="password"
+              placeholder="From Razorpay API Keys"
+              value={keySecret}
+              onChange={(e) => setKeySecret(e.target.value)}
+              autoComplete="off"
+            />
+          </label>
+          <label className="text-xs font-semibold text-foreground">
+            Webhook secret (recommended)
+            <input
+              className="field mt-1 font-mono text-xs"
+              type="password"
+              placeholder="From Razorpay webhook setup"
+              value={webhookSecret}
+              onChange={(e) => setWebhookSecret(e.target.value)}
+              autoComplete="off"
+            />
+          </label>
+          <Button
+            type="button"
+            size="sm"
+            disabled={connect.isPending || !keyIdDraft.trim() || keySecret.trim().length < 20}
+            onClick={() => connect.mutate()}
+          >
+            {connect.isPending ? "Checking keys…" : "Connect Razorpay"}
+          </Button>
+        </div>
+      )}
+      {error ? <p className="text-[11px] font-medium text-destructive">{error}</p> : null}
     </div>
   );
 }
@@ -338,7 +561,14 @@ export function SettingsScreen() {
     bottom?: number;
   } | null>(null);
   const [deskUpiVpa, setDeskUpiVpa] = useState("");
+  const [webBookingHoldEnabled, setWebBookingHoldEnabled] = useState(false);
+  const [webBookingHoldAmountInr, setWebBookingHoldAmountInr] = useState("");
   const [defaultWalkInPaymentStatus, setDefaultWalkInPaymentStatus] = useState<"free" | "pending" | "paid">("paid");
+  const [gstEnabled, setGstEnabled] = useState(false);
+  const [gstin, setGstin] = useState("");
+  const [legalName, setLegalName] = useState("");
+  const [invoicePrefix, setInvoicePrefix] = useState("INV");
+  const [gstRatePercent, setGstRatePercent] = useState("0");
   const [clinicWeeklyHours, setClinicWeeklyHours] = useState<ClinicDayHours[]>(() => defaultClinicWeeklyHours());
   const [clinicHolidays, setClinicHolidays] = useState<ClinicHoliday[]>([]);
   // India only: these are fixed, and saved as-is so older clinics are corrected on their next save.
@@ -365,6 +595,7 @@ export function SettingsScreen() {
     "whatsapp-messages",
     "account",
     "password",
+    "branches",
     "plan",
   ];
 
@@ -429,7 +660,18 @@ export function SettingsScreen() {
       setCustomSpecialty("");
     }
     setDeskUpiVpa(clinic.deskUpiVpa ?? "");
+    setWebBookingHoldEnabled(clinic.webBookingHoldEnabled === true);
+    setWebBookingHoldAmountInr(
+      clinic.webBookingHoldAmountInr && clinic.webBookingHoldAmountInr > 0
+        ? String(clinic.webBookingHoldAmountInr)
+        : "",
+    );
     setDefaultWalkInPaymentStatus(clinic.defaultWalkInPaymentStatus ?? "paid");
+    setGstEnabled(Boolean(clinic.gstin?.trim()));
+    setGstin(clinic.gstin ?? "");
+    setLegalName(clinic.legalName ?? "");
+    setInvoicePrefix(clinic.invoicePrefix ?? "INV");
+    setGstRatePercent(String(clinic.gstRatePercent ?? 0));
     setClinicWeeklyHours(
       normalizeClinicWeeklyHours(
         clinic.clinicWeeklyHours,
@@ -510,12 +752,23 @@ export function SettingsScreen() {
       if (clinic?.allowDeskUpi && deskUpiVpa.trim() && !isValidUpiVpa(deskUpiVpa)) {
         throw new ApiError("Enter a valid UPI ID like yourclinic@oksbi or name@paytm", 400);
       }
+      if (
+        clinic?.allowDeskUpi &&
+        webBookingHoldEnabled &&
+        !deskUpiVpa.trim() &&
+        !clinic.razorpayConnected
+      ) {
+        throw new ApiError("Turn on online advance only after saving a UPI ID or connecting Razorpay.", 400);
+      }
       const hoursIssue = clinicHoursProblem(clinicWeeklyHours);
       if (activeTab === "hours" && hoursIssue) throw new ApiError(hoursIssue, 400);
       const holidayIssue = clinicHolidayProblem(clinicHolidays, getClinicToday(timezone));
       if (activeTab === "holidays" && holidayIssue) throw new ApiError(holidayIssue, 400);
       if (activeTab === "profile" && specialties.map((item) => item.trim()).filter(Boolean).length === 0) {
         throw new ApiError("Pick at least one specialty.", 400);
+      }
+      if (gstEnabled && gstin.trim().length !== 15) {
+        throw new ApiError("Enter a valid 15-character GSTIN, or turn off Use GST.", 400);
       }
       const window = clinicHoursWindow(clinicWeeklyHours);
       return updateSettings({
@@ -533,7 +786,17 @@ export function SettingsScreen() {
         emergencyPhone: emergencyPhone.trim() || null,
         googleReviewUrl: clinic?.allowGoogleReview ? googleReviewUrl || null : null,
         deskUpiVpa: clinic?.allowDeskUpi ? deskUpiVpa.trim() || null : null,
+        webBookingHoldEnabled: clinic?.allowDeskUpi ? webBookingHoldEnabled : false,
+        webBookingHoldAmountInr: clinic?.allowDeskUpi
+          ? webBookingHoldAmountInr.trim()
+            ? Number(webBookingHoldAmountInr)
+            : null
+          : null,
         defaultWalkInPaymentStatus,
+        gstin: gstEnabled ? gstin.trim().toUpperCase() || null : null,
+        legalName: gstEnabled ? legalName.trim() || null : null,
+        invoicePrefix: gstEnabled ? invoicePrefix.trim() || null : null,
+        gstRatePercent: gstEnabled ? Number(gstRatePercent) || 0 : 0,
         ...(activeTab === "hours"
           ? {
               clinicOpenTime: window.openTime,
@@ -838,6 +1101,9 @@ export function SettingsScreen() {
       items: [
         { id: "account", label: "Account", icon: UserRound },
         { id: "password", label: "Password", icon: KeyRound },
+        ...(session.data?.role === "owner"
+          ? [{ id: "branches" as const, label: "Branches", icon: Building2 }]
+          : []),
         { id: "plan", label: "Plan", icon: Zap },
       ],
     },
@@ -1585,7 +1851,7 @@ export function SettingsScreen() {
                 {activeTab === "payments" ? (
                   <SettingsSection
                     title="Desk payments"
-                    detail="Walk-in default tab, Cash / UPI collection, and clinic UPI ID for the payment QR."
+                    detail="Walk-in default, UPI QR, optional online advance, and optional clinic Razorpay (money to you)."
                     footer={saveFooter}
                   >
                     <div className="space-y-4">
@@ -1625,24 +1891,114 @@ export function SettingsScreen() {
                       </div>
 
                       {clinic?.allowDeskUpi ? (
-                        <DeskUpiSettingsCard
-                          clinicName={name || clinic.name || "Clinic"}
-                          deskUpiVpa={deskUpiVpa}
-                          savedVpa={clinic.deskUpiVpa ?? ""}
-                          onChange={setDeskUpiVpa}
-                        />
+                        <>
+                          <DeskUpiSettingsCard
+                            clinicName={name || clinic.name || "Clinic"}
+                            deskUpiVpa={deskUpiVpa}
+                            savedVpa={clinic.deskUpiVpa ?? ""}
+                            onChange={setDeskUpiVpa}
+                            webBookingHoldEnabled={webBookingHoldEnabled}
+                            webBookingHoldAmountInr={webBookingHoldAmountInr}
+                            onHoldEnabledChange={setWebBookingHoldEnabled}
+                            onHoldAmountChange={setWebBookingHoldAmountInr}
+                            razorpayConnected={clinic.razorpayConnected === true}
+                            isLab={clinic.kind === "lab"}
+                          />
+                          <ClinicRazorpayCard
+                            connected={clinic.razorpayConnected === true}
+                            keyId={clinic.razorpayKeyId ?? null}
+                            webhookConfigured={clinic.razorpayWebhookConfigured === true}
+                            webhookUrl={clinic.razorpayWebhookUrl || ""}
+                            onChanged={() => {
+                              void queryClient.invalidateQueries({ queryKey: sessionQuery.queryKey });
+                            }}
+                          />
+                        </>
                       ) : (
                         <div className="rounded-xl border border-dashed border-border bg-muted/15 px-4 py-4 text-xs text-muted-foreground">
                           <div className="flex items-center gap-2">
                             <QrCode className="size-4" />
-                            <span className="font-semibold text-foreground">Desk UPI QR</span>
+                            <span className="font-semibold text-foreground">Desk UPI / Razorpay</span>
                             <span className="rounded-full bg-muted px-2 py-0.5 text-[10px] font-bold">Pro+</span>
                           </div>
                           <p className="mt-1.5">
-                            Save a clinic UPI ID and show live payment QR on walk-in. Unlocks on Pro.
+                            Save a clinic UPI ID and optionally connect Razorpay for auto-Paid advances. Unlocks on Pro.
                           </p>
                         </div>
                       )}
+
+                      <div className="rounded-xl border border-border/70 bg-muted/15 px-4 py-3.5">
+                        <div className="flex flex-wrap items-start justify-between gap-3">
+                          <div>
+                            <p className="text-xs font-semibold text-foreground">GST on receipts</p>
+                            <p className="mt-0.5 text-[11px] text-muted-foreground">
+                              Optional. Most clinics leave this off — Payment still downloads a simple receipt PDF.
+                            </p>
+                          </div>
+                          <label className="flex items-center gap-2 text-xs font-semibold text-foreground">
+                            <input
+                              type="checkbox"
+                              checked={gstEnabled}
+                              onChange={(event) => {
+                                setGstEnabled(event.target.checked);
+                                if (!event.target.checked) {
+                                  setGstin("");
+                                  setGstRatePercent("0");
+                                }
+                              }}
+                            />
+                            Use GST
+                          </label>
+                        </div>
+                        {gstEnabled ? (
+                          <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                            <label className="label text-xs">
+                              GSTIN
+                              <input
+                                className="field font-mono uppercase"
+                                value={gstin}
+                                maxLength={15}
+                                placeholder="22AAAAA0000A1Z5"
+                                onChange={(event) => setGstin(event.target.value.toUpperCase().replace(/[^0-9A-Z]/g, "").slice(0, 15))}
+                              />
+                            </label>
+                            <label className="label text-xs">
+                              Legal name (optional)
+                              <input
+                                className="field"
+                                value={legalName}
+                                maxLength={120}
+                                placeholder={name || "Same as clinic name"}
+                                onChange={(event) => setLegalName(event.target.value.slice(0, 120))}
+                              />
+                            </label>
+                            <label className="label text-xs">
+                              Invoice prefix
+                              <input
+                                className="field font-mono uppercase"
+                                value={invoicePrefix}
+                                maxLength={12}
+                                placeholder="INV"
+                                onChange={(event) => setInvoicePrefix(event.target.value.replace(/[^A-Za-z0-9-]/g, "").slice(0, 12))}
+                              />
+                            </label>
+                            <label className="label text-xs">
+                              GST rate
+                              <select
+                                className="field"
+                                value={gstRatePercent}
+                                onChange={(event) => setGstRatePercent(event.target.value)}
+                              >
+                                {[0, 5, 12, 18, 28].map((rate) => (
+                                  <option key={rate} value={String(rate)}>
+                                    {rate === 0 ? "0% (no tax line)" : `${rate}%`}
+                                  </option>
+                                ))}
+                              </select>
+                            </label>
+                          </div>
+                        ) : null}
+                      </div>
                     </div>
                   </SettingsSection>
                 ) : null}
@@ -1910,6 +2266,15 @@ export function SettingsScreen() {
                   ) : (
                     <p className="text-xs text-muted-foreground">Sign in again to manage your password.</p>
                   )}
+                </SettingsSection>
+              ) : null}
+
+              {activeTab === "branches" ? (
+                <SettingsSection
+                  title="Branches"
+                  detail="Add another location under the same owner login. Each branch keeps its own desk data."
+                >
+                  <BranchesPanel />
                 </SettingsSection>
               ) : null}
 

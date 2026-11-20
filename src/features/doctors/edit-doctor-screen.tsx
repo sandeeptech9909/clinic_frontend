@@ -96,6 +96,7 @@ export function EditDoctorScreen({ doctorId }: { doctorId: string }) {
   const clinicSlug = clinic?.slug || "clinic";
   const currencySymbol = "₹";
   const allowDedicatedWhatsApp = clinic?.allowDedicatedWhatsApp === true;
+  const allowReportsCsv = clinic?.allowReportsCsv === true;
   const isOwner = session.data?.role === "owner";
   const isOwnDoctorProfile =
     session.data?.role === "doctor" && session.data.doctorId === doctorId;
@@ -125,6 +126,7 @@ export function EditDoctorScreen({ doctorId }: { doctorId: string }) {
   const [registrationNumber, setRegistrationNumber] = useState("");
   const [consultationFee, setConsultationFee] = useState("");
   const [followUpFee, setFollowUpFee] = useState("");
+  const [payoutSharePercent, setPayoutSharePercent] = useState("");
   const [roomNumber, setRoomNumber] = useState("");
   const [bio, setBio] = useState("");
   const [photoUrl, setPhotoUrl] = useState("");
@@ -163,6 +165,11 @@ export function EditDoctorScreen({ doctorId }: { doctorId: string }) {
     );
     setFollowUpFee(
       doctor.followUpFee !== undefined && doctor.followUpFee !== null ? String(doctor.followUpFee) : ""
+    );
+    setPayoutSharePercent(
+      doctor.payoutSharePercent !== undefined && doctor.payoutSharePercent !== null
+        ? String(doctor.payoutSharePercent)
+        : "",
     );
     setRoomNumber(doctor.roomNumber ?? "");
     setBio(doctor.bio ?? "");
@@ -210,6 +217,12 @@ export function EditDoctorScreen({ doctorId }: { doctorId: string }) {
         registrationNumber: registrationNumber.trim() || null,
         consultationFee: consultationFee ? Number(consultationFee) : null,
         followUpFee: followUpFee ? Number(followUpFee) : null,
+        payoutSharePercent:
+          allowReportsCsv && isOwner
+            ? payoutSharePercent.trim() === ""
+              ? null
+              : Math.min(100, Math.max(0, Number(payoutSharePercent)))
+            : undefined,
         roomNumber: roomNumber.trim() || null,
         bio: bio.trim() || null,
         photoUrl: photoUrl.trim() || null,
@@ -597,6 +610,29 @@ export function EditDoctorScreen({ doctorId }: { doctorId: string }) {
                   </div>
                 </label>
               </div>
+
+              {allowReportsCsv && isOwner ? (
+                <div className="sm:col-span-2">
+                  <label className="label">
+                    Payout share (%)
+                    <input
+                      className="field text-xs font-mono font-medium"
+                      type="number"
+                      min={0}
+                      max={100}
+                      step={1}
+                      placeholder="e.g. 60"
+                      value={payoutSharePercent}
+                      onChange={(e) => setPayoutSharePercent(e.target.value.replace(/[^\d.]/g, "").slice(0, 5))}
+                    />
+                  </label>
+                  <p className="mt-1 text-[11px] text-muted-foreground">
+                    {doctor?.labCounter
+                      ? "Enterprise: this counter’s share of collected lab fees for the payout ledger on Reports. Only the owner can change this."
+                      : "Enterprise: doctor’s share of collected fees for the payout ledger on Reports. Only the owner can change this."}
+                  </p>
+                </div>
+              ) : null}
             </div>
           </Panel>
 

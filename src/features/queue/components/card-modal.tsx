@@ -3,11 +3,22 @@
 import { sessionQuery } from "@/api/auth/auth.api";
 import { invalidateDeskQueries } from "@/api/desk/invalidate";
 import { useRevealedPhone } from "@/api/patients/phone";
-import { rescheduleAppointment, updateAppointmentHold, updateAppointmentPriority, updateAppointmentStatus, type ApptPriority, type Queue, type QueueCard, type VisitStatus } from "@/api/queue/queue.api";
+import {
+  rescheduleAppointment,
+  updateAppointmentHold,
+  updateAppointmentPriority,
+  updateAppointmentReferral,
+  updateAppointmentStatus,
+  type ApptPriority,
+  type Queue,
+  type QueueCard,
+  type VisitStatus,
+} from "@/api/queue/queue.api";
 import { ErrorText } from "@/components/shell/page";
 import { Button } from "@/components/ui/button";
 import { Modal } from "@/components/ui/modal";
 import { addDays, getClinicToday } from "@/lib/dates";
+import { deskPaidOnVisit, onlineMoneyOnVisit } from "@/lib/visit-money-warning";
 import { cn } from "@/lib/utils";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Activity, AlertTriangle, Calendar, CheckCircle2, Lock, MessageCircle, Pause, Phone, Pill, Play, Printer, UserX, Workflow, X, DoorOpen, UserCheck } from "lucide-react";
@@ -42,7 +53,15 @@ export function CardModal({
   const [visitDate, setVisitDate] = useState("");
   const [confirm, setConfirm] = useState<Extract<VisitStatus, "no_show" | "cancelled"> | null>(null);
   const [error, setError] = useState("");
+  const [referralName, setReferralName] = useState("");
+  const [referralPhone, setReferralPhone] = useState("");
   const revealed = useRevealedPhone(card?.patientId ?? "");
+  const isClinic = session.data?.clinic?.kind !== "lab";
+
+  useEffect(() => {
+    setReferralName(card?.referredBy?.name ?? "");
+    setReferralPhone(card?.referredBy?.phone?.replace(/\D/g, "").slice(-10) ?? "");
+  }, [card?.id, card?.referredBy?.name, card?.referredBy?.phone]);
 
   const priorityMutation = useMutation({
     mutationFn: (priority: ApptPriority) => updateAppointmentPriority(card?.id ?? "", priority),
@@ -56,6 +75,16 @@ export function CardModal({
     mutationFn: (hold: boolean) => updateAppointmentHold(card?.id ?? "", hold, hold ? "Patient stepped out" : null),
     onSuccess: async () => {
       await invalidateDeskQueries(queryClient);
+    },
+    onError: (reason) => setError(messageOf(reason)),
+  });
+
+  const referralMutation = useMutation({
+    mutationFn: () => updateAppointmentReferral(card?.id ?? "", referralName.trim(), referralPhone.trim() || null),
+    onSuccess: async () => {
+      setError("");
+      await invalidateDeskQueries(queryClient);
+      await queryClient.invalidateQueries({ queryKey: ["clinic-referrals"] });
     },
     onError: (reason) => setError(messageOf(reason)),
   });
@@ -165,6 +194,29 @@ export function CardModal({
             </p>
           </div>
 
+          {(() => {
+            const online = onlineMoneyOnVisit(card);
+            const deskPaid = deskPaidOnVisit(card);
+            if (!online && !deskPaid) return null;
+            const action = confirm === "no_show" ? "Marking no-show" : "Cancelling";
+            return (
+              <div className="rounded-2xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950">
+                <p className="font-semibold">
+                  {online
+                    ? online.kind === "advance"
+                      ? `Online advance already received: ₹${online.amount}`
+                      : `Paid online: ₹${online.amount}`
+                    : `Paid at desk: ₹${card.consultationFee ?? 0}`}
+                </p>
+                <p className="mt-1 text-xs opacity-90">
+                  {online
+                    ? `${action} does not refund automatically. Refund from the clinic’s Razorpay dashboard if the patient should get money back.`
+                    : `${action} does not refund automatically. Settle any cash/UPI refund at the desk if needed.`}
+                </p>
+              </div>
+            );
+          })()}
+
           {error ? <ErrorText>{error}</ErrorText> : null}
 
           <div className="flex flex-col gap-2.5 sm:flex-row sm:justify-end">
@@ -253,6 +305,37 @@ export function CardModal({
               )}
             </div>
           </div>
+
+          {isClinic ? (
+            <div className="rounded-xl border border-border/80 bg-card p-3">
+              <p className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">Referred by (external doctor)</p>
+              <div className="mt-2 grid gap-2 sm:grid-cols-[1fr_110px_auto]">
+                <input
+                  className="field text-xs"
+                  placeholder="Dr. Mehta"
+                  value={referralName}
+                  onChange={(e) => setReferralName(e.target.value)}
+                  maxLength={80}
+                />
+                <input
+                  className="field text-xs font-mono"
+                  placeholder="Phone"
+                  inputMode="numeric"
+                  value={referralPhone}
+                  onChange={(e) => setReferralPhone(e.target.value.replace(/\D/g, "").slice(0, 10))}
+                />
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  disabled={referralMutation.isPending}
+                  onClick={() => referralMutation.mutate()}
+                >
+                  {referralMutation.isPending ? "…" : "Save"}
+                </Button>
+              </div>
+            </div>
+          ) : null}
 
           {/* Follow-Up Card if already assigned */}
           {card.followUpDate ? (
@@ -474,6 +557,11 @@ export function CardModal({
                   <p className="text-xs font-semibold tracking-wider text-muted-foreground uppercase">
                     Reschedule to Another Day
                   </p>
+                  {onlineMoneyOnVisit(card) || deskPaidOnVisit(card) ? (
+                    <p className="mt-2 rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1.5 text-[11px] text-amber-950">
+                      This visit already has money received. Moving it cancels this token — refund or carry forward outside ClinicTurn if needed.
+                    </p>
+                  ) : null}
                   <div className="mt-2 flex flex-wrap gap-1.5">
                     <button
                       type="button"

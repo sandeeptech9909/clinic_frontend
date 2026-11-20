@@ -17,6 +17,12 @@ const settingsSchema = z.object({
       plan: z.string().optional(),
       googleReviewUrl: z.string().nullable().optional(),
       deskUpiVpa: z.string().nullable().optional(),
+      webBookingHoldEnabled: z.boolean().optional(),
+      webBookingHoldAmountInr: z.number().nullable().optional(),
+      gstin: z.string().nullable().optional(),
+      legalName: z.string().nullable().optional(),
+      invoicePrefix: z.string().nullable().optional(),
+      gstRatePercent: z.number().optional(),
       defaultWalkInPaymentStatus: z.enum(["free", "pending", "paid"]).optional(),
       clinicOpenTime: z.string().optional(),
       clinicCloseTime: z.string().optional(),
@@ -69,7 +75,13 @@ export function updateSettings(body: {
   googleMapsUrl?: string | null;
   googleReviewUrl?: string | null;
   deskUpiVpa?: string | null;
+  webBookingHoldEnabled?: boolean;
+  webBookingHoldAmountInr?: number | null;
   defaultWalkInPaymentStatus?: "free" | "pending" | "paid";
+  gstin?: string | null;
+  legalName?: string | null;
+  invoicePrefix?: string | null;
+  gstRatePercent?: number | null;
   operatingHours?: string | null;
   facilities?: string | null;
   clinicOpenTime?: string;
@@ -108,6 +120,27 @@ export function updateSettings(body: {
   return apiRequest({ method: "PATCH", url: "/settings", data: body }, settingsSchema);
 }
 
+const clinicRazorpaySchema = z.object({
+  connected: z.boolean(),
+  keyId: z.string().nullable(),
+  webhookConfigured: z.boolean(),
+  webhookUrl: z.string(),
+});
+
+/** Owner connects/updates the clinic's own Razorpay so patient advances settle to the clinic. */
+export function connectClinicRazorpay(body: {
+  keyId: string;
+  /** Omit when already connected and only updating the webhook secret. */
+  keySecret?: string | null;
+  webhookSecret?: string | null;
+}) {
+  return apiRequest({ method: "PUT", url: "/settings/razorpay", data: body }, clinicRazorpaySchema);
+}
+
+export function disconnectClinicRazorpay() {
+  return apiRequest({ method: "DELETE", url: "/settings/razorpay" }, clinicRazorpaySchema);
+}
+
 /** Matches AUTOMATION_KEYS on the API: one switch per automatic WhatsApp message, plus the evening email. */
 export const AUTOMATION_KEYS = [
   "bookingConfirmation",
@@ -125,6 +158,8 @@ export const AUTOMATION_KEYS = [
   "noShowRebook",
   "refillReminders",
   "chronicRecalls",
+  "paymentReminder",
+  "paymentReceipt",
   "dailySummary",
   // Enterprise automations.
   "weeklyReport",
@@ -135,9 +170,9 @@ export const AUTOMATION_KEYS = [
 export type ClinicAutomation = Record<(typeof AUTOMATION_KEYS)[number], boolean>;
 
 export const automationSchema = z.object(
-  Object.fromEntries(AUTOMATION_KEYS.map((key) => [key, z.boolean().default(true)])) as Record<
+  Object.fromEntries(AUTOMATION_KEYS.map((key) => [key, z.boolean().catch(true).default(true)])) as Record<
     (typeof AUTOMATION_KEYS)[number],
-    z.ZodDefault<z.ZodBoolean>
+    z.ZodDefault<z.ZodCatch<z.ZodBoolean>>
   >,
 );
 

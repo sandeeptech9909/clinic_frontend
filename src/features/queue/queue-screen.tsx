@@ -7,8 +7,9 @@ import { sessionQuery } from "@/api/auth/auth.api";
 import { useSelectedDoctor } from "@/api/desk/desk";
 import { invalidateDeskQueries } from "@/api/desk/invalidate";
 import { doctorsQuery } from "@/api/doctors/doctors.api";
-import { queueQuery, remindPatient, updateAppointmentStatus, type QueueCard, type VisitStatus } from "@/api/queue/queue.api";
+import { queueQuery, remindPatient, remindPayment, updateAppointmentStatus, type QueueCard, type VisitStatus } from "@/api/queue/queue.api";
 import { toast } from "@/components/ui/toaster";
+import { toastPayReminderResult } from "@/lib/pay-reminder-toast";
 import { ErrorText, Page } from "@/components/shell/page";
 import { ListToolbar } from "@/components/ui/list-toolbar";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -103,6 +104,14 @@ export function QueueScreen() {
     mutationFn: (card: QueueCard) => remindPatient(card.id),
     onSuccess: async (result, card) => {
       toast.success(result.alreadySent ? `${card.patientName} was already asked to come in.` : `${card.patientName} is asked on WhatsApp to come in now.`);
+      await queryClient.invalidateQueries({ queryKey: ["queue"] });
+    },
+    onError: (error) => toast.error(error),
+  });
+  const payRemind = useMutation({
+    mutationFn: (card: QueueCard) => remindPayment(card.id),
+    onSuccess: async (result, card) => {
+      toastPayReminderResult(result, card.patientName);
       await queryClient.invalidateQueries({ queryKey: ["queue"] });
     },
     onError: (error) => toast.error(error),
@@ -327,6 +336,8 @@ export function QueueScreen() {
             onPrint={setPrintModalCard}
             onRemind={(card) => remind.mutate(card)}
             remindingId={remind.isPending ? (remind.variables?.id ?? null) : null}
+            onPayRemind={desk ? (card) => payRemind.mutate(card) : undefined}
+            payRemindingId={payRemind.isPending ? (payRemind.variables?.id ?? null) : null}
             timeZone={timezone}
           />
 
@@ -343,6 +354,8 @@ export function QueueScreen() {
             onDragStart={setDrag}
             onOpen={setDetailId}
             onPrint={setPrintModalCard}
+            onPayRemind={desk ? (card) => payRemind.mutate(card) : undefined}
+            payRemindingId={payRemind.isPending ? (payRemind.variables?.id ?? null) : null}
             timeZone={timezone}
           />
 
@@ -358,6 +371,8 @@ export function QueueScreen() {
             onDragStart={setDrag}
             onOpen={setDetailId}
             onPrint={setPrintModalCard}
+            onPayRemind={desk ? (card) => payRemind.mutate(card) : undefined}
+            payRemindingId={payRemind.isPending ? (payRemind.variables?.id ?? null) : null}
             timeZone={timezone}
           />
         </div>
@@ -418,6 +433,8 @@ export function QueueScreen() {
           doctorId={selected}
           clinicName={clinic?.name}
           clinicSlug={clinicSlug}
+          clinicAddress={clinic?.address}
+          clinicPhone={clinic?.phone}
           currencySymbol={currencySymbol}
           dateFormat={dateFormat}
           timezone={timezone}
@@ -441,6 +458,8 @@ export function QueueScreen() {
           clinicId={clinic?.id || ""}
           clinicName={clinic?.name || "Clinic"}
           deskUpiVpa={clinic?.deskUpiVpa}
+          gstin={clinic?.gstin}
+          allowItemized={clinic?.allowReports === true && clinic?.kind !== "lab"}
           onClose={() => setPaymentModalCard(null)}
         />
       )}

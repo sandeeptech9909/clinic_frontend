@@ -26,6 +26,9 @@ import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { DashboardLiveTable, type PatientRowItem } from "./dashboard-live-table";
 import { TodayCollection } from "./today-collection";
+import { DayClosePanel } from "./day-close-panel";
+import { DueAgingPanel } from "./due-aging-panel";
+import { PatientDuesPanel } from "./patient-dues-panel";
 import { SetupChecklist } from "@/features/onboarding/setup-checklist";
 import { dashboardOverviewQuery } from "@/api/dashboard/dashboard.api";
 
@@ -343,8 +346,18 @@ export function DashboardScreen() {
         )}
       </Panel>
 
-      <TodayCollection lanes={lanes} title={isDoctorLogin ? "Your collection today" : "Today's collection"} />
-
+      <TodayCollection
+        lanes={lanes}
+        title={isDoctorLogin ? "Your collection today" : "Today's collection"}
+        canManageRefunds={!isDoctorLogin && (session.data.role === "owner" || session.data.role === "receptionist")}
+      />
+      {!isDoctorLogin && (session.data.role === "owner" || session.data.role === "receptionist") ? (
+        <>
+          <DueAgingPanel />
+          <PatientDuesPanel />
+          <DayClosePanel date={today} />
+        </>
+      ) : null}
       <DashboardLiveTable
         patients={allPatients}
         doctors={roster}

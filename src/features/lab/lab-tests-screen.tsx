@@ -167,20 +167,32 @@ function HomeChargeCard() {
   const settings = useQuery(labSettingsQuery);
   const [charge, setCharge] = useState<string | null>(null);
   const [freeAbove, setFreeAbove] = useState<string | null>(null);
+  const [blockUntilPaid, setBlockUntilPaid] = useState<boolean | null>(null);
   const shownCharge = charge ?? String(settings.data?.homeCharge || "");
   const shownFree = freeAbove ?? String(settings.data?.freeAbove ?? "");
+  const shownBlock = blockUntilPaid ?? settings.data?.blockReportUntilPaid ?? false;
   const save = useMutation({
-    mutationFn: () => saveLabSettings({ homeCharge: Number(shownCharge || 0), freeAbove: shownFree ? Number(shownFree) : null }),
+    mutationFn: () =>
+      saveLabSettings({
+        homeCharge: Number(shownCharge || 0),
+        freeAbove: shownFree ? Number(shownFree) : null,
+        blockReportUntilPaid: shownBlock,
+      }),
     onSuccess: async (next) => {
-      toast.success(next.homeCharge ? `Home collection is ₹${next.homeCharge}${next.freeAbove ? `, free from ₹${next.freeAbove.toLocaleString("en-IN")}` : ""}.` : "Home collection is free.");
+      toast.success(
+        next.homeCharge
+          ? `Home collection is ₹${next.homeCharge}${next.freeAbove ? `, free from ₹${next.freeAbove.toLocaleString("en-IN")}` : ""}.`
+          : "Home collection is free.",
+      );
       setCharge(null);
       setFreeAbove(null);
+      setBlockUntilPaid(null);
       await queryClient.invalidateQueries({ queryKey: labSettingsQuery.queryKey });
     },
     onError: (error) => toast.error(error),
   });
   if (!settings.data) return null;
-  const changed = charge !== null || freeAbove !== null;
+  const changed = charge !== null || freeAbove !== null || blockUntilPaid !== null;
   return (
     <form
       className="flex flex-wrap items-end gap-3 rounded-2xl border border-border bg-card px-4 py-3"
@@ -203,6 +215,20 @@ function HomeChargeCard() {
       <label className="label w-36 text-xs">
         Free from (₹)
         <input className="field" inputMode="numeric" value={shownFree} onChange={(event) => setFreeAbove(event.target.value.replace(/\D/g, "").slice(0, 6))} placeholder="e.g. 1000" disabled={!Number(shownCharge)} />
+      </label>
+      <label className="flex w-full items-start gap-2 text-xs sm:w-auto sm:min-w-56">
+        <input
+          type="checkbox"
+          className="mt-0.5"
+          checked={shownBlock}
+          onChange={(event) => setBlockUntilPaid(event.target.checked)}
+        />
+        <span>
+          <span className="font-semibold text-foreground">Pay before report download</span>
+          <span className="mt-0.5 block text-[11px] text-muted-foreground">
+            WhatsApp still gets the link; the PDF opens only after Paid.
+          </span>
+        </span>
       </label>
       <Button type="submit" size="sm" loading={save.isPending} disabled={!changed}>
         Save

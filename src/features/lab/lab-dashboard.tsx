@@ -10,6 +10,9 @@ import { cn } from "@/lib/utils";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowRight, Bike, FileText, FlaskConical, Home, Plus, TestTube } from "lucide-react";
 import Link from "next/link";
+import { DayClosePanel } from "@/features/dashboard/day-close-panel";
+import { DueAgingPanel } from "@/features/dashboard/due-aging-panel";
+import { PatientDuesPanel } from "@/features/dashboard/patient-dues-panel";
 import { FieldBoard, Kpi } from "./lab-desk-screen";
 
 const STATUS_LABEL: Record<string, { label: string; tone: string }> = {
@@ -83,6 +86,13 @@ export function LabDashboard() {
       )}
 
       {homeAllowed ? <FieldBoard date={today} /> : null}
+      {session.data?.role === "owner" || session.data?.role === "receptionist" ? (
+        <>
+          <PatientDuesPanel />
+          <DueAgingPanel />
+          <DayClosePanel date={today} />
+        </>
+      ) : null}
 
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_320px]">
         <section className="rounded-2xl border border-border bg-card">

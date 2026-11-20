@@ -46,11 +46,23 @@ const GROUPS: Array<{ title: string; note?: string; items: Switch[] }> = [
       { key: "yourTurn", template: "your_turn", title: "It's your turn", detail: "When the patient is called into the room." },
       { key: "delayNotice", template: "delay_update", title: "Running late", detail: "When the desk marks the doctor late." },
       { key: "chamberHandoff", template: "chamber_refer", title: "Referred to another doctor", detail: "New doctor and queue number after a handoff." },
+      {
+        key: "paymentReminder",
+        template: "visit_payment_due",
+        title: "Fee due reminder",
+        detail: "When the desk taps Pay on a Due visit. Pro with Razorpay/UPI sends a pay link; otherwise it asks them to pay at the desk.",
+      },
     ],
   },
   {
     title: "After the visit",
     items: [
+      {
+        key: "paymentReceipt",
+        template: "payment_receipt",
+        title: "Payment receipt",
+        detail: "When the desk marks Paid, or taps Send receipt — patient gets a private PDF link (GST invoice if GSTIN is set).",
+      },
       { key: "prescriptionSummary", template: "prescription_summary", title: "Prescription", detail: "Medicines, advice and the PDF link when the doctor taps Save & Send Rx." },
       { key: "npsFeedback", template: "nps_feedback", title: "Google review request", detail: "After a finished visit, with your review link.", needs: "allowGoogleReview" },
       { key: "followUpRecall", template: "follow_up_recall", title: "Follow-up due", detail: "On the follow-up date the doctor set." },
@@ -60,7 +72,7 @@ const GROUPS: Array<{ title: string; note?: string; items: Switch[] }> = [
     title: "Bring patients back",
     note: "Sent 9 am to 8 pm. Patients can reply STOP to end them.",
     items: [
-      { key: "noShowRebook", template: "no_show_rebook", title: "Missed visit", detail: "Asks patients who did not come to pick a new day." },
+      { key: "noShowRebook", template: "no_show_rebook", title: "Missed visit", detail: "When the desk marks missed (or overnight auto-close), asks them to pick a new day on WhatsApp." },
       { key: "refillReminders", template: "refill_reminder", title: "Medicine refill", detail: "3 days before a course of 14 days or more runs out." },
       { key: "chronicRecalls", template: "chronic_recall", title: "Periodic check-up", detail: "For patients you set a recall on, from the Patients page." },
     ],
@@ -182,7 +194,7 @@ export function AutomationCard() {
           <p className="mt-1 text-[12px] leading-relaxed text-muted-foreground sm:text-[13px]">
             {canChoose
               ? `Choose what your ${isLab ? "lab" : "clinic"} sends on its own. ${onCount} of ${total} are on. Each send uses 1 credit; patient replies stay free.`
-              : `Starter sends the ${onCount} essential visit messages below, within your monthly message limit. Choosing messages, recalls and reviews come with Pro.`}
+              : `Starter sends the ${onCount} essential visit messages below, within your monthly message limit. Choosing WhatsApp messages, recalls and reviews come with Pro — you can still turn the free evening email on or off.`}
           </p>
         </div>
       </div>
@@ -250,12 +262,14 @@ export function AutomationCard() {
       <div className="flex items-center gap-3 rounded-xl border border-border/80 px-3 py-2.5">
         <div className="min-w-0 flex-1">
           <p className="text-[13.5px] font-semibold text-foreground">Evening summary email</p>
-          <p className="text-xs text-muted-foreground">Patients seen, no-shows and fees, to the owner at 8 pm. Free.</p>
+          <p className="text-xs text-muted-foreground">
+            Seen, collection, average wait, busiest hour and doctor load — to the owner at 8 pm. Free.
+          </p>
         </div>
         <Toggle
           label="Evening summary email"
           checked={automation.dailySummary}
-          disabled={save.isPending || !canChoose}
+          disabled={save.isPending}
           onChange={(next) => save.mutate({ dailySummary: next })}
         />
       </div>

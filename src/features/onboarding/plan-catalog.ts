@@ -25,10 +25,13 @@ export const PLAN_CATALOG: Array<{
     icon: Zap,
     features: [
       "Up to 5 doctors",
+      "Up to 2 branches (same owner login)",
       "The clinic's own WhatsApp number",
       "Reception logins & staff inbox",
       "Waiting-room TV display",
       "Desk UPI & card payments",
+      "Visit insights (footfall & collection)",
+      "Patient dues ledger & due aging",
       "Google review requests",
       "Every WhatsApp automation, your choice",
       "Doctors' morning brief & long-wait alerts",
@@ -41,7 +44,9 @@ export const PLAN_CATALOG: Array<{
     icon: Crown,
     features: [
       "Up to 50 doctors · everything in Pro",
-      "Visit reports & CSV export",
+      "Up to 5 branches (same owner login)",
+      "Visit CSV export & longer report ranges",
+      "Org money across branches · doctor payout ledger",
       "Priority support",
     ],
   },
@@ -71,10 +76,12 @@ export const LAB_PLAN_CATALOG: typeof PLAN_CATALOG = [
     features: [
       "Home sample collection in time windows",
       "Up to 3 collector logins on their phone",
+      "Up to 2 branches (same owner login)",
       "Live collectors board & cash handover",
       "Reception logins & staff inbox",
       "The lab's own WhatsApp number",
       "Home collection charge, discounts & receipts",
+      "Patient dues ledger & due aging",
       "Google review requests",
       "Every WhatsApp automation, your choice",
     ],
@@ -84,7 +91,13 @@ export const LAB_PLAN_CATALOG: typeof PLAN_CATALOG = [
     title: "Enterprise",
     who: "Lab chains & large centres",
     icon: Crown,
-    features: ["Up to 25 collectors · everything in Pro", "Visit reports & CSV export", "Priority support"],
+    features: [
+      "Up to 25 collectors · everything in Pro",
+      "Up to 5 branches (same owner login)",
+      "Visit CSV export & longer report ranges",
+      "Org money across branches · counter payout ledger",
+      "Priority support",
+    ],
   },
 ];
 

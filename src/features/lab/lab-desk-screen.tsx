@@ -18,6 +18,9 @@ import {
   type LabVisit,
   type SampleStatus,
 } from "@/api/lab/lab.api";
+import { downloadInvoicePdf, sendReceipt } from "@/api/queue/queue.api";
+import { ApiError } from "@/api/client";
+import { toastReceiptResult } from "@/lib/receipt-toast";
 import { SearchInput } from "@/components/ui/search-input";
 import { Select } from "@/components/ui/select";
 import { Page } from "@/components/shell/page";
@@ -28,7 +31,7 @@ import { useClinicToday } from "@/lib/clinic-clock";
 import { addDays } from "@/lib/dates";
 import { cn } from "@/lib/utils";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Bike, Building2, CheckCircle2, ChevronLeft, ChevronRight, ExternalLink, FileUp, FlaskConical, Home, Lock, MapPin, Navigation, Percent, Plus, Printer, RotateCcw, Stethoscope, Wallet } from "lucide-react";
+import { Bike, Building2, CheckCircle2, ChevronLeft, ChevronRight, ExternalLink, FileText, FileUp, FlaskConical, Home, Lock, MapPin, MessageCircle, Navigation, Percent, Plus, Printer, RotateCcw, Stethoscope, Wallet } from "lucide-react";
 import Link from "next/link";
 import { useMemo, useRef, useState } from "react";
 
@@ -275,7 +278,12 @@ export function FieldBoard({ date }: { date: string }) {
   );
 }
 
-type ReceiptClinic = { name: string; address?: string | null; phone?: string | null } | null | undefined;
+type ReceiptClinic = {
+  name: string;
+  address?: string | null;
+  phone?: string | null;
+  gstin?: string | null;
+} | null | undefined;
 
 /** A printable receipt for one visit (the browser's print, or Save as PDF). */
 function printReceipt(row: LabVisit, clinic: ReceiptClinic) {
@@ -323,9 +331,14 @@ function VisitCard({ row, bookingUrl, homeAllowed, clinic }: { row: LabVisit; bo
   const pay = useMutation({
     mutationFn: () => markLabPaid(row.id, payMode),
     onSuccess: async () => {
-      toast.success(`₹${row.total.toLocaleString("en-IN")} marked paid.`);
+      toast.success(`₹${row.total.toLocaleString("en-IN")} marked paid. Receipt goes on WhatsApp when that message is on.`);
       await refresh();
     },
+    onError: (error) => toast.error(error),
+  });
+  const waReceipt = useMutation({
+    mutationFn: () => sendReceipt(row.id),
+    onSuccess: (result) => toastReceiptResult(result, row.patientName),
     onError: (error) => toast.error(error),
   });
   const assign = useMutation({
@@ -565,8 +578,31 @@ function VisitCard({ row, bookingUrl, homeAllowed, clinic }: { row: LabVisit; bo
           <Stethoscope /> {row.lab.referredBy ? "Change referring doctor" : "Referring doctor"}
         </Button>
         <Button size="xs" variant="ghost" onClick={() => printReceipt(row, clinic)}>
-          <Printer /> Receipt
+          <Printer /> Slip
         </Button>
+        {row.paymentStatus === "paid" || row.paymentStatus === "free" ? (
+          <>
+            <Button
+              size="xs"
+              variant="ghost"
+              onClick={() => {
+                void downloadInvoicePdf(row.id).catch((err) =>
+                  toast.error(err instanceof ApiError ? err.message : "Could not open receipt"),
+                );
+              }}
+            >
+              <FileText /> {clinic?.gstin ? "GST invoice" : "Receipt PDF"}
+            </Button>
+            <Button
+              size="xs"
+              variant="ghost"
+              disabled={waReceipt.isPending}
+              onClick={() => waReceipt.mutate()}
+            >
+              <MessageCircle /> {waReceipt.isPending ? "Sending…" : "WhatsApp receipt"}
+            </Button>
+          </>
+        ) : null}
       </div>
 
       <div className="mt-3 flex flex-wrap items-center justify-between gap-3 border-t border-border/70 pt-3">

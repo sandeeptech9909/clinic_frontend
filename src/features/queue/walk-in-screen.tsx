@@ -48,6 +48,8 @@ export function WalkInScreen() {
           doctorId={receipt.card.doctorId || doctorId}
           clinicName={clinic?.name}
           clinicSlug={clinic?.slug}
+          clinicAddress={clinic?.address}
+          clinicPhone={clinic?.phone}
           timezone={clinic?.timezone}
           onClose={() => {
             setReceipt(null);

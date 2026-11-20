@@ -7,6 +7,7 @@ import { patientDetailQuery, revealPatient } from "@/api/patients/patients.api";
 import { Button } from "@/components/ui/button";
 import { Modal } from "@/components/ui/modal";
 import { getClinicToday } from "@/lib/dates";
+import { deskPaidOnVisit, onlineMoneyOnVisit } from "@/lib/visit-money-warning";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { AlertCircle, CheckCircle2 } from "lucide-react";
 import { useMemo, useState } from "react";
@@ -160,6 +161,28 @@ export function RescheduleAppointmentModal({
             and issues a new token for the selected date.
           </p>
         ) : null}
+
+        {!isNextVisit && !closedVisit
+          ? (() => {
+              const online = onlineMoneyOnVisit(appointment);
+              const deskPaid = deskPaidOnVisit(appointment);
+              if (!online && !deskPaid) return null;
+              return (
+                <div className="rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-950">
+                  <p className="font-semibold">
+                    {online
+                      ? online.kind === "advance"
+                        ? `Online advance on this visit: ₹${online.amount}`
+                        : `Paid online on this visit: ₹${online.amount}`
+                      : `Paid at desk on this visit: ₹${appointment.consultationFee ?? 0}`}
+                  </p>
+                  <p className="mt-1 opacity-90">
+                    Moving the visit cancels this token. Money stays with the clinic — refund or carry forward outside ClinicTurn if needed.
+                  </p>
+                </div>
+              );
+            })()
+          : null}
 
         {closedVisit ? (
           <p className="rounded-xl border border-destructive/20 bg-destructive/10 px-3 py-2 text-xs text-destructive">

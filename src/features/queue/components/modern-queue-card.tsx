@@ -4,7 +4,7 @@ import { bookingSourceLabel } from "@/lib/booking-source";
 import { type QueueCard } from "@/api/queue/queue.api";
 import { formatClinicLiveTime } from "@/lib/dates";
 import { cn } from "@/lib/utils";
-import { Activity, BellRing, Calendar, CheckCircle2, Clock, GripVertical, MessageCircle, Pause, Pill, Printer } from "lucide-react";
+import { Activity, BellRing, Calendar, CheckCircle2, Clock, GripVertical, MessageCircle, Pause, Pill, Printer, Wallet } from "lucide-react";
 import { canRemind, turnStatus } from "@/lib/turn-status";
 import { useRef } from "react";
 import { DragState } from "../queue-helpers";
@@ -48,6 +48,8 @@ export function ModernQueueCard({
   onPrint,
   onRemind,
   reminding,
+  onPayRemind,
+  payReminding,
   timeZone = "Asia/Kolkata",
 }: {
   card: QueueCard;
@@ -59,6 +61,9 @@ export function ModernQueueCard({
   /** Waiting lane: ask the patient on WhatsApp to come in now. */
   onRemind?: (card: QueueCard) => void;
   reminding?: boolean;
+  /** Due fee: ask the patient on WhatsApp to pay. */
+  onPayRemind?: (card: QueueCard) => void;
+  payReminding?: boolean;
   timeZone?: string;
 }) {
   // A WhatsApp reply has its own badge; otherwise show what they were told.
@@ -169,9 +174,18 @@ export function ModernQueueCard({
                 <span>{card.holdReason || "Hold"}</span>
               </span>
             )}
+            {card.referredBy?.name ? (
+              <span
+                className="inline-flex max-w-[9rem] items-center truncate rounded-md bg-sky-500/15 px-1.5 py-0.5 text-[9px] font-bold text-sky-800 dark:text-sky-200"
+                title={`Referred by ${card.referredBy.name}`}
+              >
+                Ref: {card.referredBy.name}
+              </span>
+            ) : null}
           </div>
 
           {told ? <p className={cn("mt-0.5 text-[10px] font-semibold leading-tight", told.tone)}>{told.text}</p> : null}
+          <div className="mt-1 flex flex-wrap gap-1">
           {onRemind && !isServing && canRemind(card) ? (
             <button
               type="button"
@@ -180,7 +194,7 @@ export function ModernQueueCard({
                 e.stopPropagation();
                 onRemind(card);
               }}
-              className="mt-1 inline-flex items-center gap-1 rounded-md bg-primary/10 px-1.5 py-0.5 text-[10px] font-semibold text-primary transition-colors hover:bg-primary/20 disabled:opacity-50"
+              className="inline-flex items-center gap-1 rounded-md bg-primary/10 px-1.5 py-0.5 text-[10px] font-semibold text-primary transition-colors hover:bg-primary/20 disabled:opacity-50"
               title={`Ask ${card.patientName} on WhatsApp to come in now`}
               aria-label={`Remind ${card.patientName} to come in`}
             >
@@ -188,6 +202,29 @@ export function ModernQueueCard({
               Remind
             </button>
           ) : null}
+          {onPayRemind &&
+          card.paymentStatus === "pending" &&
+          (card.consultationFee ?? 0) > 0 &&
+          Math.max(0, (card.consultationFee ?? 0) - (card.advancePaidInr ?? 0)) > 0 &&
+          card.status !== "cancelled" &&
+          card.status !== "no_show" &&
+          card.hasWhatsApp !== false ? (
+            <button
+              type="button"
+              disabled={payReminding}
+              onClick={(e) => {
+                e.stopPropagation();
+                onPayRemind(card);
+              }}
+              className="inline-flex items-center gap-1 rounded-md bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-amber-900 transition-colors hover:bg-amber-500/25 disabled:opacity-50 dark:text-amber-100"
+              title={`Ask ${card.patientName} on WhatsApp to pay the remaining fee`}
+              aria-label={`Send pay reminder to ${card.patientName}`}
+            >
+              <Wallet className="size-3" />
+              Pay
+            </button>
+          ) : null}
+          </div>
           <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
             {card.gender ? (
               <span className="font-semibold text-foreground/80">
@@ -221,16 +258,47 @@ export function ModernQueueCard({
             {card.consultationFee !== undefined && card.consultationFee !== null ? (
               <>
                 <span>·</span>
-                <span className={cn(
-                  "inline-flex items-center gap-0.5 rounded-md px-1.5 py-0.5 text-[10px] font-semibold",
-                  card.paymentStatus === "paid"
-                    ? "bg-success/15 text-success border border-success/30"
-                    : card.paymentStatus === "free"
-                    ? "bg-purple-500/15 text-purple-700 dark:text-purple-300"
-                    : "bg-warning/15 text-warning border border-warning/30"
-                )}>
-                  <span>{currencySymbol}{card.consultationFee} {card.paymentStatus === "paid" ? "Paid" : card.paymentStatus === "free" ? "Free" : "Due"}</span>
-                </span>
+                {(() => {
+                  const fee = card.consultationFee ?? 0;
+                  const adv = card.advancePaidInr ?? 0;
+                  const remaining = Math.max(0, Math.round((fee - adv) * 100) / 100);
+                  const dueLabel =
+                    card.paymentStatus === "pending" && adv > 0
+                      ? `${currencySymbol}${remaining} Due`
+                      : `${currencySymbol}${fee} ${
+                          card.paymentStatus === "paid"
+                            ? card.paidOnline
+                              ? "Paid online"
+                              : "Paid"
+                            : card.paymentStatus === "free"
+                              ? "Free"
+                              : "Due"
+                        }`;
+                  return (
+                    <>
+                      <span
+                        className={cn(
+                          "inline-flex items-center gap-0.5 rounded-md px-1.5 py-0.5 text-[10px] font-semibold",
+                          card.paymentStatus === "paid"
+                            ? "bg-success/15 text-success border border-success/30"
+                            : card.paymentStatus === "free"
+                              ? "bg-purple-500/15 text-purple-700 dark:text-purple-300"
+                              : "bg-warning/15 text-warning border border-warning/30",
+                        )}
+                      >
+                        <span>{dueLabel}</span>
+                      </span>
+                      {card.paymentStatus === "pending" && adv > 0 ? (
+                        <span
+                          className="inline-flex items-center rounded-md bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-800 dark:text-emerald-200"
+                          title={`Online advance ${currencySymbol}${adv}; bill ${currencySymbol}${fee}`}
+                        >
+                          Adv {currencySymbol}{adv}
+                        </span>
+                      ) : null}
+                    </>
+                  );
+                })()}
               </>
             ) : null}
 

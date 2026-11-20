@@ -467,6 +467,7 @@ export function DoctorScreen() {
                     key={serving.id}
                     appointmentId={serving.id}
                     fee={serving.consultationFee}
+                    advancePaidInr={serving.advancePaidInr}
                     currencySymbol={currencySymbol}
                   />
                 ) : null}
@@ -923,6 +924,8 @@ export function DoctorScreen() {
         doctorId={doctorId}
         clinicName={session.data?.clinic?.name}
         clinicSlug={session.data?.clinic?.slug}
+        clinicAddress={session.data?.clinic?.address}
+        clinicPhone={session.data?.clinic?.phone}
         currencySymbol={currencySymbol}
         dateFormat={dateFormat}
         timezone={timezone}

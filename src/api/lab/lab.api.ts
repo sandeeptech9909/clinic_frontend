@@ -100,7 +100,11 @@ export function labReferralsQuery(month: string) {
   });
 }
 
-const settingsSchema = z.object({ homeCharge: z.number(), freeAbove: z.number().nullable() });
+const settingsSchema = z.object({
+  homeCharge: z.number(),
+  freeAbove: z.number().nullable(),
+  blockReportUntilPaid: z.boolean().catch(false),
+});
 export type LabSettings = z.infer<typeof settingsSchema>;
 
 export const labSettingsQuery = queryOptions({

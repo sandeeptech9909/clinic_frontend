@@ -19,6 +19,8 @@ export function Column({
   onPrint,
   onRemind,
   remindingId,
+  onPayRemind,
+  payRemindingId,
   timeZone = "Asia/Kolkata",
 }: {
   title: string;
@@ -34,6 +36,8 @@ export function Column({
   onPrint?: (card: QueueCard) => void;
   onRemind?: (card: QueueCard) => void;
   remindingId?: string | null;
+  onPayRemind?: (card: QueueCard) => void;
+  payRemindingId?: string | null;
   timeZone?: string;
 }) {
   const hot = drag?.over === lane;
@@ -96,6 +100,8 @@ export function Column({
               onPrint={onPrint}
               onRemind={onRemind}
               reminding={remindingId === card.id}
+              onPayRemind={onPayRemind}
+              payReminding={payRemindingId === card.id}
               timeZone={timeZone}
             />
           ))}

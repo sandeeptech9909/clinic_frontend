@@ -41,3 +41,88 @@ export async function downloadVisitsCsv(from: string, to: string, filename: stri
   link.click();
   URL.revokeObjectURL(url);
 }
+
+/** GST invoice + credit note register CSV (Enterprise owner). */
+export async function downloadInvoicesCsv(from: string, to: string, filename: string) {
+  const response = await api.get<Blob>("/reports/invoices.csv", { params: { from, to }, responseType: "blob" });
+  const url = URL.createObjectURL(response.data);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = filename;
+  link.click();
+  URL.revokeObjectURL(url);
+}
+
+const doctorPayoutsSchema = z.object({
+  from: z.string(),
+  to: z.string(),
+  kind: z.enum(["clinic", "lab"]).optional().catch(undefined),
+  doctors: z.array(
+    z.object({
+      doctorId: z.string(),
+      doctorName: z.string(),
+      sharePercent: z.number().nullable(),
+      shareConfigured: z.boolean().optional().catch(undefined),
+      grossInr: z.number(),
+      doctorShareInr: z.number(),
+      alreadyPaidInr: z.number(),
+      balanceInr: z.number(),
+    }),
+  ),
+  history: z.array(
+    z.object({
+      id: z.string(),
+      doctorId: z.string(),
+      doctorName: z.string(),
+      fromDate: z.string(),
+      toDate: z.string(),
+      grossInr: z.number(),
+      sharePercent: z.number(),
+      doctorShareInr: z.number(),
+      amountPaidInr: z.number(),
+      note: z.string().nullable(),
+      paidAt: z.string(),
+    }),
+  ),
+  totals: z.object({
+    grossInr: z.number(),
+    doctorShareInr: z.number(),
+    alreadyPaidInr: z.number(),
+    balanceInr: z.number(),
+  }),
+});
+
+export type DoctorPayouts = z.infer<typeof doctorPayoutsSchema>;
+
+export function doctorPayoutsQuery(from: string, to: string, enabled: boolean) {
+  return {
+    queryKey: ["doctor-payouts", from, to] as const,
+    enabled,
+    queryFn: () => apiRequest({ url: "/reports/doctor-payouts", params: { from, to } }, doctorPayoutsSchema),
+  };
+}
+
+export function markDoctorPayoutPaid(body: {
+  doctorId: string;
+  from: string;
+  to: string;
+  amountInr?: number | null;
+  note?: string | null;
+}) {
+  return apiRequest(
+    { method: "POST", url: "/reports/doctor-payouts/mark-paid", data: body },
+    z.object({
+      ok: z.literal(true),
+      payout: z
+        .object({
+          id: z.string(),
+          doctorId: z.string(),
+          fromDate: z.string(),
+          toDate: z.string(),
+          amountPaidInr: z.number(),
+          paidAt: z.string(),
+        })
+        .nullable(),
+    }),
+  );
+}

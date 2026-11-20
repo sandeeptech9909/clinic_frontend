@@ -4,6 +4,7 @@ import { sessionQuery } from "@/api/auth/auth.api";
 import { useClinicClockLabel } from "@/lib/clinic-clock";
 import { useQuery } from "@tanstack/react-query";
 import { InboxBell } from "@/features/inbox/inbox-bell";
+import { BranchSwitcher } from "@/features/org/branch-switcher";
 import { Menu } from "lucide-react";
 import { usePathname } from "next/navigation";
 import { useEffect } from "react";
@@ -93,6 +94,7 @@ export function ClinicHeader({ onMenu }: { onMenu: () => void }) {
         </div>
 
         <div className="flex shrink-0 items-center gap-3">
+          <BranchSwitcher />
           <div className="hidden items-center gap-2 rounded-full border border-border/80 bg-muted/50 px-3 py-1.5 sm:flex">
             <span aria-hidden className="relative flex size-2">
               <span className="absolute inline-flex size-full animate-ping rounded-full bg-success/50 motion-reduce:hidden" />

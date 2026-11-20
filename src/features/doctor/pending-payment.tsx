@@ -14,18 +14,28 @@ import { useState } from "react";
 export function PendingPayment({
   appointmentId,
   fee,
+  advancePaidInr,
   currencySymbol,
 }: {
   appointmentId: string;
   fee: number | null | undefined;
+  advancePaidInr?: number | null;
   currencySymbol: string;
 }) {
   const queryClient = useQueryClient();
-  const [amount, setAmount] = useState(fee != null && fee > 0 ? String(fee) : "");
+  const advance = advancePaidInr ?? 0;
+  const remaining =
+    fee != null && fee > 0 ? Math.max(0, Math.round((fee - advance) * 100) / 100) : null;
+  const [amount, setAmount] = useState(remaining != null && remaining > 0 ? String(remaining) : fee != null && fee > 0 ? String(fee) : "");
   const [error, setError] = useState("");
   const pay = useMutation({
     mutationFn: (mode: "cash" | "upi") =>
-      updateAppointmentPayment(appointmentId, { consultationFee: Number(amount), paymentStatus: "paid", paymentMode: mode }),
+      updateAppointmentPayment(appointmentId, {
+        // Keep original bill when an online advance already sits on the visit.
+        consultationFee: fee != null && fee > 0 && advance > 0 ? fee : Number(amount),
+        paymentStatus: "paid",
+        paymentMode: mode,
+      }),
     onSuccess: async () => {
       setError("");
       await invalidateDeskQueries(queryClient);
@@ -38,9 +48,18 @@ export function PendingPayment({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="flex items-center gap-1.5 text-sm font-bold text-warning">
           <IndianRupee className="size-4" />
-          Payment pending{fee != null && fee > 0 ? ` · ${currencySymbol}${fee}` : ""}
+          Payment pending
+          {remaining != null && remaining > 0
+            ? ` · ${currencySymbol}${remaining}${advance > 0 ? ` left` : ""}`
+            : fee != null && fee > 0
+              ? ` · ${currencySymbol}${fee}`
+              : ""}
         </p>
-        <p className="text-[11px] text-muted-foreground">Issued as pay later. Take the fee now, then mark it.</p>
+        <p className="text-[11px] text-muted-foreground">
+          {advance > 0
+            ? `Online advance ${currencySymbol}${advance} received. Take the rest, then mark paid.`
+            : "Issued as pay later. Take the fee now, then mark it."}
+        </p>
       </div>
       <div className="mt-2.5 flex flex-wrap items-center gap-2">
         <label className="relative">

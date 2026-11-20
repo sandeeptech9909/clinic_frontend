@@ -79,6 +79,8 @@ const TEMPLATE_LABELS: Record<string, string> = {
   leave_notice: "Doctor on leave",
   chamber_refer: "Room change",
   prescription_summary: "Prescription",
+  visit_payment_due: "Pay reminder",
+  payment_receipt: "Payment receipt",
   nps_feedback: "Feedback request",
   follow_up_recall: "Follow-up recall",
   no_show_rebook: "Missed visit",

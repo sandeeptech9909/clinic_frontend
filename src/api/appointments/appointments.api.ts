@@ -23,6 +23,12 @@ export const appointmentItemSchema = z.object({
   timeSlot: z.string().nullable().optional(),
   online: z.boolean().optional().catch(false),
   phoneVerified: z.boolean().nullable().optional().catch(null),
+  consultationFee: z.number().nullable().optional().catch(null),
+  paymentStatus: z.enum(["paid", "pending", "free"]).optional().catch("pending"),
+  paymentMode: z.enum(["cash", "upi", "card", "other"]).nullable().optional().catch(null),
+  advancePaidInr: z.number().nullable().optional().catch(null),
+  paymentSource: z.enum(["razorpay", "desk"]).nullable().optional().catch(null),
+  paidOnline: z.boolean().optional().catch(false),
 });
 
 export type AppointmentItem = z.infer<typeof appointmentItemSchema>;

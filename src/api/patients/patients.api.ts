@@ -13,6 +13,7 @@ export const patientSchema = z.object({
 });
 
 export const patientVisitSchema = z.object({
+  id: z.string().optional(),
   visitDate: z.string(),
   tokenNo: z.number(),
   status: z.string(),
@@ -24,6 +25,7 @@ export const patientVisitSchema = z.object({
   consultationFee: z.number().nullable().optional(),
   paymentStatus: z.string().nullable().optional(),
   paymentMode: z.string().nullable().optional(),
+  advancePaidInr: z.number().nullable().optional(),
   rescheduledFromDate: z.string().nullable().optional(),
   rescheduledFromToken: z.number().nullable().optional(),
   rescheduledToDate: z.string().nullable().optional(),
@@ -35,6 +37,23 @@ export const patientDetailSchema = patientSchema.extend({
   recallEveryMonths: z.number().nullable().optional(),
   nextRecallDate: z.string().nullable().optional(),
   visits: z.array(patientVisitSchema),
+  dues: z
+    .object({
+      totalDueInr: z.number(),
+      openVisits: z.number(),
+      items: z.array(
+        z.object({
+          id: z.string(),
+          visitDate: z.string(),
+          tokenNo: z.number(),
+          doctorName: z.string(),
+          dueInr: z.number(),
+          status: z.string(),
+        }),
+      ),
+    })
+    .optional()
+    .catch(undefined),
 });
 
 export const patientByPhoneSchema = patientSchema.extend({

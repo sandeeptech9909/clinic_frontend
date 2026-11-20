@@ -3,13 +3,23 @@
 import { Modal } from "@/components/ui/modal";
 import { Button } from "@/components/ui/button";
 import type { PaymentMode, PaymentStatus, QueueCard } from "@/api/queue/queue.api";
-import { updateAppointmentPayment } from "@/api/queue/queue.api";
+import {
+  downloadInvoicePdf,
+  remindPayment,
+  sendReceipt,
+  setBillingLines,
+  updateAppointmentPayment,
+} from "@/api/queue/queue.api";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   Banknote,
+  FileText,
+  MessageCircle,
+  Plus,
   QrCode,
   Lock,
   ShieldCheck,
+  Trash2,
 } from "lucide-react";
 import { useMemo, useState, type ReactNode } from "react";
 import { ApiError } from "@/api/client";
@@ -19,6 +29,9 @@ import { UpiQrCode } from "@/components/queue/upi-qr-code";
 import { buildUpiPayUrl } from "@/lib/upi-pay";
 import { cn } from "@/lib/utils";
 import Link from "next/link";
+import { toast } from "@/components/ui/toaster";
+import { toastPayReminderResult } from "@/lib/pay-reminder-toast";
+import { toastReceiptResult } from "@/lib/receipt-toast";
 
 type PaymentModalProps = {
   card: QueueCard | null;
@@ -31,7 +44,13 @@ type PaymentModalProps = {
   clinicId?: string;
   clinicName?: string;
   deskUpiVpa?: string | null;
+  /** When set, receipt button is labelled as GST invoice. */
+  gstin?: string | null;
+  /** Pro+: consultation + procedure / add-on lines. */
+  allowItemized?: boolean;
 };
+
+type DraftLine = { kind: "consultation" | "procedure" | "addon" | "other"; description: string; amount: string };
 
 export function PaymentModal({
   card,
@@ -44,13 +63,36 @@ export function PaymentModal({
   clinicId: _clinicId = "",
   clinicName = "Clinic",
   deskUpiVpa = null,
+  gstin = null,
+  allowItemized = false,
 }: PaymentModalProps) {
   const queryClient = useQueryClient();
   // Never invent ₹500 — empty forces the desk to type the real fee when the card has none.
+  const billFee = card?.consultationFee ?? null;
+  const advancePaid = card?.advancePaidInr ?? 0;
+  const remainingDue =
+    billFee != null && billFee > 0
+      ? Math.max(0, Math.round((billFee - advancePaid) * 100) / 100)
+      : null;
   const [fee, setFee] = useState<string>(
-    card?.consultationFee !== null && card?.consultationFee !== undefined
-      ? String(card.consultationFee)
-      : "",
+    remainingDue != null && remainingDue > 0
+      ? String(remainingDue)
+      : billFee != null
+        ? String(billFee)
+        : "",
+  );
+  const [lines, setLines] = useState<DraftLine[]>(() => {
+    if (card?.billingLines?.length) {
+      return card.billingLines.map((row) => ({
+        kind: row.kind,
+        description: row.description,
+        amount: String(row.amountInr),
+      }));
+    }
+    return [{ kind: "consultation", description: "Consultation fee", amount: billFee != null ? String(billFee) : "" }];
+  });
+  const [itemized, setItemized] = useState(
+    Boolean(allowItemized && ((card?.billingLines?.length ?? 0) > 1 || (card?.billingLines?.some((row) => row.kind !== "consultation") ?? false))),
   );
   const [paymentStatus, setPaymentStatus] = useState<PaymentStatus>(card?.paymentStatus || "paid");
   const allowedModes = allowedDeskModes({ country, plan, allowDeskUpi, allowDeskCard: false }).filter(
@@ -69,7 +111,12 @@ export function PaymentModal({
   const upiVpa = deskUpiVpa?.trim() || "";
 
   const feePresets = [200, 300, 500, 800, 1000];
-  const feeAmount = Number(fee);
+  const linesTotal = lines.reduce((sum, row) => sum + (Number(row.amount) || 0), 0);
+  // UPI QR asks for what's still due — itemized total minus any online advance already taken.
+  const feeAmount =
+    itemized && allowItemized
+      ? Math.max(0, Math.round((linesTotal - advancePaid) * 100) / 100)
+      : Number(fee);
   const needsConfirm = paymentStatus === "paid" && paymentMode === "upi";
 
   const upiPayUrl = useMemo(
@@ -83,6 +130,8 @@ export function PaymentModal({
     [upiVpa, clinicName, feeAmount, card],
   );
 
+  const receiptLabel = gstin?.trim() ? "GST invoice" : "Receipt PDF";
+
   const saveMutation = useMutation({
     mutationFn: async () => {
       if (!card) return;
@@ -95,18 +144,77 @@ export function PaymentModal({
       if (needsConfirm && !paymentConfirmed) {
         throw new ApiError("Confirm payment received before saving.", 400);
       }
+      let consultationFee: number;
+      if (itemized && allowItemized) {
+        const cleaned = lines
+          .map((row) => ({
+            kind: row.kind,
+            description: row.description.trim() || "Item",
+            amountInr: Math.max(0, Math.round(Number(row.amount) || 0)),
+          }))
+          .filter((row) => row.amountInr > 0 || row.description.length > 0);
+        if (cleaned.length === 0) throw new ApiError("Add at least one bill line.", 400);
+        const saved = await setBillingLines(card.id, cleaned);
+        // Itemized total is the full bill (advance already sits on the visit separately).
+        consultationFee = saved.consultationFee;
+      } else {
+        // Leaving itemized mode: clear stale lines so the invoice matches the single fee.
+        if (card.billingLines?.length) {
+          await setBillingLines(card.id, []);
+        }
+        const typed = fee ? parseFloat(fee) : 0;
+        // With an online advance, keep the original bill on the visit; desk is closing the remainder.
+        consultationFee =
+          paymentStatus === "paid" && advancePaid > 0 && billFee != null && billFee > 0
+            ? billFee
+            : typed;
+      }
       return updateAppointmentPayment(card.id, {
-        consultationFee: fee ? parseFloat(fee) : 0,
+        consultationFee,
         paymentStatus,
         paymentMode: paymentStatus === "paid" ? paymentMode : null,
       });
     },
     onSuccess: async () => {
       await invalidateDeskQueries(queryClient);
+      if (card && (paymentStatus === "paid" || paymentStatus === "free")) {
+        // Receipt PDF stays one tap away; auto-popup is blocked by many browsers and surprises the desk.
+        toast.success(
+          card.patientName
+            ? `Payment saved for ${card.patientName}. Receipt goes on WhatsApp when that message is on.`
+            : "Payment saved. Receipt goes on WhatsApp when that message is on.",
+        );
+      }
       onClose();
     },
     onError: (err) => {
       setError(err instanceof ApiError ? err.message : "Failed to record payment");
+    },
+  });
+
+  const payRemindMutation = useMutation({
+    mutationFn: () => remindPayment(card!.id),
+    onSuccess: (result) => {
+      toastPayReminderResult(result);
+      if (result.delivery === "failed") {
+        setError(result.failReason || "WhatsApp could not send the pay reminder.");
+      }
+    },
+    onError: (err) => {
+      setError(err instanceof ApiError ? err.message : "Could not send pay reminder");
+    },
+  });
+
+  const receiptMutation = useMutation({
+    mutationFn: () => sendReceipt(card!.id),
+    onSuccess: (result) => {
+      toastReceiptResult(result, card?.patientName);
+      if (result.delivery === "failed") {
+        setError(result.failReason || "WhatsApp could not send the receipt.");
+      }
+    },
+    onError: (err) => {
+      setError(err instanceof ApiError ? err.message : "Could not send receipt");
     },
   });
 
@@ -141,44 +249,133 @@ export function PaymentModal({
         )}
 
         <div className="space-y-2">
-          <label className="text-xs font-semibold text-muted-foreground">Consultation Fee</label>
-          <div className="flex flex-wrap gap-1.5">
-            {feePresets.map((preset) => (
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <label className="text-xs font-semibold text-muted-foreground">
+              {itemized && allowItemized ? "Bill lines" : "Consultation Fee"}
+            </label>
+            {allowItemized ? (
               <button
-                key={preset}
                 type="button"
+                className="text-[11px] font-semibold text-primary hover:underline"
                 onClick={() => {
-                  setFee(String(preset));
+                  setItemized((prev) => !prev);
                   setPaymentConfirmed(paymentMode === "cash");
                 }}
-                className={cn(
-                  "rounded-lg border px-2.5 py-1 text-xs font-semibold transition-colors",
-                  fee === String(preset)
-                    ? "border-success bg-success/10 text-success"
-                    : "border-border bg-white text-muted-foreground hover:bg-muted",
-                )}
               >
-                {currencySymbol}
-                {preset}
+                {itemized ? "Single fee" : "Add procedure / add-on"}
               </button>
-            ))}
+            ) : null}
           </div>
-          <div className="relative">
-            <span className="absolute left-3 top-1/2 -translate-y-1/2 text-sm font-bold text-muted-foreground">
-              {currencySymbol}
-            </span>
-            <input
-              type="number"
-              min="0"
-              step="1"
-              className="w-full rounded-xl border border-border bg-white py-2.5 pl-8 pr-3 text-sm font-semibold"
-              value={fee}
-              onChange={(e) => {
-                setFee(e.target.value);
-                setPaymentConfirmed(paymentMode === "cash");
-              }}
-            />
-          </div>
+          {itemized && allowItemized ? (
+            <div className="space-y-2">
+              {lines.map((row, index) => (
+                <div key={index} className="grid gap-1.5 sm:grid-cols-[110px_1fr_88px_auto]">
+                  <select
+                    className="field text-xs"
+                    value={row.kind}
+                    onChange={(event) => {
+                      const kind = event.target.value as DraftLine["kind"];
+                      setLines((prev) => prev.map((line, i) => (i === index ? { ...line, kind } : line)));
+                    }}
+                  >
+                    <option value="consultation">Consult</option>
+                    <option value="procedure">Procedure</option>
+                    <option value="addon">Add-on</option>
+                    <option value="other">Other</option>
+                  </select>
+                  <input
+                    className="field text-xs"
+                    value={row.description}
+                    maxLength={80}
+                    placeholder="Description"
+                    onChange={(event) => {
+                      const description = event.target.value.slice(0, 80);
+                      setLines((prev) => prev.map((line, i) => (i === index ? { ...line, description } : line)));
+                      setPaymentConfirmed(paymentMode === "cash");
+                    }}
+                  />
+                  <input
+                    className="field text-xs"
+                    inputMode="numeric"
+                    value={row.amount}
+                    placeholder="₹"
+                    onChange={(event) => {
+                      const amount = event.target.value.replace(/[^\d.]/g, "").slice(0, 8);
+                      setLines((prev) => prev.map((line, i) => (i === index ? { ...line, amount } : line)));
+                      setPaymentConfirmed(paymentMode === "cash");
+                    }}
+                  />
+                  <Button
+                    type="button"
+                    size="icon-xs"
+                    variant="ghost"
+                    disabled={lines.length <= 1}
+                    onClick={() => setLines((prev) => prev.filter((_, i) => i !== index))}
+                  >
+                    <Trash2 className="size-3.5" />
+                  </Button>
+                </div>
+              ))}
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <Button
+                  type="button"
+                  size="xs"
+                  variant="outline"
+                  className="gap-1"
+                  disabled={lines.length >= 20}
+                  onClick={() =>
+                    setLines((prev) => [...prev, { kind: "procedure", description: "", amount: "" }])
+                  }
+                >
+                  <Plus className="size-3" /> Line
+                </Button>
+                <p className="text-xs font-semibold tabular-nums">
+                  Total {currencySymbol}
+                  {Math.round(linesTotal).toLocaleString("en-IN")}
+                </p>
+              </div>
+            </div>
+          ) : (
+            <>
+              <div className="flex flex-wrap gap-1.5">
+                {feePresets.map((preset) => (
+                  <button
+                    key={preset}
+                    type="button"
+                    onClick={() => {
+                      setFee(String(preset));
+                      setPaymentConfirmed(paymentMode === "cash");
+                    }}
+                    className={cn(
+                      "rounded-lg border px-2.5 py-1 text-xs font-semibold transition-colors",
+                      fee === String(preset)
+                        ? "border-success bg-success/10 text-success"
+                        : "border-border bg-white text-muted-foreground hover:bg-muted",
+                    )}
+                  >
+                    {currencySymbol}
+                    {preset}
+                  </button>
+                ))}
+              </div>
+              <div className="relative">
+                <span className="absolute left-3 top-1/2 -translate-y-1/2 text-sm font-bold text-muted-foreground">
+                  {currencySymbol}
+                </span>
+                <input
+                  type="number"
+                  min="0"
+                  step="1"
+                  className="w-full rounded-xl border border-border bg-white py-2.5 pl-8 pr-3 text-sm font-semibold"
+                  value={fee}
+                  onChange={(e) => {
+                    setFee(e.target.value);
+                    setPaymentConfirmed(paymentMode === "cash");
+                  }}
+                />
+              </div>
+            </>
+          )}
         </div>
 
         <div className="space-y-2">
@@ -287,7 +484,59 @@ export function PaymentModal({
           </div>
         ) : null}
 
-        <div className="flex items-center justify-end gap-2 pt-3 border-t border-border">
+        {advancePaid > 0 && card.paymentStatus === "pending" ? (
+          <p className="rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-900">
+            Online advance received: {currencySymbol}
+            {advancePaid}
+            {billFee != null ? ` of ${currencySymbol}${billFee}` : ""}. Collect remaining{" "}
+            {currencySymbol}
+            {remainingDue ?? 0} at the desk (or send WhatsApp reminder).
+          </p>
+        ) : null}
+
+        <div className="flex flex-wrap items-center justify-end gap-2 pt-3 border-t border-border">
+          {card.paymentStatus === "pending" &&
+          (remainingDue ?? card.consultationFee ?? 0) > 0 &&
+          card.status !== "cancelled" &&
+          card.status !== "no_show" ? (
+            <Button
+              type="button"
+              variant="outline"
+              className="mr-auto gap-1.5"
+              disabled={payRemindMutation.isPending}
+              onClick={() => payRemindMutation.mutate()}
+            >
+              <MessageCircle className="size-3.5" />
+              {payRemindMutation.isPending ? "Sending…" : "WhatsApp pay reminder"}
+            </Button>
+          ) : null}
+          {card.paymentStatus === "paid" || card.paymentStatus === "free" ? (
+            <>
+              <Button
+                type="button"
+                variant="outline"
+                className="mr-auto gap-1.5"
+                onClick={() => {
+                  void downloadInvoicePdf(card.id).catch((err) =>
+                    toast.error(err instanceof ApiError ? err.message : "Could not open receipt"),
+                  );
+                }}
+              >
+                <FileText className="size-3.5" />
+                {receiptLabel}
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                className="gap-1.5"
+                disabled={receiptMutation.isPending}
+                onClick={() => receiptMutation.mutate()}
+              >
+                <MessageCircle className="size-3.5" />
+                {receiptMutation.isPending ? "Sending…" : "WhatsApp receipt"}
+              </Button>
+            </>
+          ) : null}
           <Button type="button" variant="ghost" onClick={onClose} disabled={saveMutation.isPending}>
             Cancel
           </Button>

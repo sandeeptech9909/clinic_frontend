@@ -2,7 +2,14 @@
 
 import { sessionQuery } from "@/api/auth/auth.api";
 import { ApiError } from "@/api/client";
-import { downloadVisitsCsv, reportSummaryQuery, type ReportSummary } from "@/api/reports/reports.api";
+import {
+  downloadInvoicesCsv,
+  downloadVisitsCsv,
+  reportSummaryQuery,
+  type ReportSummary,
+} from "@/api/reports/reports.api";
+import { DoctorPayoutPanel } from "./doctor-payout-panel";
+import { OrgMoneyPanel } from "./org-money-panel";
 import { Page } from "@/components/shell/page";
 import { Button } from "@/components/ui/button";
 import { addDays, formatClinicDate, getClinicToday } from "@/lib/dates";
@@ -18,14 +25,15 @@ const rupees = (amount: number) => `₹${Math.round(amount).toLocaleString("en-I
 const percent = (part: number, whole: number) => (whole > 0 ? Math.round((part / whole) * 100) : 0);
 
 /**
- * Enterprise insights: visits, money and patients for any range, with the daily trend, how patients
- * booked and paid, the busiest hours, and each doctor's numbers. Every visit can go out as CSV.
+ * Pro+ insights: visits, money and patients for a period. Enterprise can also download CSV
+ * and look back further than 31 days.
  */
 export function ReportsScreen() {
   const session = useQuery(sessionQuery);
   const clinic = session.data?.clinic;
   const timezone = clinic?.timezone || "Asia/Kolkata";
   const today = getClinicToday(timezone);
+  const canCsv = Boolean(clinic?.allowReportsCsv);
   const [preset, setPreset] = useState<Preset>("30");
   const [customFrom, setCustomFrom] = useState(addDays(today, -6));
   const [customTo, setCustomTo] = useState(today);
@@ -42,6 +50,10 @@ export function ReportsScreen() {
   const exportCsv = useMutation({
     mutationFn: () => downloadVisitsCsv(from, to, `${clinic?.slug ?? "clinic"}-visits-${from}-to-${to}.csv`),
   });
+  const exportInvoices = useMutation({
+    mutationFn: () =>
+      downloadInvoicesCsv(from, to, `${clinic?.slug ?? "clinic"}-gst-register-${from}-to-${to}.csv`),
+  });
 
   if (session.data && !allowed) {
     return (
@@ -50,9 +62,9 @@ export function ReportsScreen() {
           <span className="mx-auto grid size-12 place-items-center rounded-2xl bg-primary/10 text-primary">
             <Lock className="size-5" />
           </span>
-          <p className="mt-4 text-lg font-semibold tracking-tight">Insights are part of Enterprise</p>
+          <p className="mt-4 text-lg font-semibold tracking-tight">Insights are part of Pro</p>
           <p className="mt-2 text-sm text-muted-foreground">
-            Visits per day, collection by cash, UPI and card, pending fees, busiest hours, average wait, and each doctor&apos;s numbers for any period, plus every visit as a spreadsheet.
+            Visits per day, collection by cash, UPI and card, pending fees, busiest hours, average wait, and each doctor&apos;s numbers. Enterprise adds CSV export and longer ranges.
           </p>
           <Button render={<Link href="/app/settings" />} nativeButton={false} className="mt-5">
             Compare plans
@@ -108,9 +120,33 @@ export function ReportsScreen() {
               {label(from)} – {label(to)}
             </span>
           )}
-          <Button type="button" size="sm" className="h-9 gap-1.5 text-xs" loading={exportCsv.isPending} onClick={() => exportCsv.mutate()}>
-            <Download className="size-3.5" /> Download CSV
-          </Button>
+          {canCsv ? (
+            <>
+              <Button
+                type="button"
+                size="sm"
+                className="h-9 gap-1.5 text-xs"
+                loading={exportCsv.isPending}
+                onClick={() => exportCsv.mutate()}
+              >
+                <Download className="size-3.5" /> Visits CSV
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                className="h-9 gap-1.5 text-xs"
+                loading={exportInvoices.isPending}
+                onClick={() => exportInvoices.mutate()}
+              >
+                <Download className="size-3.5" /> GST register
+              </Button>
+            </>
+          ) : (
+            <Button render={<Link href="/app/settings#plan" />} nativeButton={false} variant="outline" size="sm" className="h-9 gap-1.5 text-xs">
+              <Lock className="size-3.5" /> CSV on Enterprise
+            </Button>
+          )}
         </div>
       </div>
       {exportCsv.isError ? (
@@ -118,6 +154,16 @@ export function ReportsScreen() {
           {exportCsv.error instanceof ApiError ? exportCsv.error.message : "The file could not be downloaded."}
         </p>
       ) : null}
+      {exportInvoices.isError ? (
+        <p className="text-xs text-destructive" role="alert">
+          {exportInvoices.error instanceof ApiError
+            ? exportInvoices.error.message
+            : "GST register could not be downloaded."}
+        </p>
+      ) : null}
+
+      {canCsv ? <OrgMoneyPanel from={from} to={to} enabled={allowed && from <= to} /> : null}
+      {canCsv ? <DoctorPayoutPanel from={from} to={to} enabled={allowed && from <= to} /> : null}
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-6">
         <Stat icon={Users} label="Visits" value={data?.total} hint={data ? `${data.done} seen` : undefined} loading={loading} />

@@ -1,4 +1,4 @@
-import { apiRequest } from "@/api/client";
+import { api, apiRequest } from "@/api/client";
 import { queryOptions } from "@tanstack/react-query";
 import { z } from "zod";
 
@@ -66,6 +66,29 @@ export const cardSchema = z.object({
   paymentStatus: z.enum(["paid", "pending", "free"]).catch("pending").default("pending"),
   paymentMode: z
     .enum(["cash", "upi", "card", "other"])
+    .nullable()
+    .optional()
+    .catch(null),
+  advancePaidInr: z.number().nullable().optional().catch(null),
+  paymentSource: z.enum(["razorpay", "desk"]).nullable().optional().catch(null),
+  paidOnline: z.boolean().optional().catch(false),
+  billingLines: z
+    .array(
+      z.object({
+        id: z.string(),
+        kind: z.enum(["consultation", "procedure", "addon", "other"]),
+        description: z.string(),
+        amountInr: z.number(),
+      }),
+    )
+    .nullable()
+    .optional()
+    .catch(null),
+  refundOutsideAt: z.string().nullable().optional().catch(null),
+  refundOutsideNote: z.string().nullable().optional().catch(null),
+  creditNoteDocumentId: z.string().nullable().optional().catch(null),
+  referredBy: z
+    .object({ name: z.string(), phone: z.string().nullable() })
     .nullable()
     .optional()
     .catch(null),
@@ -145,6 +168,329 @@ export function queueQuery(doctorId: string, date: string) {
 /** "You are next": asks a waiting patient on WhatsApp to come in now (once per visit). */
 export function remindPatient(appointmentId: string) {
   return apiRequest({ method: "POST", url: `/appointments/${appointmentId}/remind` }, z.object({ ok: z.literal(true), alreadySent: z.boolean() }));
+}
+
+/** Due fee: WhatsApp pay reminder (once per visit). */
+/** Opens the tax invoice / receipt PDF for a paid visit. */
+export async function downloadInvoicePdf(appointmentId: string) {
+  const response = await api.get(`/appointments/${appointmentId}/invoice.pdf`, { responseType: "blob" });
+  const blob = new Blob([response.data], { type: "application/pdf" });
+  const url = URL.createObjectURL(blob);
+  const win = window.open(url, "_blank", "noopener,noreferrer");
+  if (!win) {
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `invoice-${appointmentId}.pdf`;
+    a.click();
+  }
+  window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
+}
+
+export function remindPayment(appointmentId: string) {
+  return apiRequest(
+    { method: "POST", url: `/appointments/${appointmentId}/remind-payment` },
+    z.object({
+      ok: z.literal(true),
+      alreadySent: z.boolean(),
+      delivery: z.enum(["sent", "queued", "failed"]).optional().catch(undefined),
+      failReason: z.string().nullable().optional().catch(null),
+    }),
+  );
+}
+
+/** Paid visit: WhatsApp receipt PDF link (once per visit unless Meta failed). */
+export function sendReceipt(appointmentId: string) {
+  return apiRequest(
+    { method: "POST", url: `/appointments/${appointmentId}/send-receipt` },
+    z.object({
+      ok: z.literal(true),
+      alreadySent: z.boolean(),
+      delivery: z.enum(["sent", "queued", "failed"]),
+      failReason: z.string().nullable(),
+    }),
+  );
+}
+
+const dayCloseSchema = z.object({
+  date: z.string(),
+  collected: z.number(),
+  modes: z.object({
+    cash: z.number(),
+    upi: z.number(),
+    card: z.number(),
+    online: z.number(),
+    other: z.number(),
+  }),
+  pending: z.object({ count: z.number(), amount: z.number() }),
+  advance: z.number(),
+  refundOnline: z.number(),
+  refundDesk: z.number(),
+  refundOnlineOpen: z.number().catch(0),
+  refundDeskOpen: z.number().catch(0),
+  visits: z.number(),
+  deskTotal: z.number(),
+  onlineTotal: z.number(),
+  expectedCash: z.number(),
+  expenses: z
+    .array(
+      z.object({
+        id: z.string(),
+        label: z.string(),
+        amountInr: z.number(),
+        mode: z.enum(["cash", "upi", "other"]),
+        note: z.string().nullable(),
+        createdAt: z.string(),
+        createdBy: z.string(),
+      }),
+    )
+    .catch([]),
+  expensesTotalInr: z.number().catch(0),
+  netExpectedCash: z.number().catch(0),
+  overpayOpen: z.number().catch(0),
+  closed: z
+    .object({
+      id: z.string(),
+      note: z.string().nullable(),
+      cashCountedInr: z.number().nullable(),
+      expectedCash: z.number(),
+      deskTotal: z.number(),
+      onlineTotal: z.number(),
+      pendingAmount: z.number(),
+      closedAt: z.string(),
+    })
+    .nullable(),
+});
+
+export type DayCloseSummary = z.infer<typeof dayCloseSchema>;
+
+export function dayCloseQuery(date: string) {
+  return queryOptions({
+    queryKey: ["day-close", date],
+    queryFn: () => apiRequest({ url: "/dashboard/day-close", params: { date } }, dayCloseSchema),
+    staleTime: 30_000,
+  });
+}
+
+export function closeDay(body: { date?: string; note?: string | null; cashCountedInr?: number | null }) {
+  return apiRequest({ method: "POST", url: "/dashboard/day-close", data: body }, dayCloseSchema);
+}
+
+export function addDayExpense(body: {
+  date?: string;
+  label: string;
+  amountInr: number;
+  mode?: "cash" | "upi" | "other";
+  note?: string | null;
+}) {
+  return apiRequest({ method: "POST", url: "/dashboard/day-expense", data: body }, dayCloseSchema);
+}
+
+export function removeDayExpense(body: { date?: string; expenseId: string }) {
+  return apiRequest({ method: "POST", url: "/dashboard/day-expense/remove", data: body }, dayCloseSchema);
+}
+
+const refundItemSchema = z.object({
+  id: z.string(),
+  tokenNo: z.number(),
+  patientName: z.string(),
+  doctorName: z.string(),
+  status: z.enum(["cancelled", "no_show"]),
+  onlineInr: z.number(),
+  deskInr: z.number(),
+  amountInr: z.number(),
+  refundOutsideAt: z.string().nullable(),
+  refundOutsideNote: z.string().nullable(),
+  creditNoteDocumentId: z.string().nullable().catch(null),
+});
+
+const refundsSchema = z.object({
+  date: z.string(),
+  openOnline: z.number(),
+  openDesk: z.number(),
+  items: z.array(refundItemSchema),
+});
+
+export type RefundRiskItem = z.infer<typeof refundItemSchema>;
+
+export function refundsQuery(date: string) {
+  return queryOptions({
+    queryKey: ["refunds", date],
+    queryFn: () => apiRequest({ url: "/dashboard/refunds", params: { date } }, refundsSchema),
+    staleTime: 20_000,
+  });
+}
+
+export function markRefundOutside(appointmentId: string, body: { done: boolean; note?: string | null }) {
+  return apiRequest(
+    { method: "POST", url: `/appointments/${appointmentId}/refund-outside`, data: body },
+    z.object({
+      ok: z.literal(true),
+      appointmentId: z.string(),
+      refundOutsideAt: z.string().nullable(),
+      refundOutsideNote: z.string().nullable(),
+      creditNoteDocumentId: z.string().nullable().catch(null),
+      creditNoteNo: z.string().nullable().catch(null),
+    }),
+  );
+}
+
+export function setBillingLines(
+  appointmentId: string,
+  lines: Array<{ kind?: "consultation" | "procedure" | "addon" | "other"; description: string; amountInr: number }>,
+) {
+  return apiRequest(
+    { method: "PATCH", url: `/appointments/${appointmentId}/billing-lines`, data: { lines } },
+    z.object({
+      ok: z.literal(true),
+      appointmentId: z.string(),
+      billingLines: z.array(
+        z.object({
+          id: z.string(),
+          kind: z.enum(["consultation", "procedure", "addon", "other"]),
+          description: z.string(),
+          amountInr: z.number(),
+        }),
+      ),
+      consultationFee: z.number(),
+    }),
+  );
+}
+
+export async function downloadCreditNotePdf(appointmentId: string) {
+  const response = await api.get(`/appointments/${appointmentId}/credit-note.pdf`, { responseType: "blob" });
+  const blob = new Blob([response.data], { type: "application/pdf" });
+  const url = URL.createObjectURL(blob);
+  const win = window.open(url, "_blank", "noopener,noreferrer");
+  if (!win) {
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `credit-note-${appointmentId}.pdf`;
+    a.click();
+  }
+  window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
+}
+
+const overpaysSchema = z.object({
+  date: z.string(),
+  openTotal: z.number(),
+  items: z.array(
+    z.object({
+      id: z.string(),
+      tokenNo: z.number(),
+      patientName: z.string(),
+      doctorName: z.string(),
+      amountInr: z.number(),
+      overpayOpenAt: z.string().nullable(),
+      overpayClearedAt: z.string().nullable(),
+      overpayClearedNote: z.string().nullable(),
+    }),
+  ),
+});
+
+export function overpaysQuery(date: string) {
+  return queryOptions({
+    queryKey: ["overpays", date],
+    queryFn: () => apiRequest({ url: "/dashboard/overpays", params: { date } }, overpaysSchema),
+    staleTime: 20_000,
+  });
+}
+
+export function markOverpayCleared(appointmentId: string, body: { done: boolean; note?: string | null }) {
+  return apiRequest(
+    { method: "POST", url: `/appointments/${appointmentId}/overpay-cleared`, data: body },
+    z.object({
+      ok: z.literal(true),
+      appointmentId: z.string(),
+      overpayClearedAt: z.string().nullable(),
+      overpayClearedNote: z.string().nullable(),
+    }),
+  );
+}
+
+const dueAgingSchema = z.object({
+  asOf: z.string(),
+  count: z.number(),
+  amountInr: z.number(),
+  buckets: z.object({
+    d0: z.number(),
+    d1to7: z.number(),
+    d8to30: z.number(),
+    d31plus: z.number(),
+  }),
+  items: z.array(
+    z.object({
+      id: z.string(),
+      visitDate: z.string(),
+      daysPastDue: z.number(),
+      tokenNo: z.number(),
+      patientName: z.string(),
+      doctorName: z.string(),
+      status: z.string(),
+      dueInr: z.number(),
+      reminderSent: z.boolean(),
+      canRemind: z.boolean().catch(true),
+    }),
+  ),
+});
+
+export function dueAgingQuery(enabled = true) {
+  return queryOptions({
+    queryKey: ["due-aging"],
+    queryFn: () => apiRequest({ url: "/dashboard/due-aging" }, dueAgingSchema),
+    enabled,
+    staleTime: 30_000,
+  });
+}
+
+const patientDuesSchema = z.object({
+  asOf: z.string(),
+  count: z.number(),
+  amountInr: z.number(),
+  patients: z.array(
+    z.object({
+      patientId: z.string(),
+      patientName: z.string(),
+      dueInr: z.number(),
+      openVisits: z.number(),
+      oldestVisitDate: z.string(),
+      newestVisitDate: z.string(),
+      items: z.array(
+        z.object({
+          id: z.string(),
+          visitDate: z.string(),
+          tokenNo: z.number(),
+          doctorName: z.string(),
+          dueInr: z.number(),
+          status: z.string(),
+          reminderSent: z.boolean().catch(false),
+          canRemind: z.boolean().catch(true),
+        }),
+      ),
+    }),
+  ),
+});
+
+export function patientDuesQuery(enabled = true) {
+  return queryOptions({
+    queryKey: ["patient-dues"],
+    queryFn: () => apiRequest({ url: "/dashboard/patient-dues" }, patientDuesSchema),
+    enabled,
+    staleTime: 30_000,
+  });
+}
+
+export async function downloadSettlementPdf(date: string) {
+  const response = await api.get("/dashboard/settlement.pdf", { params: { date }, responseType: "blob" });
+  const blob = new Blob([response.data], { type: "application/pdf" });
+  const url = URL.createObjectURL(blob);
+  const win = window.open(url, "_blank", "noopener,noreferrer");
+  if (!win) {
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `settlement-${date}.pdf`;
+    a.click();
+  }
+  window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
 }
 
 export function updateAppointmentStatus(appointmentId: string, status: VisitStatus) {
@@ -262,6 +608,38 @@ export function updateAppointmentPayment(
       }),
     }),
   );
+}
+
+const referralSchema = z.object({ name: z.string(), phone: z.string().nullable() }).nullable();
+
+export function updateAppointmentReferral(appointmentId: string, name: string, phone?: string | null) {
+  return apiRequest(
+    { method: "PATCH", url: `/appointments/${appointmentId}/referral`, data: { name, phone: phone ?? null } },
+    z.object({ ok: z.literal(true), referredBy: referralSchema }),
+  );
+}
+
+const referralsLedgerSchema = z.object({
+  month: z.string(),
+  patients: z.number(),
+  business: z.number(),
+  doctors: z.array(
+    z.object({
+      name: z.string(),
+      phone: z.string().nullable(),
+      patients: z.number(),
+      business: z.number(),
+      paid: z.number(),
+      lastVisit: z.string(),
+    }),
+  ),
+});
+
+export function clinicReferralsQuery(month: string) {
+  return queryOptions({
+    queryKey: ["clinic-referrals", month],
+    queryFn: () => apiRequest({ url: "/referrals", params: { month } }, referralsLedgerSchema),
+  });
 }
 
 export function saveAppointmentPrescription(

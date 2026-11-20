@@ -155,6 +155,32 @@ export function ClinicShell({ children }: { children: ReactNode }) {
           </div>
         )}
 
+        {clinic?.orgFrozen && (
+          <div className="flex shrink-0 items-center justify-between gap-3 border-b border-amber-400/40 bg-amber-50 px-3 py-2 text-xs font-medium text-amber-950 sm:px-4">
+            <div className="flex min-w-0 items-center gap-2">
+              <AlertTriangle className="size-4 shrink-0 text-amber-700" />
+              <span className="truncate">
+                <strong className="uppercase">Branch frozen:</strong>{" "}
+                {owner
+                  ? "This location is over your plan’s branch limit. Switch to another branch or upgrade — desk actions stay locked here."
+                  : "This branch is frozen on the current plan. Ask the owner to switch or upgrade."}
+              </span>
+            </div>
+            {owner ? (
+              <Link
+                href="/app/settings#branches"
+                className="shrink-0 rounded-lg bg-amber-800 px-2.5 py-1 text-[11px] font-bold text-white shadow-xs transition-all hover:bg-amber-900"
+              >
+                Branches →
+              </Link>
+            ) : (
+              <span className="shrink-0 rounded bg-amber-200/80 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-amber-950">
+                Owner action
+              </span>
+            )}
+          </div>
+        )}
+
         <div
           data-app-scroll
           data-clinic-screen={pathname.split("/")[2] || "dashboard"}
