@@ -174,7 +174,6 @@ export function AddressSearch({ onPick, className }: { onPick: (place: PickedPla
   const [items, setItems] = useState<Prediction[]>([]);
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [failed, setFailed] = useState(false);
   const [notice, setNotice] = useState("");
   const [active, setActive] = useState(0);
   const session = useRef<unknown>(null);
@@ -192,6 +191,7 @@ export function AddressSearch({ onPick, className }: { onPick: (place: PickedPla
     const timer = window.setTimeout(async () => {
       try {
         setBusy(true);
+        setNotice("");
         const places = await loadPlaces();
         session.current ??= new places.AutocompleteSessionToken();
         const { suggestions } = await places.AutocompleteSuggestion.fetchAutocompleteSuggestions({
@@ -204,8 +204,20 @@ export function AddressSearch({ onPick, className }: { onPick: (place: PickedPla
         setItems(suggestions.map((row) => row.placePrediction).filter((row): row is Prediction => Boolean(row)).slice(0, 6));
         setActive(0);
         setOpen(true);
-      } catch {
-        if (!cancelled) setFailed(true);
+      } catch (err) {
+        if (cancelled) return;
+        setItems([]);
+        setOpen(false);
+        // Keep the field visible so staff can still type the address by hand below.
+        const message = err instanceof Error ? err.message : String(err ?? "");
+        const denied =
+          /ACCESS_DENIED|PERMISSION_DENIED|Permission denied|ApiNotActivated|REQUEST_DENIED/i.test(message);
+        setNotice(
+          denied
+            ? "Google Places is blocked for this API key (enable Places API New + Maps JavaScript API, check key restrictions / account verification). Type the address below."
+            : "Could not search Google right now. Type the address below.",
+        );
+        console.warn("[AddressSearch]", message || err);
       } finally {
         if (!cancelled) setBusy(false);
       }
@@ -250,14 +262,20 @@ export function AddressSearch({ onPick, className }: { onPick: (place: PickedPla
       setQuery(prediction.mainText?.toString() ?? prediction.text.toString());
       // A new search starts a new billing session, as Google asks.
       session.current = null;
-    } catch {
-      setFailed(true);
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err ?? "");
+      setNotice(
+        /ACCESS_DENIED|PERMISSION_DENIED|Permission denied|REQUEST_DENIED/i.test(message)
+          ? "Google could not open that place (Places permission). Type the address below."
+          : "Could not load that place. Type the address below.",
+      );
+      console.warn("[AddressSearch] choose", message || err);
     } finally {
       setBusy(false);
     }
   }
 
-  if (!API_KEY || failed) return null;
+  if (!API_KEY) return null;
 
   return (
     <div ref={box} className={cn("relative", className)}>
