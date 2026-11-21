@@ -33,12 +33,15 @@ export function DayClosePanel({ date }: { date: string }) {
   const [expenseAmount, setExpenseAmount] = useState("");
   const [expenseMode, setExpenseMode] = useState<"cash" | "upi" | "other">("cash");
 
+  // Fill the form from a saved close; a new day (or one not closed yet) starts empty instead of
+  // keeping the last day's note and cash count. Typing never re-runs this.
+  const closed = summary.data?.closed;
+  const closedAt = closed?.closedAt;
   useEffect(() => {
-    const closed = summary.data?.closed;
-    if (!closed) return;
-    setNote(closed.note ?? "");
-    setCashCounted(closed.cashCountedInr != null ? String(closed.cashCountedInr) : "");
-  }, [summary.data?.closed?.closedAt]);
+    setNote(closed?.note ?? "");
+    setCashCounted(closed?.cashCountedInr != null ? String(closed.cashCountedInr) : "");
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [date, closedAt]);
 
   const data = summary.data;
   const cashTarget = data?.netExpectedCash ?? data?.expectedCash ?? 0;

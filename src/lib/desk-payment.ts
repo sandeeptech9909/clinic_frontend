@@ -17,5 +17,5 @@ export function formatPlanPrice(amount: number, symbol = "₹"): string {
 }
 
 export function defaultPlanPrices(): { starter: number; pro: number; enterprise: number } {
-  return { starter: 2499, pro: 5499, enterprise: 9999 };
+  return { starter: 2499, pro: 4499, enterprise: 8999 };
 }
