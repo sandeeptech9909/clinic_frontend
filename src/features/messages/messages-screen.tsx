@@ -10,10 +10,12 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { formatClinicLiveDate, formatClinicLiveTime, getClinicToday } from "@/lib/dates";
 import { cn } from "@/lib/utils";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, CheckCheck, Crown, MessageSquare, Send } from "lucide-react";
+import { Check, CheckCheck, Crown, Send } from "lucide-react";
 import { ChatList, type ChatFilter } from "./chat-list";
 import { ChatThread } from "./chat-thread";
 import { groupChats } from "./chats";
+import { WhatsAppLineBar } from "./whatsapp-line-bar";
+import { WhatsAppIcon } from "@/components/brand/whatsapp-icon";
 import Link from "next/link";
 import { useMemo, useState, useSyncExternalStore } from "react";
 
@@ -91,8 +93,8 @@ export function MessagesScreen() {
       <Page className="h-full max-h-full min-h-0 overflow-hidden">
         <h1 className="sr-only">WhatsApp messages</h1>
         <div className="flex min-h-0 flex-1 flex-col items-center justify-center rounded-xl border border-border bg-card px-6 py-16 text-center">
-          <span className="mb-3 grid size-12 place-items-center rounded-2xl bg-primary/10 text-primary">
-            <MessageSquare className="size-5" />
+          <span className="mb-3 grid size-12 place-items-center rounded-2xl bg-[#25D366]/12 text-[#25D366]">
+            <WhatsAppIcon className="size-6" />
           </span>
           <h2 className="font-display text-lg font-semibold tracking-tight">Message log is on Pro and Enterprise</h2>
           <p className="mt-1.5 max-w-md text-sm text-muted-foreground">
@@ -118,6 +120,13 @@ export function MessagesScreen() {
   return (
     <Page className="h-full max-h-full min-h-0 overflow-hidden">
       <h1 className="sr-only">WhatsApp messages</h1>
+      <WhatsAppLineBar
+        configured={clinic?.whatsappChannelType === "dedicated"}
+        live={clinic?.whatsappOwnLineLive === true}
+        sharedDigits={clinic?.bookingWhatsAppPhone}
+        ownDigits={clinic?.whatsappDisplayPhone}
+        isOwner={canUpgrade}
+      />
       <div className="flex min-h-0 flex-1 overflow-hidden rounded-2xl border border-border/80 bg-card shadow-card">
         <aside
           className={cn(
@@ -163,8 +172,8 @@ export function MessagesScreen() {
             <ChatThread chat={active} onBack={() => setSelected(null)} dayLabel={dayLabel} timeLabel={timeLabel} onSent={refresh} />
           ) : (
             <div className="chat-wallpaper flex flex-1 flex-col items-center justify-center gap-3 px-6 text-center">
-              <span className="grid size-16 place-items-center rounded-full bg-card text-primary shadow-card">
-                <MessageSquare className="size-7" />
+              <span className="grid size-16 place-items-center rounded-full bg-card text-[#25D366] shadow-card">
+                <WhatsAppIcon className="size-8" />
               </span>
               <div>
                 <p className="font-display text-lg font-semibold">WhatsApp chats</p>

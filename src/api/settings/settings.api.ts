@@ -180,6 +180,14 @@ const creditPackIdSchema = z.enum(["credits_1k", "credits_5k", "credits_20k"]);
 
 const creditSummarySchema = z.object({
   month: z.string(),
+  /** Sends from its own WhatsApp number: Meta bills the clinic, credits do not apply. */
+  ownNumber: z.boolean().optional(),
+  /** Own number: the Meta balance estimate from what the owner noted and the messages sent. */
+  metaFunds: z
+    .object({ addedInr: z.number(), spentInr: z.number(), leftInr: z.number(), addedAt: z.string(), blockedAt: z.string().nullable() })
+    .nullable()
+    .optional(),
+  metaAlerts: z.object({ firstInr: z.number(), lastInr: z.number() }).optional(),
   allowance: z.number(),
   used: z.number(),
   planLeft: z.number(),
@@ -216,6 +224,46 @@ export const creditsQuery = queryOptions({
 
 export function createCreditPaymentLink(input: { packId: CreditPackId } | { credits: number }) {
   return apiRequest({ method: "POST", url: "/clinic/credits/payment-link", data: input }, z.object({ url: z.string() }));
+}
+
+const seatCountsSchema = z.object({ doctors: z.number(), reception: z.number(), collectors: z.number(), branches: z.number() });
+const seatSummarySchema = z.object({
+  kind: z.enum(["clinic", "lab"]),
+  plan: z.enum(["starter", "pro", "enterprise"]),
+  months: z.union([z.literal(1), z.literal(12)]),
+  kinds: z.array(z.enum(["doctors", "reception", "collectors", "branches"])),
+  planSeats: seatCountsSchema,
+  extraSeats: seatCountsSchema,
+  bonusSeats: seatCountsSchema,
+  total: seatCountsSchema,
+  inUse: seatCountsSchema,
+  prices: z.object({ doctor: z.number(), reception: z.number(), collector: z.number(), branch: z.number() }),
+  planMonthly: z.number(),
+  extrasMonthly: z.number(),
+  renewal: z.number(),
+  canBuy: z.boolean(),
+  whyNot: z.string().nullable(),
+});
+export type SeatSummary = z.infer<typeof seatSummarySchema>;
+export type SeatKind = SeatSummary["kinds"][number];
+
+/** Settings → Plan → Extra seats (owner only). */
+export const seatsQuery = queryOptions({
+  queryKey: ["billing-seats"],
+  queryFn: () => apiRequest({ url: "/billing/seats" }, seatSummarySchema),
+});
+
+/** Fewer seats apply at once; more return a payment link for the days left in the period. */
+export function changeSeats(input: Partial<Record<SeatKind, number>>) {
+  return apiRequest(
+    { method: "PUT", url: "/billing/seats", data: input },
+    z.object({ applied: z.boolean(), url: z.string().nullable(), summary: seatSummarySchema }),
+  );
+}
+
+/** Own WhatsApp number: the owner notes the money they added in Meta. */
+export function saveMetaFunds(addedInr: number) {
+  return apiRequest({ method: "PUT", url: "/clinic/credits/meta-funds", data: { addedInr } }, creditSummarySchema);
 }
 
 export function createPlanPaymentLink(
@@ -283,6 +331,8 @@ const templatesListSchema = z.object({
   missingMustHave: z.number(),
   missingTotal: z.number(),
   needsAction: z.number(),
+  /** Own number: when it went live (every template approved). */
+  ownLineLiveAt: z.string().nullable().optional(),
 });
 
 const submitOneTemplateSchema = z.object({

@@ -3,7 +3,10 @@ import { Crown, Shield, Zap } from "lucide-react";
 export type Plan = "starter" | "pro" | "enterprise";
 export type Billing = 1 | 12;
 
-/** What each plan unlocks. Kept in line with PLAN_LIMITS in clinic_backend/src/domain.ts. */
+/**
+ * What each plan unlocks. Kept in line with PLAN_LIMITS in clinic_backend/src/domain.ts. Seats are
+ * shared by all of an owner's branches; more can be added as extra seats.
+ */
 export const PLAN_CATALOG: Array<{
   plan: Plan;
   title: string;
@@ -24,7 +27,7 @@ export const PLAN_CATALOG: Array<{
     who: "Most clinics",
     icon: Zap,
     features: [
-      "Up to 5 doctors + 5 reception logins",
+      "Up to 4 doctors + 2 reception logins",
       "Up to 2 branches (same owner login)",
       "The clinic's own WhatsApp number",
       "Staff inbox",
@@ -43,8 +46,8 @@ export const PLAN_CATALOG: Array<{
     who: "Polyclinics & hospitals",
     icon: Crown,
     features: [
-      "Up to 20 doctors + 20 reception logins · everything in Pro",
-      "Up to 5 branches (same owner login)",
+      "Up to 8 doctors + 5 reception logins · everything in Pro",
+      "Up to 3 branches (same owner login)",
       "Visit CSV export & longer report ranges",
       "Org money across branches · doctor payout ledger",
       "Priority support",
@@ -66,6 +69,7 @@ export const LAB_PLAN_CATALOG: typeof PLAN_CATALOG = [
       "Reports as private WhatsApp links",
       "Essential messages (fixed set)",
       "1 reception login, or the owner runs it alone",
+      "Home sample collection with 1 collector login",
     ],
   },
   {
@@ -78,7 +82,7 @@ export const LAB_PLAN_CATALOG: typeof PLAN_CATALOG = [
       "Up to 3 collector logins on their phone",
       "Up to 2 branches (same owner login)",
       "Live collectors board & cash handover",
-      "Up to 5 reception logins",
+      "Up to 2 reception logins",
       "Staff inbox",
       "The lab's own WhatsApp number",
       "Home collection charge, discounts & receipts",
@@ -93,9 +97,9 @@ export const LAB_PLAN_CATALOG: typeof PLAN_CATALOG = [
     who: "Lab chains & large centres",
     icon: Crown,
     features: [
-      "Up to 20 reception logins",
-      "Up to 25 collectors · everything in Pro",
-      "Up to 5 branches (same owner login)",
+      "Up to 5 reception logins",
+      "Up to 8 collectors · everything in Pro",
+      "Up to 3 branches (same owner login)",
       "Visit CSV export & longer report ranges",
       "Org money across branches · counter payout ledger",
       "Priority support",
@@ -126,6 +130,9 @@ export function seatFeatures(kind: "clinic" | "lab" | null | undefined, seats: P
     ...(seats.branches > 1 ? [`Up to ${seats.branches} branches (same owner login)`] : []),
   ];
 }
+
+/** One line every plan card ends with: seats are shared by branches, and more can be added. */
+export const EXTRA_SEATS_LINE = "Seats shared across branches · add extra seats anytime";
 
 const SEAT_LINE = /reception login|collector login|collectors ·|branches \(same owner login\)|^1 doctor|^Up to \d+ doctors|run it alone/i;
 

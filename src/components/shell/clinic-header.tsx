@@ -23,6 +23,7 @@ const pages = [
   { href: "/app/reports", label: "Reports" },
   { href: "/app/messages", label: "Messages" },
   { href: "/app/inbox", label: "Inbox" },
+  { href: "/app/feedback", label: "Feedback" },
   { href: "/app/support", label: "Support" },
   { href: "/app/team", label: "Reception" },
   { href: "/app/choose-plan", label: "Choose plan" },

@@ -40,6 +40,8 @@ const sessionSchema = z.object({
       activeDoctorCount: z.number().default(1),
       isDowngradedExceeded: z.boolean().default(false),
       whatsappChannelType: z.enum(["shared", "dedicated"]).default("shared"),
+      /** Every message goes from the clinic's own number (Meta approved all its templates). */
+      whatsappOwnLineLive: z.boolean().default(false),
       whatsappPhoneNumberId: z.string().nullable().optional(),
       whatsappBusinessAccountId: z.string().nullable().optional(),
       whatsappDisplayPhone: z.string().nullable().optional(),
@@ -145,7 +147,7 @@ const sessionSchema = z.object({
       allowReceptionistLogins: z.boolean().default(false),
       maxReceptionists: z.number().default(1),
       customSeats: z.boolean().default(false),
-      monthlyPrice: z.number().default(2499),
+      monthlyPrice: z.number().default(1999),
       planSeats: z.object({ starter: z.object({ doctors: z.number(), reception: z.number(), collectors: z.number(), branches: z.number() }), pro: z.object({ doctors: z.number(), reception: z.number(), collectors: z.number(), branches: z.number() }), enterprise: z.object({ doctors: z.number(), reception: z.number(), collectors: z.number(), branches: z.number() }) }).optional(),
       planMessages: z.object({ starter: z.number(), pro: z.number(), enterprise: z.number() }).optional(),
       planAnnualPrices: z.object({ starter: z.number(), pro: z.number(), enterprise: z.number() }).optional(),

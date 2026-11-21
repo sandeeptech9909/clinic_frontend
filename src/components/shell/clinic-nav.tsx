@@ -1,6 +1,7 @@
 "use client";
 
 import { ClinicTurnLogo } from "@/components/brand/logo";
+import { WhatsAppIcon } from "@/components/brand/whatsapp-icon";
 import { sessionQuery } from "@/api/auth/auth.api";
 import { ApiError, clearToken } from "@/api/client";
 import { doctorsQuery, setDoctorDuty } from "@/api/doctors/doctors.api";
@@ -16,8 +17,8 @@ import {
   LayoutList,
   LogOut,
   LifeBuoy,
+  Star,
   Inbox,
-  MessageSquare,
   PanelLeftClose,
   PanelLeftOpen,
   Settings,
@@ -33,7 +34,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type ComponentType } from "react";
 
 /** Ignore leftover Enter / ghost clicks right after login lands on the desk. */
 const SIGN_OUT_ARM_MS = 800;
@@ -43,10 +44,12 @@ const emptySubscribe = () => () => {};
 type NavLink = {
   href: string;
   label: string;
-  icon: typeof LayoutList;
+  icon: ComponentType<{ className?: string }>;
+  /** Colour for the icon when the link is not the open page (the WhatsApp green). */
+  iconTint?: string;
   roles: Array<"owner" | "receptionist" | "doctor">;
   /** When set, link only shows if that clinic plan flag is true (PLAN_LIMITS). */
-  require?: "dedicatedWhatsApp" | "staffInbox" | "prioritySupport";
+  require?: "dedicatedWhatsApp" | "staffInbox" | "prioritySupport" | "googleReview";
   section: "today" | "patients" | "clinic";
   /** Only for clinics, or only for labs. Unset: both. */
   kind?: "clinic" | "lab";
@@ -80,7 +83,8 @@ const links: NavLink[] = [
     section: "patients",
     href: "/app/messages",
     label: "Messages",
-    icon: MessageSquare,
+    icon: WhatsAppIcon,
+    iconTint: "text-[#25D366]",
     roles: ["owner", "receptionist"],
     require: "dedicatedWhatsApp",
   },
@@ -91,6 +95,14 @@ const links: NavLink[] = [
     icon: Inbox,
     roles: ["owner", "receptionist"],
     require: "staffInbox",
+  },
+  {
+    section: "patients",
+    href: "/app/feedback",
+    label: "Feedback",
+    icon: Star,
+    roles: ["owner", "receptionist", "doctor"],
+    require: "googleReview",
   },
   {
     section: "clinic",
@@ -157,6 +169,7 @@ export function ClinicNav({ open, onClose }: { open: boolean; onClose: () => voi
           if (link.require === "dedicatedWhatsApp") return clinic?.allowDedicatedWhatsApp === true;
           if (link.require === "staffInbox") return clinic?.allowStaffInbox === true;
           if (link.require === "prioritySupport") return clinic?.allowPrioritySupport === true;
+          if (link.require === "googleReview") return clinic?.allowGoogleReview === true;
           return true;
         })
       : [];
@@ -281,10 +294,10 @@ export function ClinicNav({ open, onClose }: { open: boolean; onClose: () => voi
                       <span
                         className={cn(
                           "grid size-7 shrink-0 place-items-center rounded-lg transition-colors",
-                          active ? "bg-primary text-primary-foreground shadow-brand" : "text-muted-foreground group-hover/nav:text-foreground",
+                          active ? "bg-primary text-primary-foreground shadow-brand" : (link.iconTint ?? "text-muted-foreground group-hover/nav:text-foreground"),
                         )}
                       >
-                        <Icon className="size-[15px]" />
+                        <Icon className={cn("size-[15px]", link.iconTint && !active && "size-4")} />
                       </span>
                       <span className={cn("truncate", collapsed && "md:hidden")}>{clinic?.kind === "lab" && link.labLabel ? link.labLabel : link.label}</span>
                     </Link>

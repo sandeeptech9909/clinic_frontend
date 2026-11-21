@@ -2,13 +2,13 @@
 
 import { sessionQuery } from "@/api/auth/auth.api";
 import { ApiError } from "@/api/client";
-import { createCreditPaymentLink, creditsQuery, type CreditPackId, type CreditSummary } from "@/api/settings/settings.api";
+import { createCreditPaymentLink, creditsQuery, saveMetaFunds, type CreditPackId, type CreditSummary } from "@/api/settings/settings.api";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { formatClinicInstantDate } from "@/lib/dates";
 import { cn } from "@/lib/utils";
-import { useMutation, useQuery } from "@tanstack/react-query";
-import { AlertTriangle, ArrowUpRight, Coins, History } from "lucide-react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { AlertTriangle, ArrowUpRight, BadgeCheck, Coins, History } from "lucide-react";
 import { useMemo, useState } from "react";
 
 const n = (value: number) => value.toLocaleString("en-IN");
@@ -120,11 +120,12 @@ function CreditBody({
   const manualPrice = manualOk && manualQty != null ? Math.ceil(manualQty * rate) : null;
 
   const usedShare = data.allowance > 0 ? Math.min(1, data.used / data.allowance) : 1;
-  const tone = data.available === 0 ? "destructive" : data.planLeft <= data.allowance * 0.2 && data.extra === 0 ? "warning" : "primary";
+  const tone = data.ownNumber ? "primary" : data.available === 0 ? "destructive" : data.planLeft <= data.allowance * 0.2 && data.extra === 0 ? "warning" : "primary";
   const bar = { primary: "bg-primary", warning: "bg-warning", destructive: "bg-destructive" }[tone];
 
   return (
     <>
+      {data.ownNumber ? <MetaFundsPanel data={data} /> : null}
       <div className="rounded-xl border border-border/80 bg-muted/30 p-3.5">
         <div className="flex items-end justify-between gap-3">
           <div>
@@ -266,6 +267,88 @@ function Stat({ label, value, warn = false }: { label: string; value: string; wa
     <div className="rounded-lg bg-card px-2 py-2">
       <dt className="text-[10.5px] font-medium text-muted-foreground">{label}</dt>
       <dd className={cn("mt-0.5 text-[13px] font-bold tabular-nums", warn ? "text-warning" : "text-foreground")}>{value}</dd>
+    </div>
+  );
+}
+
+/**
+ * Own WhatsApp number (live): Meta bills the clinic. Meta does not tell us the balance, so the owner
+ * notes what they added and we estimate what the messages since have cost, warning at ₹100 and ₹10.
+ */
+function MetaFundsPanel({ data }: { data: CreditSummary }) {
+  const queryClient = useQueryClient();
+  const [amount, setAmount] = useState("");
+  const funds = data.metaFunds ?? null;
+  const alerts = data.metaAlerts ?? { firstInr: 100, lastInr: 10 };
+  const save = useMutation({
+    mutationFn: (rupeesAdded: number) => saveMetaFunds(rupeesAdded),
+    onSuccess: (next) => {
+      queryClient.setQueryData(creditsQuery.queryKey, next);
+      setAmount("");
+    },
+  });
+  const left = funds?.leftInr ?? null;
+  const tone = funds?.blockedAt || (left !== null && left <= alerts.lastInr) ? "destructive" : left !== null && left <= alerts.firstInr ? "warning" : "primary";
+  const added = Number.parseInt(amount.replace(/\D/g, ""), 10);
+
+  return (
+    <div
+      className={cn(
+        "rounded-xl border p-3.5 text-[13px] leading-relaxed",
+        tone === "destructive" ? "border-destructive/40 bg-destructive/5" : tone === "warning" ? "border-warning/40 bg-warning/10" : "border-primary/30 bg-primary/5",
+      )}
+    >
+      <p className="flex items-center gap-1.5 font-semibold text-foreground">
+        <BadgeCheck className="size-4 text-primary" />
+        Messages go from your own WhatsApp number
+      </p>
+      <p className="mt-1 text-muted-foreground">
+        Meta bills your WhatsApp Business account, so ClinicTurn credits are not used. Keep money in Meta (Business Settings → WhatsApp →
+        Payments) so patients keep getting messages.
+      </p>
+      {funds?.blockedAt ? (
+        <p className="mt-2 font-semibold text-destructive">
+          Meta stopped your messages for a payment problem. Add money or fix the payment method and tax details in Meta, then note it below.
+        </p>
+      ) : null}
+      {funds ? (
+        <div className="mt-2.5 flex flex-wrap items-end justify-between gap-2 rounded-lg bg-background/70 px-3 py-2">
+          <div>
+            <p className="text-[11px] text-muted-foreground">Meta balance (estimate)</p>
+            <p className="text-xl font-bold tabular-nums">₹{(left ?? 0).toLocaleString("en-IN", { maximumFractionDigits: 0 })}</p>
+          </div>
+          <p className="text-right text-[11px] text-muted-foreground">
+            ₹{funds.addedInr.toLocaleString("en-IN")} added · ₹{funds.spentInr.toLocaleString("en-IN", { maximumFractionDigits: 0 })} spent
+            <br />
+            Warnings at ₹{alerts.firstInr} and ₹{alerts.lastInr}
+          </p>
+        </div>
+      ) : (
+        <p className="mt-2 text-[12px] text-muted-foreground">
+          Note how much you added in Meta and we will warn you by email and here when about ₹{alerts.firstInr}, then ₹{alerts.lastInr}, is left.
+        </p>
+      )}
+      <form
+        className="mt-2.5 flex flex-wrap items-center gap-2"
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (added > 0) save.mutate(added);
+        }}
+      >
+        <label className="sr-only" htmlFor="meta-funds">Rupees added in Meta</label>
+        <input
+          id="meta-funds"
+          inputMode="numeric"
+          className="field h-8 w-36 text-sm"
+          placeholder="₹ added in Meta"
+          value={amount}
+          onChange={(event) => setAmount(event.target.value)}
+        />
+        <Button type="submit" size="sm" className="h-8 text-xs" disabled={!(added > 0) || save.isPending}>
+          {save.isPending ? "Saving…" : "I added money in Meta"}
+        </Button>
+      </form>
+      {save.error ? <p className="mt-1 text-xs text-destructive">{save.error instanceof ApiError ? save.error.message : "Could not save."}</p> : null}
     </div>
   );
 }

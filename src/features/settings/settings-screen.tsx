@@ -37,6 +37,7 @@ import { PasswordAccountForm } from "@/features/auth/password-account-form";
 import { SPECIALTIES } from "@/features/auth/register/register-model";
 import { AutomationCard } from "./automation-card";
 import { CreditsCard } from "./credits-card";
+import { ExtraSeatsCard } from "./extra-seats-card";
 import { BranchesPanel } from "@/features/org/branches-panel";
 import { ErrorText, Page } from "@/components/shell/page";
 import { Button } from "@/components/ui/button";
@@ -600,7 +601,7 @@ export function SettingsScreen() {
   ];
 
   function tabFromHash(raw: string): SettingsTab | null {
-    const tab = raw === "clinic-address" ? "profile" : raw;
+    const tab = raw === "clinic-address" ? "profile" : raw === "extra-seats" ? "plan" : raw;
     return (settingsTabs as string[]).includes(tab) ? (tab as SettingsTab) : null;
   }
 
@@ -2382,7 +2383,7 @@ export function SettingsScreen() {
                   Compare plans
                   <ChevronRight className="ml-auto size-3.5 text-muted-foreground" />
                 </Button>
-              
+                <ExtraSeatsCard />
                 </SettingsSection>
               ) : null}
             </div>
@@ -2480,7 +2481,7 @@ function planCardsBase(messages: { starter: number; pro: number; enterprise: num
       popular: true,
       accent: "primary",
       features: [
-        "Up to 5 doctors + 5 reception logins",
+        "Up to 4 doctors + 2 reception logins",
         `${messages.pro.toLocaleString("en-IN")} WhatsApp messages / month`,
         "Dedicated WhatsApp line",
         "WhatsApp message log",
@@ -2494,10 +2495,10 @@ function planCardsBase(messages: { starter: number; pro: number; enterprise: num
     {
       id: "enterprise",
       title: "Enterprise",
-      blurb: "Card desk, 20 seats & priority support",
+      blurb: "Card desk, 8 doctors & priority support",
       accent: "purple",
       features: [
-        "Up to 20 doctors + 20 reception logins",
+        "Up to 8 doctors + 5 reception logins",
         `${messages.enterprise.toLocaleString("en-IN")} WhatsApp messages / month`,
         "Dedicated WhatsApp line",
         "WhatsApp message log",
@@ -2561,7 +2562,7 @@ function PlansCompare({
         <p className="rounded-xl border border-primary/25 bg-primary/5 px-3 py-2 text-xs font-medium text-foreground">{customNote}</p>
       ) : null}
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-        {planCards(planMessages ?? { starter: 1000, pro: 5000, enterprise: 25000 }, planKind, planSeats).map((card) => {
+        {planCards(planMessages ?? { starter: 500, pro: 2000, enterprise: 5000 }, planKind, planSeats).map((card) => {
           const active = current === card.id;
           const price = formatPlanPrice(prices[card.id], currencySymbol);
           const trialing = active && card.id === "pro" && subscriptionStatus === "trialing";
