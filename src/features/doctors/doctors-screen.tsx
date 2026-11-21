@@ -158,7 +158,12 @@ export function DoctorsScreen() {
   );
 
   // Plan limits check
-  const maxDoctors = clinic?.maxDoctors ?? (clinicPlan === "starter" ? 1 : clinicPlan === "pro" ? 5 : 50);
+  const maxDoctors = clinic?.maxDoctors ?? (clinicPlan === "starter" ? 1 : clinicPlan === "pro" ? 5 : 20);
+  // Seats on each plan, as set in Admin → Pricing.
+  const seats = clinic?.planSeats;
+  const proSeats = seats?.pro ?? { doctors: 5, reception: 5 };
+  const entSeats = seats?.enterprise ?? { doctors: 20, reception: 20 };
+  const mySeats = seats?.[clinicPlan as "starter" | "pro" | "enterprise"] ?? { reception: clinic?.maxReceptionists ?? 1 };
   const isLimitReached = roster.length >= maxDoctors;
   const isDowngradedExceeded = clinic?.isDowngradedExceeded ?? (activeCount > maxDoctors);
 
@@ -374,19 +379,16 @@ export function DoctorsScreen() {
                       : "border-border bg-muted text-muted-foreground"
                   )}
                 >
-                  {clinicPlan === "starter"
-                    ? "1 Doctor Limit"
-                    : clinicPlan === "pro"
-                      ? "Up to 5 Doctors"
-                      : "Up to 50 Doctors"}
+                  {maxDoctors === 1 ? "1 Doctor Limit" : `Up to ${maxDoctors} Doctors`}
+                  {clinic?.customSeats ? " · custom" : ""}
                 </span>
               </div>
               <p className="text-xs text-muted-foreground mt-0.5">
                 {clinicPlan === "starter"
-                  ? "Starter includes 1 doctor seat. Patients book on the ClinicTurn WhatsApp line with the booking QR. Pro adds up to 5 doctors and reception."
+                  ? `Starter includes ${maxDoctors} doctor seat${maxDoctors === 1 ? "" : "s"} and ${mySeats.reception} reception login${mySeats.reception === 1 ? "" : "s"}; a doctor working alone can run the desk. Patients book on the ClinicTurn WhatsApp line with the booking QR. Pro adds up to ${proSeats.doctors} doctors and ${proSeats.reception} reception logins.`
                   : clinicPlan === "pro"
-                    ? "Pro includes up to 5 doctors, the clinic's own WhatsApp number, doctors' own WhatsApp numbers, message log, TV, and staff inbox. Enterprise adds up to 50 doctors and reports."
-                    : "Enterprise includes up to 50 doctors, every Pro feature, visit reports, and priority support."}
+                    ? `Pro includes up to ${maxDoctors} doctors and ${mySeats.reception} reception logins, the clinic's own WhatsApp number, doctors' own WhatsApp numbers, message log, TV, and staff inbox. Enterprise adds up to ${entSeats.doctors} doctors, ${entSeats.reception} reception logins and reports.`
+                    : `Enterprise includes up to ${maxDoctors} doctors and ${mySeats.reception} reception logins, every Pro feature, visit reports, and priority support.`}
               </p>
             </div>
           </div>

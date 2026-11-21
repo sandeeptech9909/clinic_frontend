@@ -10,6 +10,8 @@ const sessionSchema = z.object({
   role: z.enum(["owner", "receptionist", "doctor", "collector", "superadmin"]),
   clinicId: z.string().nullable(),
   doctorId: z.string().nullable(),
+  /** A doctor with no reception login who is the only doctor: they also run the desk. */
+  soloDesk: z.boolean().optional(),
   clinic: z
     .object({
       id: z.string(),
@@ -112,6 +114,7 @@ const sessionSchema = z.object({
       kind: z.enum(["clinic", "lab"]).catch("clinic").default("clinic"),
       allowHomeCollection: z.boolean().default(false),
       maxBranches: z.number().default(1),
+      maxCollectors: z.number().default(0),
       orgId: z.string().optional(),
       orgPrimary: z.boolean().optional(),
       orgFrozen: z.boolean().optional(),
@@ -140,7 +143,10 @@ const sessionSchema = z.object({
       allowReportsCsv: z.boolean().default(false),
       allowStaffInbox: z.boolean().default(false),
       allowReceptionistLogins: z.boolean().default(false),
+      maxReceptionists: z.number().default(1),
+      customSeats: z.boolean().default(false),
       monthlyPrice: z.number().default(2499),
+      planSeats: z.object({ starter: z.object({ doctors: z.number(), reception: z.number(), collectors: z.number(), branches: z.number() }), pro: z.object({ doctors: z.number(), reception: z.number(), collectors: z.number(), branches: z.number() }), enterprise: z.object({ doctors: z.number(), reception: z.number(), collectors: z.number(), branches: z.number() }) }).optional(),
       planMessages: z.object({ starter: z.number(), pro: z.number(), enterprise: z.number() }).optional(),
       planAnnualPrices: z.object({ starter: z.number(), pro: z.number(), enterprise: z.number() }).optional(),
       planPrices: z

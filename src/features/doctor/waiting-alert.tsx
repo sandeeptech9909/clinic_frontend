@@ -1,7 +1,7 @@
 "use client";
 
 import { sessionQuery } from "@/api/auth/auth.api";
-import { inboxQuery, markInboxRead } from "@/api/inbox/inbox.api";
+import { inboxQuery, markInboxReadAll } from "@/api/inbox/inbox.api";
 import { queueQuery } from "@/api/queue/queue.api";
 import { useClinicToday } from "@/lib/clinic-clock";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -53,10 +53,15 @@ export function DoctorWaitingBanner() {
   });
   const queryClient = useQueryClient();
   const seenWaiting = useRef<Set<string> | null>(null);
-  const [liveNotice, setLiveNotice] = useState<string | null>(null);
-  const unread = (inbox.data?.items ?? []).filter((item) => !item.readAt);
+  const [liveNotice, setLiveNotice] = useState<{ text: string; ids: string[] } | null>(null);
+  const waitingIds = queue.data ? new Set(queue.data.waiting.map((card) => card.id)) : null;
+  // A "Patient waiting" alert is stale once that visit has left the line (called in, cancelled, done).
+  const unread = (inbox.data?.items ?? []).filter(
+    (item) => !item.readAt && !(item.type === "arrival" && item.appointmentId && waitingIds && !waitingIds.has(item.appointmentId)),
+  );
   const latest = unread[0];
-  const message = liveNotice || (latest ? `${latest.title}. ${latest.body}` : null);
+  const live = liveNotice && waitingIds && liveNotice.ids.some((id) => waitingIds.has(id)) ? liveNotice.text : null;
+  const message = live || (latest ? `${latest.title}. ${latest.body}` : null);
 
   useEffect(() => {
     if (!queue.data) return;
@@ -66,19 +71,22 @@ export function DoctorWaitingBanner() {
       const fresh = waiting.filter((card) => !seenWaiting.current?.has(card.id));
       if (fresh.length > 0) {
         const first = fresh[0];
-        setLiveNotice(
-          fresh.length === 1
-            ? `Patient waiting. Token ${first.tokenNo} · ${first.patientName} is waiting`
-            : `Patient waiting. ${fresh.length} patients just joined the line`,
-        );
+        setLiveNotice({
+          text:
+            fresh.length === 1
+              ? `Patient waiting. Token ${first.tokenNo} · ${first.patientName} is waiting`
+              : `Patient waiting. ${fresh.length} patients just joined the line`,
+          ids: fresh.map((card) => card.id),
+        });
         playWaitingChime();
       }
     }
     seenWaiting.current = ids;
   }, [queue.data]);
 
+  // Dismiss clears the banner: every unread alert it would show next is marked read too.
   const dismiss = useMutation({
-    mutationFn: (id: string) => markInboxRead(id),
+    mutationFn: () => markInboxReadAll(),
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: inboxQuery.queryKey });
     },
@@ -103,12 +111,8 @@ export function DoctorWaitingBanner() {
           type="button"
           className="rounded-lg px-2 py-1 text-[11px] font-semibold text-muted-foreground hover:bg-primary/10"
           onClick={() => {
-            // Live queue chime is local-only — don't mark an unrelated inbox alert as read.
-            if (liveNotice) {
-              setLiveNotice(null);
-              return;
-            }
-            if (latest) dismiss.mutate(latest.id);
+            if (live) setLiveNotice(null);
+            if (unread.length > 0) dismiss.mutate();
           }}
         >
           Dismiss

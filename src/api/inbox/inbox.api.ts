@@ -11,6 +11,7 @@ const itemSchema = z.object({
   body: z.string(),
   href: z.string(),
   clinicId: z.string().nullable(),
+  appointmentId: z.string().nullable().optional(),
   readAt: z.string().nullable(),
   createdAt: z.string(),
 });

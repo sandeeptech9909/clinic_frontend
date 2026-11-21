@@ -15,7 +15,7 @@ import {
 import { addDays, getClinicToday } from "@/lib/dates";
 import { cn } from "@/lib/utils";
 import { useQuery } from "@tanstack/react-query";
-import { CalendarDays, ChevronLeft, ChevronRight, Clock } from "lucide-react";
+import { AlertTriangle, CalendarDays, ChevronLeft, ChevronRight, Clock } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import {
   TIME_OPTIONS,
@@ -253,6 +253,15 @@ export function SlotPicker({
           </p>
           <span className="rounded-full bg-primary/10 px-2 py-0.5 text-[10px] font-bold text-primary">{slotMinutes} min / visit</span>
         </div>
+        {doctor?.onDuty === false && date === today && !dayClosed ? (
+          // Patients cannot book an off-duty doctor; the desk still can, so say so before it does.
+          <p role="alert" className="mb-2 flex items-start gap-1.5 rounded-xl border border-warning/40 bg-warning/10 px-3 py-2 text-[11px] font-medium text-foreground">
+            <AlertTriangle className="mt-px size-3.5 shrink-0 text-warning" />
+            <span>
+              {doctor.name} is <b>off duty</b> right now. A visit booked for today waits in the queue until they are back on duty. Pick a later day, or ask them first.
+            </span>
+          </p>
+        ) : null}
         {dayClosed ? (
           <p className="rounded-xl bg-muted/50 px-3 py-6 text-center text-xs text-muted-foreground">
             {dayClosed === "Past" ? "Pick today or a later day." : `${dayClosed} on this day. Pick another day.`}

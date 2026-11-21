@@ -6,8 +6,13 @@ export function isClinicRole(role: string | undefined | null): role is ClinicRol
   return role === "owner" || role === "receptionist" || role === "doctor";
 }
 
-export function isDeskRole(role: string | undefined | null): boolean {
-  return role === "owner" || role === "receptionist";
+/**
+ * Owner and reception run the desk. So does a doctor running the clinic alone (`soloDesk`: no
+ * reception login and the only doctor), since patients walk in one after another and nobody else
+ * takes the fee or sends the receipt.
+ */
+export function isDeskRole(role: string | undefined | null, soloDesk = false): boolean {
+  return role === "owner" || role === "receptionist" || (role === "doctor" && soloDesk);
 }
 
 export function isOwnerRole(role: string | undefined | null): boolean {
@@ -35,6 +40,9 @@ export const ROUTE_ROLES = {
 export function canAccessRoles(
   role: string | undefined | null,
   allowed: readonly ClinicRole[],
+  soloDesk = false,
 ): boolean {
-  return isClinicRole(role) && allowed.includes(role);
+  if (isClinicRole(role) && allowed.includes(role)) return true;
+  // A solo doctor gets the desk's pages; the clinic inbox stays the desk's (they get their own alerts).
+  return role === "doctor" && soloDesk && allowed.includes("receptionist") && allowed !== ROUTE_ROLES.inbox;
 }

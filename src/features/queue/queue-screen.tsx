@@ -66,7 +66,8 @@ export function QueueScreen() {
   const cardsRef = useRef(cards);
   cardsRef.current = cards;
 
-  const desk = session.data?.role !== "doctor";
+  // A doctor alone in the clinic (no reception) also takes fees and sends receipts here.
+  const desk = session.data?.role !== "doctor" || session.data?.soloDesk === true;
   const clinic = session.data?.clinic;
   const clinicSlug = clinic?.slug || "clinic";
   const country = clinic?.country || "IN";
@@ -98,6 +99,16 @@ export function QueueScreen() {
   const filteredWaiting = waiting.filter(matches);
   const filteredServing = serving.filter(matches);
   const filteredDone = done.filter(matches);
+  // The Done lane also keeps cancelled and no-show visits, so say how many were really seen (the dashboard counts only those).
+  const doneSummary = (() => {
+    const seen = filteredDone.filter((card) => card.status === "done").length;
+    const cancelled = filteredDone.filter((card) => card.status === "cancelled").length;
+    const noShow = filteredDone.filter((card) => card.status === "no_show").length;
+    const parts = [`${seen} done`];
+    if (cancelled) parts.push(`${cancelled} cancelled`);
+    if (noShow) parts.push(`${noShow} no-show`);
+    return parts.length > 1 ? parts.join(" · ") : "Finished today";
+  })();
 
   // Waiting lane: ask a patient on WhatsApp to come in now (once per visit).
   const remind = useMutation({
@@ -362,7 +373,7 @@ export function QueueScreen() {
           {/* Completed Column */}
           <Column
             title="Done"
-            subtitle="Finished today"
+            subtitle={doneSummary}
             badgeColor="bg-success/10 text-success border-success/25"
             topBorder="border-t(-4) border-t-success"
             lane="done"

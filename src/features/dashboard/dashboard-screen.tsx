@@ -53,7 +53,7 @@ export function DashboardScreen() {
 
   const role = session.data.role;
   const ownId = role === "doctor" ? session.data.doctorId : null;
-  const desk = isDeskRole(role);
+  const desk = isDeskRole(role, session.data?.soloDesk === true);
   const owner = isOwnerRole(role);
   const staffName = mounted ? (session.data.name ?? "Team") : "Team";
   const roster = doctors.data.filter((doctor) => {

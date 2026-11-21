@@ -27,7 +27,13 @@ export function TeamScreen() {
   const [error, setError] = useState("");
   const [created, setCreated] = useState<{ name: string; email: string; password: string } | null>(null);
   const [showPassword, setShowPassword] = useState(false);
-  const canSubmit = name.trim().length >= 2 && email.trim().length > 0 && !passwordIssue(password);
+  const maxReception = session.data?.clinic?.maxReceptionists ?? 1;
+  const receptionCount = (people.data?.staff ?? []).filter((person) => person.role === "receptionist").length;
+  // The plan's reception seats: Starter 1, Pro 5, Enterprise 20. Collectors are counted on their own.
+  const receptionFull = receptionCount >= maxReception;
+  const addingReception = !canCollect || role === "receptionist";
+  const canSubmit =
+    name.trim().length >= 2 && email.trim().length > 0 && !passwordIssue(password) && !(addingReception && receptionFull);
 
   const create = useMutation({
     mutationFn: () => createReceptionist({ name: name.trim(), email: email.trim(), password, role: canCollect ? role : "receptionist" }),
@@ -52,9 +58,9 @@ export function TeamScreen() {
               <Headset className="size-5" />
             </span>
             <div className="min-w-0">
-              <h2 className="text-[15px] font-bold tracking-[-0.02em]">Reception logins start on Pro</h2>
+              <h2 className="text-[15px] font-bold tracking-[-0.02em]">Reception logins are not on this plan</h2>
               <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
-                This clinic is on Starter: one doctor, and the owner runs the front desk. Move to Pro when you want a separate receptionist login.
+                The doctor can run the desk alone: walk-ins, fees and receipts all work from the doctor login.
               </p>
               <Link href="/app/settings" className="mt-3 inline-flex text-sm font-semibold text-primary hover:underline">
                 Open plan settings
@@ -211,6 +217,14 @@ export function TeamScreen() {
                 {password ? <PasswordRules password={password} className="mt-1 grid grid-cols-1 gap-x-3 sm:grid-cols-2" /> : null}
               </div>
               {error ? <ErrorText>{error}</ErrorText> : null}
+              <p className={addingReception && receptionFull ? "text-xs font-semibold text-warning" : "text-xs text-muted-foreground"}>
+                Reception logins: {receptionCount} of {maxReception} {session.data?.clinic?.customSeats ? "agreed for your clinic" : "on your plan"}
+                {addingReception && receptionFull
+                  ? maxReception >= 20
+                    ? " · remove one to add another."
+                    : ` · move to ${maxReception >= 5 ? "Enterprise for 20" : "Pro for 5"} to add more.`
+                  : "."}
+              </p>
               <Button type="submit" className="gap-2 shadow-brand font-semibold" disabled={!canSubmit || create.isPending}>
                 <UserPlus className="size-4" />
                 {create.isPending ? "Creating…" : "Create login"}

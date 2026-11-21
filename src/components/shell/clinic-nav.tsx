@@ -151,7 +151,8 @@ export function ClinicNav({ open, onClose }: { open: boolean; onClose: () => voi
   const visible =
     mounted && role && role !== "superadmin" && role !== "collector"
       ? links.filter((link) => {
-          if (!link.roles.includes(role)) return false;
+          const solo = role === "doctor" && session.data?.soloDesk === true && link.roles.includes("receptionist") && link.href !== "/app/inbox";
+          if (!link.roles.includes(role) && !solo) return false;
           if (link.kind && link.kind !== (clinic?.kind ?? "clinic")) return false;
           if (link.require === "dedicatedWhatsApp") return clinic?.allowDedicatedWhatsApp === true;
           if (link.require === "staffInbox") return clinic?.allowStaffInbox === true;

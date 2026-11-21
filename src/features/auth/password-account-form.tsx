@@ -6,7 +6,7 @@ import { PasswordRules, passwordIssue } from "@/components/ui/password-rules";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { useMutation } from "@tanstack/react-query";
-import { Check, Loader2, Mail } from "lucide-react";
+import { Check, Eye, EyeOff, Loader2, Mail } from "lucide-react";
 import { useState } from "react";
 
 type PasswordAccountFormProps = {
@@ -26,6 +26,8 @@ export function PasswordAccountForm({ email, className, compact }: PasswordAccou
   const [confirmPassword, setConfirmPassword] = useState("");
   const [passwordSaved, setPasswordSaved] = useState(false);
   const [resetSent, setResetSent] = useState(false);
+  // One eye shows or hides all three, so the new password can be checked against its confirmation.
+  const [shown, setShown] = useState(false);
 
   const passwordChange = useMutation({
     mutationFn: () => {
@@ -54,6 +56,10 @@ export function PasswordAccountForm({ email, className, compact }: PasswordAccou
 
   return (
     <div className={cn("flex flex-col gap-3", className)}>
+      <div className="rounded-xl border border-border/70 bg-muted/20 px-3 py-2">
+        <p className="text-[11px] font-semibold text-muted-foreground">Login email</p>
+        <p className="truncate text-xs font-semibold text-foreground" title={email}>{email}</p>
+      </div>
       <form
         className="flex flex-col gap-3"
         onSubmit={(event) => {
@@ -63,38 +69,33 @@ export function PasswordAccountForm({ email, className, compact }: PasswordAccou
       >
         <label className="label">
           Current password
-          <input
-            type="password"
+          <PasswordInput
             autoComplete="current-password"
             value={currentPassword}
-            onChange={(event) => setCurrentPassword(event.target.value)}
-            className="field"
-            required
+            onChange={setCurrentPassword}
+            shown={shown}
+            onToggle={() => setShown((value) => !value)}
           />
         </label>
         <label className="label">
           New password
-          <input
-            type="password"
+          <PasswordInput
             autoComplete="new-password"
-            minLength={8}
             value={nextPassword}
-            onChange={(event) => setNextPassword(event.target.value)}
-            className="field"
-            required
+            onChange={setNextPassword}
+            shown={shown}
+            onToggle={() => setShown((value) => !value)}
           />
           {nextPassword ? <PasswordRules password={nextPassword} className="mt-1 font-normal" /> : null}
         </label>
         <label className="label">
           Confirm new password
-          <input
-            type="password"
+          <PasswordInput
             autoComplete="new-password"
-            minLength={8}
             value={confirmPassword}
-            onChange={(event) => setConfirmPassword(event.target.value)}
-            className="field"
-            required
+            onChange={setConfirmPassword}
+            shown={shown}
+            onToggle={() => setShown((value) => !value)}
           />
         </label>
         {passwordChange.error ? (
@@ -160,5 +161,42 @@ export function PasswordAccountForm({ email, className, compact }: PasswordAccou
         )}
       </div>
     </div>
+  );
+}
+
+function PasswordInput({
+  value,
+  onChange,
+  autoComplete,
+  shown,
+  onToggle,
+}: {
+  value: string;
+  onChange: (value: string) => void;
+  autoComplete: string;
+  shown: boolean;
+  onToggle: () => void;
+}) {
+  return (
+    <span className="relative block">
+      <input
+        type={shown ? "text" : "password"}
+        autoComplete={autoComplete}
+        minLength={autoComplete === "new-password" ? 8 : undefined}
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+        className="field pr-10"
+        required
+      />
+      <button
+        type="button"
+        onClick={onToggle}
+        aria-label={shown ? "Hide passwords" : "Show passwords"}
+        aria-pressed={shown}
+        className="absolute inset-y-0 right-0 grid w-10 place-items-center text-muted-foreground hover:text-foreground"
+      >
+        {shown ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
+      </button>
+    </span>
   );
 }

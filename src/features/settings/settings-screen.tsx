@@ -1,6 +1,6 @@
 "use client";
 
-import { LAB_PLAN_CATALOG } from "@/features/onboarding/plan-catalog";
+import { LAB_PLAN_CATALOG, withSeats, type PlanSeats } from "@/features/onboarding/plan-catalog";
 import { toast } from "@/components/ui/toaster";
 import { OwnWhatsAppSetup } from "./own-whatsapp-setup";
 import { ClinicHolidaysEditor } from "./clinic-holidays-editor";
@@ -2295,6 +2295,11 @@ export function SettingsScreen() {
                   </span>
                   }
                 >
+                {clinic?.customSeats ? (
+                  <p className="mb-2 rounded-xl border border-primary/25 bg-primary/5 px-3 py-2 text-xs font-medium text-foreground">
+                    Your {clinic.kind === "lab" ? "lab" : "clinic"} has its own seats, agreed with ClinicTurn. They stay when you change plan; ask us to change them.
+                  </p>
+                ) : null}
                 <dl className="grid gap-2 text-xs sm:grid-cols-2">
                   <div className="flex items-center justify-between rounded-xl border border-border/70 bg-muted/15 px-3 py-2.5">
                     <dt className="font-medium text-muted-foreground">Status</dt>
@@ -2317,16 +2322,31 @@ export function SettingsScreen() {
                       {clinic?.subscriptionStatus || "—"}
                     </dd>
                   </div>
+                  {clinic?.kind === "lab" ? (
+                    <div className="flex items-center justify-between rounded-xl border border-border/70 bg-muted/15 px-3 py-2.5">
+                      <dt className="font-medium text-muted-foreground">Collector logins</dt>
+                      <dd className="font-mono font-semibold text-foreground">up to {clinic?.maxCollectors ?? 0}</dd>
+                    </div>
+                  ) : (
+                    <div className="flex items-center justify-between rounded-xl border border-border/70 bg-muted/15 px-3 py-2.5">
+                      <dt className="font-medium text-muted-foreground">Doctor seats</dt>
+                      <dd
+                        className={cn(
+                          "font-mono font-semibold",
+                          clinic?.isDowngradedExceeded ? "text-destructive" : "text-foreground",
+                        )}
+                      >
+                        {clinic?.activeDoctorCount ?? 1} / {clinic?.maxDoctors ?? 1}
+                      </dd>
+                    </div>
+                  )}
                   <div className="flex items-center justify-between rounded-xl border border-border/70 bg-muted/15 px-3 py-2.5">
-                    <dt className="font-medium text-muted-foreground">Doctor seats</dt>
-                    <dd
-                      className={cn(
-                        "font-mono font-semibold",
-                        clinic?.isDowngradedExceeded ? "text-destructive" : "text-foreground",
-                      )}
-                    >
-                      {clinic?.activeDoctorCount ?? 1} / {clinic?.maxDoctors ?? 1}
-                    </dd>
+                    <dt className="font-medium text-muted-foreground">Reception logins</dt>
+                    <dd className="font-mono font-semibold text-foreground">up to {clinic?.maxReceptionists ?? 1}</dd>
+                  </div>
+                  <div className="flex items-center justify-between rounded-xl border border-border/70 bg-muted/15 px-3 py-2.5">
+                    <dt className="font-medium text-muted-foreground">Branches</dt>
+                    <dd className="font-mono font-semibold text-foreground">up to {clinic?.maxBranches ?? 1}</dd>
                   </div>
                   <div className="flex items-center justify-between rounded-xl border border-border/70 bg-muted/15 px-3 py-2.5">
                     <dt className="font-medium text-muted-foreground">WhatsApp</dt>
@@ -2386,6 +2406,14 @@ export function SettingsScreen() {
           subscriptionStatus={clinic?.subscriptionStatus}
           planPrices={clinic?.planPrices}
           planMessages={clinic?.planMessages}
+          planSeats={clinic?.planSeats}
+          customNote={
+            clinic?.customSeats
+              ? clinic.kind === "lab"
+                ? `Your lab has its own seats, agreed with ClinicTurn: ${clinic.maxReceptionists} reception and ${clinic.maxCollectors} collector logins, ${clinic.maxBranches} branch${clinic.maxBranches === 1 ? "" : "es"}.`
+                : `Your clinic has its own seats, agreed with ClinicTurn: ${clinic.maxDoctors} doctor${clinic.maxDoctors === 1 ? "" : "s"}, ${clinic.maxReceptionists} reception login${clinic.maxReceptionists === 1 ? "" : "s"}, ${clinic.maxBranches} branch${clinic.maxBranches === 1 ? "" : "es"}.`
+              : undefined
+          }
           canPayOnline={clinic?.onlinePaymentAvailable === true}
           onClose={() => setComparingPlans(false)}
         />
@@ -2395,7 +2423,16 @@ export function SettingsScreen() {
 }
 
 
-function planCards(messages: { starter: number; pro: number; enterprise: number }, kind: "clinic" | "lab" = "clinic"): Array<{
+/** The plan cards, with seat lines from Admin → Pricing when the server sends them. */
+function planCards(
+  messages: { starter: number; pro: number; enterprise: number },
+  kind: "clinic" | "lab" = "clinic",
+  seats?: Record<"starter" | "pro" | "enterprise", PlanSeats>,
+) {
+  return planCardsBase(messages, kind).map((card) => ({ ...card, features: withSeats(card.features, kind, seats?.[card.id]) }));
+}
+
+function planCardsBase(messages: { starter: number; pro: number; enterprise: number }, kind: "clinic" | "lab" = "clinic"): Array<{
   id: "starter" | "pro" | "enterprise";
   title: string;
   blurb: string;
@@ -2427,7 +2464,7 @@ function planCards(messages: { starter: number; pro: number; enterprise: number 
       blurb: "One doctor, one desk line",
       accent: "muted",
       features: [
-        "1 doctor seat",
+        "1 doctor + 1 reception login",
         `${messages.starter.toLocaleString("en-IN")} WhatsApp messages / month`,
         "Shared platform WhatsApp number",
         "QR + BOOK token booking",
@@ -2443,7 +2480,7 @@ function planCards(messages: { starter: number; pro: number; enterprise: number 
       popular: true,
       accent: "primary",
       features: [
-        "Up to 5 doctor seats",
+        "Up to 5 doctors + 5 reception logins",
         `${messages.pro.toLocaleString("en-IN")} WhatsApp messages / month`,
         "Dedicated WhatsApp line",
         "WhatsApp message log",
@@ -2457,10 +2494,10 @@ function planCards(messages: { starter: number; pro: number; enterprise: number 
     {
       id: "enterprise",
       title: "Enterprise",
-      blurb: "Card desk, 50 seats & priority support",
+      blurb: "Card desk, 20 seats & priority support",
       accent: "purple",
       features: [
-        "Up to 50 doctor seats",
+        "Up to 20 doctors + 20 reception logins",
         `${messages.enterprise.toLocaleString("en-IN")} WhatsApp messages / month`,
         "Dedicated WhatsApp line",
         "WhatsApp message log",
@@ -2482,6 +2519,8 @@ function PlansCompare({
   subscriptionStatus,
   planPrices,
   planMessages,
+  planSeats,
+  customNote,
   canPayOnline,
   onClose,
 }: {
@@ -2493,6 +2532,8 @@ function PlansCompare({
   subscriptionStatus?: string;
   planPrices?: { starter: number; pro: number; enterprise: number };
   planMessages?: { starter: number; pro: number; enterprise: number };
+  planSeats?: Record<"starter" | "pro" | "enterprise", PlanSeats>;
+  customNote?: string;
   onClose: () => void;
 }) {
   const current = (plan || "starter") as "starter" | "pro" | "enterprise";
@@ -2516,8 +2557,11 @@ function PlansCompare({
 
   return (
     <div className="flex flex-col gap-3">
+      {customNote ? (
+        <p className="rounded-xl border border-primary/25 bg-primary/5 px-3 py-2 text-xs font-medium text-foreground">{customNote}</p>
+      ) : null}
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-        {planCards(planMessages ?? { starter: 1000, pro: 5000, enterprise: 25000 }, planKind).map((card) => {
+        {planCards(planMessages ?? { starter: 1000, pro: 5000, enterprise: 25000 }, planKind, planSeats).map((card) => {
           const active = current === card.id;
           const price = formatPlanPrice(prices[card.id], currencySymbol);
           const trialing = active && card.id === "pro" && subscriptionStatus === "trialing";

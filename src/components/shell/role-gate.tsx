@@ -45,7 +45,7 @@ export function RoleGate({
   const session = useQuery(sessionQuery);
   const router = useRouter();
   const role = session.data?.role;
-  const allowed = canAccessRoles(role, allow);
+  const allowed = canAccessRoles(role, allow, session.data?.soloDesk === true);
   const ready = Boolean(session.data);
   // Keep SSR + first hydrate identical — session only exists in the browser cache.
   const mounted = useSyncExternalStore(emptySubscribe, () => true, () => false);
