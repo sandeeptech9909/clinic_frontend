@@ -2,8 +2,8 @@ import { cn } from "@/lib/utils";
 import { ArrowUpRight, Phone } from "lucide-react";
 
 export const CONTACT_EMAIL = "info@buildbysandeep.dev";
-export const CONTACT_PHONE_DISPLAY = "+91 70969 86001";
-export const CONTACT_PHONE_TEL = "tel:+917096986001";
+export const CONTACT_PHONE_DISPLAY = "+91 99092 28051";
+export const CONTACT_PHONE_TEL = "tel:+919909228051";
 export const BUILDER_URL = "https://buildbysandeep.dev";
 
 export function BuiltByMark({ className, detailsClassName }: { className?: string; detailsClassName?: string }) {

@@ -6,7 +6,7 @@ import { ApiError } from "@/api/client";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { BadgeCheck, CheckCircle2, ExternalLink, Headset, Lock, MessageCircle, ShieldCheck, Smartphone, XCircle } from "lucide-react";
+import { BadgeCheck, CheckCircle2, Download, ExternalLink, FileText, Headset, Lock, MessageCircle, ShieldCheck, Smartphone, XCircle } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { WhatsAppTemplatesCard } from "./whatsapp-templates-card";
@@ -117,6 +117,7 @@ export function OwnWhatsAppSetup({
       <div className="@container space-y-3 rounded-2xl border border-border/80 bg-muted/10 p-4">
         <Heading connected={connected} />
         {options}
+        <SetupGuide />
         <SupportNote />
         {/* The common number's templates, read-only: what patients receive today. */}
         <WhatsAppTemplatesCard dedicated={false} hasWaba={false} />
@@ -266,6 +267,7 @@ export function OwnWhatsAppSetup({
     <div className="@container space-y-3 rounded-2xl border border-border/80 bg-muted/10 p-4">
       <Heading connected={connected} />
       {options}
+      <SetupGuide />
       <ol className="space-y-3 rounded-xl border border-border/70 bg-card p-3.5">
         {steps.map((step, index) => (
           <li key={step.title} className="flex gap-3 text-xs text-muted-foreground">
@@ -293,6 +295,32 @@ function Heading({ connected }: { connected: boolean }) {
       <span className={cn("rounded-full px-2 py-0.5 text-[10px] font-bold", connected ? "bg-success/10 text-success" : "bg-muted text-muted-foreground")}>
         {connected ? "Own number connected" : "On the ClinicTurn number"}
       </span>
+    </div>
+  );
+}
+
+/** The step-by-step PDF (Meta account, number, payment, partner access, IDs, templates), to read or print. */
+function SetupGuide() {
+  return (
+    <div className="flex flex-wrap items-center gap-3 rounded-xl border border-border/70 bg-card px-3.5 py-3">
+      <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-primary/10 text-primary">
+        <FileText className="size-4" />
+      </span>
+      <div className="min-w-0 flex-1">
+        <p className="text-[13px] font-semibold text-foreground">Setup guide (PDF)</p>
+        <p className="text-[11px] text-muted-foreground">Every step to connect your own WhatsApp number, in simple English. 8 pages, print-ready.</p>
+      </div>
+      <a
+        href="/guides/whatsapp-setup-guide.pdf"
+        download="ClinicTurn-WhatsApp-setup-guide.pdf"
+        className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-primary px-3 text-xs font-semibold text-primary-foreground hover:bg-primary/90"
+      >
+        <Download className="size-3.5" />
+        Download
+      </a>
+      <a href="/guides/whatsapp-setup-guide.pdf" target="_blank" rel="noreferrer" className="text-xs font-semibold text-primary hover:underline">
+        Open
+      </a>
     </div>
   );
 }
