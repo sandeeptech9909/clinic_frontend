@@ -173,7 +173,7 @@ export function AppointmentTableRow({
           {bookingSourceLabel(appointment.source, appointment.online)}
         </span>
         {appointment.online && appointment.phoneVerified === false ? (
-          <span className="mt-1 block text-[10px] font-semibold text-warning" title="The WhatsApp number was not checked with a code">
+          <span className="mt-1 block text-[10px] font-semibold text-warning" title="Booked online without a code check">
             Not verified
           </span>
         ) : null}

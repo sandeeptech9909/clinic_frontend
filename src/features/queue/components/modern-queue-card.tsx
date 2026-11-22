@@ -244,7 +244,7 @@ export function ModernQueueCard({
               <span className="text-muted-foreground font-medium">{bookingSourceLabel(card.source, card.online)}</span>
             )}
             {card.online && card.phoneVerified === false ? (
-              <span className="rounded bg-warning/15 px-1 font-semibold text-warning" title="Booked online before WhatsApp codes were on: the number was not checked">
+              <span className="rounded bg-warning/15 px-1 font-semibold text-warning" title="Booked online without a code check">
                 Not verified
               </span>
             ) : null}
