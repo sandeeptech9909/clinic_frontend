@@ -8,6 +8,8 @@ export function invalidateDeskQueries(queryClient: QueryClient) {
     queryClient.invalidateQueries({ queryKey: ["appointments"] }),
     queryClient.invalidateQueries({ queryKey: ["patient-detail"] }),
     queryClient.invalidateQueries({ queryKey: ["patients"] }),
+    // Vitals, Rx and visit changes show in the doctor's history panel.
+    queryClient.invalidateQueries({ queryKey: ["patient-history"] }),
   ]);
 }
 

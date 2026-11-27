@@ -1,5 +1,6 @@
 "use client";
 
+import { Input, labelClass, textareaClass } from "@/components/ui/field";
 import { Select } from "@/components/ui/select";
 import { DoctorNameFields, doctorFirstName } from "./doctor-name-fields";
 import { sessionQuery } from "@/api/auth/auth.api";
@@ -402,10 +403,10 @@ export function AddDoctorScreen() {
             <SectionTitle icon={<Stethoscope className="size-4 text-primary" />} title="Identity" detail="Name and credentials" />
             <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
               <DoctorNameFields value={name} onChange={setName} />
-              <label className="label sm:col-span-2">
+              <label className={cn(labelClass, "sm:col-span-2")}>
                 Doctor email *
-                <input
-                  className="field"
+                <Input
+                  
                   type="email"
                   autoComplete="email"
                   placeholder="doctor@clinic.com"
@@ -415,7 +416,7 @@ export function AddDoctorScreen() {
                 />
                 <span className="mt-1 block text-xs font-normal text-muted-foreground">Their login password is emailed here. This is not the clinic email.</span>
               </label>
-              <label className="label">
+              <label className={labelClass}>
                 Specialty
                 <Select
                   className="bg-card"
@@ -434,17 +435,17 @@ export function AddDoctorScreen() {
                 </Select>
               </label>
               {specialty === "Other" ? (
-                <label className="label">
+                <label className={labelClass}>
                   Custom specialty
-                  <input
-                    className="field"
+                  <Input
+                    
                     value={customSpecialty}
                     onChange={(event) => setCustomSpecialty(event.target.value)}
                     required
                   />
                 </label>
               ) : null}
-              <label className="label">
+              <label className={labelClass}>
                 Qualification
                 <Select
                   className="bg-card"
@@ -463,28 +464,28 @@ export function AddDoctorScreen() {
                 </Select>
               </label>
               {qualification === "Other" ? (
-                <label className="label">
+                <label className={labelClass}>
                   Custom qualification
-                  <input
-                    className="field"
+                  <Input
+                    
                     value={customQualification}
                     onChange={(event) => setCustomQualification(event.target.value)}
                   />
                 </label>
               ) : null}
-              <label className="label">
+              <label className={labelClass}>
                 Registration no.
-                <input
-                  className="field font-mono uppercase"
+                <Input
+                  className="font-mono uppercase"
                   placeholder="MCI-2015-88492"
                   value={registrationNumber}
                   onChange={(event) => setRegistrationNumber(event.target.value)}
                 />
               </label>
-              <label className="label">
+              <label className={labelClass}>
                 Experience (years)
-                <input
-                  className="field"
+                <Input
+                  
                   type="number"
                   min={0}
                   max={60}
@@ -499,24 +500,24 @@ export function AddDoctorScreen() {
           <Panel>
             <SectionTitle icon={<Clock className="size-4 text-primary" />} title="Room and fees" detail="Chamber and consultation charges" />
             <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
-              <label className="label">
+              <label className={labelClass}>
                 Room
-                <input className="field" placeholder="OPD-104" value={roomNumber} onChange={(event) => setRoomNumber(event.target.value)} />
+                <Input  placeholder="OPD-104" value={roomNumber} onChange={(event) => setRoomNumber(event.target.value)} />
               </label>
-              <label className="label">
+              <label className={labelClass}>
                 Consult fee ({currencySymbol})
-                <input
-                  className="field font-mono"
+                <Input
+                  className="font-mono"
                   type="number"
                   min={0}
                   value={consultationFee}
                   onChange={(event) => setConsultationFee(event.target.value)}
                 />
               </label>
-              <label className="label">
+              <label className={labelClass}>
                 Follow-up ({currencySymbol})
-                <input
-                  className="field font-mono"
+                <Input
+                  className="font-mono"
                   type="number"
                   min={0}
                   value={followUpFee}
@@ -589,24 +590,24 @@ export function AddDoctorScreen() {
               })}
             </div>
             <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <label className="label">
+              <label className={labelClass}>
                 Appointment slot (minutes)
-                <input
+                <Input
                   type="number"
                   min={3}
                   max={60}
-                  className="field font-mono"
+                  className="font-mono"
                   value={slotMinutes}
                   onChange={(event) => setSlotMinutes(Number(event.target.value))}
                 />
               </label>
-              <label className="label">
+              <label className={labelClass}>
                 Max patients / shift
-                <input
+                <Input
                   type="number"
                   min={5}
                   max={200}
-                  className="field font-mono"
+                  className="font-mono"
                   value={maxTokens}
                   onChange={(event) => setMaxTokens(Number(event.target.value))}
                 />
@@ -642,10 +643,10 @@ export function AddDoctorScreen() {
             />
             {allowDedicatedWhatsApp ? (
               <>
-                <label className="label mt-4">
+                <label className={cn(labelClass, "mt-4")}>
                   Mobile
-                  <input
-                    className="field font-mono"
+                  <Input
+                    className="font-mono"
                     placeholder="+91 98000 00010"
                     value={whatsappPhone}
                     onChange={(event) => setWhatsappPhone(event.target.value)}
@@ -664,10 +665,10 @@ export function AddDoctorScreen() {
           </Panel>
 
           <Panel>
-            <label className="label">
+            <label className={labelClass}>
               Bio
               <textarea
-                className="field min-h-24 resize-none"
+                className={cn(textareaClass, "min-h-24 resize-none")}
                 placeholder="Short clinical summary"
                 value={bio}
                 maxLength={800}

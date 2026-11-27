@@ -1,5 +1,6 @@
 "use client";
 
+import { Input, labelClass } from "@/components/ui/field";
 import { sessionQuery } from "@/api/auth/auth.api";
 import { ApiError } from "@/api/client";
 import { messagesQuery, simulateMessage } from "@/api/messages/messages.api";
@@ -204,20 +205,20 @@ export function MessagesScreen() {
             simulate.mutate();
           }}
         >
-          <label className="label">
+          <label className={labelClass}>
             Patient number
-            <input
-              className="field font-mono"
+            <Input
+              className="font-mono"
               placeholder="919800000010"
               value={phone}
               onChange={(event) => setPhone(event.target.value)}
               required
             />
           </label>
-          <label className="label">
+          <label className={labelClass}>
             Command
-            <input
-              className="field font-mono"
+            <Input
+              className="font-mono"
               placeholder={`BOOK ${slug}`}
               value={text}
               onChange={(event) => setText(event.target.value)}

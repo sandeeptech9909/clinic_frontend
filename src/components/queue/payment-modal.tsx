@@ -1,5 +1,6 @@
 "use client";
 
+import { Input, inputClass } from "@/components/ui/field";
 import { Modal } from "@/components/ui/modal";
 import { Button } from "@/components/ui/button";
 import type { PaymentMode, PaymentStatus, QueueCard } from "@/api/queue/queue.api";
@@ -271,7 +272,7 @@ export function PaymentModal({
               {lines.map((row, index) => (
                 <div key={index} className="grid gap-1.5 sm:grid-cols-[110px_1fr_88px_auto]">
                   <select
-                    className="field text-xs"
+                    className={cn(inputClass, "text-xs")}
                     value={row.kind}
                     onChange={(event) => {
                       const kind = event.target.value as DraftLine["kind"];
@@ -283,8 +284,8 @@ export function PaymentModal({
                     <option value="addon">Add-on</option>
                     <option value="other">Other</option>
                   </select>
-                  <input
-                    className="field text-xs"
+                  <Input
+                    className="text-xs"
                     value={row.description}
                     maxLength={80}
                     placeholder="Description"
@@ -294,8 +295,8 @@ export function PaymentModal({
                       setPaymentConfirmed(paymentMode === "cash");
                     }}
                   />
-                  <input
-                    className="field text-xs"
+                  <Input
+                    className="text-xs"
                     inputMode="numeric"
                     value={row.amount}
                     placeholder="₹"

@@ -1,5 +1,6 @@
 "use client";
 
+import { Input } from "@/components/ui/field";
 import { Button } from "@/components/ui/button";
 import { ApiError } from "@/api/client";
 import { addLeaves, deleteLeave, type Doctor } from "@/api/doctors/doctors.api";
@@ -508,8 +509,8 @@ export function DoctorLeavesEditor({
 
               <label className="block">
                 <span className="mb-1.5 block text-[11px] font-bold uppercase tracking-wide text-muted-foreground">Reason (optional)</span>
-                <input
-                  className="field h-10 text-sm"
+                <Input
+                  className="h-10 text-sm"
                   placeholder="e.g. Personal, Conference, Family"
                   value={reason}
                   maxLength={200}

@@ -1,5 +1,6 @@
 "use client";
 
+import { Input } from "@/components/ui/field";
 import { sessionQuery } from "@/api/auth/auth.api";
 import { markOverpayCleared, overpaysQuery } from "@/api/queue/queue.api";
 import { ApiError } from "@/api/client";
@@ -101,8 +102,8 @@ export function OverpayTracker({ date }: { date: string }) {
               <div className="mt-2 flex flex-wrap items-end gap-2">
                 <label className="min-w-[12rem] flex-1 text-[11px]">
                   Note
-                  <input
-                    className="field mt-1"
+                  <Input
+                    className="mt-1"
                     value={note}
                     maxLength={200}
                     placeholder="e.g. Razorpay refund #… / cash returned"

@@ -31,6 +31,10 @@ import {
   BarChart3,
   FlaskConical,
   TestTube,
+  Boxes,
+  ClipboardCheck,
+  Pill,
+  UserCheck,
 } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
@@ -55,6 +59,8 @@ type NavLink = {
   kind?: "clinic" | "lab";
   /** The name a lab sees for the same page. */
   labLabel?: string;
+  /** Only when this specialty tool is on for the clinic (Settings → Care tools). */
+  tool?: "plans" | "packages" | "pharmacy" | "attendance";
 };
 
 const SECTIONS: Array<{ id: NavLink["section"]; label: string }> = [
@@ -77,6 +83,10 @@ const links: NavLink[] = [
   { section: "clinic", href: "/app/doctors", label: "Doctors", labLabel: "Counters", icon: UserRound, roles: ["owner"] },
   { section: "clinic", href: "/app/doctors/me", label: "My profile", icon: UserRound, roles: ["doctor"] },
   { section: "clinic", href: "/app/team", label: "Reception", labLabel: "Team", icon: Headset, roles: ["owner"] },
+  { section: "today", href: "/app/plans", label: "Treatment plans", icon: ClipboardCheck, roles: ["owner", "receptionist", "doctor"], kind: "clinic", tool: "plans" },
+  { section: "patients", href: "/app/pharmacy", label: "Pharmacy", icon: Pill, roles: ["owner", "receptionist", "doctor"], kind: "clinic", tool: "pharmacy" },
+  { section: "patients", href: "/app/packages", label: "Packages", icon: Boxes, roles: ["owner", "receptionist"], kind: "clinic", tool: "packages" },
+  { section: "clinic", href: "/app/attendance", label: "Attendance", icon: UserCheck, roles: ["owner", "receptionist", "doctor"], tool: "attendance" },
   { section: "clinic", href: "/app/reports", label: "Reports", icon: BarChart3, roles: ["owner"] },
   { section: "clinic", href: "/app/settings", label: "Settings", icon: Settings, roles: ["owner"] },
   {
@@ -166,6 +176,7 @@ export function ClinicNav({ open, onClose }: { open: boolean; onClose: () => voi
           const solo = role === "doctor" && session.data?.soloDesk === true && link.roles.includes("receptionist") && link.href !== "/app/inbox";
           if (!link.roles.includes(role) && !solo) return false;
           if (link.kind && link.kind !== (clinic?.kind ?? "clinic")) return false;
+          if (link.tool && !(clinic?.careTools ?? []).includes(link.tool)) return false;
           if (link.require === "dedicatedWhatsApp") return clinic?.allowDedicatedWhatsApp === true;
           if (link.require === "staffInbox") return clinic?.allowStaffInbox === true;
           if (link.require === "prioritySupport") return clinic?.allowPrioritySupport === true;

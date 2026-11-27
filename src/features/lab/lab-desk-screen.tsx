@@ -1,5 +1,7 @@
 "use client";
 
+import { StatCard } from "@/components/ui/panel-kit";
+import { Input, labelClass } from "@/components/ui/field";
 import { sessionQuery } from "@/api/auth/auth.api";
 import {
   assignCollector,
@@ -316,12 +318,7 @@ table{width:100%;border-collapse:collapse;margin-top:14px}td{padding:6px 0;borde
 }
 
 export function Kpi({ label, value, tone }: { label: string; value: string; tone?: "good" | "warn" }) {
-  return (
-    <div className={cn("rounded-2xl border px-3.5 py-3", tone === "warn" ? "border-warning/30 bg-warning/10" : tone === "good" ? "border-success/25 bg-success/[0.07]" : "border-border bg-card")}>
-      <p className="text-[10px] font-bold uppercase tracking-wide text-muted-foreground">{label}</p>
-      <p className="mt-1 text-xl font-bold tabular-nums">{value}</p>
-    </div>
-  );
+  return <StatCard label={label} value={value} tone={tone} compact />;
 }
 
 function VisitCard({ row, bookingUrl, homeAllowed, clinic }: { row: LabVisit; bookingUrl?: string; homeAllowed: boolean; clinic: ReceiptClinic }) {
@@ -528,13 +525,13 @@ function VisitCard({ row, bookingUrl, homeAllowed, clinic }: { row: LabVisit; bo
             discount.mutate();
           }}
         >
-          <label className="label w-24 text-xs">
+          <label className={cn(labelClass, "w-24 text-xs")}>
             Discount ₹
-            <input className="field" inputMode="numeric" value={discountAmount} onChange={(event) => setDiscountAmount(event.target.value.replace(/\D/g, ""))} placeholder="50" />
+            <Input  inputMode="numeric" value={discountAmount} onChange={(event) => setDiscountAmount(event.target.value.replace(/\D/g, ""))} placeholder="50" />
           </label>
-          <label className="label min-w-40 flex-1 text-xs">
+          <label className={cn(labelClass, "min-w-40 flex-1 text-xs")}>
             Why
-            <input className="field" value={discountReason} onChange={(event) => setDiscountReason(event.target.value)} placeholder="Senior citizen" maxLength={80} />
+            <Input  value={discountReason} onChange={(event) => setDiscountReason(event.target.value)} placeholder="Senior citizen" maxLength={80} />
           </label>
           <Button size="sm" type="submit" loading={discount.isPending}>
             Save
@@ -552,13 +549,13 @@ function VisitCard({ row, bookingUrl, homeAllowed, clinic }: { row: LabVisit; bo
             referral.mutate();
           }}
         >
-          <label className="label min-w-40 flex-1 text-xs">
+          <label className={cn(labelClass, "min-w-40 flex-1 text-xs")}>
             Referring doctor
-            <input className="field" value={refName} onChange={(event) => setRefName(event.target.value)} placeholder="Dr. Mehta" maxLength={80} />
+            <Input  value={refName} onChange={(event) => setRefName(event.target.value)} placeholder="Dr. Mehta" maxLength={80} />
           </label>
-          <label className="label w-36 text-xs">
+          <label className={cn(labelClass, "w-36 text-xs")}>
             Mobile (optional)
-            <input className="field" inputMode="numeric" value={refPhone} onChange={(event) => setRefPhone(event.target.value.replace(/\D/g, "").slice(0, 10))} placeholder="98765 43210" />
+            <Input  inputMode="numeric" value={refPhone} onChange={(event) => setRefPhone(event.target.value.replace(/\D/g, "").slice(0, 10))} placeholder="98765 43210" />
           </label>
           <Button size="sm" type="submit" loading={referral.isPending}>
             Save

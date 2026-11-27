@@ -354,7 +354,7 @@ export function ModernQueueCard({
         {isServing ? (
           <span className="inline-flex items-center gap-1.5 rounded-lg bg-primary/15 border border-primary/30 px-2.5 py-1 text-xs font-bold text-primary shadow-2xs">
             <span className="relative flex size-2">
-              <span className="pulse-ring-active absolute inline-flex h-full w-full rounded-full bg-primary" />
+              <span className="animate-pulse-ring absolute inline-flex h-full w-full rounded-full bg-primary" />
               <span className="relative inline-flex size-2 rounded-full bg-primary" />
             </span>
             <span>In Room</span>

@@ -1,10 +1,13 @@
 "use client";
 
-import { Loader2 } from "lucide-react";
+import { IndiaPrefix, OutlinedField, OutlinedInput } from "@/components/ui/outlined-field";
+import { cn } from "@/lib/utils";
+import { nameProblem } from "@/lib/signup-checks";
+import { Building2, FlaskConical, Loader2, MessageCircle } from "lucide-react";
 import Link from "next/link";
-import { AUTH_FIELD } from "../auth-frame";
 import { FieldHint } from "./field-hint";
-import { normalizeIndianMobile, SPECIALTIES, slugify, type ClinicDetails } from "./register-model";
+import { normalizeIndianMobile, slugify, type ClinicDetails } from "./register-model";
+import { SpecialtyPicker } from "./specialty-picker";
 import type { FieldCheck } from "./use-availability";
 
 export type ClinicChecks = { slug: FieldCheck; phone: FieldCheck };
@@ -22,37 +25,71 @@ export function ClinicStep({
   const { slug: slugCheck, phone: phoneCheck } = checks;
   // Made from the clinic name. If another clinic has it, the next free one is used.
   const bookingCode = slugCheck.state === "taken" && slugCheck.suggestion ? slugCheck.suggestion : value.slug;
+  const phoneDigits = value.phone.replace(/\D/g, "");
+  // Shown once they have typed something: a placeholder name is caught before Continue.
+  const nameIssue = value.clinicName.trim().length >= 2 ? nameProblem(value.clinicName, "clinic") : null;
 
   return (
-    <fieldset className="auth-fieldset">
+    <fieldset className="m-0 flex min-w-0 flex-col gap-5 border-0 p-0">
       <legend className="sr-only">Your clinic</legend>
-      <div role="radiogroup" aria-label="What do you run?" className="grid grid-cols-2 gap-2">
+      <div role="radiogroup" aria-label="What do you run?" className="grid grid-cols-2 gap-3">
         {(
           [
-            ["clinic", "A clinic", "Doctors see patients"],
-            ["lab", "A lab", "Tests and home collection"],
+            ["clinic", "A clinic", "Doctors see patients", Building2],
+            ["lab", "A lab", "Tests and home collection", FlaskConical],
           ] as const
-        ).map(([kind, title, hint]) => (
-          <button
-            key={kind}
-            type="button"
-            role="radio"
-            aria-checked={value.kind === kind}
-            onClick={() => onChange({ ...value, kind })}
-            className={`rounded-xl border px-3 py-2.5 text-left transition-colors ${value.kind === kind ? "border-primary bg-primary/5 ring-1 ring-primary" : "border-border bg-card hover:border-primary/50"}`}
-          >
-            <span className="block text-sm font-semibold">{title}</span>
-            <span className="block text-[11px] text-muted-foreground">{hint}</span>
-          </button>
-        ))}
+        ).map(([kind, title, hint, Icon]) => {
+          const on = value.kind === kind;
+          return (
+            <button
+              key={kind}
+              type="button"
+              role="radio"
+              aria-checked={on}
+              onClick={() => onChange({ ...value, kind })}
+              className={cn(
+                "flex items-center gap-3 rounded-xl border bg-card p-3 text-left transition-[border-color,box-shadow]",
+                on ? "border-primary shadow-[0_0_0_3px] shadow-primary/10" : "border-border hover:border-foreground/20",
+              )}
+            >
+              <span className={cn("grid size-9 shrink-0 place-items-center rounded-lg", on ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground")}>
+                <Icon className="size-[18px]" />
+              </span>
+              <span className="min-w-0">
+                <span className="block text-sm font-semibold text-foreground">{title}</span>
+                <span className="block truncate text-[11px] text-muted-foreground">{hint}</span>
+              </span>
+            </button>
+          );
+        })}
       </div>
-      <div>
-        <label htmlFor="reg-clinic">{value.kind === "lab" ? "Lab name" : "Clinic name"}</label>
-        <input
+
+      <OutlinedField
+        id="reg-clinic"
+        label={value.kind === "lab" ? "Lab name" : "Clinic name"}
+        valid={value.clinicName.trim().length >= 2 && !nameIssue && slugCheck.state !== "checking"}
+        error={nameIssue ? (value.kind === "lab" ? nameIssue.replace(/clinic/g, "lab") : nameIssue) : undefined}
+        hint={
+          value.slug.length >= 2 ? (
+            <span className="flex flex-wrap items-center gap-1.5" aria-live="polite">
+              {slugCheck.state === "checking" ? (
+                <>
+                  <Loader2 className="size-3 animate-spin" aria-hidden /> Reserving your WhatsApp booking code…
+                </>
+              ) : (
+                <>
+                  <MessageCircle className="size-3.5 text-[#1fa855]" aria-hidden />
+                  Patients book on WhatsApp by sending <b className="font-mono text-primary">BOOK {bookingCode}</b>
+                </>
+              )}
+            </span>
+          ) : undefined
+        }
+      >
+        <OutlinedInput
           id="reg-clinic"
-          className={AUTH_FIELD}
           value={value.clinicName}
-          placeholder={value.kind === "lab" ? "e.g. Greenfield Diagnostics" : "e.g. Greenfield Clinic"}
+          placeholder={value.kind === "lab" ? "Greenfield Diagnostics" : "Greenfield Clinic"}
           autoComplete="organization"
           autoFocus
           onChange={(event) => {
@@ -61,78 +98,53 @@ export function ClinicStep({
           }}
           required
         />
-      </div>
-
-      {value.slug.length >= 2 ? (
-        <p className="-mt-1 flex flex-wrap items-center gap-1.5 rounded-lg border border-[#d7ebee] bg-[#f4fafb] px-3 py-2 text-[12px] text-[#4e6978]" aria-live="polite">
-          {slugCheck.state === "checking" ? (
-            <>
-              <Loader2 className="size-3 animate-spin" aria-hidden /> Reserving your WhatsApp booking code…
-            </>
-          ) : (
-            <>
-              Patients will book on WhatsApp by sending{" "}
-              <b className="font-mono text-[#0f766e]">BOOK {bookingCode}</b>
-            </>
-          )}
-        </p>
-      ) : null}
+      </OutlinedField>
 
       {value.kind === "clinic" ? (
-      <div>
-        <label htmlFor="reg-specialty">Specialty</label>
-        <select
-          id="reg-specialty"
-          className={AUTH_FIELD}
-          value={value.specialty}
-          onChange={(event) => onChange({ ...value, specialty: event.target.value })}
-        >
-          {SPECIALTIES.map((specialty) => (
-            <option key={specialty} value={specialty}>
-              {specialty}
-            </option>
-          ))}
-        </select>
-      </div>
+        <OutlinedField id="reg-specialty" label="Specialties" multiline hint="Pick all that apply, or type your own and press Enter. Your tools are set up from this.">
+          <div className="w-full">
+            <SpecialtyPicker
+              value={value.specialty}
+              onChange={(specialty) => onChange({ ...value, specialty })}
+              inputId="reg-specialty"
+              showHint={false}
+              inputClassName="min-h-[32px] border-0 bg-transparent p-0 py-0"
+            />
+          </div>
+        </OutlinedField>
       ) : null}
 
-      <div>
-        <label htmlFor="reg-phone">Clinic mobile number</label>
-        <div className="flex gap-2">
-          <span
-            className="inline-flex h-[49px] shrink-0 items-center rounded-[10px] border border-[#dfe9ef] bg-[#f3f8fa] px-3 text-xs font-medium text-[#4e6978]"
-            aria-hidden="true"
-          >
-            +91
-          </span>
-          <input
-            id="reg-phone"
-            className={AUTH_FIELD}
-            value={value.phone}
-            type="tel"
-            inputMode="numeric"
-            autoComplete="tel-national"
-            placeholder="98765 43210"
-            aria-describedby="reg-phone-hint"
-            aria-label="Clinic mobile number, India +91"
-            onChange={(event) => onChange({ ...value, phone: normalizeIndianMobile(event.target.value) })}
-            required
-          />
-        </div>
-        <FieldHint
-          id="reg-phone-hint"
-          check={phoneCheck}
-          hint="Shown to patients. One free trial per mobile number."
-          taken={
+      <OutlinedField
+        id="reg-phone"
+        label="Clinic mobile number"
+        leading={<IndiaPrefix />}
+        valid={phoneCheck.state === "free"}
+        error={
+          phoneCheck.state === "taken" ? (
             <>
               This number already has a ClinicTurn clinic.{" "}
-              <Link className="font-semibold text-[#07858d] underline" href="/login">
+              <Link className="font-semibold underline" href="/login">
                 Sign in
               </Link>
             </>
-          }
+          ) : undefined
+        }
+        hint={<FieldHint check={phoneCheck.state === "free" ? phoneCheck : undefined} hint="Shown to patients. One free trial per mobile number." />}
+      >
+        <OutlinedInput
+          id="reg-phone"
+          value={value.phone}
+          valid={phoneCheck.state === "free" && phoneDigits.length === 10}
+          type="tel"
+          inputMode="numeric"
+          autoComplete="tel-national"
+          placeholder="98765 43210"
+          aria-describedby="reg-phone-hint"
+          aria-label="Clinic mobile number, India +91"
+          onChange={(event) => onChange({ ...value, phone: normalizeIndianMobile(event.target.value) })}
+          required
         />
-      </div>
+      </OutlinedField>
     </fieldset>
   );
 }

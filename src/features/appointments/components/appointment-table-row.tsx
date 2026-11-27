@@ -5,7 +5,7 @@ import { type AppointmentItem } from "@/api/appointments/appointments.api";
 import { useRevealedPhone } from "@/api/patients/phone";
 import { formatTimeFromMinutes } from "@/lib/dates";
 import { cn } from "@/lib/utils";
-import { CalendarPlus, Clock, History, Lock, MessageSquare, RefreshCw, Stethoscope, X } from "lucide-react";
+import { CalendarPlus, Clock, History, Lock, MessageSquare, RefreshCw, Stethoscope, X, type LucideIcon } from "lucide-react";
 import { useMemo } from "react";
 import { canBookNextAppointment, canRescheduleAppointment } from "../appointment-helpers";
 
@@ -65,19 +65,19 @@ export function AppointmentTableRow({
           <div>
             {appointment.timeSlot ? (
               <>
-                <p className="hidden font-semibold text-xs text-foreground sm:flex sm:items-center sm:gap-1">
+                <p className="hidden whitespace-nowrap font-semibold text-xs text-foreground sm:flex sm:items-center sm:gap-1">
                   <Clock className="size-3 text-muted-foreground" />
                   <span title={appointment.timeSlot}>{appointment.timeSlot.split(" - ")[0]}</span>
                 </p>
-                <p className="hidden text-[10px] text-muted-foreground sm:block">Booked time</p>
+                <p className="hidden whitespace-nowrap text-[10px] text-muted-foreground sm:block">Booked time</p>
               </>
             ) : (
               <>
-                <p className="hidden font-semibold text-xs text-foreground sm:flex sm:items-center sm:gap-1">
+                <p className="hidden whitespace-nowrap font-semibold text-xs text-foreground sm:flex sm:items-center sm:gap-1">
                   <Clock className="size-3 text-muted-foreground" />
                   <span title="Estimated time">≈ {estTimeFormatted}</span>
                 </p>
-                <p className="hidden text-[10px] text-muted-foreground sm:block">
+                <p className="hidden whitespace-nowrap text-[10px] text-muted-foreground sm:block">
                   {appointment.estWaitMinutes > 0 ? `+${appointment.estWaitMinutes}m queue time` : "First in queue"}
                 </p>
               </>
@@ -110,9 +110,10 @@ export function AppointmentTableRow({
             >
               {appointment.patientName}
             </button>
-            <div className="flex items-center gap-1 text-[11px] text-muted-foreground">
+            <div className="flex items-center gap-1 whitespace-nowrap text-[11px] text-muted-foreground">
               {appointment.patientGender && <span className="capitalize">{appointment.patientGender} · </span>}
               <span>{appointment.patientAge ? `${appointment.patientAge}y` : "Age —"}</span>
+              <span className="sm:hidden">· {appointment.timeSlot ? appointment.timeSlot.split(" - ")[0] : `≈ ${estTimeFormatted}`}</span>
             </div>
           </div>
         </div>
@@ -201,58 +202,72 @@ export function AppointmentTableRow({
         </span>
       </td>
 
-      {/* Actions */}
+      {/* Actions: labelled buttons on wide screens, icon buttons on a phone so the row stays one line. */}
       <td className="px-2 py-2 text-right sm:px-4 sm:py-3.5">
-        <div className="inline-flex flex-wrap items-center justify-end gap-1.5">
-          <button
-            type="button"
-            onClick={onHistory}
-            className="inline-flex h-10 items-center gap-1 rounded-lg border border-border/80 bg-card px-2.5 text-[11px] font-semibold text-foreground transition-all hover:bg-muted"
-            title="Appointment history for this number"
-          >
-            <History className="size-3.5 text-muted-foreground" />
-            <span>History</span>
-          </button>
+        <div className="inline-flex items-center justify-end gap-1">
+          <RowAction icon={History} label="History" title="Appointment history for this number" onClick={onHistory} />
           {showNextAppointment ? (
-            <button
-              type="button"
-              onClick={appointment.status === "done" ? onReschedule : (onBookNext ?? onReschedule)}
-              className="inline-flex h-10 items-center gap-1 rounded-lg border border-primary/30 bg-primary/5 px-2.5 text-[11px] font-semibold text-primary transition-all hover:bg-primary/10"
+            <RowAction
+              icon={CalendarPlus}
+              label="Next visit"
               title="Book the patient's next visit — completed visit stays on record"
-            >
-              <CalendarPlus className="size-3.5" />
-              <span>Next appointment</span>
-            </button>
+              tone="primary"
+              onClick={appointment.status === "done" ? onReschedule : (onBookNext ?? onReschedule)}
+            />
           ) : null}
           {showReschedule ? (
-            <>
-              <button
-                type="button"
-                onClick={onReschedule}
-                className="inline-flex h-10 items-center gap-1 rounded-lg border border-border/80 bg-card px-2.5 text-[11px] font-semibold text-foreground transition-all hover:bg-muted"
-                title={
-                  appointment.status === "no_show"
-                    ? "Move this missed visit to a new date"
-                    : "Reschedule appointment"
-                }
-              >
-                <RefreshCw className="size-3.5 text-muted-foreground" />
-                <span>Reschedule</span>
-              </button>
-              {appointment.status !== "no_show" ? (
-                <button
-                  type="button"
-                  onClick={onCancel}
-                  className="grid size-10 place-items-center rounded-lg text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive"
-                  title="Cancel booking"
-                >
-                  <X className="size-3.5" />
-                </button>
-              ) : null}
-            </>
+            <RowAction
+              icon={RefreshCw}
+              label="Reschedule"
+              title={appointment.status === "no_show" ? "Move this missed visit to a new date" : "Reschedule appointment"}
+              onClick={onReschedule}
+            />
+          ) : null}
+          {showReschedule && appointment.status !== "no_show" ? (
+            <button
+              type="button"
+              onClick={onCancel}
+              aria-label="Cancel booking"
+              title="Cancel booking"
+              className="grid size-9 shrink-0 place-items-center rounded-xl text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive"
+            >
+              <X className="size-4" />
+            </button>
           ) : null}
         </div>
       </td>
     </tr>
+  );
+}
+
+function RowAction({
+  icon: Icon,
+  label,
+  title,
+  onClick,
+  tone = "plain",
+}: {
+  icon: LucideIcon;
+  label: string;
+  title: string;
+  onClick: () => void;
+  tone?: "plain" | "primary";
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      title={title}
+      aria-label={label}
+      className={cn(
+        "inline-flex size-9 shrink-0 items-center justify-center gap-1.5 rounded-xl border text-xs font-semibold transition-colors xl:w-auto xl:px-3",
+        tone === "primary"
+          ? "border-primary/30 bg-primary/5 text-primary hover:bg-primary/10"
+          : "border-border/80 bg-card text-foreground hover:bg-muted",
+      )}
+    >
+      <Icon className={cn("size-4", tone === "plain" && "text-muted-foreground")} />
+      <span className="hidden xl:inline">{label}</span>
+    </button>
   );
 }

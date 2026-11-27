@@ -1,5 +1,7 @@
 "use client";
 
+import { actionClass } from "@/components/ui/field";
+import { cn } from "@/lib/utils";
 import { cancelAppointment, type AppointmentItem } from "@/api/appointments/appointments.api";
 import { Button } from "@/components/ui/button";
 import { Modal } from "@/components/ui/modal";
@@ -71,11 +73,11 @@ export function CancelAppointmentModal({
         ) : null}
 
         <div className="flex flex-col gap-2.5 sm:flex-row sm:justify-end border-t border-border/50 pt-3">
-          <Button className="action w-full sm:w-fit" type="button" variant="ghost" onClick={onClose}>
+          <Button className={cn(actionClass, "w-full sm:w-fit")} type="button" variant="ghost" onClick={onClose}>
             Keep Appointment
           </Button>
           <Button
-            className="action w-full sm:w-fit font-semibold bg-destructive hover:bg-destructive/90 text-destructive-foreground shadow-sm"
+            className={cn(actionClass, "w-full sm:w-fit font-semibold bg-destructive hover:bg-destructive/90 text-destructive-foreground shadow-sm")}
             type="button"
             loading={mutation.isPending}
             loadingText="Cancelling…"

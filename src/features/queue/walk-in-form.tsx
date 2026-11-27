@@ -1,5 +1,6 @@
 "use client";
 
+import { Input, labelClass } from "@/components/ui/field";
 import { sessionQuery } from "@/api/auth/auth.api";
 import { useDesk } from "@/api/desk/desk";
 import { invalidateDeskQueries } from "@/api/desk/invalidate";
@@ -746,22 +747,22 @@ export function WalkInForm({
 
   const patientFields = (
     <section className={cn("grid gap-3", wide ? "grid-cols-2 md:grid-cols-4" : "grid-cols-2")}>
-      <label className="label">
+      <label className={labelClass}>
         First name *
-        <input
-          className="field h-10 text-sm"
+        <Input
+          className="h-10 text-sm"
           placeholder="Rahul"
           value={firstName}
           onChange={(event) => handleNameChange("first", event.target.value)}
           required
         />
       </label>
-      <label className="label">
+      <label className={labelClass}>
         Last name
-        <input className="field h-10 text-sm" placeholder="Sharma" value={lastName} onChange={(event) => handleNameChange("last", event.target.value)} />
+        <Input className="h-10 text-sm" placeholder="Sharma" value={lastName} onChange={(event) => handleNameChange("last", event.target.value)} />
       </label>
       <div className="min-w-0">
-        <span className="label mb-1.5 block">Gender</span>
+        <span className={cn(labelClass, "mb-1.5 block")}>Gender</span>
         <div className="grid grid-cols-3 gap-1 rounded-xl bg-muted/60 p-1" role="radiogroup" aria-label="Gender">
           {(["male", "female", "other"] as const).map((value) => (
             <button
@@ -780,10 +781,10 @@ export function WalkInForm({
           ))}
         </div>
       </div>
-      <label className="label">
+      <label className={labelClass}>
         Age *
-        <input
-          className="field h-10 text-sm"
+        <Input
+          className="h-10 text-sm"
           placeholder="28"
           type="number"
           min={0}
@@ -795,10 +796,10 @@ export function WalkInForm({
         />
       </label>
       {isMinorAge(age) ? (
-        <label className={cn("label", wide ? "col-span-2 md:col-span-4" : "col-span-2")}>
+        <label className={cn(labelClass, wide ? "col-span-2 md:col-span-4" : "col-span-2")}>
           Parent or guardian (under 18) *
-          <input
-            className="field h-10 text-sm"
+          <Input
+            className="h-10 text-sm"
             placeholder="Parent or guardian name"
             value={guardianName}
             onChange={(event) => setGuardianName(event.target.value)}
@@ -1253,25 +1254,25 @@ export function WalkInForm({
         </button>
         {showVitals ? (
           <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-4">
-            <label className="label">
+            <label className={labelClass}>
               BP
               <div className="flex items-center gap-1">
-                <input className="field h-9 text-center font-mono text-xs" placeholder="120" type="number" aria-label="Systolic blood pressure" value={bpSystolic} onChange={(e) => setBpSystolic(e.target.value)} />
+                <Input className="h-9 text-center font-mono text-xs" placeholder="120" type="number" aria-label="Systolic blood pressure" value={bpSystolic} onChange={(e) => setBpSystolic(e.target.value)} />
                 <span className="text-muted-foreground">/</span>
-                <input className="field h-9 text-center font-mono text-xs" placeholder="80" type="number" aria-label="Diastolic blood pressure" value={bpDiastolic} onChange={(e) => setBpDiastolic(e.target.value)} />
+                <Input className="h-9 text-center font-mono text-xs" placeholder="80" type="number" aria-label="Diastolic blood pressure" value={bpDiastolic} onChange={(e) => setBpDiastolic(e.target.value)} />
               </div>
             </label>
-            <label className="label">
+            <label className={labelClass}>
               Pulse
-              <input className="field h-9 text-center font-mono text-xs" placeholder="72" type="number" aria-label="Pulse" value={pulse} onChange={(e) => setPulse(e.target.value)} />
+              <Input className="h-9 text-center font-mono text-xs" placeholder="72" type="number" aria-label="Pulse" value={pulse} onChange={(e) => setPulse(e.target.value)} />
             </label>
-            <label className="label">
+            <label className={labelClass}>
               Weight kg
-              <input className="field h-9 text-center font-mono text-xs" placeholder="65" type="number" step="0.1" aria-label="Weight in kilograms" value={weightKg} onChange={(e) => setWeightKg(e.target.value)} />
+              <Input className="h-9 text-center font-mono text-xs" placeholder="65" type="number" step="0.1" aria-label="Weight in kilograms" value={weightKg} onChange={(e) => setWeightKg(e.target.value)} />
             </label>
-            <label className="label">
+            <label className={labelClass}>
               Temp °F
-              <input className="field h-9 text-center font-mono text-xs" placeholder="98.6" type="number" step="0.1" aria-label="Temperature in Fahrenheit" value={tempF} onChange={(e) => setTempF(e.target.value)} />
+              <Input className="h-9 text-center font-mono text-xs" placeholder="98.6" type="number" step="0.1" aria-label="Temperature in Fahrenheit" value={tempF} onChange={(e) => setTempF(e.target.value)} />
             </label>
           </div>
         ) : null}
@@ -1368,27 +1369,27 @@ export function WalkInForm({
             </div>
 
             <div className="grid grid-cols-2 gap-3">
-              <label className="label">
+              <label className={labelClass}>
                 First name *
-                <input
-                  className="field h-11 text-sm"
+                <Input
+                  className="h-11 text-sm"
                   placeholder="Rahul"
                   value={firstName}
                   onChange={(event) => handleNameChange("first", event.target.value)}
                   required
                 />
               </label>
-              <label className="label">
+              <label className={labelClass}>
                 Last name
-                <input
-                  className="field h-11 text-sm"
+                <Input
+                  className="h-11 text-sm"
                   placeholder="Sharma"
                   value={lastName}
                   onChange={(event) => handleNameChange("last", event.target.value)}
                 />
               </label>
               <div className="min-w-0">
-                <span className="label mb-1.5 block">Gender</span>
+                <span className={cn(labelClass, "mb-1.5 block")}>Gender</span>
                 <div className="grid grid-cols-3 gap-1 rounded-xl bg-muted/60 p-1" role="radiogroup" aria-label="Gender">
                   {(["male", "female", "other"] as const).map((value) => (
                     <button
@@ -1407,10 +1408,10 @@ export function WalkInForm({
                   ))}
                 </div>
               </div>
-              <label className="label">
+              <label className={labelClass}>
                 Age *
-                <input
-                  className="field h-11 text-sm"
+                <Input
+                  className="h-11 text-sm"
                   placeholder="28"
                   type="number"
                   min={0}
@@ -1422,10 +1423,10 @@ export function WalkInForm({
                 />
               </label>
               {isMinorAge(age) ? (
-                <label className="label col-span-2">
+                <label className={cn(labelClass, "col-span-2")}>
                   Parent or guardian (under 18) *
-                  <input
-                    className="field h-11 text-sm"
+                  <Input
+                    className="h-11 text-sm"
                     placeholder="Parent or guardian name"
                     value={guardianName}
                     onChange={(event) => setGuardianName(event.target.value)}

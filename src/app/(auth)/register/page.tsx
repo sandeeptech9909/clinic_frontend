@@ -1,4 +1,6 @@
 import { RegisterFlow } from "@/features/auth/register/register-flow";
+import { skeletonClass } from "@/components/ui/skeleton";
+import { cn } from "@/lib/utils";
 import { Suspense } from "react";
 
 export const metadata = {
@@ -12,7 +14,7 @@ export default function RegisterPage() {
     <Suspense
       fallback={
         <div className="flex min-h-dvh items-center justify-center p-6">
-          <div className="skeleton h-[580px] w-full max-w-lg rounded-3xl" />
+          <div className={cn(skeletonClass, "h-[580px] w-full max-w-lg rounded-3xl")} />
         </div>
       }
     >

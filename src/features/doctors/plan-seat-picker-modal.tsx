@@ -1,5 +1,6 @@
 "use client";
 
+import { actionClass } from "@/components/ui/field";
 import { sessionQuery } from "@/api/auth/auth.api";
 import { ApiError } from "@/api/client";
 import { doctorsQuery, enforcePlanSeats } from "@/api/doctors/doctors.api";
@@ -164,7 +165,7 @@ export function PlanSeatPickerModal() {
         <div className="flex justify-end border-t border-border/70 pt-3">
           <Button
             type="button"
-            className="action bg-success text-white hover:bg-success"
+            className={cn(actionClass, "bg-success text-white hover:bg-success")}
             disabled={mutation.isPending || selectedIds.length === 0 || selectedIds.length > maxDoctors}
             onClick={handleConfirm}
           >

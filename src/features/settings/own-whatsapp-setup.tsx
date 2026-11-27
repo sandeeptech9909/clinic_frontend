@@ -1,5 +1,6 @@
 "use client";
 
+import { Input, labelClass } from "@/components/ui/field";
 import { sessionQuery } from "@/api/auth/auth.api";
 import { checkWhatsAppConnection, type WhatsAppCheck } from "@/api/settings/settings.api";
 import { ApiError } from "@/api/client";
@@ -166,20 +167,20 @@ export function OwnWhatsAppSetup({
       body: (
         <div className="mt-2 flex flex-col gap-2.5">
           <div className="grid grid-cols-1 gap-2.5 @2xl:grid-cols-3">
-            <label className="label text-[11px]">
+            <label className={cn(labelClass, "text-[11px]")}>
               Number shown to patients
-              <input
-                className="field font-mono text-xs"
+              <Input
+                className="font-mono text-xs"
                 placeholder="+91 98765 43210"
                 inputMode="tel"
                 value={displayPhone}
                 onChange={(event) => onDisplayPhone(event.target.value)}
               />
             </label>
-            <label className="label text-[11px]">
+            <label className={cn(labelClass, "text-[11px]")}>
               Phone number ID
-              <input
-                className="field font-mono text-xs"
+              <Input
+                className="font-mono text-xs"
                 placeholder="e.g. 109876543210123"
                 inputMode="numeric"
                 value={phoneNumberId}
@@ -189,10 +190,10 @@ export function OwnWhatsAppSetup({
                 }}
               />
             </label>
-            <label className="label text-[11px]">
+            <label className={cn(labelClass, "text-[11px]")}>
               WhatsApp Business Account ID
-              <input
-                className="field font-mono text-xs"
+              <Input
+                className="font-mono text-xs"
                 placeholder="e.g. 294819204918204"
                 inputMode="numeric"
                 value={businessAccountId}

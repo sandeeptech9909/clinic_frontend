@@ -1,5 +1,6 @@
 "use client";
 
+import { Input, actionClass } from "@/components/ui/field";
 import { sessionQuery } from "@/api/auth/auth.api";
 import { invalidateDeskQueries } from "@/api/desk/invalidate";
 import { useRevealedPhone } from "@/api/patients/phone";
@@ -220,11 +221,11 @@ export function CardModal({
           {error ? <ErrorText>{error}</ErrorText> : null}
 
           <div className="flex flex-col gap-2.5 sm:flex-row sm:justify-end">
-            <Button className="action" type="button" variant="outline" onClick={() => setConfirm(null)}>
+            <Button className={actionClass} type="button" variant="outline" onClick={() => setConfirm(null)}>
               Back
             </Button>
             <Button
-              className="action"
+              className={actionClass}
               type="button"
               variant="destructive"
               disabled={status.isPending}
@@ -310,15 +311,15 @@ export function CardModal({
             <div className="rounded-xl border border-border/80 bg-card p-3">
               <p className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">Referred by (external doctor)</p>
               <div className="mt-2 grid gap-2 sm:grid-cols-[1fr_110px_auto]">
-                <input
-                  className="field text-xs"
+                <Input
+                  className="text-xs"
                   placeholder="Dr. Mehta"
                   value={referralName}
                   onChange={(e) => setReferralName(e.target.value)}
                   maxLength={80}
                 />
-                <input
-                  className="field text-xs font-mono"
+                <Input
+                  className="text-xs font-mono"
                   placeholder="Phone"
                   inputMode="numeric"
                   value={referralPhone}
@@ -594,15 +595,15 @@ export function CardModal({
                       reschedule.mutate();
                     }}
                   >
-                    <input
-                      className="field flex-1"
+                    <Input
+                      className="flex-1"
                       type="date"
                       aria-label="New visit date" value={visitDate}
                       onChange={(event) => setVisitDate(event.target.value)}
                       required
                     />
                     <Button
-                      className="action w-full sm:w-fit font-semibold"
+                      className={cn(actionClass, "w-full sm:w-fit font-semibold")}
                       type="submit"
                       variant="outline"
                       disabled={reschedule.isPending || !visitDate}

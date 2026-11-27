@@ -1,5 +1,6 @@
 "use client";
 
+import { Input, labelClass } from "@/components/ui/field";
 import { sessionQuery } from "@/api/auth/auth.api";
 import { ApiError } from "@/api/client";
 import { createCreditPaymentLink, creditsQuery, saveMetaFunds, type CreditPackId, type CreditSummary } from "@/api/settings/settings.api";
@@ -186,10 +187,10 @@ function CreditBody({
           credit — a bit higher than bulk packs.
         </p>
         <div className="mt-3 flex flex-col gap-2 sm:flex-row sm:items-end">
-          <label className="label min-w-0 flex-1">
+          <label className={cn(labelClass, "min-w-0 flex-1")}>
             Credits
-            <input
-              className="field font-mono"
+            <Input
+              className="font-mono"
               inputMode="numeric"
               value={manualCredits}
               onChange={(e) => setManualCredits(e.target.value.replace(/\D/g, "").slice(0, 6))}
@@ -336,10 +337,10 @@ function MetaFundsPanel({ data }: { data: CreditSummary }) {
         }}
       >
         <label className="sr-only" htmlFor="meta-funds">Rupees added in Meta</label>
-        <input
+        <Input
           id="meta-funds"
           inputMode="numeric"
-          className="field h-8 w-36 text-sm"
+          className="h-8 w-36 text-sm"
           placeholder="₹ added in Meta"
           value={amount}
           onChange={(event) => setAmount(event.target.value)}

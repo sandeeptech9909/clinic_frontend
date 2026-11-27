@@ -6,9 +6,10 @@ import { feedbackQuery, setFeedbackFollowedUp, type FeedbackItem } from "@/api/f
 import { Page, PageHeader } from "@/components/shell/page";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { PanelHead, Segmented, StatCard } from "@/components/ui/panel-kit";
 import { cn } from "@/lib/utils";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { CheckCircle2, MessageSquareText, Smile, Star, ThumbsDown } from "lucide-react";
+import { CheckCircle2, MessageSquareText, Smile, Star, Stethoscope, ThumbsDown } from "lucide-react";
 import { useState } from "react";
 
 type Filter = "all" | "follow" | "happy";
@@ -51,20 +52,12 @@ export function FeedbackScreen() {
         title="Patient feedback"
         detail={role === "doctor" ? "What your patients said after their visit." : "What patients said after their visit, on WhatsApp."}
         action={
-          <div className="flex gap-1 rounded-xl border border-border bg-muted/40 p-1" role="tablist" aria-label="Period">
-            {[7, 30, 90].map((value) => (
-              <button
-                key={value}
-                type="button"
-                role="tab"
-                aria-selected={days === value}
-                onClick={() => setDays(value)}
-                className={cn("rounded-lg px-3 py-1 text-xs font-semibold", days === value ? "bg-card shadow-xs" : "text-muted-foreground")}
-              >
-                {value} days
-              </button>
-            ))}
-          </div>
+          <Segmented
+            label="Period"
+            value={String(days)}
+            onChange={(value) => setDays(Number(value))}
+            options={[7, 30, 90].map((value) => ({ value: String(value), label: `${value} days` }))}
+          />
         }
       />
 
@@ -81,20 +74,21 @@ export function FeedbackScreen() {
       ) : (
         <>
           <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-            <Tile icon={<Star className="size-4 text-amber-500" />} label="Average rating" value={summary?.average != null ? `${summary.average} / 5` : "—"} />
-            <Tile icon={<Smile className="size-4 text-success" />} label="Happy patients" value={summary?.happyPercent != null ? `${summary.happyPercent}%` : "—"} />
-            <Tile icon={<MessageSquareText className="size-4 text-primary" />} label="Ratings" value={String(summary?.count ?? 0)} />
-            <Tile
-              icon={<ThumbsDown className="size-4 text-destructive" />}
+            <StatCard icon={Star} tone="warn" label="Average rating" value={summary?.average != null ? `${summary.average} / 5` : "—"} hint={`Last ${days} days`} />
+            <StatCard icon={Smile} tone="good" label="Happy patients" value={summary?.happyPercent != null ? `${summary.happyPercent}%` : "—"} hint="Rated 4 or 5" />
+            <StatCard icon={MessageSquareText} label="Ratings" value={String(summary?.count ?? 0)} hint="Replies on WhatsApp" />
+            <StatCard
+              icon={ThumbsDown}
+              tone={summary && summary.toFollowUp > 0 ? "bad" : "default"}
               label="To call back"
               value={String(summary?.toFollowUp ?? 0)}
-              tone={summary && summary.toFollowUp > 0 ? "warn" : undefined}
+              hint="Unhappy, not called yet"
             />
           </div>
 
           {summary && summary.byDoctor.length > 1 ? (
-            <section className="rounded-2xl border border-border/80 bg-card p-4">
-              <h2 className="text-sm font-semibold">By doctor</h2>
+            <section className="rounded-2xl border border-border/60 bg-card p-4 shadow-card sm:p-5">
+              <PanelHead icon={Stethoscope} title="By doctor" hint="Average rating per doctor" />
               <ul className="mt-2 divide-y divide-border/70">
                 {summary.byDoctor.map((row) => (
                   <li key={row.doctorId ?? "none"} className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm">
@@ -112,30 +106,27 @@ export function FeedbackScreen() {
             </section>
           ) : null}
 
-          <section className="rounded-2xl border border-border/80 bg-card">
-            <div className="flex flex-wrap items-center gap-1.5 border-b border-border/70 p-3">
-              {(
-                [
-                  ["all", "All"],
-                  ["follow", "To call back"],
-                  ["happy", "Happy"],
-                ] as const
-              ).map(([key, label]) => (
-                <button
-                  key={key}
-                  type="button"
-                  onClick={() => setFilter(key)}
-                  className={cn(
-                    "rounded-full px-3 py-1 text-xs font-medium",
-                    filter === key ? "bg-primary/15 text-primary" : "bg-muted text-muted-foreground hover:text-foreground",
-                  )}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
+          <section className="rounded-2xl border border-border/60 bg-card shadow-card">
+            <PanelHead
+              icon={MessageSquareText}
+              title="Ratings"
+              hint="Newest first"
+              className="border-b border-border/60 p-4 sm:px-5"
+              action={
+                <Segmented
+                  label="Filter"
+                  value={filter}
+                  onChange={setFilter}
+                  options={[
+                    { value: "all", label: "All" },
+                    { value: "follow", label: "To call back", count: feedback.data?.summary.toFollowUp },
+                    { value: "happy", label: "Happy" },
+                  ]}
+                />
+              }
+            />
             {items.length === 0 ? (
-              <p className="p-6 text-center text-sm text-muted-foreground">
+              <p className="mx-auto max-w-lg p-8 text-center text-sm text-muted-foreground">
                 {feedback.data?.items.length
                   ? "Nothing here for this filter."
                   : "No ratings yet. When a visit is marked done, the patient gets a WhatsApp message with Excellent, Good and Not happy buttons. It goes out once your Google review link is saved in Settings → Profile."}
@@ -161,23 +152,11 @@ export function FeedbackScreen() {
   );
 }
 
-function Tile({ icon, label, value, tone }: { icon: React.ReactNode; label: string; value: string; tone?: "warn" }) {
-  return (
-    <div className={cn("rounded-2xl border bg-card p-3.5", tone === "warn" ? "border-destructive/40" : "border-border/80")}>
-      <p className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
-        {icon}
-        {label}
-      </p>
-      <p className="mt-1 text-2xl font-bold tabular-nums tracking-tight">{value}</p>
-    </div>
-  );
-}
-
 function FeedbackRow({ row, canFollowUp, busy, onFollow }: { row: FeedbackItem; canFollowUp: boolean; busy: boolean; onFollow: (done: boolean) => void }) {
   const unhappy = row.rating <= 3;
   const when = new Date(row.createdAt).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit", timeZone: "Asia/Kolkata" });
   return (
-    <li className={cn("flex flex-wrap items-start gap-3 px-4 py-3", unhappy && !row.followedUpAt && "bg-destructive/[0.03]")}>
+    <li className={cn("flex flex-wrap items-start gap-3 px-4 py-3.5 sm:px-5", unhappy && !row.followedUpAt && "bg-destructive/[0.03]")}>
       <div className="min-w-0 flex-1">
         <p className="flex flex-wrap items-center gap-2 text-sm">
           <Stars rating={row.rating} />

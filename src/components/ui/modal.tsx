@@ -116,7 +116,7 @@ export function Modal({
         aria-describedby={description ? descriptionId : undefined}
         tabIndex={-1}
         className={cn(
-          "rise relative z-10 flex max-h-[94dvh] w-full flex-col overflow-hidden rounded-t-[22px] border border-border bg-card font-sans shadow-2xl outline-none sm:max-h-[min(90dvh,52rem)] sm:rounded-[22px] [&_button:focus-visible]:outline-2 [&_button:focus-visible]:outline-ring",
+          "animate-rise relative z-10 flex max-h-[94dvh] w-full flex-col overflow-hidden rounded-t-[22px] border border-border bg-card font-sans shadow-2xl outline-none sm:max-h-[min(90dvh,52rem)] sm:rounded-[22px] [&_button:focus-visible]:outline-2 [&_button:focus-visible]:outline-ring",
           placement === "right" ? "h-dvh max-h-dvh w-[min(92vw,400px)] rounded-none rounded-l-2xl sm:max-h-dvh sm:rounded-none sm:rounded-l-2xl" : sizeClass[size],
         )}
       >

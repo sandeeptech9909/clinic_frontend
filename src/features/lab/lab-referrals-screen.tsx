@@ -1,5 +1,6 @@
 "use client";
 
+import { StatCard } from "@/components/ui/panel-kit";
 import { sessionQuery } from "@/api/auth/auth.api";
 import { labReferralsQuery } from "@/api/lab/lab.api";
 import { Page } from "@/components/shell/page";
@@ -92,10 +93,5 @@ export function LabReferralsScreen() {
 }
 
 function Kpi({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="rounded-2xl border border-border bg-card px-3.5 py-3">
-      <p className="text-[10px] font-bold uppercase tracking-wide text-muted-foreground">{label}</p>
-      <p className="mt-1 text-xl font-bold tabular-nums">{value}</p>
-    </div>
-  );
+  return <StatCard label={label} value={value} compact />;
 }

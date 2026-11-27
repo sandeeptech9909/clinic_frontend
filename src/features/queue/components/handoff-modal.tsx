@@ -1,5 +1,6 @@
 "use client";
 
+import { textareaClass } from "@/components/ui/field";
 import { invalidateDeskQueries } from "@/api/desk/invalidate";
 import { type Doctor } from "@/api/doctors/doctors.api";
 import { handoffAppointment, type QueueCard } from "@/api/queue/queue.api";
@@ -146,7 +147,7 @@ export function HandoffModal({
             )}
           </div>
           <textarea
-            className="field min-h-[4rem] text-xs leading-relaxed font-sans placeholder:text-muted-foreground/60 mt-1"
+            className={cn(textareaClass, "min-h-[4rem] text-xs leading-relaxed font-sans placeholder:text-muted-foreground/60 mt-1")}
             rows={2}
             placeholder="e.g. Referred for ECG & Echo review after preliminary BP check."
             aria-label="Referral notes" value={notes}

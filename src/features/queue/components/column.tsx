@@ -61,7 +61,7 @@ export function Column({
         <div className="flex items-center gap-2">
           {isServingLane ? (
             <span className="relative flex size-2.5">
-              <span className="pulse-ring-active absolute inline-flex h-full w-full rounded-full bg-primary" />
+              <span className="animate-pulse-ring absolute inline-flex h-full w-full rounded-full bg-primary" />
               <span className="relative inline-flex size-2.5 rounded-full bg-primary" />
             </span>
           ) : (

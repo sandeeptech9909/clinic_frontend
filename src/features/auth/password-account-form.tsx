@@ -1,5 +1,6 @@
 "use client";
 
+import { Input, actionClass, labelClass } from "@/components/ui/field";
 import { changePassword, requestPasswordReset } from "@/api/auth/auth.api";
 import { ApiError, setToken } from "@/api/client";
 import { PasswordRules, passwordIssue } from "@/components/ui/password-rules";
@@ -67,7 +68,7 @@ export function PasswordAccountForm({ email, className, compact }: PasswordAccou
           passwordChange.mutate();
         }}
       >
-        <label className="label">
+        <label className={labelClass}>
           Current password
           <PasswordInput
             autoComplete="current-password"
@@ -77,7 +78,7 @@ export function PasswordAccountForm({ email, className, compact }: PasswordAccou
             onToggle={() => setShown((value) => !value)}
           />
         </label>
-        <label className="label">
+        <label className={labelClass}>
           New password
           <PasswordInput
             autoComplete="new-password"
@@ -88,7 +89,7 @@ export function PasswordAccountForm({ email, className, compact }: PasswordAccou
           />
           {nextPassword ? <PasswordRules password={nextPassword} className="mt-1 font-normal" /> : null}
         </label>
-        <label className="label">
+        <label className={labelClass}>
           Confirm new password
           <PasswordInput
             autoComplete="new-password"
@@ -113,7 +114,7 @@ export function PasswordAccountForm({ email, className, compact }: PasswordAccou
         ) : null}
         <Button
           type="submit"
-          className={cn("action self-start font-semibold", compact ? "text-xs" : "text-xs")}
+          className={cn(actionClass, "self-start font-semibold", compact ? "text-xs" : "text-xs")}
           disabled={passwordChange.isPending}
         >
           {passwordChange.isPending ? (
@@ -179,13 +180,13 @@ function PasswordInput({
 }) {
   return (
     <span className="relative block">
-      <input
+      <Input
         type={shown ? "text" : "password"}
         autoComplete={autoComplete}
         minLength={autoComplete === "new-password" ? 8 : undefined}
         value={value}
         onChange={(event) => onChange(event.target.value)}
-        className="field pr-10"
+        className="pr-10"
         required
       />
       <button

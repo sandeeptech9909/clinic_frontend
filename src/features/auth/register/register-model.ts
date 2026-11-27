@@ -1,3 +1,5 @@
+import { emailProblem, nameProblem } from "@/lib/signup-checks";
+
 /** Shared shapes and rules for the clinic signup flow. */
 
 /** Common Indian clinic / OPD specialties for signup and Settings. */
@@ -63,15 +65,20 @@ export const SPECIALTIES = [
   "Multi-specialty",
 ] as const;
 
-export type RegisterStep = "clinic" | "owner" | "verify" | "password";
+/** "mobile" is the clinic mobile's WhatsApp code: only once Meta approves booking_otp. */
+export type RegisterStep = "clinic" | "owner" | "verify" | "mobile" | "password";
 /** The plan is chosen last at /onboarding/plan, once the account exists — before the desk opens. */
 export const STEPS: Array<{ id: RegisterStep | "plan"; label: string }> = [
   { id: "clinic", label: "Clinic" },
   { id: "owner", label: "You" },
-  { id: "verify", label: "Verify" },
+  { id: "verify", label: "Email" },
+  { id: "mobile", label: "Mobile" },
   { id: "password", label: "Password" },
   { id: "plan", label: "Plan" },
 ];
+
+/** The steps this signup shows: the mobile step only when it is switched on. */
+export const stepsFor = (withMobile: boolean) => STEPS.filter((step) => withMobile || step.id !== "mobile");
 
 export type ClinicDetails = {
   /** A clinic with doctors, or a diagnostic lab. */
@@ -121,7 +128,8 @@ export const isValidMobile = (phone: string) => /^[6-9]\d{9}$/.test(phone);
 export const isValidEmail = (email: string) => /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email.trim());
 
 export function clinicProblem(details: ClinicDetails): string | null {
-  if (details.clinicName.trim().length < 2) return "Enter the clinic's name.";
+  const name = nameProblem(details.clinicName, "clinic");
+  if (name) return details.kind === "lab" ? name.replace(/clinic/g, "lab") : name;
   if (!isValidMobile(details.phone)) return "Enter the clinic's 10-digit mobile number, starting with 6, 7, 8, or 9.";
   return null;
 }
@@ -129,6 +137,9 @@ export function clinicProblem(details: ClinicDetails): string | null {
 export function ownerProblem(owner: OwnerDetails): string | null {
   if (owner.firstName.trim().length < 2) return "Enter your first name.";
   if (owner.lastName.trim().length < 1) return "Enter your last name (surname).";
+  const name = nameProblem(ownerFullName(owner), "person");
+  if (name) return name;
   if (!isValidEmail(owner.ownerEmail)) return "Enter a valid email address, like name@clinic.com.";
+  return emailProblem(owner.ownerEmail);
   return null;
 }

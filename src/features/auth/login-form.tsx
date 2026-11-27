@@ -3,18 +3,16 @@
 import { deskEntryPath, login, sessionQuery } from "@/api/auth/auth.api";
 import { ApiError, setToken } from "@/api/client";
 import { landingUrl } from "@/lib/apps";
-import { cn } from "@/lib/utils";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Eye, EyeOff } from "lucide-react";
+import { ArrowRight } from "lucide-react";
+import { authButtonClass, OutlinedField, OutlinedInput, PasswordField } from "@/components/ui/outlined-field";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { AUTH_BTN, AUTH_FIELD, AuthFrame } from "./auth-frame";
+import { AuthAlert, AuthFrame, AuthHeading } from "./auth-frame";
 import { DevCredentialsHelper, type DevRoleCredential } from "./dev-credentials";
 
 const REMEMBERED_EMAIL_KEY = "clinic-remembered-email";
-const FIELD_ERROR =
-  "!border-destructive bg-destructive/[0.04] focus:!border-destructive focus:!ring-destructive/20 hover:!border-destructive";
 
 type FieldKey = "email" | "password" | "form";
 
@@ -65,7 +63,6 @@ export function LoginForm() {
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [showPassword, setShowPassword] = useState(false);
   const [rememberMe, setRememberMe] = useState(false);
   const [errors, setErrors] = useState<FieldErrors>({});
   const [finishEmail, setFinishEmail] = useState("");
@@ -166,25 +163,14 @@ export function LoginForm() {
   };
 
   const emailInvalid = Boolean(errors.email);
-  const passwordInvalid = Boolean(errors.password);
 
   return (
     <AuthFrame>
-      <h1 className="text-[32px] font-semibold leading-tight tracking-tight">Welcome back.</h1>
-      <p className="mt-2 text-sm text-muted-foreground">
-        Your clinic day, right where you left it. Sign in to your workspace.
-      </p>
+      <AuthHeading title="Welcome back." lead="Your clinic day, right where you left it. Sign in to your workspace." />
 
-      <form className="mt-8 space-y-4" onSubmit={handleSubmit} noValidate>
-        <div>
-          <label
-            htmlFor="login-email"
-            className={cn("mb-2 block text-sm", emailInvalid ? "font-semibold text-destructive" : "text-muted-foreground")}
-          >
-            Work email
-          </label>
-          <input
-            className={cn(AUTH_FIELD, emailInvalid && FIELD_ERROR)}
+      <form className="mt-8 flex flex-col gap-5" onSubmit={handleSubmit} noValidate>
+        <OutlinedField id="login-email" label="Work email" error={errors.email}>
+          <OutlinedInput
             id="login-email"
             value={email}
             type="email"
@@ -198,52 +184,18 @@ export function LoginForm() {
             }}
             required
           />
-          {errors.email ? (
-            <p id="login-email-error" role="alert" className="mt-1.5 text-xs font-medium text-destructive">
-              {errors.email}
-            </p>
-          ) : null}
-        </div>
+        </OutlinedField>
 
-        <div>
-          <label
-            htmlFor="login-password"
-            className={cn("mb-2 block text-sm", passwordInvalid ? "font-semibold text-destructive" : "text-muted-foreground")}
-          >
-            Password
-          </label>
-          <div className="relative">
-            <input
-              className={cn(AUTH_FIELD, "pr-12", passwordInvalid && FIELD_ERROR)}
-              id="login-password"
-              type={showPassword ? "text" : "password"}
-              placeholder="••••••••"
-              value={password}
-              autoComplete="current-password"
-              aria-invalid={passwordInvalid}
-              aria-describedby={passwordInvalid ? "login-password-error" : undefined}
-              onChange={(e) => {
-                setPassword(e.target.value);
-                clearField("password");
-              }}
-              required
-            />
-            <button
-              type="button"
-              onClick={() => setShowPassword(!showPassword)}
-              className="auth-password-button"
-              aria-label={showPassword ? "Hide password" : "Show password"}
-              aria-pressed={showPassword}
-            >
-              {showPassword ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
-            </button>
-          </div>
-          {errors.password ? (
-            <p id="login-password-error" role="alert" className="mt-1.5 text-xs font-medium text-destructive">
-              {errors.password}
-            </p>
-          ) : null}
-        </div>
+        <PasswordField
+          id="login-password"
+          label="Password"
+          value={password}
+          onChange={(value) => {
+            setPassword(value);
+            clearField("password");
+          }}
+          error={errors.password}
+        />
 
         <div className="flex items-center justify-between gap-3">
           <label className="flex cursor-pointer items-center gap-2 text-sm text-muted-foreground">
@@ -251,7 +203,7 @@ export function LoginForm() {
               type="checkbox"
               checked={rememberMe}
               onChange={(e) => setRememberMe(e.target.checked)}
-              className="size-3.5 rounded border-border"
+              className="size-4 rounded border-border accent-[var(--primary)]"
             />
             Remember my email
           </label>
@@ -268,7 +220,7 @@ export function LoginForm() {
         </div>
 
         {errors.form ? (
-          <div role="alert" className="rounded-lg bg-destructive/8 px-3 py-2 text-xs font-medium text-destructive">
+          <AuthAlert>
             {errors.form}
             {finishEmail ? (
               <Link
@@ -288,17 +240,18 @@ export function LoginForm() {
                 Contact ClinicTurn admin
               </a>
             ) : null}
-          </div>
+          </AuthAlert>
         ) : null}
 
-        <button className={AUTH_BTN} type="submit" disabled={mutation.isPending}>
-          {mutation.isPending ? "Signing in…" : "Sign in to your workspace →"}
+        <button className={authButtonClass} type="submit" disabled={mutation.isPending}>
+          {mutation.isPending ? "Signing in…" : "Sign in to your workspace"}
+          {mutation.isPending ? null : <ArrowRight className="size-4" />}
         </button>
       </form>
 
       <p className="mt-6 text-center text-sm text-muted-foreground">
         New to ClinicTurn?{" "}
-        <Link href="/register" className="font-medium text-foreground hover:underline">
+        <Link href="/register" className="font-semibold text-primary hover:underline">
           Create your workspace
         </Link>
       </p>

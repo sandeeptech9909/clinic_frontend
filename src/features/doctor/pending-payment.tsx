@@ -1,5 +1,6 @@
 "use client";
 
+import { Input } from "@/components/ui/field";
 import { ApiError } from "@/api/client";
 import { invalidateDeskQueries } from "@/api/desk/invalidate";
 import { updateAppointmentPayment } from "@/api/queue/queue.api";
@@ -65,8 +66,8 @@ export function PendingPayment({
         <label className="relative">
           <span className="sr-only">Fee collected</span>
           <span className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-xs text-muted-foreground">{currencySymbol}</span>
-          <input
-            className="field h-9 w-28 pl-6 font-mono text-xs font-semibold"
+          <Input
+            className="h-9 w-28 pl-6 font-mono text-xs font-semibold"
             inputMode="numeric"
             value={amount}
             onChange={(event) => setAmount(event.target.value.replace(/[^\d.]/g, ""))}

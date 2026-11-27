@@ -1,5 +1,7 @@
 "use client";
 
+import { emptyClass } from "@/components/ui/panel-kit";
+import { Input, actionClass, labelClass } from "@/components/ui/field";
 import { Select } from "@/components/ui/select";
 import { sessionQuery } from "@/api/auth/auth.api";
 import { ApiError } from "@/api/client";
@@ -18,6 +20,7 @@ import { ErrorText, Page, Panel } from "@/components/shell/page";
 import { Button } from "@/components/ui/button";
 import { Modal } from "@/components/ui/modal";
 import { Skeleton } from "@/components/ui/skeleton";
+import { PanelHead, PersonRow, Segmented } from "@/components/ui/panel-kit";
 import { cn } from "@/lib/utils";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -151,6 +154,10 @@ export function DoctorsScreen() {
   const [leaveFor, setLeaveFor] = useState<string | null>(null);
 
   const roster = doctors.data ?? [];
+  const [doctorView, setDoctorView] = useState<"all" | "duty" | "off">("all");
+  const [pickedDoctorId, setPickedDoctorId] = useState<string | null>(null);
+  // The picked doctor, or the first one: the right side always shows someone.
+  const shownDoctorId = roster.some((doctor) => doctor.id === pickedDoctorId) ? pickedDoctorId : (roster[0]?.id ?? null);
   const activeCount = roster.filter((d) => d.isActive).length;
   const totalSlots = roster.reduce(
     (sum, d) => sum + d.schedules.reduce((sub, s) => sub + s.maxTokens, 0),
@@ -505,10 +512,10 @@ export function DoctorsScreen() {
             </div>
           </div>
 
-          <label className="label">
+          <label className={labelClass}>
             Doctor Full Name *
-            <input
-              className="field"
+            <Input
+              
               placeholder="e.g. Dr. Priya Sharma"
               value={name}
               onChange={(event) => setName(event.target.value)}
@@ -517,10 +524,10 @@ export function DoctorsScreen() {
             />
           </label>
 
-          <label className="label">
+          <label className={labelClass}>
             Doctor email *
-            <input
-              className="field"
+            <Input
+              
               type="email"
               placeholder="doctor@clinic.com"
               value={doctorEmail}
@@ -531,7 +538,7 @@ export function DoctorsScreen() {
           </label>
 
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <label className="label">
+            <label className={labelClass}>
               Medical Specialty
               <Select
                 value={specialty}
@@ -545,10 +552,10 @@ export function DoctorsScreen() {
               </Select>
             </label>
 
-            <label className="label">
+            <label className={labelClass}>
               Appointment slot (minutes)
-              <input
-                className="field"
+              <Input
+                
                 type="number"
                 min={3}
                 max={60}
@@ -567,10 +574,10 @@ export function DoctorsScreen() {
             </div>
 
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <label className="label">
+              <label className={labelClass}>
                 Qualifications / Degrees
-                <input
-                  className="field"
+                <Input
+                  
                   list="clinicQualList"
                   placeholder="e.g. MBBS, MD, DNB"
                   value={qualification}
@@ -583,10 +590,10 @@ export function DoctorsScreen() {
                 </datalist>
               </label>
 
-              <label className="label">
+              <label className={labelClass}>
                 Experience (Years)
-                <input
-                  className="field"
+                <Input
+                  
                   type="number"
                   min={0}
                   placeholder="e.g. 10"
@@ -597,10 +604,10 @@ export function DoctorsScreen() {
             </div>
 
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <label className="label">
+              <label className={labelClass}>
                 Consultation Fee ({currencySymbol})
-                <input
-                  className="field font-semibold text-success"
+                <Input
+                  className="font-semibold text-success"
                   type="number"
                   min={0}
                   placeholder={"e.g. 500"}
@@ -609,10 +616,10 @@ export function DoctorsScreen() {
                 />
               </label>
 
-              <label className="label">
+              <label className={labelClass}>
                 Follow-up Fee ({currencySymbol})
-                <input
-                  className="field"
+                <Input
+                  
                   type="number"
                   min={0}
                   placeholder={"e.g. 300"}
@@ -623,20 +630,20 @@ export function DoctorsScreen() {
             </div>
 
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <label className="label">
+              <label className={labelClass}>
                 OPD Room / Chamber No.
-                <input
-                  className="field"
+                <Input
+                  
                   placeholder="e.g. Room 102, 1st Floor"
                   value={roomNumber}
                   onChange={(e) => setRoomNumber(e.target.value)}
                 />
               </label>
 
-              <label className="label">
+              <label className={labelClass}>
                 Medical Council Reg No.
-                <input
-                  className="field font-mono text-xs"
+                <Input
+                  className="font-mono text-xs"
                   placeholder="e.g. MCI/12345"
                   value={registrationNumber}
                   onChange={(e) => setRegistrationNumber(e.target.value)}
@@ -644,10 +651,10 @@ export function DoctorsScreen() {
               </label>
             </div>
 
-            <label className="label">
+            <label className={labelClass}>
               Short Bio / Clinical Focus
-              <input
-                className="field text-xs"
+              <Input
+                className="text-xs"
                 placeholder="Specialist in preventive health, diabetes, and hypertension."
                 value={bio}
                 onChange={(e) => setBio(e.target.value)}
@@ -668,10 +675,10 @@ export function DoctorsScreen() {
                 <strong className="text-foreground">+91 98765 43210</strong>). Leave blank to route via the clinic line.
               </p>
 
-              <label className="label mt-1">
+              <label className={cn(labelClass, "mt-1")}>
                 WhatsApp Phone Number (E.164 format)
-                <input
-                  className="field font-mono"
+                <Input
+                  className="font-mono"
                   placeholder="+91 98765 43210"
                   value={whatsappPhone}
                   onChange={(event) => setWhatsappPhone(event.target.value)}
@@ -698,11 +705,11 @@ export function DoctorsScreen() {
           {error ? <ErrorText>{error}</ErrorText> : null}
 
           <div className="flex flex-col gap-2.5 sm:flex-row sm:justify-end border-t border-border/50 pt-3">
-            <Button className="action w-full sm:w-fit" type="button" variant="ghost" onClick={() => setOpenAdd(false)}>
+            <Button className={cn(actionClass, "w-full sm:w-fit")} type="button" variant="ghost" onClick={() => setOpenAdd(false)}>
               Cancel
             </Button>
             <Button
-              className="action w-full sm:w-fit font-semibold bg-primary hover:bg-primary/90 text-primary-foreground shadow-sm"
+              className={cn(actionClass, "w-full sm:w-fit font-semibold bg-primary hover:bg-primary/90 text-primary-foreground shadow-sm")}
               type="submit"
               disabled={create.isPending || !name.trim()}
             >
@@ -801,10 +808,10 @@ export function DoctorsScreen() {
               </div>
             </div>
 
-            <label className="label">
+            <label className={labelClass}>
               Full Name *
-              <input
-                className="field"
+              <Input
+                
                 value={editName}
                 onChange={(event) => setEditName(event.target.value)}
                 required
@@ -812,20 +819,20 @@ export function DoctorsScreen() {
             </label>
 
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <label className="label">
+              <label className={labelClass}>
                 Medical Specialty
-                <input
-                  className="field"
+                <Input
+                  
                   placeholder="e.g. Cardiologist"
                   value={editSpecialty}
                   onChange={(event) => setEditSpecialty(event.target.value)}
                 />
               </label>
 
-              <label className="label">
+              <label className={labelClass}>
                 Avg Consult Time (Minutes)
-                <input
-                  className="field"
+                <Input
+                  
                   type="number"
                   min={3}
                   max={60}
@@ -844,10 +851,10 @@ export function DoctorsScreen() {
               </div>
 
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <label className="label">
+                <label className={labelClass}>
                   Qualifications / Degrees
-                  <input
-                    className="field"
+                  <Input
+                    
                     list="clinicQualList"
                     placeholder="e.g. MBBS, MD, DNB"
                     value={editQualification}
@@ -855,10 +862,10 @@ export function DoctorsScreen() {
                   />
                 </label>
 
-                <label className="label">
+                <label className={labelClass}>
                   Experience (Years)
-                  <input
-                    className="field"
+                  <Input
+                    
                     type="number"
                     min={0}
                     placeholder="e.g. 10"
@@ -869,10 +876,10 @@ export function DoctorsScreen() {
               </div>
 
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <label className="label">
+                <label className={labelClass}>
                   Consultation Fee ({currencySymbol})
-                  <input
-                    className="field font-semibold text-success"
+                  <Input
+                    className="font-semibold text-success"
                     type="number"
                     min={0}
                     placeholder={"e.g. 500"}
@@ -881,10 +888,10 @@ export function DoctorsScreen() {
                   />
                 </label>
 
-                <label className="label">
+                <label className={labelClass}>
                   Follow-up Fee ({currencySymbol})
-                  <input
-                    className="field"
+                  <Input
+                    
                     type="number"
                     min={0}
                     placeholder={"e.g. 300"}
@@ -895,20 +902,20 @@ export function DoctorsScreen() {
               </div>
 
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <label className="label">
+                <label className={labelClass}>
                   OPD Room / Chamber No.
-                  <input
-                    className="field"
+                  <Input
+                    
                     placeholder="e.g. Room 102, 1st Floor"
                     value={editRoomNumber}
                     onChange={(e) => setEditRoomNumber(e.target.value)}
                   />
                 </label>
 
-                <label className="label">
+                <label className={labelClass}>
                   Medical Council Reg No.
-                  <input
-                    className="field font-mono text-xs"
+                  <Input
+                    className="font-mono text-xs"
                     placeholder="e.g. MCI/12345"
                     value={editRegistrationNumber}
                     onChange={(e) => setEditRegistrationNumber(e.target.value)}
@@ -916,10 +923,10 @@ export function DoctorsScreen() {
                 </label>
               </div>
 
-              <label className="label">
+              <label className={labelClass}>
                 Short Bio / Clinical Focus
-                <input
-                  className="field text-xs"
+                <Input
+                  className="text-xs"
                   placeholder="Specialist in preventive health, diabetes, and hypertension."
                   value={editBio}
                   onChange={(e) => setEditBio(e.target.value)}
@@ -936,8 +943,8 @@ export function DoctorsScreen() {
                 <p className="text-[11px] text-muted-foreground leading-relaxed">
                   Include country code (e.g. <strong>+91 98765 43210</strong>).
                 </p>
-                <input
-                  className="field font-mono"
+                <Input
+                  className="font-mono"
                   placeholder="+91 98765 43210"
                   value={editWhatsapp}
                   onChange={(event) => setEditWhatsapp(event.target.value)}
@@ -975,11 +982,11 @@ export function DoctorsScreen() {
             {editError ? <ErrorText>{editError}</ErrorText> : null}
 
             <div className="flex flex-col gap-2.5 sm:flex-row sm:justify-end border-t border-border/50 pt-3">
-              <Button className="action w-full sm:w-fit" type="button" variant="ghost" onClick={() => setEditingDoctor(null)}>
+              <Button className={cn(actionClass, "w-full sm:w-fit")} type="button" variant="ghost" onClick={() => setEditingDoctor(null)}>
                 Cancel
               </Button>
               <Button
-                className="action w-full sm:w-fit font-semibold bg-primary hover:bg-primary/90 text-primary-foreground shadow-sm"
+                className={cn(actionClass, "w-full sm:w-fit font-semibold bg-primary hover:bg-primary/90 text-primary-foreground shadow-sm")}
                 type="submit"
                 disabled={update.isPending || !editName.trim()}
               >
@@ -1012,7 +1019,7 @@ export function DoctorsScreen() {
           {deleteError ? <ErrorText>{deleteError}</ErrorText> : null}
           <div className="flex flex-col gap-2.5 border-t border-border/50 pt-3 sm:flex-row sm:justify-end">
             <Button
-              className="action w-full sm:w-fit"
+              className={cn(actionClass, "w-full sm:w-fit")}
               type="button"
               variant="ghost"
               disabled={removeDoctorMutation.isPending}
@@ -1024,7 +1031,7 @@ export function DoctorsScreen() {
               Keep doctor
             </Button>
             <Button
-              className="action w-full bg-destructive font-semibold text-destructive-foreground shadow-sm hover:bg-destructive/90 sm:w-fit"
+              className={cn(actionClass, "w-full bg-destructive font-semibold text-destructive-foreground shadow-sm hover:bg-destructive/90 sm:w-fit")}
               type="button"
               disabled={removeDoctorMutation.isPending || !deleteDoctorTarget}
               onClick={() => {
@@ -1066,10 +1073,50 @@ export function DoctorsScreen() {
           ))}
         </div>
       ) : roster.length === 0 ? (
-        <div className="empty">No doctors registered yet. Add your first doctor above.</div>
+        <div className={emptyClass}>No doctors registered yet. Add your first doctor above.</div>
       ) : (
-        <div className="grid grid-cols-1 gap-5">
-          {roster.map((doctor) => {
+        <div className="grid grid-cols-1 items-start gap-4 sm:gap-5 lg:grid-cols-[18rem_minmax(0,1fr)]">
+          <Panel className="flex flex-col gap-4 lg:sticky lg:top-4">
+            <PanelHead icon={Stethoscope} title="Doctors" hint={`${roster.length} on the roster`} />
+            <Segmented
+              value={doctorView}
+              onChange={setDoctorView}
+              label="Doctors"
+              className="w-full [&>button]:flex-1 [&>button]:justify-center"
+              options={[
+                { value: "all", label: "All", count: roster.length },
+                { value: "duty", label: "On duty" },
+                { value: "off", label: "Off" },
+              ]}
+            />
+            <div className="-mx-1 flex max-h-[60vh] flex-col gap-2.5 overflow-y-auto px-1 pb-1">
+              {roster
+                .filter((doctor) => (doctorView === "all" ? true : doctorView === "duty" ? doctor.isActive && doctor.onDuty : !doctor.isActive || !doctor.onDuty))
+                .map((doctor) => (
+                  <PersonRow
+                    key={doctor.id}
+                    selected={doctor.id === shownDoctorId}
+                    onClick={() => setPickedDoctorId(doctor.id)}
+                    avatar={
+                      doctor.photoUrl ? (
+                        <img src={doctor.photoUrl} alt="" className="size-11 shrink-0 rounded-full object-cover" />
+                      ) : (
+                        <span className="grid size-11 shrink-0 place-items-center rounded-full bg-primary/10 text-sm font-semibold text-primary">
+                          {doctor.name.replace(/^Dr\.?\s*/i, "").slice(0, 1).toUpperCase()}
+                        </span>
+                      )
+                    }
+                    title={doctor.name}
+                    subtitle={doctor.specialty || "Doctor"}
+                    trailing={
+                      <span className={cn("mt-1 block size-2.5 rounded-full", doctor.isActive && doctor.onDuty ? "bg-success" : "bg-muted-foreground/40")} title={doctor.isActive && doctor.onDuty ? "On duty" : "Off duty"} />
+                    }
+                  />
+                ))}
+            </div>
+          </Panel>
+          <div className="min-w-0">
+          {roster.filter((doctor) => doctor.id === shownDoctorId).map((doctor) => {
             const cleanPhone = (doctor.whatsappPhone || clinic?.phone || "").replace(/\D/g, "");
             const testUrl = cleanPhone
               ? `https://wa.me/${cleanPhone}?text=${encodeURIComponent(`Hello ${doctor.name}, testing your WhatsApp consultation line.`)}`
@@ -1077,7 +1124,7 @@ export function DoctorsScreen() {
             const hasDedicatedWhatsApp = !!doctor.whatsappPhone;
 
             return (
-              <Panel key={doctor.id} className="flex flex-col gap-5 rounded-3xl card-interactive hover:border-primary/45 hover:shadow-xl">
+              <Panel key={doctor.id} className="flex flex-col gap-5 rounded-3xl transition-colors hover:border-primary/45 hover:shadow-xl">
                 {/* Doctor Card Top Header */}
                 <div className="flex flex-wrap items-start justify-between gap-4">
                   <div className="flex min-w-0 items-center gap-3.5">
@@ -1268,7 +1315,7 @@ export function DoctorsScreen() {
                 {doctor.schedules.map((row) => (
                         <li
                           key={row.id}
-                          className="flex flex-col justify-between rounded-xl border border-primary/20 bg-primary/5 p-2.5 text-xs shadow-2xs card-interactive hover:border-primary/50 hover:bg-primary/10"
+                          className="flex flex-col justify-between rounded-xl border border-primary/20 bg-primary/5 p-2.5 text-xs shadow-2xs transition-colors hover:border-primary/40 hover:border-primary/50 hover:bg-primary/10"
                         >
                           <div className="flex items-center justify-between">
                             <span className="font-bold text-primary">{weekdays[row.weekday]}</span>
@@ -1350,6 +1397,7 @@ export function DoctorsScreen() {
             </Panel>
             );
           })}
+          </div>
         </div>
       )}
       {(() => {

@@ -1,5 +1,6 @@
 "use client";
 
+import { Input } from "@/components/ui/field";
 import { createPortal } from "react-dom";
 import { toast } from "@/components/ui/toaster";
 import { ApiError } from "@/api/client";
@@ -326,12 +327,12 @@ function DayShiftEditor({
                 />
                 <label className="ml-auto flex items-center gap-1.5 text-[11px] font-semibold text-muted-foreground">
                   Max
-                  <input
+                  <Input
                     type="number"
                     min={1}
                     max={500}
                     aria-label={`${label} shift ${index + 1} patients`}
-                    className="field h-9 w-14 py-0 text-center text-xs font-semibold"
+                    className="h-9 w-14 py-0 text-center text-xs font-semibold"
                     value={shift.maxTokens}
                     onChange={(event) =>
                       patch(index, { maxTokens: Math.max(1, Number(event.target.value) || 1) })

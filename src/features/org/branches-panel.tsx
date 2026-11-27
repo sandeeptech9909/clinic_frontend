@@ -1,5 +1,6 @@
 "use client";
 
+import { Input, labelClass } from "@/components/ui/field";
 import { sessionQuery } from "@/api/auth/auth.api";
 import { ApiError } from "@/api/client";
 import { createOrgBranch, orgBranchesQuery, retireOrgBranch, switchOrgBranch } from "@/api/org/org.api";
@@ -151,21 +152,21 @@ export function BranchesPanel() {
           <div className="rounded-xl border border-border/80 bg-muted/20 p-3">
             <p className="text-xs font-semibold text-foreground">New branch</p>
             <div className="mt-2 grid gap-2 sm:grid-cols-2">
-              <label className="label text-xs">
+              <label className={cn(labelClass, "text-xs")}>
                 Name
-                <input className="field" value={name} maxLength={120} onChange={(e) => setName(e.target.value)} />
+                <Input  value={name} maxLength={120} onChange={(e) => setName(e.target.value)} />
               </label>
-              <label className="label text-xs">
+              <label className={cn(labelClass, "text-xs")}>
                 Booking code (optional)
-                <input className="field" value={slug} maxLength={64} onChange={(e) => setSlug(e.target.value)} />
+                <Input  value={slug} maxLength={64} onChange={(e) => setSlug(e.target.value)} />
               </label>
-              <label className="label text-xs">
+              <label className={cn(labelClass, "text-xs")}>
                 Mobile
-                <input className="field" value={phone} maxLength={20} onChange={(e) => setPhone(e.target.value)} />
+                <Input  value={phone} maxLength={20} onChange={(e) => setPhone(e.target.value)} />
               </label>
-              <label className="label text-xs">
+              <label className={cn(labelClass, "text-xs")}>
                 Address (optional)
-                <input className="field" value={address} maxLength={300} onChange={(e) => setAddress(e.target.value)} />
+                <Input  value={address} maxLength={300} onChange={(e) => setAddress(e.target.value)} />
               </label>
             </div>
             <div className="mt-3 flex flex-wrap gap-2">

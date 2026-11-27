@@ -26,6 +26,10 @@ const sessionSchema = z.object({
       specialty: z.string().nullable().optional(),
       googleMapsUrl: z.string().nullable().optional(),
       facilities: z.string().nullable().optional(),
+      /** Specialty tools this clinic shows (vaccines, pregnancy, plans, readings, packages, pharmacy, attendance). */
+      careTools: z.array(z.string()).optional().default([]),
+      careToolsRecommended: z.array(z.string()).optional().default([]),
+      careToolsCustom: z.boolean().optional().default(false),
       emergencyPhone: z.string().nullable().optional(),
       turnAlertAhead: z.number(),
       bookingLink: z.string(),
@@ -281,6 +285,19 @@ export function verifyClinicCode(email: string, code: string) {
 export function setupPassword(setupToken: string, password: string) {
   return apiRequest({ method: "POST", url: "/auth/setup-password", data: { setupToken, password } }, loginSchema);
 }
+
+/** The clinic mobile's WhatsApp code at signup; the API says whether it is switched on. */
+export const signupPhoneApi = {
+  status: (setupToken: string) =>
+    apiRequest({ method: "POST", url: "/auth/register/phone/status", data: { setupToken } }, z.object({ required: z.boolean(), verified: z.boolean(), phone: z.string() })),
+  send: (setupToken: string) =>
+    apiRequest(
+      { method: "POST", url: "/auth/register/phone/send", data: { setupToken } },
+      z.object({ sent: z.boolean(), required: z.boolean(), phone: z.string().optional(), devCode: z.string().optional() }),
+    ),
+  verify: (setupToken: string, code: string) =>
+    apiRequest({ method: "POST", url: "/auth/register/phone/verify", data: { setupToken, code } }, z.object({ verified: z.literal(true) })),
+};
 
 export function registrationStatus(email: string) {
   return apiRequest(

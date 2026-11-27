@@ -1,5 +1,6 @@
 "use client";
 
+import { Input, actionClass } from "@/components/ui/field";
 import { bookingSourceLabel } from "@/lib/booking-source";
 import { Select } from "@/components/ui/select";
 import dynamic from "next/dynamic";
@@ -34,6 +35,7 @@ import {
 import { getClinicToday } from "@/lib/dates";
 import { PhonePatientLookup, prefillFromPatient } from "@/features/patients/phone-patient-lookup";
 import { PatientPrivacyPanel } from "@/features/patients/components/patient-privacy-panel";
+import { PatientHistoryView } from "@/features/patients/components/patient-history";
 import { Page, Panel } from "@/components/shell/page";
 import { Button } from "@/components/ui/button";
 import { ListToolbar } from "@/components/ui/list-toolbar";
@@ -61,10 +63,12 @@ import {
   Smartphone,
   Trash2,
   UserPlus,
+  Users,
   Wallet,
   X,
   Zap,
 } from "lucide-react";
+import { PanelHead } from "@/components/ui/panel-kit";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 
@@ -202,6 +206,12 @@ export function PatientsScreen() {
       <h1 className="sr-only">Patient directory</h1>
 
       <Panel className="flex min-h-0 flex-1 flex-col overflow-hidden p-0">
+        <PanelHead
+          icon={Users}
+          title="Patient directory"
+          hint={`${stats.total} patients · ${stats.female} female · ${stats.male} male`}
+          className="hidden shrink-0 border-b border-border/60 px-5 py-4 sm:flex"
+        />
         <ListToolbar
           className="shrink-0 border-b border-border/60 bg-card p-2 sm:p-2.5"
           search={query}
@@ -435,11 +445,11 @@ export function PatientsScreen() {
           </div>
 
           <div className="flex flex-col gap-2.5 sm:flex-row sm:justify-end border-t border-border/50 pt-3">
-            <Button className="action w-full sm:w-fit" type="button" variant="ghost" onClick={() => setDeleteId(null)}>
+            <Button className={cn(actionClass, "w-full sm:w-fit")} type="button" variant="ghost" onClick={() => setDeleteId(null)}>
               Keep Patient
             </Button>
             <Button
-              className="action w-full sm:w-fit font-semibold bg-destructive hover:bg-destructive/90 text-destructive-foreground shadow-sm"
+              className={cn(actionClass, "w-full sm:w-fit font-semibold bg-destructive hover:bg-destructive/90 text-destructive-foreground shadow-sm")}
               type="button"
               disabled={remove.isPending}
               onClick={() => {
@@ -854,10 +864,10 @@ function AddPatientModal({
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
             <label className="text-xs font-semibold text-foreground mb-1 block">First Name *</label>
-            <input
+            <Input
               type="text"
               required
-              className="field h-10 text-sm"
+              className="h-10 text-sm"
               placeholder="e.g. Rahul"
               aria-label="First name" value={firstName}
               onChange={(e) => handleNameChange("first", e.target.value)}
@@ -865,9 +875,9 @@ function AddPatientModal({
           </div>
           <div>
             <label className="text-xs font-semibold text-foreground mb-1 block">Last Name</label>
-            <input
+            <Input
               type="text"
-              className="field h-10 text-sm"
+              className="h-10 text-sm"
               placeholder="e.g. Sharma"
               aria-label="Last name" value={lastName}
               onChange={(e) => handleNameChange("last", e.target.value)}
@@ -921,11 +931,11 @@ function AddPatientModal({
 
           <div>
             <label className="text-xs font-semibold text-foreground mb-1 block">Age (Years)</label>
-            <input
+            <Input
               type="number"
               min="0"
               max="125"
-              className="field h-10 text-sm"
+              className="h-10 text-sm"
               placeholder="e.g. 28"
               aria-label="Age in years" value={age}
               onChange={(e) => setAge(e.target.value)}
@@ -944,11 +954,11 @@ function AddPatientModal({
               <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-xs font-mono font-bold text-muted-foreground">
                 {phoneCountryCode}
               </span>
-              <input
+              <Input
                 type="tel"
                 required
                 maxLength={10}
-                className="field pl-12 h-10 text-sm font-mono"
+                className="pl-12 h-10 text-sm font-mono"
                 placeholder={"9876543210"}
                 inputMode="numeric"
                 aria-label="Mobile phone" value={phone}
@@ -963,9 +973,9 @@ function AddPatientModal({
                 ? "Parent or guardian (required under 18) *"
                 : "Guardian / caregiver (optional)"}
             </label>
-            <input
+            <Input
               type="text"
-              className="field h-10 text-sm"
+              className="h-10 text-sm"
               placeholder={isMinorAge(age) ? "Parent or guardian name" : "If elderly or needs a caregiver"}
               aria-label="Guardian or caregiver name"
               aria-required={isMinorAge(age)}
@@ -1072,6 +1082,7 @@ function PatientHistoryModal({
 }) {
   const detail = useQuery(patientDetailQuery(patientId));
   const data = detail.data;
+  const [tab, setTab] = useState<"medical" | "visits">("medical");
   const mixedPeople = useMemo(() => {
     if (!data) return false;
     return hasHouseholdVisits(data.visits, data.id);
@@ -1112,7 +1123,7 @@ function PatientHistoryModal({
     <Modal
       open={Boolean(patientId)}
       title={data?.name ? data.name : "Patient details"}
-      description="Profile, visit history, and payment record."
+      description="Allergies, medical history, visits and payments."
       onClose={onClose}
       size="xl"
     >
@@ -1156,6 +1167,33 @@ function PatientHistoryModal({
             ) : null}
           </div>
 
+          <div role="tablist" aria-label="Patient record" className="inline-flex w-full rounded-xl border border-border/70 bg-muted/30 p-1 sm:w-auto">
+            {(
+              [
+                ["medical", "Medical history"],
+                ["visits", "Visits & payments"],
+              ] as const
+            ).map(([value, label]) => (
+              <button
+                key={value}
+                type="button"
+                role="tab"
+                aria-selected={tab === value}
+                onClick={() => setTab(value)}
+                className={cn(
+                  "flex-1 rounded-lg px-4 py-1.5 text-xs font-semibold transition-colors sm:flex-none",
+                  tab === value ? "bg-card text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground",
+                )}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+
+          {tab === "medical" ? (
+            <PatientHistoryView patientId={data.id} />
+          ) : (
+            <>
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
             <SummaryStat label="Visits" value={String(paymentSummary.visitCount)} />
             <SummaryStat
@@ -1268,6 +1306,8 @@ function PatientHistoryModal({
               </div>
             )}
           </div>
+            </>
+          )}
           <PatientPrivacyPanel patientId={data.id} patientName={data.name} />
         </div>
       )}

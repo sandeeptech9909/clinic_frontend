@@ -2,7 +2,15 @@ import { apiRequest } from "@/api/client";
 import { queryOptions } from "@tanstack/react-query";
 import { z } from "zod";
 
-const itemSchema = z.object({ medicineName: z.string(), dosage: z.string(), duration: z.string(), instruction: z.string() });
+const itemSchema = z.object({
+  medicineName: z.string(),
+  dosage: z.string(),
+  duration: z.string(),
+  instruction: z.string(),
+  pattern: z.string().nullable().optional().catch(null),
+  timing: z.enum(["after_food", "before_food", "empty_stomach", "bedtime", "with_food"]).nullable().optional().catch(null),
+  days: z.number().nullable().optional().catch(null),
+});
 
 const templateSchema = z.object({
   id: z.string(),

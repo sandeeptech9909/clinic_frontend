@@ -1,5 +1,6 @@
 "use client";
 
+import { Input, labelClass } from "@/components/ui/field";
 import { sessionQuery } from "@/api/auth/auth.api";
 import { ApiError } from "@/api/client";
 import { createReceptionist, receptionistsQuery } from "@/api/staff/staff.api";
@@ -8,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Eye, EyeOff, Headset, UserPlus, Users, Wand2 } from "lucide-react";
+import { PanelHead } from "@/components/ui/panel-kit";
 import { PasswordRules, passwordIssue } from "@/components/ui/password-rules";
 import { ResetLoginButton } from "./reset-login-button";
 import Link from "next/link";
@@ -54,8 +56,8 @@ export function TeamScreen() {
       {!allowed ? (
         <Panel>
           <div className="flex items-start gap-3">
-            <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-primary/10 text-primary">
-              <Headset className="size-5" />
+            <span className="grid size-10 shrink-0 place-items-center rounded-xl border border-border/70 bg-card text-primary shadow-2xs">
+              <Headset className="size-[18px]" />
             </span>
             <div className="min-w-0">
               <h2 className="text-[15px] font-bold tracking-[-0.02em]">Reception logins are not on this plan</h2>
@@ -72,20 +74,23 @@ export function TeamScreen() {
 
       <div className="grid grid-cols-1 items-start gap-4 [&>*]:min-w-0 lg:grid-cols-[minmax(0,1fr)_minmax(0,420px)]">
         <Panel className="p-0">
-          <div className="flex items-center justify-between gap-3 border-b border-border px-5 py-4">
-            <div>
-              <h2 className="text-[15px] font-bold tracking-[-0.02em]">{canCollect ? "Reception and collectors" : "Reception team"}</h2>
-              <p className="mt-0.5 text-xs text-muted-foreground">
-                {canCollect
-                  ? "Reception runs the lab desk. Collectors see only the home visits you send them on, on their phone. Nobody resets their own password — use Reset login."
-                  : "They run the queue, bookings, and patient chats. They cannot reset their own password — use Reset login when they forget it."}
-              </p>
-            </div>
-            {people.data ? (
-              <span className="shrink-0 rounded-full bg-primary/10 px-2.5 py-1 text-xs font-semibold text-primary tabular-nums">
-                {people.data.staff.length} {people.data.staff.length === 1 ? "login" : "logins"}
-              </span>
-            ) : null}
+          <div className="border-b border-border/60 p-4 sm:px-5">
+            <PanelHead
+              icon={Headset}
+              title={canCollect ? "Reception and collectors" : "Reception team"}
+              action={
+                people.data ? (
+                  <span className="rounded-full bg-primary/10 px-2.5 py-1 text-xs font-semibold text-primary tabular-nums">
+                    {people.data.staff.length} {people.data.staff.length === 1 ? "login" : "logins"}
+                  </span>
+                ) : null
+              }
+            />
+            <p className="mt-2 text-xs leading-relaxed text-muted-foreground sm:pl-[52px]">
+              {canCollect
+                ? "Reception runs the lab desk. Collectors see only the home visits you send them on, on their phone. Nobody resets their own password — use Reset login."
+                : "They run the queue, bookings, and patient chats. They cannot reset their own password — use Reset login when they forget it."}
+            </p>
           </div>
           {people.isLoading ? (
             <div className="space-y-1 p-3">
@@ -137,15 +142,11 @@ export function TeamScreen() {
 
         {allowed ? (
           <Panel>
-            <div className="flex items-center gap-2.5">
-              <span className="grid size-9 place-items-center rounded-xl bg-primary/10 text-primary">
-                <UserPlus className="size-4" />
-              </span>
-              <div>
-                <h2 className="text-[15px] font-bold tracking-[-0.02em]">{canCollect ? "Add a team login" : "Add a receptionist"}</h2>
-                <p className="text-xs text-muted-foreground">They sign in on the {canCollect ? "lab" : "clinic"} app with this email and password.</p>
-              </div>
-            </div>
+            <PanelHead
+              icon={UserPlus}
+              title={canCollect ? "Add a team login" : "Add a receptionist"}
+              hint={`They sign in on the ${canCollect ? "lab" : "clinic"} app with this email and password.`}
+            />
             <form
               className="mt-4 flex flex-col gap-3"
               onSubmit={(event) => {
@@ -172,15 +173,15 @@ export function TeamScreen() {
                   ))}
                 </fieldset>
               ) : null}
-              <label className="label">
+              <label className={labelClass}>
                 Full name
-                <input className="field" value={name} onChange={(event) => setName(event.target.value)} required minLength={2} placeholder="e.g. Priya Shah" autoComplete="off" />
+                <Input  value={name} onChange={(event) => setName(event.target.value)} required minLength={2} placeholder="e.g. Priya Shah" autoComplete="off" />
               </label>
-              <label className="label">
+              <label className={labelClass}>
                 Work email
-                <input className="field" type="email" value={email} onChange={(event) => setEmail(event.target.value)} required autoComplete="off" placeholder="priya@clinic.com" />
+                <Input  type="email" value={email} onChange={(event) => setEmail(event.target.value)} required autoComplete="off" placeholder="priya@clinic.com" />
               </label>
-              <div className="label">
+              <div className={labelClass}>
                 <span className="flex items-center justify-between">
                   <label htmlFor="team-password">Password</label>
                   <button
@@ -196,9 +197,9 @@ export function TeamScreen() {
                   </button>
                 </span>
                 <div className="relative">
-                  <input
+                  <Input
                     id="team-password"
-                    className="field pr-10 font-mono"
+                    className="pr-10 font-mono"
                     type={showPassword ? "text" : "password"}
                     value={password}
                     onChange={(event) => setPassword(event.target.value)}

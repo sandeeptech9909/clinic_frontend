@@ -1,5 +1,6 @@
 "use client";
 
+import { Input } from "@/components/ui/field";
 import { sessionQuery } from "@/api/auth/auth.api";
 import { ApiError } from "@/api/client";
 import {
@@ -15,7 +16,8 @@ import { Button } from "@/components/ui/button";
 import { addDays, formatClinicDate, getClinicToday } from "@/lib/dates";
 import { cn } from "@/lib/utils";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { CalendarRange, Clock, Download, Hourglass, Lock, TrendingUp, Users, Wallet } from "lucide-react";
+import { CalendarRange, Clock, Download, Hourglass, Lock, Smartphone, Stethoscope, TrendingUp, Users, Wallet } from "lucide-react";
+import { PanelHead, StatCard } from "@/components/ui/panel-kit";
 import Link from "next/link";
 import { useMemo, useState } from "react";
 
@@ -111,9 +113,9 @@ export function ReportsScreen() {
           {preset === "custom" ? (
             <div className="flex items-center gap-1.5 text-xs">
               <CalendarRange className="size-4 text-muted-foreground" />
-              <input type="date" className="field h-9 py-1 text-xs" aria-label="From" value={customFrom} max={customTo} onChange={(e) => setCustomFrom(e.target.value)} />
+              <Input type="date" className="h-9 py-1 text-xs" aria-label="From" value={customFrom} max={customTo} onChange={(e) => setCustomFrom(e.target.value)} />
               <span className="text-muted-foreground">to</span>
-              <input type="date" className="field h-9 py-1 text-xs" aria-label="To" value={customTo} min={customFrom} max={today} onChange={(e) => setCustomTo(e.target.value)} />
+              <Input type="date" className="h-9 py-1 text-xs" aria-label="To" value={customTo} min={customFrom} max={today} onChange={(e) => setCustomTo(e.target.value)} />
             </div>
           ) : (
             <span className="text-xs text-muted-foreground">
@@ -174,21 +176,18 @@ export function ReportsScreen() {
         <Stat icon={Clock} label="Consultation" value={data?.avgConsultMinutes != null ? `${data.avgConsultMinutes} min` : undefined} hint="Average time in room" loading={loading} />
       </div>
 
-      <section className="rounded-2xl border border-border/80 bg-card p-4 shadow-card" aria-labelledby="trend">
-        <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <p id="trend" className="text-sm font-semibold">Visits per day</p>
-          {data?.busiestDay ? (
-            <p className="text-xs text-muted-foreground">
-              Busiest: <b className="text-foreground">{label(data.busiestDay.date)}</b> · {data.busiestDay.visits} visits
-            </p>
-          ) : null}
-        </div>
+      <section className="rounded-2xl border border-border/60 bg-card p-4 shadow-card sm:p-5" aria-labelledby="trend">
+        <PanelHead
+          icon={TrendingUp}
+          title={<span id="trend">Visits per day</span>}
+          hint={data?.busiestDay ? <>Busiest: <b className="text-foreground">{label(data.busiestDay.date)}</b> · {data.busiestDay.visits} visits</> : "Booked and seen, day by day"}
+        />
         <DailyChart days={data?.days ?? []} loading={loading} label={label} />
       </section>
 
       <div className="grid gap-3 lg:grid-cols-3">
-        <section className="rounded-2xl border border-border/80 bg-card p-4 shadow-card">
-          <p className="text-sm font-semibold">How patients booked</p>
+        <section className="rounded-2xl border border-border/60 bg-card p-4 shadow-card sm:p-5">
+          <PanelHead icon={Smartphone} title="How patients booked" hint="By channel" className="mb-1" />
           <Split
             loading={loading}
             parts={[
@@ -199,8 +198,8 @@ export function ReportsScreen() {
             format={(value) => String(value)}
           />
         </section>
-        <section className="rounded-2xl border border-border/80 bg-card p-4 shadow-card">
-          <p className="text-sm font-semibold">How patients paid</p>
+        <section className="rounded-2xl border border-border/60 bg-card p-4 shadow-card sm:p-5">
+          <PanelHead icon={Wallet} title="How patients paid" hint="Cash, UPI and card" className="mb-1" />
           <Split
             loading={loading}
             parts={[
@@ -212,8 +211,8 @@ export function ReportsScreen() {
             format={rupees}
           />
         </section>
-        <section className="rounded-2xl border border-border/80 bg-card p-4 shadow-card">
-          <p className="text-sm font-semibold">Patients</p>
+        <section className="rounded-2xl border border-border/60 bg-card p-4 shadow-card sm:p-5">
+          <PanelHead icon={Users} title="Patients" hint="New and returning" className="mb-1" />
           <Split
             loading={loading}
             parts={[
@@ -227,13 +226,12 @@ export function ReportsScreen() {
       </div>
 
       <div className="grid gap-3 lg:grid-cols-[1fr_1.3fr]">
-        <section className="rounded-2xl border border-border/80 bg-card p-4 shadow-card" aria-labelledby="peak">
-          <p id="peak" className="text-sm font-semibold">Busiest hours</p>
-          <p className="text-[11px] text-muted-foreground">When patients arrive at the clinic</p>
+        <section className="rounded-2xl border border-border/60 bg-card p-4 shadow-card sm:p-5" aria-labelledby="peak">
+          <PanelHead icon={Clock} title={<span id="peak">Busiest hours</span>} hint="When patients arrive at the clinic" />
           <HourChart hours={data?.peakHours ?? []} loading={loading} />
         </section>
-        <section className="rounded-2xl border border-border/80 bg-card p-4 shadow-card" aria-labelledby="by-doctor">
-          <p id="by-doctor" className="text-sm font-semibold">By doctor</p>
+        <section className="rounded-2xl border border-border/60 bg-card p-4 shadow-card sm:p-5" aria-labelledby="by-doctor">
+          <PanelHead icon={Stethoscope} title={<span id="by-doctor">By doctor</span>} hint="Visits, seen and collected" />
           <DoctorTable rows={data?.doctors ?? []} loading={loading} />
         </section>
       </div>
@@ -248,7 +246,7 @@ export function ReportsScreen() {
 }
 
 function Stat({
-  icon: Icon,
+  icon,
   label,
   value,
   hint,
@@ -262,18 +260,7 @@ function Stat({
   loading: boolean;
   tone?: "good" | "warn";
 }) {
-  return (
-    <div className="rounded-2xl border border-border/80 bg-card p-4 shadow-card">
-      <div className="flex items-center justify-between">
-        <p className="text-xs font-medium text-muted-foreground">{label}</p>
-        <Icon className={cn("size-4", tone === "warn" ? "text-warning" : tone === "good" ? "text-success" : "text-primary")} />
-      </div>
-      <p className="mt-2 text-xl font-bold tabular-nums tracking-tight sm:text-2xl">
-        {loading ? <span className="inline-block h-7 w-16 animate-pulse rounded bg-muted" /> : (value ?? "—")}
-      </p>
-      {hint ? <p className="mt-0.5 text-[11px] text-muted-foreground">{hint}</p> : null}
-    </div>
-  );
+  return <StatCard icon={icon} label={label} value={value} hint={hint} loading={loading} tone={tone} />;
 }
 
 /** Visits per day as bars; the done part is darker. Labels thin out on long ranges. */
@@ -283,7 +270,7 @@ function DailyChart({ days, loading, label }: { days: ReportSummary["days"]; loa
     return <p className="mt-4 rounded-xl bg-muted/40 p-6 text-center text-xs text-muted-foreground">No visits in this period.</p>;
   }
   const max = Math.max(1, ...days.map((day) => day.visits));
-  const every = Math.max(1, Math.ceil(days.length / 8));
+  const every = Math.max(1, Math.ceil(days.length / 6));
   return (
     <div className="mt-4">
       <div className="flex h-44 items-end gap-[3px] border-b border-border" role="img" aria-label={`Visits per day, highest ${max}`}>
@@ -297,8 +284,10 @@ function DailyChart({ days, loading, label }: { days: ReportSummary["days"]; loa
       </div>
       <div className="mt-1.5 flex gap-[3px] text-[10px] text-muted-foreground">
         {days.map((day, index) => (
-          <span key={day.date} className="min-w-0 flex-1 truncate text-center tabular-nums">
-            {index % every === 0 ? day.date.slice(8, 10) + "/" + day.date.slice(5, 7) : ""}
+          <span key={day.date} className="relative h-3.5 min-w-0 flex-1">
+            {index % every === 0 ? (
+              <span className="absolute left-1/2 -translate-x-1/2 whitespace-nowrap tabular-nums">{day.date.slice(8, 10) + "/" + day.date.slice(5, 7)}</span>
+            ) : null}
           </span>
         ))}
       </div>

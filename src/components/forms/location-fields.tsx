@@ -1,11 +1,16 @@
 "use client";
 
+import { Input, labelClass } from "@/components/ui/field";
 import { Select } from "@/components/ui/select";
 import { AddressSearch, type PickedPlace } from "@/components/forms/address-search";
 
 const GOOGLE_SEARCH_ON = Boolean(process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY?.trim());
 import { citiesForState, INDIAN_STATES, type ClinicLocationValue } from "@/lib/india";
 import { cn } from "@/lib/utils";
+import { apiRequest } from "@/api/client";
+import { z } from "zod";
+
+const pincodeSchema = z.object({ pincode: z.string(), state: z.string().nullable(), city: z.string().nullable(), district: z.string().nullable(), areas: z.array(z.string()) });
 import { Check, ChevronDown, MapPin, Search } from "lucide-react";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -62,6 +67,38 @@ export function LocationFields({
   const known = Boolean(value.city.trim()) && cities.some((city) => city.toLowerCase() === value.city.trim().toLowerCase());
 
   const set = (patch: Partial<ClinicLocationValue>) => onChange({ ...value, ...patch });
+
+  // A full PIN fills the state and city (India Post's directory, the PIN's region as a fallback).
+  const [pinNote, setPinNote] = useState<{ tone: "ok" | "warn"; text: string } | null>(null);
+  const valueRef = useRef(value);
+  useEffect(() => {
+    valueRef.current = value;
+  }, [value]);
+  async function onPincode(raw: string) {
+    const pincode = raw.replace(/\D/g, "").slice(0, 6);
+    set({ pincode });
+    setPinNote(null);
+    if (!/^[1-9]\d{5}$/.test(pincode)) {
+      if (pincode.length === 6) setPinNote({ tone: "warn", text: "A PIN code has 6 digits and does not start with 0." });
+      return;
+    }
+    const found = await apiRequest({ url: `/pincode/${pincode}` }, pincodeSchema).catch(() => null);
+    const current = valueRef.current;
+    if (!found || current.pincode !== pincode) return;
+    if (!found.state) {
+      setPinNote({ tone: "warn", text: "We do not know this PIN code. Check it once." });
+      return;
+    }
+    const stateCities = citiesForState(found.state);
+    const matchCity = (name: string | null) => (name ? (stateCities.find((city) => city.toLowerCase() === name.toLowerCase()) ?? name) : null);
+    const cityInState = current.city.trim() && current.state === found.state;
+    const city = cityInState ? current.city : (matchCity(found.city) ?? (current.state === found.state ? current.city : ""));
+    onChange({ ...current, pincode, state: found.state, city });
+    setPinNote({
+      tone: "ok",
+      text: `PIN ${pincode}: ${[found.areas[0], city || found.city, found.state].filter(Boolean).join(", ")}${current.state && current.state !== found.state ? ` (state changed from ${current.state})` : ""}`,
+    });
+  }
 
   function onStateChange(nextState: string) {
     const nextCities = citiesForState(nextState);
@@ -184,13 +221,13 @@ export function LocationFields({
           </p>
         </div>
       ) : null}
-      <label className="label sm:col-span-2" htmlFor={`${idPrefix}-line`}>
+      <label className={cn(labelClass, "sm:col-span-2")} htmlFor={`${idPrefix}-line`}>
         Address
         <div className="relative">
           <MapPin className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-muted-foreground" />
-          <input
+          <Input
             id={`${idPrefix}-line`}
-            className="field pl-10"
+            className="pl-10"
             placeholder="Building, street, and area, e.g. 102 Apollo Enclave, Navrangpura"
             autoComplete="street-address"
             value={value.addressLine}
@@ -199,7 +236,7 @@ export function LocationFields({
         </div>
       </label>
 
-      <label className="label" htmlFor={`${idPrefix}-state`}>
+      <label className={labelClass} htmlFor={`${idPrefix}-state`}>
         State
         <Select
           id={`${idPrefix}-state`}
@@ -216,7 +253,7 @@ export function LocationFields({
         </Select>
       </label>
 
-      <div className="label">
+      <div className={labelClass}>
         <span className="mb-1.5 block text-xs font-semibold text-foreground">City / town</span>
         <button
           ref={cityTriggerRef}
@@ -275,9 +312,9 @@ export function LocationFields({
                 }}
               >
                 <div className="shrink-0 border-b border-border/70 p-2">
-                  <input
+                  <Input
                     ref={citySearchRef}
-                    className="field h-9 text-sm"
+                    className="h-9 text-sm"
                     placeholder="Type to search…"
                     value={cityQuery}
                     onChange={(event) => setCityQuery(event.target.value)}
@@ -339,18 +376,26 @@ export function LocationFields({
         ) : null}
       </div>
 
-      <label className="label" htmlFor={`${idPrefix}-pincode`}>
+      <label className={labelClass} htmlFor={`${idPrefix}-pincode`}>
         PIN code
-        <input
+        <Input
           id={`${idPrefix}-pincode`}
-          className="field font-mono tracking-wider"
+          className="font-mono tracking-wider"
           placeholder="380009"
           inputMode="numeric"
           autoComplete="postal-code"
           maxLength={6}
           value={value.pincode}
-          onChange={(event) => set({ pincode: event.target.value.replace(/\D/g, "").slice(0, 6) })}
+          onChange={(event) => void onPincode(event.target.value)}
         />
+        {pinNote ? (
+          <span className={cn("mt-1 flex items-start gap-1 text-[11px] font-medium", pinNote.tone === "ok" ? "text-success" : "text-warning")} aria-live="polite">
+            {pinNote.tone === "ok" ? <Check className="mt-px size-3 shrink-0" /> : null}
+            {pinNote.text}
+          </span>
+        ) : (
+          <span className="mt-1 block text-[11px] font-normal text-muted-foreground">Type the PIN: state and city fill in by themselves.</span>
+        )}
       </label>
     </div>
   );

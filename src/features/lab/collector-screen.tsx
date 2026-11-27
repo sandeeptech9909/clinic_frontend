@@ -1,5 +1,6 @@
 "use client";
 
+import { StatCard } from "@/components/ui/panel-kit";
 import { sessionQuery } from "@/api/auth/auth.api";
 import { ApiError, clearToken, getToken } from "@/api/client";
 import { labHandover, markLabPaid, markOnTheWay, markReached, myLabVisitsQuery, setSampleStatus, type MyLabVisit } from "@/api/lab/lab.api";
@@ -149,12 +150,7 @@ export function CollectorScreen() {
 }
 
 function Stat({ label, value, tone }: { label: string; value: string; tone?: "good" }) {
-  return (
-    <div className={cn("rounded-xl border border-border bg-card px-2 py-2.5", tone === "good" && "border-success/30 bg-success/5")}>
-      <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">{label}</p>
-      <p className="mt-0.5 text-base font-bold tabular-nums">{value}</p>
-    </div>
-  );
+  return <StatCard label={label} value={value} tone={tone} compact />;
 }
 
 function VisitCard({ row }: { row: MyLabVisit }) {

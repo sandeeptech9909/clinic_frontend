@@ -1,5 +1,6 @@
 "use client";
 
+import { Input, labelClass, textareaClass } from "@/components/ui/field";
 import { Select } from "@/components/ui/select";
 import { sessionQuery } from "@/api/auth/auth.api";
 import { ApiError } from "@/api/client";
@@ -386,14 +387,9 @@ export function EditDoctorScreen({ doctorId }: { doctorId: string }) {
         </div>
       ) : null}
 
-      {/* Main 2-Column Responsive Layout */}
-      <form
-        onSubmit={(e) => {
-          e.preventDefault();
-          update.mutate();
-        }}
-        className="grid grid-cols-1 gap-6 lg:grid-cols-3"
-      >
+      {/* Main 2-Column Responsive Layout. Not a <form>: the login password card below is its own form,
+          and forms cannot nest. Save lives in the header. */}
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
         {/* Left Column (2 Cols): Credentials, Specialty, Tariff & Schedule */}
         <div className="space-y-6 lg:col-span-2">
           {/* Section 1: Professional Identity */}
@@ -433,7 +429,7 @@ export function EditDoctorScreen({ doctorId }: { doctorId: string }) {
               <DoctorNameFields value={name} onChange={setName} />
 
               <div>
-                <label className="label">
+                <label className={labelClass}>
                   Specialty / Department *
                   <Select
                     className="text-xs bg-card"
@@ -452,8 +448,8 @@ export function EditDoctorScreen({ doctorId }: { doctorId: string }) {
                   </Select>
                 </label>
                 {specialty === "Other" && (
-                  <input
-                    className="field mt-2 text-xs"
+                  <Input
+                    className="mt-2 text-xs"
                     placeholder="Type custom specialty name"
                     value={customSpecialty}
                     onChange={(e) => setCustomSpecialty(e.target.value)}
@@ -463,7 +459,7 @@ export function EditDoctorScreen({ doctorId }: { doctorId: string }) {
               </div>
 
               <div>
-                <label className="label">
+                <label className={labelClass}>
                   Medical Qualifications
                   <Select
                     className="text-xs bg-card"
@@ -482,8 +478,8 @@ export function EditDoctorScreen({ doctorId }: { doctorId: string }) {
                   </Select>
                 </label>
                 {qualification === "Other" && (
-                  <input
-                    className="field mt-2 text-xs"
+                  <Input
+                    className="mt-2 text-xs"
                     placeholder="e.g. MBBS, DCH (London)"
                     value={customQualification}
                     onChange={(e) => setCustomQualification(e.target.value)}
@@ -492,10 +488,10 @@ export function EditDoctorScreen({ doctorId }: { doctorId: string }) {
               </div>
 
               <div>
-                <label className="label">
+                <label className={labelClass}>
                   Registration Number (MCI / State Council)
-                  <input
-                    className="field text-xs font-mono uppercase"
+                  <Input
+                    className="text-xs font-mono uppercase"
                     placeholder="e.g. MCI-2015-88492"
                     value={registrationNumber}
                     onChange={(e) => setRegistrationNumber(e.target.value)}
@@ -504,10 +500,10 @@ export function EditDoctorScreen({ doctorId }: { doctorId: string }) {
               </div>
 
               <div>
-                <label className="label">
+                <label className={labelClass}>
                   Years of Clinical Experience
-                  <input
-                    className="field text-xs"
+                  <Input
+                    className="text-xs"
                     type="number"
                     min={0}
                     max={60}
@@ -564,10 +560,10 @@ export function EditDoctorScreen({ doctorId }: { doctorId: string }) {
 
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-3 pt-2">
               <div>
-                <label className="label">
+                <label className={labelClass}>
                   Cabin / Room Number
-                  <input
-                    className="field text-xs font-medium"
+                  <Input
+                    className="text-xs font-medium"
                     placeholder="e.g. OPD-104 / Cabin 2"
                     value={roomNumber}
                     onChange={(e) => setRoomNumber(e.target.value)}
@@ -576,12 +572,12 @@ export function EditDoctorScreen({ doctorId }: { doctorId: string }) {
               </div>
 
               <div>
-                <label className="label">
+                <label className={labelClass}>
                   First Consultation Fee ({currencySymbol})
                   <div className="relative">
                     <span className="absolute left-3 top-1/2 -translate-y-1/2 text-xs font-bold text-muted-foreground">{currencySymbol}</span>
-                    <input
-                      className="field pl-8 text-xs font-mono font-medium"
+                    <Input
+                      className="pl-8 text-xs font-mono font-medium"
                       type="number"
                       min={0}
                       step={50}
@@ -594,12 +590,12 @@ export function EditDoctorScreen({ doctorId }: { doctorId: string }) {
               </div>
 
               <div>
-                <label className="label">
+                <label className={labelClass}>
                   Follow-up Visit Fee ({currencySymbol})
                   <div className="relative">
                     <span className="absolute left-3 top-1/2 -translate-y-1/2 text-xs font-bold text-muted-foreground">{currencySymbol}</span>
-                    <input
-                      className="field pl-8 text-xs font-mono font-medium"
+                    <Input
+                      className="pl-8 text-xs font-mono font-medium"
                       type="number"
                       min={0}
                       step={50}
@@ -613,10 +609,10 @@ export function EditDoctorScreen({ doctorId }: { doctorId: string }) {
 
               {allowReportsCsv && isOwner ? (
                 <div className="sm:col-span-2">
-                  <label className="label">
+                  <label className={labelClass}>
                     Payout share (%)
-                    <input
-                      className="field text-xs font-mono font-medium"
+                    <Input
+                      className="text-xs font-mono font-medium"
                       type="number"
                       min={0}
                       max={100}
@@ -756,10 +752,10 @@ export function EditDoctorScreen({ doctorId }: { doctorId: string }) {
 
             {allowDedicatedWhatsApp ? (
               <div>
-                <label className="label">
+                <label className={labelClass}>
                   Doctor WhatsApp Mobile Number
-                  <input
-                    className="field font-mono text-xs"
+                  <Input
+                    className="font-mono text-xs"
                     placeholder="e.g. +91 98000 00010"
                     value={whatsappPhone}
                     onChange={(e) => setWhatsappPhone(e.target.value)}
@@ -791,10 +787,10 @@ export function EditDoctorScreen({ doctorId }: { doctorId: string }) {
 
           {/* Doctor Bio / Clinical Summary */}
           <Panel className="p-5 space-y-3">
-            <label className="label">
+            <label className={labelClass}>
               Professional Biography & Clinical Summary
               <textarea
-                className="field text-xs min-h-[100px] leading-relaxed resize-none"
+                className={cn(textareaClass, "text-xs min-h-[100px] leading-relaxed resize-none")}
                 placeholder="Brief summary of doctor's medical expertise, special procedures, previous hospital affiliations, and consultation approach."
                 value={bio}
                 onChange={(e) => setBio(e.target.value)}
@@ -822,7 +818,7 @@ export function EditDoctorScreen({ doctorId }: { doctorId: string }) {
             </Panel>
           ) : null}
         </div>
-      </form>
+      </div>
 
       <Modal
         open={confirmDelete}

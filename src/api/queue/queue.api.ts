@@ -16,6 +16,9 @@ export const prescriptionItemSchema = z.object({
   dosage: z.string().catch(""),
   duration: z.string().catch(""),
   instruction: z.string().catch(""),
+  pattern: z.string().nullable().optional().catch(null),
+  timing: z.enum(["after_food", "before_food", "empty_stomach", "bedtime", "with_food"]).nullable().optional().catch(null),
+  days: z.number().nullable().optional().catch(null),
 });
 
 export const digitalRxSchema = z.object({
@@ -29,6 +32,7 @@ export const digitalRxSchema = z.object({
   followUpDays: z.number().nullable().optional().catch(null),
   medicines: z.array(prescriptionItemSchema).catch([]).default([]),
   instructions: z.string().nullable().optional(),
+  language: z.enum(["en", "hi", "gu"]).optional().catch(undefined),
 });
 
 export const cardSchema = z.object({
@@ -644,7 +648,7 @@ export function clinicReferralsQuery(month: string) {
 
 export function saveAppointmentPrescription(
   appointmentId: string,
-  rx: { diagnosis?: string; advice?: string; followUpDays?: number; medicines: PrescriptionItem[] },
+  rx: { diagnosis?: string; advice?: string; followUpDays?: number; medicines: PrescriptionItem[]; language?: "en" | "hi" | "gu" },
 ) {
   return apiRequest(
     { method: "POST", url: `/appointments/${appointmentId}/prescription`, data: rx },

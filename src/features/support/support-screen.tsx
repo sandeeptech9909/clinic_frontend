@@ -1,5 +1,6 @@
 "use client";
 
+import { Input, textareaClass } from "@/components/ui/field";
 import { Select } from "@/components/ui/select";
 import { ResponsiveTable } from "@/components/ui/responsive-table";
 import { sessionQuery } from "@/api/auth/auth.api";
@@ -274,8 +275,8 @@ export function SupportScreen() {
           </label>
           <label className="flex flex-col gap-1">
             <span className="text-[11px] font-semibold text-muted-foreground">Subject</span>
-            <input
-              className="field h-9 text-sm"
+            <Input
+              className="h-9 text-sm"
               value={subject}
               onChange={(e) => setSubject(e.target.value)}
               placeholder="WhatsApp alerts stopped this morning"
@@ -287,7 +288,7 @@ export function SupportScreen() {
           <label className="flex flex-col gap-1">
             <span className="text-[11px] font-semibold text-muted-foreground">Details</span>
             <textarea
-              className="field min-h-28 py-2 text-sm"
+              className={cn(textareaClass, "min-h-28 py-2 text-sm")}
               value={body}
               onChange={(e) => setBody(e.target.value)}
               placeholder="What broke, when it started, and what you already tried."
@@ -334,7 +335,7 @@ export function SupportScreen() {
                 }}
               >
                 <textarea
-                  className="field min-h-20 py-2 text-sm"
+                  className={cn(textareaClass, "min-h-20 py-2 text-sm")}
                   value={reply}
                   onChange={(e) => setReply(e.target.value)}
                   placeholder="Reply to the platform team"

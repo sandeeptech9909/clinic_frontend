@@ -1,5 +1,8 @@
 "use client";
 
+import { isGoogleMapsLink } from "@/lib/signup-checks";
+import { Input, actionClass, inputClass, labelClass } from "@/components/ui/field";
+import { parseSpecialties } from "@/features/auth/register/specialty-picker";
 import { LAB_PLAN_CATALOG, withSeats, type PlanSeats } from "@/features/onboarding/plan-catalog";
 import { toast } from "@/components/ui/toaster";
 import { OwnWhatsAppSetup } from "./own-whatsapp-setup";
@@ -36,6 +39,7 @@ import {
 import { PasswordAccountForm } from "@/features/auth/password-account-form";
 import { SPECIALTIES } from "@/features/auth/register/register-model";
 import { AutomationCard } from "./automation-card";
+import { CareToolsCard } from "./care-tools-card";
 import { CreditsCard } from "./credits-card";
 import { ExtraSeatsCard } from "./extra-seats-card";
 import { BranchesPanel } from "@/features/org/branches-panel";
@@ -79,17 +83,12 @@ import {
   UserRound,
   Zap,
   type LucideIcon,
+  Sparkles,
 } from "lucide-react";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
-function parseSpecialties(raw: string | null | undefined): string[] {
-  if (!raw?.trim()) return [];
-  return raw
-    .split(/[,·|]/)
-    .map((item) => item.trim())
-    .filter(Boolean);
-}
+
 
 const CLINIC_FACILITIES = [
   "Parking",
@@ -128,6 +127,7 @@ type SettingsTab =
   | "payments"
   | "booking"
   | "whatsapp-credits"
+  | "care-tools"
   | "whatsapp-messages"
   | "account"
   | "password"
@@ -271,8 +271,8 @@ function DeskUpiSettingsCard({
         <div className="flex min-w-0 flex-col gap-3">
           <label className="text-xs font-semibold text-foreground">
             UPI ID / VPA
-            <input
-              className="field mt-1.5 font-mono text-xs"
+            <Input
+              className="mt-1.5 font-mono text-xs"
               placeholder="yourclinic@oksbi"
               value={deskUpiVpa}
               onChange={(e) => onChange(e.target.value)}
@@ -334,8 +334,8 @@ function DeskUpiSettingsCard({
             {webBookingHoldEnabled ? (
               <label className="mt-3 block text-xs font-semibold text-foreground">
                 Advance amount (₹)
-                <input
-                  className="field mt-1.5 font-mono text-xs"
+                <Input
+                  className="mt-1.5 font-mono text-xs"
                   inputMode="numeric"
                   placeholder={isLab ? "Leave blank = lab bill total" : "Leave blank = doctor fee"}
                   value={webBookingHoldAmountInr}
@@ -452,8 +452,8 @@ function ClinicRazorpayCard({
           </p>
           <label className="block text-xs font-semibold text-foreground">
             Webhook secret
-            <input
-              className="field mt-1 font-mono text-xs"
+            <Input
+              className="mt-1 font-mono text-xs"
               type="password"
               placeholder={webhookConfigured ? "•••••••• (paste to replace)" : "From Razorpay webhook setup"}
               value={webhookSecret}
@@ -485,8 +485,8 @@ function ClinicRazorpayCard({
         <div className="grid gap-2">
           <label className="text-xs font-semibold text-foreground">
             Key ID
-            <input
-              className="field mt-1 font-mono text-xs"
+            <Input
+              className="mt-1 font-mono text-xs"
               placeholder="rzp_live_… or rzp_test_…"
               value={keyIdDraft}
               onChange={(e) => setKeyIdDraft(e.target.value)}
@@ -496,8 +496,8 @@ function ClinicRazorpayCard({
           </label>
           <label className="text-xs font-semibold text-foreground">
             Key Secret
-            <input
-              className="field mt-1 font-mono text-xs"
+            <Input
+              className="mt-1 font-mono text-xs"
               type="password"
               placeholder="From Razorpay API Keys"
               value={keySecret}
@@ -507,8 +507,8 @@ function ClinicRazorpayCard({
           </label>
           <label className="text-xs font-semibold text-foreground">
             Webhook secret (recommended)
-            <input
-              className="field mt-1 font-mono text-xs"
+            <Input
+              className="mt-1 font-mono text-xs"
               type="password"
               placeholder="From Razorpay webhook setup"
               value={webhookSecret}
@@ -593,6 +593,7 @@ export function SettingsScreen() {
     "payments",
     "booking",
     "whatsapp-credits",
+    "care-tools",
     "whatsapp-messages",
     "account",
     "password",
@@ -1095,6 +1096,7 @@ export function SettingsScreen() {
         { id: "booking", label: "Booking QR", icon: QrCode },
         { id: "whatsapp-credits", label: "Credits", icon: Coins },
         { id: "whatsapp-messages", label: "Messages", icon: BellRing },
+        ...(clinic?.kind === "lab" ? [] : [{ id: "care-tools" as const, label: "Care tools", icon: Sparkles }]),
       ],
     },
     {
@@ -1117,7 +1119,7 @@ export function SettingsScreen() {
 
   const saveButton = (
     <Button
-      className="action font-semibold shadow-brand"
+      className={cn(actionClass, "font-semibold shadow-brand")}
       type="submit"
       form="clinic-settings-form"
       disabled={save.isPending || !filled}
@@ -1310,12 +1312,12 @@ export function SettingsScreen() {
                       </div>
 
                       <div className="grid gap-4 sm:grid-cols-2">
-                        <label className="label sm:col-span-2">
+                        <label className={cn(labelClass, "sm:col-span-2")}>
                           Clinic name *
                           <div className="relative">
                             <Building className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-muted-foreground" />
-                            <input
-                              className="field pl-10"
+                            <Input
+                              className="pl-10"
                               placeholder="e.g. Apex Health Clinic"
                               value={name}
                               onChange={(event) => setName(event.target.value)}
@@ -1369,8 +1371,8 @@ export function SettingsScreen() {
                                     }}
                                   >
                                     <div className="shrink-0 border-b border-border/70 p-2">
-                                      <input
-                                        className="field h-9 text-sm"
+                                      <Input
+                                        className="h-9 text-sm"
                                         placeholder="Search specialty…"
                                         value={specialtyQuery}
                                         onChange={(event) => setSpecialtyQuery(event.target.value)}
@@ -1415,8 +1417,8 @@ export function SettingsScreen() {
                                       ) : null}
                                     </ul>
                                     <div className="flex shrink-0 gap-2 border-t border-border/70 p-2">
-                                      <input
-                                        className="field h-9 flex-1 text-sm"
+                                      <Input
+                                        className="h-9 flex-1 text-sm"
                                         placeholder="Custom specialty"
                                         value={customSpecialty}
                                         onChange={(event) => setCustomSpecialty(event.target.value)}
@@ -1480,14 +1482,14 @@ export function SettingsScreen() {
                           )}
                         </div>
 
-                        <label className="label">
+                        <label className={labelClass}>
                           Clinic phone
                           <div className="flex gap-2">
                             <span className="inline-flex h-10 shrink-0 items-center rounded-xl border border-border bg-muted/30 px-3 text-xs font-semibold text-muted-foreground">
                               {phoneCountryCode}
                             </span>
-                            <input
-                              className="field font-mono"
+                            <Input
+                              className="font-mono"
                               type="tel"
                               inputMode="numeric"
                               placeholder="98765 43210"
@@ -1497,10 +1499,10 @@ export function SettingsScreen() {
                           </div>
                         </label>
 
-                        <label className="label">
+                        <label className={labelClass}>
                           Emergency phone
-                          <input
-                            className="field font-mono"
+                          <Input
+                            className="font-mono"
                             type="tel"
                             placeholder="Optional alternate number"
                             value={emergencyPhone}
@@ -1508,25 +1510,36 @@ export function SettingsScreen() {
                           />
                         </label>
 
-                        <label className="label sm:col-span-2">
+                        <label className={cn(labelClass, "sm:col-span-2")}>
                           Google Maps link
-                          <input
-                            className="field"
+                          <Input
                             type="url"
-                            placeholder="https://maps.google.com/…"
+                            placeholder="https://maps.app.goo.gl/…"
                             value={googleMapsUrl}
+                            aria-invalid={Boolean(googleMapsUrl.trim()) && !isGoogleMapsLink(googleMapsUrl)}
+                            className={cn(googleMapsUrl.trim() && !isGoogleMapsLink(googleMapsUrl) && "border-destructive focus-visible:border-destructive")}
                             onChange={(event) => setGoogleMapsUrl(event.target.value)}
                           />
-                          <span className="mt-1 block text-[11px] text-muted-foreground">
-                            Shared on WhatsApp when patients ask for directions.
-                          </span>
+                          {googleMapsUrl.trim() && !isGoogleMapsLink(googleMapsUrl) ? (
+                            <span className="mt-1 block text-[11px] font-medium text-destructive">
+                              That is not a Google Maps link. In Google Maps, open your clinic, tap Share, and paste the link here.
+                            </span>
+                          ) : googleMapsUrl.trim() ? (
+                            <a href={googleMapsUrl.trim()} target="_blank" rel="noreferrer" className="mt-1 inline-flex items-center gap-1 text-[11px] font-semibold text-success hover:underline">
+                              <Check className="size-3" /> Google Maps link · open to check it shows your clinic
+                            </a>
+                          ) : (
+                            <span className="mt-1 block text-[11px] text-muted-foreground">
+                              Shared on WhatsApp when patients ask for directions.
+                            </span>
+                          )}
                         </label>
 
                         {clinic?.allowGoogleReview ? (
-                          <label className="label sm:col-span-2">
+                          <label className={cn(labelClass, "sm:col-span-2")}>
                             Google review link
-                            <input
-                              className="field"
+                            <Input
+                              
                               type="url"
                               placeholder="https://g.page/r/…"
                               value={googleReviewUrl}
@@ -1604,8 +1617,8 @@ export function SettingsScreen() {
                               ))}
                           </div>
                           <div className="mt-3 flex gap-2">
-                            <input
-                              className="field flex-1"
+                            <Input
+                              className="flex-1"
                               placeholder="Add other facility"
                               value={customFacility}
                               onChange={(event) => setCustomFacility(event.target.value)}
@@ -1710,8 +1723,7 @@ export function SettingsScreen() {
                       <div className="relative flex-1">
                         <Phone className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-muted-foreground" />
                         <input
-                          className={cn(
-                            "field pl-10 pr-4 font-mono font-medium",
+                          className={cn(inputClass, "pl-10 pr-4 font-mono font-medium",
                             phoneInfo.isValid
                               ? "border-success/50 focus:border-success"
                               : phone.length > 0
@@ -1819,8 +1831,8 @@ export function SettingsScreen() {
                         Happy patients (4–5★) get this link after the visit. Concerns stay private.
                       </p>
                       <div className="mt-3 flex items-center gap-2">
-                        <input
-                          className="field flex-1 font-mono text-xs"
+                        <Input
+                          className="flex-1 font-mono text-xs"
                           placeholder="https://g.page/r/…/review"
                           aria-label="Google Maps review link"
                           value={googleReviewUrl}
@@ -1953,40 +1965,40 @@ export function SettingsScreen() {
                         </div>
                         {gstEnabled ? (
                           <div className="mt-3 grid gap-3 sm:grid-cols-2">
-                            <label className="label text-xs">
+                            <label className={cn(labelClass, "text-xs")}>
                               GSTIN
-                              <input
-                                className="field font-mono uppercase"
+                              <Input
+                                className="font-mono uppercase"
                                 value={gstin}
                                 maxLength={15}
                                 placeholder="22AAAAA0000A1Z5"
                                 onChange={(event) => setGstin(event.target.value.toUpperCase().replace(/[^0-9A-Z]/g, "").slice(0, 15))}
                               />
                             </label>
-                            <label className="label text-xs">
+                            <label className={cn(labelClass, "text-xs")}>
                               Legal name (optional)
-                              <input
-                                className="field"
+                              <Input
+                                
                                 value={legalName}
                                 maxLength={120}
                                 placeholder={name || "Same as clinic name"}
                                 onChange={(event) => setLegalName(event.target.value.slice(0, 120))}
                               />
                             </label>
-                            <label className="label text-xs">
+                            <label className={cn(labelClass, "text-xs")}>
                               Invoice prefix
-                              <input
-                                className="field font-mono uppercase"
+                              <Input
+                                className="font-mono uppercase"
                                 value={invoicePrefix}
                                 maxLength={12}
                                 placeholder="INV"
                                 onChange={(event) => setInvoicePrefix(event.target.value.replace(/[^A-Za-z0-9-]/g, "").slice(0, 12))}
                               />
                             </label>
-                            <label className="label text-xs">
+                            <label className={cn(labelClass, "text-xs")}>
                               GST rate
                               <select
-                                className="field"
+                                className={cn(inputClass)}
                                 value={gstRatePercent}
                                 onChange={(event) => setGstRatePercent(event.target.value)}
                               >
@@ -2020,7 +2032,7 @@ export function SettingsScreen() {
                       <div className="flex flex-wrap gap-2">
                         <Button
                           type="button"
-                          className="action text-xs font-semibold shadow-brand"
+                          className={cn(actionClass, "text-xs font-semibold shadow-brand")}
                           onClick={() => void handleDownloadStandPng()}
                           disabled={!currentBookingUrl || !qrCodeApiUrl}
                         >
@@ -2030,7 +2042,7 @@ export function SettingsScreen() {
                         <Button
                           type="button"
                           variant="outline"
-                          className="action text-xs font-semibold"
+                          className={cn(actionClass, "text-xs font-semibold")}
                           onClick={() => void handleDownloadQrPng()}
                           disabled={!currentBookingUrl}
                         >
@@ -2040,7 +2052,7 @@ export function SettingsScreen() {
                         <Button
                           type="button"
                           variant="outline"
-                          className="action text-xs font-semibold"
+                          className={cn(actionClass, "text-xs font-semibold")}
                           onClick={handlePrintQr}
                           disabled={!currentBookingUrl}
                         >
@@ -2050,7 +2062,7 @@ export function SettingsScreen() {
                         <Button
                           type="button"
                           variant="outline"
-                          className="action text-xs font-semibold"
+                          className={cn(actionClass, "text-xs font-semibold")}
                           onClick={copyLink}
                           disabled={!currentBookingUrl}
                         >
@@ -2138,7 +2150,7 @@ export function SettingsScreen() {
                         <div className="mt-4 flex w-full flex-col gap-2 print:hidden">
                           <Button
                             type="button"
-                            className="action h-10 w-full text-xs font-semibold shadow-brand"
+                            className={cn(actionClass, "h-10 w-full text-xs font-semibold shadow-brand")}
                             onClick={() => void handleDownloadStandPng()}
                             disabled={!currentBookingUrl || !qrCodeApiUrl}
                           >
@@ -2148,7 +2160,7 @@ export function SettingsScreen() {
                           <Button
                             type="button"
                             variant="outline"
-                            className="action h-9 w-full text-xs font-semibold"
+                            className={cn(actionClass, "h-9 w-full text-xs font-semibold")}
                             onClick={() => void handleDownloadQrPng()}
                             disabled={!currentBookingUrl}
                           >
@@ -2229,6 +2241,7 @@ export function SettingsScreen() {
               ) : null}
 
               {activeTab === "whatsapp-credits" ? <CreditsCard /> : null}
+              {activeTab === "care-tools" ? <CareToolsCard /> : null}
               {activeTab === "whatsapp-messages" ? <AutomationCard /> : null}
 
               {activeTab === "account" ? (
@@ -2378,7 +2391,7 @@ export function SettingsScreen() {
                   type="button"
                   variant="outline"
                   onClick={() => setComparingPlans(true)}
-                  className="action mt-4 w-full text-xs font-semibold"
+                  className={cn(actionClass, "mt-4 w-full text-xs font-semibold")}
                 >
                   Compare plans
                   <ChevronRight className="ml-auto size-3.5 text-muted-foreground" />
@@ -2680,7 +2693,7 @@ function PlansCompare({
           {request.error instanceof ApiError ? ` ${request.error.message}` : null}
           {pay.error instanceof ApiError ? ` ${pay.error.message}` : null}
         </p>
-        <Button type="button" className="action shrink-0" onClick={onClose}>
+        <Button type="button" className={cn(actionClass, "shrink-0")} onClick={onClose}>
           Done
         </Button>
       </div>

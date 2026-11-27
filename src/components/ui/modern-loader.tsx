@@ -1,9 +1,10 @@
+import { skeletonClass } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 import { Page } from "@/components/shell/page";
 import type { ReactNode } from "react";
 
 function Bone({ className }: { className?: string }) {
-  return <div className={cn("skeleton rounded-xl motion-reduce:animate-none", className)} aria-hidden />;
+  return <div className={cn(skeletonClass, className)} aria-hidden />;
 }
 
 function PageChrome({

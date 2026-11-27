@@ -15,7 +15,13 @@ type VitalsModalProps = {
   onClose: () => void;
 };
 
+/** Opens fresh for each visit, so it shows that visit's saved vitals (a kept-mounted form started empty). */
 export function VitalsModal({ card, onClose }: VitalsModalProps) {
+  if (!card) return null;
+  return <VitalsEditor key={card.id} card={card} onClose={onClose} />;
+}
+
+function VitalsEditor({ card, onClose }: VitalsModalProps) {
   const queryClient = useQueryClient();
   const [systolic, setSystolic] = useState<string>(card?.vitals?.bpSystolic ? String(card.vitals.bpSystolic) : "");
   const [diastolic, setDiastolic] = useState<string>(card?.vitals?.bpDiastolic ? String(card.vitals.bpDiastolic) : "");

@@ -1,5 +1,6 @@
 "use client";
 
+import { Input } from "@/components/ui/field";
 import {
   addClinicShift,
   canAddClinicShift,
@@ -527,8 +528,8 @@ export function ClinicHolidaysEditor({
                     <span className="mb-1.5 block text-[11px] font-bold uppercase tracking-wide text-muted-foreground">
                       Label
                     </span>
-                    <input
-                      className="field h-10 text-sm"
+                    <Input
+                      className="h-10 text-sm"
                       placeholder="e.g. Diwali, Half day, Saturday camp"
                       value={selected.label}
                       maxLength={80}

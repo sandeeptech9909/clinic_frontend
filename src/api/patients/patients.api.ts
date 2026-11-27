@@ -193,3 +193,92 @@ export function patientAccessLogQuery(patientId: string | null, enabled: boolean
 export function exportPatientData(patientId: string) {
   return apiRequest({ url: `/patients/${patientId}/export` }, z.record(z.string(), z.unknown()));
 }
+
+const vitalsPointSchema = z.object({
+  bpSystolic: z.number().nullable().optional(),
+  bpDiastolic: z.number().nullable().optional(),
+  pulse: z.number().nullable().optional(),
+  weightKg: z.number().nullable().optional(),
+  temperatureF: z.number().nullable().optional(),
+  spo2: z.number().nullable().optional(),
+});
+
+export const patientMedicalSchema = z.object({
+  allergies: z.array(z.string()).catch([]),
+  conditions: z.array(z.string()).catch([]),
+  bloodGroup: z.string().nullable().catch(null),
+  note: z.string().nullable().catch(null),
+  updatedAt: z.string().nullable().catch(null),
+  updatedByName: z.string().nullable().catch(null),
+});
+export type PatientMedical = z.infer<typeof patientMedicalSchema>;
+
+export const patientHistorySchema = z.object({
+  patient: z.object({ id: z.string(), name: z.string(), age: z.number().nullable(), gender: z.enum(["male", "female", "other"]).nullable(), language: z.string().catch("en") }),
+  medical: patientMedicalSchema,
+  visits: z.array(
+    z.object({
+      id: z.string(),
+      visitDate: z.string(),
+      status: z.string(),
+      doctorId: z.string(),
+      doctorName: z.string(),
+      vitals: vitalsPointSchema.nullable(),
+      rx: z
+        .object({
+          complaints: z.string().nullable().optional(),
+          diagnosis: z.string().nullable().optional(),
+          advice: z.string().nullable().optional(),
+          followUpDays: z.number().nullable().optional(),
+          medicines: z.array(
+            z.object({
+              medicineName: z.string(),
+              dosage: z.string(),
+              duration: z.string(),
+              instruction: z.string(),
+              pattern: z.string().nullable().optional().catch(null),
+              timing: z.enum(["after_food", "before_food", "empty_stomach", "bedtime", "with_food"]).nullable().optional().catch(null),
+              days: z.number().nullable().optional().catch(null),
+            }),
+          ),
+          language: z.enum(["en", "hi", "gu"]).optional().catch(undefined),
+        })
+        .nullable(),
+      notes: z.string().nullable(),
+    }),
+  ),
+  vitalsTrend: z.array(vitalsPointSchema.extend({ visitDate: z.string() })),
+  summary: z.object({ visitCount: z.number(), firstVisit: z.string().nullable(), lastVisit: z.string().nullable(), lastDiagnosis: z.string().nullable() }),
+});
+export type PatientHistory = z.infer<typeof patientHistorySchema>;
+
+export function patientHistoryKey(patientId: string | null | undefined) {
+  return ["patient-history", patientId ?? null] as const;
+}
+
+/** Allergies, conditions and past visits for the doctor. */
+export function patientHistoryQuery(patientId: string | null | undefined) {
+  return queryOptions({
+    queryKey: patientHistoryKey(patientId),
+    queryFn: () => apiRequest({ url: `/patients/${patientId}/history` }, patientHistorySchema),
+    enabled: Boolean(patientId),
+    staleTime: 60_000,
+  });
+}
+
+export function savePatientMedical(
+  patientId: string,
+  data: { allergies: string[]; conditions: string[]; bloodGroup: string | null; note: string | null },
+) {
+  return apiRequest(
+    { method: "PUT", url: `/patients/${patientId}/medical`, data },
+    z.object({ ok: z.literal(true), medical: patientMedicalSchema }),
+  );
+}
+
+export function saveVisitNotes(appointmentId: string, notes: string) {
+  return apiRequest(
+    { method: "PUT", url: `/appointments/${appointmentId}/notes`, data: { notes } },
+    z.object({ ok: z.literal(true), notes: z.string().nullable() }),
+  );
+}

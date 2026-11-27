@@ -1,5 +1,7 @@
 "use client";
 
+import { Input, labelClass } from "@/components/ui/field";
+
 /** "Dr. Rajesh Mehta" → { first: "Rajesh", last: "Mehta" }. The last name keeps what follows the first space. */
 export function splitDoctorName(name: string) {
   const bare = name.replace(/^\s*dr\.?\s*/i, "");
@@ -24,14 +26,14 @@ export function DoctorNameFields({ value, onChange }: { value: string; onChange:
   const { first, last } = splitDoctorName(value);
   return (
     <div className="grid grid-cols-1 gap-3 sm:col-span-2 sm:grid-cols-2">
-      <label className="label">
+      <label className={labelClass}>
         First name *
         <div className="flex">
           <span className="inline-flex items-center rounded-l-xl border border-r-0 border-border bg-muted px-3 text-sm font-semibold text-muted-foreground">
             Dr.
           </span>
-          <input
-            className="field rounded-l-none"
+          <Input
+            className="rounded-l-none"
             placeholder="Rajesh"
             autoComplete="off"
             value={first}
@@ -40,10 +42,10 @@ export function DoctorNameFields({ value, onChange }: { value: string; onChange:
           />
         </div>
       </label>
-      <label className="label">
+      <label className={labelClass}>
         Last name
-        <input
-          className="field"
+        <Input
+          
           placeholder="Mehta"
           autoComplete="off"
           value={last}

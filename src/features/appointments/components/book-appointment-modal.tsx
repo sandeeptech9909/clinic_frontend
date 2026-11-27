@@ -1,5 +1,6 @@
 "use client";
 
+import { Input, labelClass } from "@/components/ui/field";
 import { Select } from "@/components/ui/select";
 import { sessionQuery } from "@/api/auth/auth.api";
 import {
@@ -439,7 +440,7 @@ export function BookAppointmentModal({
             first (Patients → Register Patient or Walk-in).
           </p>
 
-          <label className="label sm:col-span-2">
+          <label className={cn(labelClass, "sm:col-span-2")}>
             <span className="flex items-center gap-1.5">
               <MessageCircle className="size-3 text-success" />
               {"WhatsApp (10 digits) *"}
@@ -448,11 +449,11 @@ export function BookAppointmentModal({
               <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 font-mono text-xs font-semibold text-muted-foreground">
                 {phoneCountryCode}
               </span>
-              <input
+              <Input
                 type="tel"
                 required
                 maxLength={10}
-                className="field h-10 pl-11 font-mono text-xs"
+                className="h-10 pl-11 font-mono text-xs"
                 placeholder={"9876543210"}
                 inputMode="numeric"
                 value={phone}
@@ -483,23 +484,23 @@ export function BookAppointmentModal({
             </div>
           ) : null}
 
-          <label className="label">
+          <label className={labelClass}>
             First name *
-            <input
+            <Input
               type="text"
               required
-              className="field h-10 text-xs"
+              className="h-10 text-xs"
               placeholder="e.g. Ramesh"
               value={firstName}
               onChange={(e) => handleNameChange("first", e.target.value)}
               readOnly={Boolean(selectedPatientId)}
             />
           </label>
-          <label className="label">
+          <label className={labelClass}>
             Last name
-            <input
+            <Input
               type="text"
-              className="field h-10 text-xs"
+              className="h-10 text-xs"
               placeholder="e.g. Patel"
               value={lastName}
               onChange={(e) => handleNameChange("last", e.target.value)}
@@ -508,7 +509,7 @@ export function BookAppointmentModal({
           </label>
 
           <div>
-            <span className="label mb-1.5 block">Gender *</span>
+            <span className={cn(labelClass, "mb-1.5 block")}>Gender *</span>
             <div className="grid grid-cols-3 gap-1.5">
               {(["male", "female", "other"] as const).map((g) => {
                 const isSelected = gender === g;
@@ -532,14 +533,14 @@ export function BookAppointmentModal({
             </div>
           </div>
 
-          <label className="label">
+          <label className={labelClass}>
             Age (years) *
-            <input
+            <Input
               type="number"
               min="0"
               max="125"
               required
-              className="field h-10 text-xs"
+              className="h-10 text-xs"
               placeholder="e.g. 35"
               value={age}
               onChange={(e) => setAge(e.target.value)}
@@ -547,11 +548,11 @@ export function BookAppointmentModal({
           </label>
 
           {isMinorAge(age) ? (
-            <label className="label sm:col-span-2">
+            <label className={cn(labelClass, "sm:col-span-2")}>
               Parent or guardian (required under 18) *
-              <input
+              <Input
                 type="text"
-                className="field h-10 text-xs"
+                className="h-10 text-xs"
                 placeholder="Parent or guardian name"
                 value={guardianName}
                 onChange={(e) => setGuardianName(e.target.value)}
@@ -560,11 +561,11 @@ export function BookAppointmentModal({
               />
             </label>
           ) : (
-            <label className="label sm:col-span-2">
+            <label className={cn(labelClass, "sm:col-span-2")}>
               Guardian / caregiver (optional)
-              <input
+              <Input
                 type="text"
-                className="field h-10 text-xs"
+                className="h-10 text-xs"
                 placeholder="If elderly or needs a caregiver"
                 value={guardianName}
                 onChange={(e) => setGuardianName(e.target.value)}

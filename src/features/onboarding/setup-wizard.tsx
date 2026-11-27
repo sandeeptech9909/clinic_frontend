@@ -1,5 +1,6 @@
 "use client";
 
+import { Input, labelClass } from "@/components/ui/field";
 import { sessionQuery } from "@/api/auth/auth.api";
 import { ApiError } from "@/api/client";
 import { createDoctor, doctorsQuery } from "@/api/doctors/doctors.api";
@@ -316,18 +317,18 @@ export function SetupWizard() {
                   }}
                 >
                   <DoctorNameFields value={doctorName} onChange={setDoctorName} />
-                  <label className="label">
+                  <label className={labelClass}>
                     Doctor&apos;s email *
-                    <input className="field" type="email" autoComplete="off" placeholder="doctor@example.com" value={doctorEmail} onChange={(event) => setDoctorEmail(event.target.value)} required />
+                    <Input  type="email" autoComplete="off" placeholder="doctor@example.com" value={doctorEmail} onChange={(event) => setDoctorEmail(event.target.value)} required />
                     <span className="text-[11px] font-normal text-muted-foreground">Their login is sent here. If you are the doctor, use another email.</span>
                   </label>
-                  <label className="label">
+                  <label className={labelClass}>
                     Speciality
-                    <input className="field" placeholder="General Physician" value={specialty} onChange={(event) => setSpecialty(event.target.value)} />
+                    <Input  placeholder="General Physician" value={specialty} onChange={(event) => setSpecialty(event.target.value)} />
                   </label>
-                  <label className="label">
+                  <label className={labelClass}>
                     Consultation fee (₹)
-                    <input className="field" type="number" min={0} inputMode="numeric" placeholder="500" value={fee} onChange={(event) => setFee(event.target.value)} />
+                    <Input  type="number" min={0} inputMode="numeric" placeholder="500" value={fee} onChange={(event) => setFee(event.target.value)} />
                     <span className="text-[11px] font-normal text-muted-foreground">Shown at the desk when a walk-in pays. Change it any time.</span>
                   </label>
                   <button type="submit" className="sr-only" tabIndex={-1} aria-hidden>

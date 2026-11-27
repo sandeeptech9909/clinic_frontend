@@ -1,5 +1,6 @@
 "use client";
 
+import { Input, labelClass } from "@/components/ui/field";
 import { bookingSourceLabel } from "@/lib/booking-source";
 import { Select } from "@/components/ui/select";
 import dynamic from "next/dynamic";
@@ -25,11 +26,8 @@ import {
   AlertTriangle,
   ArrowRight,
   BellRing,
-  Check,
   CheckCircle2,
   Clock,
-  Copy,
-  FileText,
   Hourglass,
   MessageCircle,
   Pause,
@@ -45,6 +43,9 @@ import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { DutySwitch } from "@/features/doctors/duty-switch";
 import { PendingPayment } from "./pending-payment";
+import { VisitNotes } from "./visit-notes";
+import { VideoCallButton } from "@/features/patients/components/patient-extras";
+import { MedicalAlert, PatientHistoryDrawer } from "@/features/patients/components/patient-history";
 
 // Opened on demand: loaded when first shown, not with the page.
 const VitalsModal = dynamic(() => import("@/components/queue/vitals-modal").then((mod) => mod.VitalsModal), { ssr: false });
@@ -177,8 +178,7 @@ export function DoctorScreen() {
   const [prescriptionOpen, setPrescriptionOpen] = useState(false);
   const [printOpen, setPrintOpen] = useState(false);
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
-  const [doctorNotes, setDoctorNotes] = useState("");
-  const [notesCopied, setNotesCopied] = useState(false);
+  const [historyOpen, setHistoryOpen] = useState(false);
   const [callingNotice, setCallingNotice] = useState<string | null>(null);
 
   const serving = queue.data?.nowServing ?? null;
@@ -197,7 +197,6 @@ export function DoctorScreen() {
     mutationFn: () => callNext(doctorId),
     onSuccess: async () => {
       setError("");
-      setDoctorNotes("");
       setCallingNotice("Calling next patient into the room…");
       setTimeout(() => setCallingNotice(null), 4000);
       await invalidateDeskQueries(queryClient);
@@ -220,7 +219,6 @@ export function DoctorScreen() {
     onSuccess: async (result, input) => {
       setError("");
       setPauseOpen(false);
-      if (input.paused) setDoctorNotes("");
       if (result.told > 0) {
         toast.success(
           input.paused
@@ -455,6 +453,8 @@ export function DoctorScreen() {
                   </div>
                 </div>
 
+                <MedicalAlert key={serving.patientId} patientId={serving.patientId} compact onOpenHistory={() => setHistoryOpen(true)} />
+
                 {serving.priority === "emergency" ? (
                   <div className="flex items-center gap-2 rounded-xl border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs font-bold text-destructive">
                     <AlertTriangle className="size-4 shrink-0" />
@@ -561,35 +561,8 @@ export function DoctorScreen() {
                   </div>
                 </div>
 
-                <div className="rounded-2xl border border-border/70 bg-muted/10 p-3">
-                  <div className="mb-1.5 flex items-center justify-between">
-                    <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-foreground">
-                      <FileText className="size-3.5 text-primary" />
-                      Notes
-                    </span>
-                    {doctorNotes ? (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          void navigator.clipboard.writeText(doctorNotes);
-                          setNotesCopied(true);
-                          setTimeout(() => setNotesCopied(false), 2000);
-                        }}
-                        className="inline-flex items-center gap-1 text-[11px] font-semibold text-primary"
-                      >
-                        {notesCopied ? <Check className="size-3" /> : <Copy className="size-3" />}
-                        {notesCopied ? "Copied" : "Copy"}
-                      </button>
-                    ) : null}
-                  </div>
-                  <textarea
-                    rows={2}
-                    value={doctorNotes}
-                    onChange={(e) => setDoctorNotes(e.target.value)}
-                    placeholder="Quick clinical notes…"
-                    className="w-full resize-none rounded-xl border border-border/70 bg-background p-2.5 text-xs outline-none focus:border-primary"
-                  />
-                </div>
+                <VideoCallButton key={`video-${serving.id}`} appointmentId={serving.id} patientId={serving.patientId} patientName={serving.patientName} />
+                <VisitNotes key={`notes-${serving.id}`} appointmentId={serving.id} patientId={serving.patientId} />
               </div>
             ) : (
               <div className="flex flex-col items-start py-6">
@@ -880,10 +853,10 @@ export function DoctorScreen() {
               ))}
             </div>
           </div>
-          <label className="label">
+          <label className={labelClass}>
             Custom minutes
-            <input
-              className="field"
+            <Input
+              
               type="number"
               min={5}
               max={180}
@@ -914,6 +887,13 @@ export function DoctorScreen() {
       </Modal>
 
       <VitalsModal card={vitalsOpen ? serving : null} onClose={() => setVitalsOpen(false)} />
+      <PatientHistoryDrawer
+        patientId={serving?.patientId ?? null}
+        patientName={serving?.patientName}
+        currentVisitId={serving?.id}
+        open={historyOpen}
+        onClose={() => setHistoryOpen(false)}
+      />
       <PrescriptionModal
         card={allowDigitalRx && prescriptionOpen ? serving : null}
         onClose={() => setPrescriptionOpen(false)}

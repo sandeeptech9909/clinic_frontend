@@ -2,7 +2,8 @@
 
 import { requestPasswordReset } from "@/api/auth/auth.api";
 import { ApiError } from "@/api/client";
-import { AuthFrame, AUTH_BTN, AUTH_FIELD } from "./auth-frame";
+import { authButtonClass, OutlinedField, OutlinedInput } from "@/components/ui/outlined-field";
+import { AuthAlert, AuthFrame, AuthHeading } from "./auth-frame";
 import { useMutation } from "@tanstack/react-query";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
@@ -22,27 +23,23 @@ export function ForgotPasswordForm() {
 
   return (
     <AuthFrame>
-      <h1 className="text-[32px] font-semibold leading-tight tracking-tight">Forgot password</h1>
-      <p className="mt-2 text-sm text-muted-foreground">
-        Owners and doctors can email themselves a reset link. Reception logins are reset only by the clinic owner
-        from Team.
-      </p>
+      <AuthHeading title="Forgot password" lead="Owners and doctors can email themselves a reset link. Reception logins are reset only by the clinic owner from Team." />
 
       {mutation.isSuccess ? (
         <div className="mt-8 space-y-3">
-          <p className="rounded-lg bg-muted px-4 py-3 text-sm">
+          <p className="rounded-xl border border-success/25 bg-success/6 px-4 py-3 text-sm">
             If that email belongs to an owner or doctor account, the reset link is on its way. Check your inbox and
             spam folder.
           </p>
           <p className="text-center text-sm text-muted-foreground">
-            <Link href="/login" className="font-medium text-foreground hover:underline">
+            <Link href="/login" className="font-semibold text-primary hover:underline">
               Back to log in
             </Link>
           </p>
         </div>
       ) : (
         <form
-          className="mt-8 space-y-4"
+          className="mt-8 flex flex-col gap-5"
           onSubmit={(event) => {
             event.preventDefault();
             setError("");
@@ -58,12 +55,8 @@ export function ForgotPasswordForm() {
             mutation.mutate();
           }}
         >
-          <div>
-            <label htmlFor="reset-email" className="mb-2 block text-sm text-muted-foreground">
-              Work email
-            </label>
-            <input
-              className={AUTH_FIELD}
+          <OutlinedField id="reset-email" label="Work email">
+            <OutlinedInput
               type="email"
               autoComplete="username"
               id="reset-email"
@@ -75,9 +68,9 @@ export function ForgotPasswordForm() {
               }}
               required
             />
-          </div>
+          </OutlinedField>
           {error ? (
-            <div role="alert" className="rounded-lg bg-destructive/8 px-3 py-2 text-xs font-medium text-destructive">
+            <AuthAlert>
               {error}
               {receptionBlocked ? (
                 <p className="mt-1.5 font-normal text-muted-foreground">
@@ -85,9 +78,9 @@ export function ForgotPasswordForm() {
                   <strong className="text-foreground">Reset login</strong>.
                 </p>
               ) : null}
-            </div>
+            </AuthAlert>
           ) : null}
-          <button type="submit" className={AUTH_BTN} disabled={mutation.isPending}>
+          <button type="submit" className={authButtonClass} disabled={mutation.isPending}>
             {mutation.isPending ? "Sending…" : "Send reset link"}
           </button>
         </form>
@@ -96,7 +89,7 @@ export function ForgotPasswordForm() {
       {!mutation.isSuccess ? (
         <p className="mt-6 text-center text-sm text-muted-foreground">
           Remembered it?{" "}
-          <Link href="/login" className="font-medium text-foreground hover:underline">
+          <Link href="/login" className="font-semibold text-primary hover:underline">
             Back to log in
           </Link>
         </p>

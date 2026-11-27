@@ -11,6 +11,7 @@ import { formatClinicLiveDate, formatClinicLiveTime, getClinicToday } from "@/li
 import { cn } from "@/lib/utils";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Bell, CheckCheck, Crown, Inbox } from "lucide-react";
+import { PanelHead, Segmented } from "@/components/ui/panel-kit";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
@@ -114,7 +115,8 @@ export function InboxScreen() {
     <Page className="h-full max-h-full min-h-0 overflow-hidden">
       <h1 className="sr-only">Clinic inbox</h1>
       <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl border border-border/80 bg-card shadow-card">
-        <div className="shrink-0 border-b border-border/70 p-3 sm:p-4">
+        <div className="shrink-0 space-y-3 border-b border-border/60 p-4 sm:px-5">
+          <PanelHead icon={Bell} title="Desk alerts" hint={unreadCount > 0 ? `${unreadCount} unread` : "All caught up"} />
           <ListToolbar
             search={search}
             onSearch={setSearch}
@@ -131,28 +133,15 @@ export function InboxScreen() {
               ) : undefined
             }
             filters={
-              <div className="flex flex-wrap items-center gap-1.5">
-                {(
-                  [
-                    { key: "all", label: "All Alerts", count: list.length },
-                    { key: "unread", label: "Unread", count: unreadCount },
-                  ] as const
-                ).map((pill) => (
-                  <button
-                    key={pill.key}
-                    type="button"
-                    onClick={() => setFilter(pill.key)}
-                    className={cn(
-                      "rounded-xl px-3 py-1.5 text-xs font-semibold whitespace-nowrap transition-all duration-150 shadow-2xs",
-                      filter === pill.key
-                        ? "bg-primary text-primary-foreground shadow-brand"
-                        : "border border-border/80 bg-muted/30 text-muted-foreground hover:bg-muted/70 hover:text-foreground",
-                    )}
-                  >
-                    {pill.label} ({pill.count})
-                  </button>
-                ))}
-              </div>
+              <Segmented
+                label="Show"
+                value={filter}
+                onChange={setFilter}
+                options={[
+                  { value: "all", label: "All", count: list.length },
+                  { value: "unread", label: "Unread", count: unreadCount },
+                ]}
+              />
             }
           />
         </div>

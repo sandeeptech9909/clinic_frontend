@@ -1,11 +1,16 @@
 "use client";
 
+import { DictateButton } from "@/features/patients/components/patient-extras";
 import { Modal } from "@/components/ui/modal";
 import { Button } from "@/components/ui/button";
 import type { PrescriptionItem, QueueCard } from "@/api/queue/queue.api";
 import { saveAppointmentPrescription } from "@/api/queue/queue.api";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Plus, Trash2, Send, Check, Stethoscope, Sparkles, BookmarkPlus, History, FileText, X } from "lucide-react";
+import { Trash2, Send, Check, Stethoscope, Sparkles, BookmarkPlus, History, FileText, X, AlertTriangle } from "lucide-react";
+import { patientHistoryQuery } from "@/api/patients/patients.api";
+import { allergyClashes } from "@/lib/allergy";
+import { cn } from "@/lib/utils";
+import { MedicineComposer, itemToDraft } from "./medicine-composer";
 import { sessionQuery } from "@/api/auth/auth.api";
 import { createRxTemplate, deleteRxTemplate, markRxTemplateUsed, rxHelpQuery, rxTemplatesQuery, type RxTemplate } from "@/api/rx/rx.api";
 import { useState } from "react";
@@ -17,16 +22,16 @@ type PrescriptionModalProps = {
   onClose: () => void;
 };
 
-const COMMON_DRUGS = [
-  { medicineName: "Tab. Paracetamol 650mg", dosage: "1 Tab", duration: "3 Days", instruction: "TDS (3x daily after food)" },
-  { medicineName: "Tab. Pantoprazole 40mg", dosage: "1 Tab", duration: "7 Days", instruction: "OD (Empty stomach morning)" },
-  { medicineName: "Tab. Amox-Clav 625mg", dosage: "1 Tab", duration: "5 Days", instruction: "BD (Twice daily after food)" },
-  { medicineName: "Tab. Cetirizine 10mg", dosage: "1 Tab", duration: "5 Days", instruction: "HS (Bedtime after food)" },
-  { medicineName: "Tab. Azithromycin 500mg", dosage: "1 Tab", duration: "3 Days", instruction: "OD (1 hour before food)" },
-  { medicineName: "Syp. Cough Relief", dosage: "10 ml", duration: "5 Days", instruction: "TDS (Thrice daily)" },
-];
-
+/**
+ * Opens fresh for each visit: the editor's state is built from the card when it opens, so
+ * "Edit" shows the saved diagnosis and medicines (a kept-mounted editor started empty).
+ */
 export function PrescriptionModal({ card, onClose }: PrescriptionModalProps) {
+  if (!card) return null;
+  return <PrescriptionEditor key={card.id} card={card} onClose={onClose} />;
+}
+
+function PrescriptionEditor({ card, onClose }: { card: QueueCard; onClose: () => void }) {
   const queryClient = useQueryClient();
   const [diagnosis, setDiagnosis] = useState(card?.digitalRx?.diagnosis || "");
   const [advice, setAdvice] = useState(card?.digitalRx?.advice || "");
@@ -40,15 +45,20 @@ export function PrescriptionModal({ card, onClose }: PrescriptionModalProps) {
       : []
   );
 
-  const [customMed, setCustomMed] = useState({
-    medicineName: "",
-    dosage: "1 Tab",
-    duration: "5 Days",
-    instruction: "BD (Twice daily after food)",
-  });
+  // Which listed medicine is being changed in the composer (null: adding a new one).
+  const [editingIndex, setEditingIndex] = useState<number | null>(null);
 
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  // Allergies from the patient's record: a matching medicine is flagged, and saving asks first.
+  const patientHistory = useQuery(patientHistoryQuery(card?.patientId));
+  const allergies = patientHistory.data?.medical.allergies ?? [];
+  const clashes = medicines.map((med) => allergyClashes(med.medicineName, allergies));
+  const clashCount = clashes.filter((list) => list.length > 0).length;
+  // The dose lines on the PDF also in the patient's language; Hindi if they chose Hindi on WhatsApp.
+  const [language, setLanguage] = useState<"en" | "hi" | "gu" | null>(card?.digitalRx?.language ?? null);
+  const rxLanguage = language ?? (patientHistory.data?.patient.language === "hi" ? "hi" : "en");
+  const [clashOk, setClashOk] = useState(false);
 
   // Templates (the doctor's own and the clinic's shared ones) and "repeat last Rx".
   const session = useQuery(sessionQuery);
@@ -56,7 +66,7 @@ export function PrescriptionModal({ card, onClose }: PrescriptionModalProps) {
   const myDoctorId = session.data?.doctorId ?? null;
   const templates = useQuery({ ...rxTemplatesQuery(card?.doctorId), enabled: Boolean(card) });
   const help = useQuery({ ...rxHelpQuery(card?.id ?? ""), enabled: Boolean(card?.id) });
-  const quickDrugs = help.data?.frequent.length ? help.data.frequent : COMMON_DRUGS;
+  const quickDrugs = help.data?.frequent ?? [];
   const [managing, setManaging] = useState(false);
   const [savingTemplate, setSavingTemplate] = useState(false);
   const [templateName, setTemplateName] = useState("");
@@ -115,21 +125,13 @@ export function PrescriptionModal({ card, onClose }: PrescriptionModalProps) {
     setMedicines((prev) => prev.filter((_, i) => i !== index));
   };
 
-  const handleAddCustom = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!customMed.medicineName.trim()) return;
-    addMedicine({
-      medicineName: customMed.medicineName.trim(),
-      dosage: customMed.dosage.trim(),
-      duration: customMed.duration.trim(),
-      instruction: customMed.instruction.trim(),
-    });
-    setCustomMed({
-      medicineName: "",
-      dosage: "1 Tab",
-      duration: "5 Days",
-      instruction: "BD (Twice daily after food)",
-    });
+  const saveLine = (item: PrescriptionItem) => {
+    if (editingIndex !== null) {
+      setMedicines((prev) => prev.map((row, index) => (index === editingIndex ? item : row)));
+      setEditingIndex(null);
+    } else {
+      addMedicine(item);
+    }
   };
 
   const saveMutation = useMutation({
@@ -140,6 +142,7 @@ export function PrescriptionModal({ card, onClose }: PrescriptionModalProps) {
         advice: advice.trim() || undefined,
         followUpDays: followUpDays && followUpDays > 0 ? followUpDays : undefined,
         medicines,
+        language: rxLanguage,
       });
     },
     onSuccess: async () => {
@@ -154,7 +157,7 @@ export function PrescriptionModal({ card, onClose }: PrescriptionModalProps) {
   if (!card) return null;
 
   return (
-    <Modal open={Boolean(card)} onClose={onClose} title="1-Minute Digital Prescription (Rx)">
+    <Modal open={Boolean(card)} onClose={onClose} title="Prescription" size="lg">
       <div className="space-y-4 max-h-[80vh] overflow-y-auto pr-1">
         {/* Patient banner */}
         <div className="flex items-center justify-between p-3 rounded-xl bg-slate-100 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/60">
@@ -171,6 +174,13 @@ export function PrescriptionModal({ card, onClose }: PrescriptionModalProps) {
             Digital Rx
           </span>
         </div>
+
+        {allergies.length ? (
+          <div className="flex items-start gap-2 rounded-xl border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs font-semibold text-destructive">
+            <AlertTriangle className="mt-0.5 size-4 shrink-0" />
+            <span>Allergic to: {allergies.join(", ")}</span>
+          </div>
+        ) : null}
 
         {error && (
           <div className="p-3 text-xs text-destructive bg-destructive/10 border border-destructive/30 rounded-xl">
@@ -269,69 +279,41 @@ export function PrescriptionModal({ card, onClose }: PrescriptionModalProps) {
           />
         </div>
 
-        {/* Quick Add Presets */}
-        <div className="space-y-1.5">
-          <div className="flex items-center gap-1 text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
-            <Sparkles className="w-3.5 h-3.5 text-warning" />
-            {help.data?.frequent.length ? "Your usual medicines:" : "Quick 1-Tap OPD Medicines:"}
+        {quickDrugs.length ? (
+          <div className="space-y-1.5">
+            <div className="flex items-center gap-1 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+              <Sparkles className="h-3.5 w-3.5 text-warning" />
+              Your usual medicines (one tap adds the same dose)
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              {quickDrugs.map((drug) => (
+                <button
+                  key={drug.medicineName}
+                  type="button"
+                  onClick={() => addMedicine(drug)}
+                  title={allergyClashes(drug.medicineName, allergies).length ? `May clash with: ${allergyClashes(drug.medicineName, allergies).join(", ")}` : [drug.dosage, drug.instruction, drug.duration].filter(Boolean).join(" · ")}
+                  className={cn(
+                    "rounded-lg border px-2.5 py-1 text-xs font-medium transition-colors",
+                    allergyClashes(drug.medicineName, allergies).length
+                      ? "border-destructive/40 bg-destructive/10 text-destructive"
+                      : "border-slate-200 bg-slate-100 text-slate-700 hover:bg-success/15 hover:text-success dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300",
+                  )}
+                >
+                  + {drug.medicineName}
+                </button>
+              ))}
+            </div>
           </div>
-          <div className="flex flex-wrap gap-1.5">
-            {quickDrugs.map((drug) => (
-              <button
-                key={drug.medicineName}
-                type="button"
-                onClick={() => addMedicine(drug)}
-                className="px-2.5 py-1 text-xs font-medium rounded-lg bg-slate-100 hover:bg-success/15 dark:bg-slate-800 text-slate-700 hover:text-success dark:text-slate-300 transition-colors border border-slate-200 dark:border-slate-700"
-              >
-                + {help.data?.frequent.length ? drug.medicineName : drug.medicineName.split(" ")[1]}
-              </button>
-            ))}
-          </div>
-        </div>
+        ) : null}
 
-        {/* Add Custom Medicine Form */}
-        <div className="p-3 rounded-xl border border-dashed border-slate-300 dark:border-slate-700 bg-slate-50/50 dark:bg-slate-900/40 space-y-2">
-          <span className="text-xs font-semibold text-slate-700 dark:text-slate-300">Add Medicine</span>
-          <div className="grid grid-cols-1 sm:grid-cols-4 gap-2">
-            <input
-              type="text"
-              placeholder="Medicine Name (e.g. Tab. Dolo 650)"
-              aria-label="Medicine name" value={customMed.medicineName}
-              onChange={(e) => setCustomMed((prev) => ({ ...prev, medicineName: e.target.value }))}
-              className="sm:col-span-2 px-3 py-1.5 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800"
-            />
-            <input
-              type="text"
-              placeholder="Dosage (1 Tab)"
-              aria-label="Dosage" value={customMed.dosage}
-              onChange={(e) => setCustomMed((prev) => ({ ...prev, dosage: e.target.value }))}
-              className="px-3 py-1.5 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800"
-            />
-            <input
-              type="text"
-              placeholder="Duration (5 Days)"
-              aria-label="Duration" value={customMed.duration}
-              onChange={(e) => setCustomMed((prev) => ({ ...prev, duration: e.target.value }))}
-              className="px-3 py-1.5 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800"
-            />
-          </div>
-          <div className="flex gap-2">
-            <input
-              type="text"
-              placeholder="Timing/Instruction (e.g. Twice daily after meals)"
-              aria-label="Medicine timing and instructions" value={customMed.instruction}
-              onChange={(e) => setCustomMed((prev) => ({ ...prev, instruction: e.target.value }))}
-              className="w-full px-3 py-1.5 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800"
-            />
-            <Button
-              type="button"
-              onClick={handleAddCustom}
-              className="shrink-0 text-xs px-3 py-1.5 h-auto bg-slate-800 hover:bg-slate-900 text-white"
-            >
-              <Plus className="w-3.5 h-3.5 mr-1" /> Add
-            </Button>
-          </div>
-        </div>
+        <MedicineComposer
+          key={editingIndex ?? "new"}
+          frequent={quickDrugs}
+          allergies={allergies}
+          editing={editingIndex !== null && medicines[editingIndex] ? itemToDraft(medicines[editingIndex]) : null}
+          onSave={saveLine}
+          onCancelEdit={() => setEditingIndex(null)}
+        />
 
         {/* Current Prescription List */}
         <div className="space-y-2">
@@ -340,26 +322,42 @@ export function PrescriptionModal({ card, onClose }: PrescriptionModalProps) {
           </label>
           {medicines.length === 0 ? (
             <div className="p-4 text-center text-xs text-slate-400 bg-slate-50 dark:bg-slate-900/30 rounded-xl border border-dashed border-slate-200 dark:border-slate-800">
-              No medicines added yet. Click a quick preset above or type custom.
+              No medicines yet. Search one above, or tap one of your usual medicines.
             </div>
           ) : (
             <div className="space-y-1.5">
               {medicines.map((med, idx) => (
                 <div
                   key={idx}
-                  className="flex items-center justify-between p-2.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-xs"
+                  className={cn(
+                    "flex items-center justify-between p-2.5 rounded-lg border text-xs",
+                    clashes[idx]?.length
+                      ? "border-destructive/50 bg-destructive/5"
+                      : "border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900",
+                  )}
                 >
-                  <div className="space-y-0.5">
-                    <div className="font-bold text-slate-900 dark:text-white">
+                  <button type="button" onClick={() => setEditingIndex(idx)} className="min-w-0 flex-1 space-y-0.5 text-left" title="Change this medicine">
+                    <div className="flex items-center gap-1.5 font-bold text-slate-900 dark:text-white">
                       {idx + 1}. {med.medicineName}
+                      {editingIndex === idx ? <span className="rounded-full bg-primary/15 px-1.5 text-[10px] font-semibold text-primary">Changing</span> : null}
                     </div>
                     <div className="text-[11px] text-slate-500">
                       {med.dosage} · {med.duration} · {med.instruction}
                     </div>
-                  </div>
+                    {clashes[idx]?.length ? (
+                      <div className="flex items-center gap-1 text-[11px] font-semibold text-destructive">
+                        <AlertTriangle className="size-3" />
+                        May clash with allergy: {clashes[idx].join(", ")}
+                      </div>
+                    ) : null}
+                  </button>
                   <button
                     type="button"
-                    onClick={() => removeMedicine(idx)}
+                    onClick={() => {
+                      if (editingIndex === idx) setEditingIndex(null);
+                      removeMedicine(idx);
+                    }}
+                    aria-label={`Remove ${med.medicineName}`}
                     className="p-1 rounded-md text-destructive hover:bg-destructive/10"
                   >
                     <Trash2 className="w-3.5 h-3.5" />
@@ -372,9 +370,12 @@ export function PrescriptionModal({ card, onClose }: PrescriptionModalProps) {
 
         {/* Advice / Instructions */}
         <div className="space-y-1.5">
-          <label className="text-xs font-semibold text-slate-600 dark:text-slate-400">
-            General Advice & Lab Instructions
-          </label>
+          <div className="flex items-center justify-between gap-2">
+            <label className="text-xs font-semibold text-slate-600 dark:text-slate-400">
+              General Advice & Lab Instructions
+            </label>
+            <DictateButton onText={(spoken) => setAdvice((current) => (current ? `${current.replace(/\s+$/, "")} ${spoken}` : spoken))} />
+          </div>
           <textarea
             rows={2}
             placeholder="e.g. Plenty of oral fluids, steam inhalation 2x daily. Avoid cold beverages."
@@ -458,6 +459,40 @@ export function PrescriptionModal({ card, onClose }: PrescriptionModalProps) {
           </button>
         )}
 
+        {clashCount > 0 ? (
+          <label className="flex items-start gap-2 rounded-xl border border-destructive/40 bg-destructive/10 p-3 text-xs font-semibold text-destructive">
+            <input type="checkbox" checked={clashOk} onChange={(e) => setClashOk(e.target.checked)} className="mt-0.5 size-4 accent-[var(--destructive)]" />
+            <span>
+              {clashCount === 1 ? "1 medicine matches" : `${clashCount} medicines match`} the patient&apos;s allergies. I have checked and want to
+              prescribe anyway.
+            </span>
+          </label>
+        ) : null}
+
+        <div className="flex flex-wrap items-center gap-2 rounded-xl border border-border/70 bg-muted/20 px-3 py-2.5">
+          <span className="text-xs font-semibold text-foreground">Dose lines for the patient also in</span>
+          {(
+            [
+              ["en", "English only"],
+              ["hi", "हिंदी"],
+              ["gu", "ગુજરાતી"],
+            ] as const
+          ).map(([value, label]) => (
+            <button
+              key={value}
+              type="button"
+              onClick={() => setLanguage(value)}
+              aria-pressed={rxLanguage === value}
+              className={cn(
+                "rounded-lg border px-2.5 py-1 text-xs font-semibold",
+                rxLanguage === value ? "border-primary bg-primary text-primary-foreground" : "border-border bg-background hover:border-primary/40",
+              )}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+
         {/* Footer actions */}
         <div className="flex items-center justify-between pt-3 border-t border-slate-200 dark:border-slate-800">
           <div className="flex items-center gap-1.5 text-[11px] text-success">
@@ -471,7 +506,7 @@ export function PrescriptionModal({ card, onClose }: PrescriptionModalProps) {
             <Button
               type="button"
               onClick={() => saveMutation.mutate()}
-              disabled={saveMutation.isPending}
+              disabled={saveMutation.isPending || (clashCount > 0 && !clashOk)}
               className="gap-2 bg-success hover:bg-success text-white font-semibold shadow-md"
             >
               <Check className="w-4 h-4" />

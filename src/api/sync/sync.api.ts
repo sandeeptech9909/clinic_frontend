@@ -31,7 +31,7 @@ export const syncQuery = queryOptions({
 
 /** The cached lists each topic feeds. When a topic moves, only these are fetched again. */
 export const QUERIES_BY_TOPIC: Record<SyncTopic, readonly string[]> = {
-  queue: ["queue", "appointments", "patients", "patient-detail", "dashboard-overview", "doctor-available-days", "report-summary"],
+  queue: ["queue", "appointments", "patients", "patient-detail", "patient-history", "dashboard-overview", "doctor-available-days", "report-summary"],
   doctors: ["doctors", "queue", "dashboard-overview", "doctor-available-days", "appointments"],
   messages: ["messages"],
   inbox: ["inbox"],

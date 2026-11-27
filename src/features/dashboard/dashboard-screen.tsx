@@ -1,14 +1,14 @@
 "use client";
 
-import { ResponsiveTable } from "@/components/ui/responsive-table";
+import { CareAlerts } from "@/features/care/care-alerts";
 import { sessionQuery } from "@/api/auth/auth.api";
 import Link from "next/link";
 import { ApiError } from "@/api/client";
 import { useDesk } from "@/api/desk/desk";
 import { useClinicNow, useClinicToday } from "@/lib/clinic-clock";
-import { doctorsQuery, type Doctor } from "@/api/doctors/doctors.api";
+import { doctorsQuery } from "@/api/doctors/doctors.api";
 import { type QueueCard } from "@/api/queue/queue.api";
-import { AvatarMark, ErrorText, Page, PageHeader, Panel, StatusDot } from "@/components/shell/page";
+import { ErrorText, Page, Panel } from "@/components/shell/page";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { isDeskRole, isOwnerRole } from "@/lib/roles";
@@ -16,6 +16,7 @@ import { cn } from "@/lib/utils";
 import { useQuery, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import {
   ArrowRight,
+  CalendarDays,
   CheckCircle2,
   Clock3,
   Hourglass,
@@ -31,6 +32,7 @@ import { DueAgingPanel } from "./due-aging-panel";
 import { PatientDuesPanel } from "./patient-dues-panel";
 import { SetupChecklist } from "@/features/onboarding/setup-checklist";
 import { dashboardOverviewQuery } from "@/api/dashboard/dashboard.api";
+import { DoctorFocus, DoctorQueueList, PatientOverview } from "./doctor-board";
 
 export function DashboardScreen() {
   // Session + roster suspend into the page Suspense boundary (Next App Router).
@@ -75,8 +77,15 @@ export function DashboardScreen() {
       delay: lane?.delayMinutes ?? 0,
       paused: Boolean(lane?.paused),
       next: lane?.waiting[0] ?? null,
+      line: lane?.waiting ?? [],
     };
   });
+  const [pickedDoctor, setPickedDoctor] = useState<string | null>(null);
+  // The busiest doctor is shown first, so the board opens on someone with patients.
+  const focusRow =
+    rows.find((row) => row.doctor.id === pickedDoctor) ??
+    [...rows].sort((a, b) => Number(Boolean(b.serving)) - Number(Boolean(a.serving)) || b.waiting - a.waiting)[0] ??
+    null;
 
   const allPatients: PatientRowItem[] = useMemo(() => {
     const list: PatientRowItem[] = [];
@@ -203,34 +212,33 @@ export function DashboardScreen() {
     <Page>
       {failed ? <ErrorText>{messageOf(failed)}</ErrorText> : null}
 
-      {owner ? <SetupChecklist /> : null}
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+        <div className="min-w-0">
+          <span className="inline-flex max-w-full items-center gap-2 rounded-xl border border-border/70 bg-card px-3 py-1.5 text-[13px] font-medium text-foreground shadow-2xs">
+            <CalendarDays className="size-4 shrink-0 text-primary" />
+            <span className="truncate">
+              {dateFormatted} · {roster.length} doctor{roster.length === 1 ? "" : "s"} on duty
+            </span>
+          </span>
+          <h1 className="mt-3 truncate text-[24px] font-semibold tracking-[-0.03em] text-foreground sm:text-[30px]">
+            {greeting}, {staffName}
+          </h1>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button type="button" variant="outline" className="h-11 rounded-xl px-4" onClick={() => openQueue(focusRow?.doctor.id ?? roster[0]?.id)}>
+            Open queue
+            <ArrowRight className="size-4" />
+          </Button>
+          {desk ? (
+            <Link href={walkInHref(focusRow?.doctor.id)} className="inline-flex h-11 items-center justify-center gap-1.5 rounded-xl bg-primary px-5 text-sm font-semibold text-primary-foreground shadow-brand transition-opacity hover:opacity-90">
+              <Plus className="size-4" />
+              Walk-in patient
+            </Link>
+          ) : null}
+        </div>
+      </div>
 
-      <PageHeader
-        hero
-        title={`${greeting}, ${staffName}`}
-        detail={`${dateFormatted} · ${roster.length} doctor${roster.length === 1 ? "" : "s"} on duty`}
-        action={
-          <>
-            {desk ? (
-              <Link href={walkInHref()} className="inline-flex h-10 items-center justify-center gap-1.5 rounded-xl bg-primary px-4 text-sm font-semibold text-primary-foreground shadow-brand transition-opacity hover:opacity-90">
-                <Plus className="size-3.5" />
-                Walk-in Patient
-              </Link>
-            ) : null}
-            <Button
-              type="button"
-              variant="outline"
-              className="h-10 px-4"
-              onClick={() => {
-                openQueue(roster[0]?.id);
-              }}
-            >
-              Open queue
-              <ArrowRight className="size-3.5" />
-            </Button>
-          </>
-        }
-      />
+      {owner ? <SetupChecklist /> : null}
 
       {loading ? (
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
@@ -269,83 +277,25 @@ export function DashboardScreen() {
         </div>
       )}
 
-      <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
-        <RoomBoard pending={loading} serving={mounted ? serving : []} onOpen={openDoctor} onOpenCard={() => openDoctor(serving[0]?.doctor.id)} />
-        <NextBoard pending={loading} nextUp={mounted ? nextUp : []} onOpen={openQueue} onOpenCard={() => openQueue(nextUp[0]?.doctor.id)} />
+      <CareAlerts />
+
+      <div className="grid grid-cols-1 items-start gap-4 sm:gap-5 md:grid-cols-[minmax(0,17rem)_minmax(0,1fr)] xl:grid-cols-[18rem_minmax(0,1fr)_minmax(0,1.1fr)]">
+        <DoctorQueueList rows={rows} selectedId={focusRow?.doctor.id ?? null} onSelect={setPickedDoctor} loading={loading} />
+        <DoctorFocus
+          row={focusRow}
+          loading={loading}
+          canWalkIn={desk}
+          walkInHref={walkInHref(focusRow?.doctor.id)}
+          onOpenQueue={() => openQueue(focusRow?.doctor.id)}
+          onOpenDesk={() => openDoctor(focusRow?.doctor.id)}
+        />
+        <div className="flex min-w-0 flex-col gap-4 sm:gap-5 md:col-span-2 xl:col-span-1">
+          <PatientOverview today={today} enabled={owner && mounted} />
+          <NextBoard pending={loading} nextUp={mounted ? nextUp : []} onOpen={openQueue} onOpenCard={() => openQueue(nextUp[0]?.doctor.id)} />
+        </div>
       </div>
 
-      <Panel className="overflow-hidden p-0">
-        <div className="flex items-center justify-between gap-3 border-b border-border px-4 py-3">
-          <div>
-            <h2 className="text-[15px] font-bold tracking-[-0.02em]">Doctors</h2>
-            <p className="mt-0.5 text-xs text-muted-foreground">
-              {isDoctorLogin ? "Your lane · today + lifetime" : "Today's lanes"}
-            </p>
-          </div>
-          <span className="shrink-0 text-xs text-muted-foreground">{rows.length} on roster</span>
-        </div>
-        {loading ? (
-          <div className="space-y-2 p-4">
-            {[0, 1, 2].map((row) => (
-              <div key={row} className="flex items-center gap-3 rounded-lg border border-border/60 p-3">
-                <Skeleton className="size-9 shrink-0 rounded-xl" />
-                <div className="min-w-0 flex-1 space-y-1.5">
-                  <Skeleton className="h-4 w-36 max-w-full" />
-                  <Skeleton className="h-3 w-24" />
-                </div>
-                <Skeleton className="h-7 w-16 shrink-0" />
-              </div>
-            ))}
-          </div>
-        ) : rows.length === 0 ? (
-          <div className="px-4 py-12 text-center text-sm text-muted-foreground">
-            {owner ? "Add doctors to start queues." : "No active doctors yet."}
-            {owner ? (
-              <div className="mt-3">
-                <Button type="button" variant="outline" size="sm" onClick={() => router.push("/app/doctors")}>
-                  Add doctor
-                </Button>
-              </div>
-            ) : null}
-          </div>
-        ) : (
-          <div className="overflow-x-auto">
-            <ResponsiveTable className=" w-full min-w-[720px] table-fixed border-collapse text-sm">
-              <thead>
-                <tr className="border-b border-border text-left text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
-                  <th className="w-[34%] px-4 py-2.5">Doctor</th>
-                  <th className="w-[24%] px-4 py-2.5">Now</th>
-                  <th className="w-[10%] px-4 py-2.5 text-right">Wait</th>
-                  <th className="w-[10%] px-4 py-2.5 text-right">{isDoctorLogin ? "Today" : "Done"}</th>
-                  {isDoctorLogin ? <th className="w-[10%] px-4 py-2.5 text-right">Lifetime</th> : null}
-                  <th className="w-[22%] px-4 py-2.5 text-right">Actions</th>
-                </tr>
-              </thead>
-              <tbody>
-                {rows.map(({ doctor, waiting: w, serving: s, done: d, patientsCheckedTotal: checked, delay: del, paused: p, next: n }) => (
-                  <DoctorLaneRow
-                    key={doctor.id}
-                    doctor={doctor}
-                    today={today}
-                    waiting={w}
-                    serving={s}
-                    done={d}
-                    doneLabel={isDoctorLogin ? "Today" : "Done"}
-                    lifetime={isDoctorLogin ? checked : undefined}
-                    delay={del}
-                    paused={p}
-                    next={n}
-                    onOpen={() => openQueue(doctor.id)}
-                    onAddWalkIn={() => router.push(walkInHref(doctor.id))}
-                    canWalkIn={desk}
-                  />
-                ))}
-              </tbody>
-            </ResponsiveTable>
-          </div>
-        )}
-      </Panel>
-
+      <div className="grid grid-cols-1 items-start gap-4 sm:gap-5 xl:grid-cols-2 [&>*]:min-w-0">
       <TodayCollection
         lanes={lanes}
         title={isDoctorLogin ? "Your collection today" : "Today's collection"}
@@ -358,6 +308,7 @@ export function DashboardScreen() {
           <DayClosePanel date={today} />
         </>
       ) : null}
+      </div>
       <DashboardLiveTable
         patients={allPatients}
         doctors={roster}
@@ -369,137 +320,6 @@ export function DashboardScreen() {
     </Page>
   );
 }
-
-function DoctorLaneRow({
-  doctor,
-  today,
-  waiting,
-  serving,
-  done,
-  doneLabel = "Done",
-  lifetime,
-  delay,
-  paused = false,
-  next,
-  onOpen,
-  onAddWalkIn,
-  canWalkIn = true,
-}: {
-  doctor: Doctor;
-  today: string;
-  waiting: number;
-  serving: QueueCard | null;
-  done: number;
-  doneLabel?: string;
-  lifetime?: number;
-  delay: number;
-  /** The doctor paused the queue (rounds, a break). */
-  paused?: boolean;
-  next: QueueCard | null;
-  onOpen: () => void;
-  onAddWalkIn: () => void;
-  canWalkIn?: boolean;
-}) {
-  const away = doctor.leaves.some((leave) => leave.leaveDate.slice(0, 10) === today);
-
-  return (
-    <tr
-      className="cursor-pointer border-b border-border/70 last:border-0 hover:bg-muted/40 transition-colors"
-      onClick={onOpen}
-      onKeyDown={(event) => {
-        if (event.target !== event.currentTarget) return;
-        if (event.key === "Enter" || event.key === " ") {
-          event.preventDefault();
-          onOpen();
-        }
-      }}
-      tabIndex={0}
-      aria-label={`Open queue for ${doctor.name}`}
-    >
-      <td data-label="Doctor" className="px-4 py-3 align-middle">
-        <div className="flex items-center gap-3">
-          <AvatarMark name={doctor.name} className="size-8.5 rounded-lg text-xs" />
-          <div className="min-w-0">
-            <p className="truncate font-semibold text-foreground">{doctor.name}</p>
-            <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
-              <span>{doctor.specialty ?? "General"}</span>
-              <span>·</span>
-              {away ? (
-                <StatusDot tone="danger" label="On Leave" />
-              ) : paused ? (
-                <StatusDot tone="warn" label="Paused · rounds" />
-              ) : delay > 0 ? (
-                <StatusDot tone="warn" label={`+${delay}m late`} />
-              ) : serving ? (
-                <StatusDot tone="ok" label="In Room" pulse />
-              ) : (
-                <StatusDot tone="ok" label="Ready" />
-              )}
-            </div>
-          </div>
-        </div>
-      </td>
-      <td data-label="Now" className="px-4 py-3 align-middle">
-        {serving ? (
-          <div className="flex min-w-0 items-center gap-2">
-            <span className="shrink-0 rounded-md bg-primary/10 px-2 py-0.5 font-mono text-xs font-bold text-primary">
-              #{serving.tokenNo}
-            </span>
-            <span className="truncate text-xs font-medium text-foreground">{serving.patientName.split(" ")[0]}</span>
-          </div>
-        ) : next ? (
-          <span className="text-xs text-muted-foreground">Next #{next.tokenNo}</span>
-        ) : (
-          <span className="text-xs text-muted-foreground">—</span>
-        )}
-      </td>
-      <td data-label="Waiting" className="px-4 py-3 text-right align-middle font-bold tabular-nums text-foreground">
-        {waiting}
-      </td>
-      <td data-label={doneLabel} className="px-4 py-3 text-right align-middle tabular-nums text-muted-foreground font-medium">
-        {done}
-      </td>
-      {lifetime != null ? (
-        <td data-label="Lifetime" className="px-4 py-3 text-right align-middle tabular-nums text-muted-foreground font-medium">
-          {lifetime}
-        </td>
-      ) : null}
-      <td data-label="Actions" className="px-4 py-3 align-middle">
-        <div className="flex justify-end gap-1.5 whitespace-nowrap">
-          {canWalkIn ? (
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              className="h-8 gap-1 px-2.5 text-xs font-semibold"
-              onClick={(event) => {
-                event.stopPropagation();
-                onAddWalkIn();
-              }}
-            >
-              <Plus className="size-3" />
-              Walk-in
-            </Button>
-          ) : null}
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            className="h-8 gap-1 px-2.5 text-xs font-semibold hover:border-primary/40 hover:text-primary"
-            onClick={(event) => {
-              event.stopPropagation();
-              onOpen();
-            }}
-          >
-            Queue
-            <ArrowRight className="size-3" />
-          </Button>
-        </div>
-      </td>
-    </tr>
-  );
-}
-
 const KPI_TONES = {
   warning: "bg-warning/10 text-warning border-warning/20",
   primary: "bg-primary/10 text-primary border-primary/20",
@@ -563,73 +383,6 @@ function KpiCard({
     </button>
   );
 }
-
-function RoomBoard({
-  pending,
-  serving,
-  onOpen,
-  onOpenCard,
-}: {
-  pending: boolean;
-  serving: Array<{ doctor: { id: string; name: string }; card: QueueCard }>;
-  onOpen: (doctorId: string) => void;
-  onOpenCard: () => void;
-}) {
-  return (
-    <Panel className="flex min-h-48 flex-col justify-between p-4 sm:p-5">
-      <div>
-        <button
-          type="button"
-          onClick={onOpenCard}
-          className="flex w-full items-center justify-between gap-2 text-left group"
-        >
-          <div className="flex items-center gap-2">
-            <span className="size-2 rounded-full bg-primary animate-pulse" />
-            <h2 className="text-[15px] font-bold tracking-tight text-foreground group-hover:text-primary transition-colors">
-              Now in Room
-            </h2>
-          </div>
-          <span className="rounded-full bg-primary/10 px-2 py-0.5 text-xs font-bold text-primary">
-            {serving.length} active
-          </span>
-        </button>
-
-        {pending ? (
-          <Skeleton className="mt-4 h-16 rounded-xl" />
-        ) : serving.length === 0 ? (
-          <div className="mt-6 flex flex-col items-center justify-center rounded-xl border border-dashed border-border/80 p-6 text-center">
-            <Stethoscope className="size-6 text-muted-foreground/60" />
-            <p className="mt-2 text-xs font-medium text-muted-foreground">All consultation rooms are currently free.</p>
-          </div>
-        ) : (
-          <ul className="mt-4 flex flex-col gap-1.5">
-            {serving.map(({ doctor, card }) => (
-              <li key={card.id}>
-                <button
-                  type="button"
-                  onClick={() => onOpen(doctor.id)}
-                  className="flex w-full items-center gap-3 rounded-xl border border-border/60 bg-muted/20 px-3 py-2.5 text-left transition-colors hover:border-primary/40 hover:bg-card"
-                >
-                  <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-primary/15 font-mono text-xs font-bold text-primary">
-                    #{card.tokenNo}
-                  </span>
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-xs font-semibold text-foreground">{card.patientName}</p>
-                    <p className="truncate text-[11px] text-muted-foreground">{doctor.name}</p>
-                  </div>
-                  <span className="shrink-0 text-xs text-primary font-medium flex items-center gap-1">
-                    Desk <ArrowRight className="size-3" />
-                  </span>
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
-    </Panel>
-  );
-}
-
 function NextBoard({
   pending,
   nextUp,

@@ -1,23 +1,150 @@
 import { ClinicTurnLogo } from "@/components/brand/logo";
 import { BuiltByMark, ContactPhone } from "@/components/brand/built-by";
-import { ArrowRight, Check, ClipboardList, HeartPulse, MessageCircle, ShieldCheck, Sparkles } from "lucide-react";
+import { BellRing, CalendarCheck2, Check, MessageCircle, ShieldCheck, Users } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
-import "./auth-redesign.css";
 
-export const AUTH_FIELD = "block h-[49px] w-full min-w-0 rounded-[10px] border border-[#dfe9ef] bg-[#f8fbfd] px-[15px] text-[13px] text-[#183746] outline-none transition-[border-color,box-shadow,background] placeholder:text-xs placeholder:text-[#9aabb4] hover:border-[#bfd8e2] focus:border-[#26a4ad] focus:bg-white focus:ring-[3px] focus:ring-[#139ba2]/10 max-[480px]:text-sm";
-export const AUTH_BTN = "mt-[23px] flex h-[49px] w-full cursor-pointer items-center justify-center gap-2.5 rounded-[10px] border-0 bg-linear-to-r from-[#07988e] to-[#0d829d] text-[13px] font-semibold text-white shadow-[0_6px_16px_#087f8c20] transition-[translate,box-shadow,opacity] hover:-translate-y-0.5 hover:shadow-[0_10px_24px_#087f8c30] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#4bbdc3] disabled:translate-y-0 disabled:cursor-wait disabled:opacity-60 motion-reduce:transition-none";
+/**
+ * The frame of the sign-in, sign-up and password pages: the form on a clean column, the product
+ * on a light brand panel beside it (hidden on phones). Tailwind only.
+ */
 export function AuthFrame({ children, mode = "login" }: { children: ReactNode; mode?: "login" | "register" }) {
   const registering = mode === "register";
-  return <div className={`auth-page [&_button:focus-visible]:outline-2 [&_button:focus-visible]:outline-offset-4 [&_button:focus-visible]:outline-[#4bbdc3] [&_a:focus-visible]:outline-2 [&_a:focus-visible]:outline-offset-4 [&_a:focus-visible]:outline-[#4bbdc3] ${registering ? "auth-registration" : ""}`}>
-    <section className="auth-form-side" aria-label={registering ? "Create your clinic account" : "Clinic staff sign in"}>
-      <header className="auth-header"><Link href="/login" className="auth-wordmark"><ClinicTurnLogo className="auth-logo" iconClassName="auth-logo-svg"/><span>Clinic<span>Turn</span></span></Link><span className="auth-header-note"><ShieldCheck size={13}/> Clinic workspace</span></header>
-      <main className="auth-form-content"><span className="auth-overline"><span/>{registering ? "A BETTER CLINIC DAY STARTS HERE" : "YOUR TEAM. YOUR CLINIC. YOUR WORKSPACE."}</span>{children}</main>
-      <footer className="auth-footer"><span>© 2026 ClinicTurn</span><ContactPhone /><BuiltByMark /></footer>
-    </section>
-    <aside className="auth-story" aria-label="About the clinic workspace"><div className="auth-story-grid" aria-hidden="true"/><div className="auth-story-inner"><span className="auth-story-label"><Sparkles size={13}/> LESS CHAOS. MORE CARE.</span><h2>{registering ? <>Give your clinic<br/>a fresh <em>start.</em></> : <>Welcome to a<br/>more connected<br/><em>clinic day.</em></>}</h2><p>From the first booking to the next follow-up. Bring patients, reception and doctors into one shared flow.</p><AuthDeskPreview/><div className="auth-story-benefits"><span><Check size={14}/>WhatsApp-first booking</span><span><Check size={14}/>One connected clinic desk</span><span><Check size={14}/>Patient app not required</span></div><div className="auth-story-bottom"><HeartPulse size={16}/><span>Built around the way you care.</span><ArrowRight size={15}/></div></div></aside>
-  </div>;
+  return (
+    <div className="flex h-full min-h-0 flex-1 overflow-hidden bg-background text-foreground">
+      <section className="flex min-w-0 flex-1 flex-col overflow-y-auto overflow-x-hidden bg-card lg:w-[56%] lg:flex-none" aria-label={registering ? "Create your clinic account" : "Clinic staff sign in"}>
+        <header className="flex shrink-0 items-center justify-between gap-3 px-5 py-5 sm:px-10 sm:py-7">
+          <Link href="/login" className="inline-flex items-center gap-2.5">
+            <ClinicTurnLogo className="grid size-10 shrink-0 place-items-center rounded-xl bg-linear-to-br from-emerald-600 via-teal-600 to-cyan-700 text-white shadow-brand" iconClassName="size-8" />
+            <span className="text-[22px] font-semibold tracking-[-0.03em] text-foreground">
+              Clinic<span className="font-medium text-primary">Turn</span>
+            </span>
+          </Link>
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-border/70 bg-background px-3 py-1.5 text-[11px] font-medium text-muted-foreground">
+            <ShieldCheck className="size-3.5 text-primary" />
+            Clinic workspace
+          </span>
+        </header>
+
+        <main className="mx-auto flex w-full max-w-[470px] flex-1 flex-col justify-center px-5 py-6 animate-rise sm:px-6 sm:py-10">{children}</main>
+
+        <footer className="flex shrink-0 flex-wrap items-center justify-between gap-3 px-5 py-5 text-xs text-muted-foreground sm:px-10">
+          <span>© 2026 ClinicTurn</span>
+          <ContactPhone />
+          <BuiltByMark />
+        </footer>
+      </section>
+
+      <aside className="relative hidden flex-1 items-center justify-center overflow-hidden border-l border-border/60 bg-[radial-gradient(120%_80%_at_100%_0%,oklch(0.9_0.06_182/0.7),transparent_60%),radial-gradient(90%_70%_at_0%_100%,oklch(0.93_0.05_200/0.8),transparent_65%),oklch(0.97_0.015_185)] px-10 py-12 lg:flex" aria-label="About the clinic workspace">
+        <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(oklch(0.51_0.09_186/0.12)_1px,transparent_1px)] bg-size-[22px_22px] [mask-image:linear-gradient(to_bottom,black,transparent_85%)]" />
+        <div className="relative w-full max-w-[460px]">
+          <span className="inline-flex items-center gap-2 rounded-full border border-primary/20 bg-card/70 px-3 py-1.5 text-[11px] font-semibold tracking-wide text-primary backdrop-blur">
+            <span className="size-1.5 rounded-full bg-primary" />
+            {registering ? "Set up in about two minutes" : "Less chaos. More care."}
+          </span>
+          <h2 className="mt-5 text-[40px] leading-[1.1] font-semibold tracking-[-0.035em] text-foreground">
+            {registering ? (
+              <>
+                Give your clinic a <span className="text-primary">fresh start.</span>
+              </>
+            ) : (
+              <>
+                Your whole clinic day, <span className="text-primary">in one place.</span>
+              </>
+            )}
+          </h2>
+          <p className="mt-4 max-w-sm text-sm leading-relaxed text-muted-foreground">
+            WhatsApp bookings, a live queue for reception, prescriptions for the doctor, and reminders for patients. No app for patients to install.
+          </p>
+          <DeskPreview />
+          <ul className="mt-8 grid grid-cols-2 gap-3 text-[13px] text-foreground/80">
+            {["WhatsApp-first booking", "Live queue and TV", "Digital prescriptions", "Reminders that go by themselves"].map((item) => (
+              <li key={item} className="flex items-center gap-2">
+                <span className="grid size-5 shrink-0 place-items-center rounded-full bg-primary/12 text-primary">
+                  <Check className="size-3" strokeWidth={3} />
+                </span>
+                {item}
+              </li>
+            ))}
+          </ul>
+        </div>
+      </aside>
+    </div>
+  );
 }
-function AuthDeskPreview() {
- return <div className="auth-preview" aria-hidden="true"><div className="auth-preview-window"><div className="auth-preview-top"><span><i/><i/><i/></span><small>CLINICTURN / DAILY WORKSPACE</small><span className="auth-preview-live"><i/>Live</span></div><div className="auth-preview-body"><div className="auth-preview-heading"><span><b>Your clinic, in flow.</b><small>Illustrative workspace</small></span><ClipboardList size={19}/></div><div className="auth-preview-stats">{[{label:"Waiting",value:"08"},{label:"In consultation",value:"02"},{label:"Completed",value:"24"}].map(s=><div key={s.label}><span>{s.label}</span><b>{s.value}</b></div>)}</div><div className="auth-preview-rows">{[{token:"26",name:"Current consultation",status:"With doctor"},{token:"27",name:"Next patient",status:"Checked in"},{token:"28",name:"General OPD",status:"Waiting"}].map((row,i)=><div key={row.token} style={{animationDelay:`${i*100+200}ms`}}><span>{row.token}</span><div><b>{row.name}</b><small>Dr. Sharma · Room 01</small></div><em>{row.status}</em></div>)}</div></div></div><div className="auth-notification"><span><MessageCircle size={20}/></span><div><b>A little nudge. Right on time.</b><small>WhatsApp turn alerts for patients.</small></div><Check size={16}/></div></div>;
+
+/** A small, illustrative desk: three counts and the next patients, plus a WhatsApp nudge. */
+function DeskPreview() {
+  return (
+    <div className="relative mt-8 pb-8" aria-hidden="true">
+      <div className="rounded-2xl border border-border/70 bg-card p-5 shadow-pop">
+        <div className="flex items-center justify-between">
+          <div>
+            <p className="text-sm font-semibold">Today at the desk</p>
+            <p className="text-[11px] text-muted-foreground">Illustration</p>
+          </div>
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-success/10 px-2 py-0.5 text-[10px] font-semibold text-success">
+            <span className="size-1.5 animate-pulse rounded-full bg-success" />
+            Live
+          </span>
+        </div>
+        <div className="mt-4 grid grid-cols-3 gap-2">
+          {[
+            { label: "Waiting", value: "08", icon: Users },
+            { label: "With doctor", value: "02", icon: CalendarCheck2 },
+            { label: "Done", value: "24", icon: Check },
+          ].map((stat) => (
+            <div key={stat.label} className="rounded-xl border border-border/60 bg-background p-3">
+              <stat.icon className="size-3.5 text-primary" />
+              <p className="mt-2 text-2xl font-semibold tabular-nums tracking-tight">{stat.value}</p>
+              <p className="text-[10px] text-muted-foreground">{stat.label}</p>
+            </div>
+          ))}
+        </div>
+        <ul className="mt-3 divide-y divide-border/60">
+          {[
+            { token: "26", name: "Asha Mehta", status: "With doctor", tone: "bg-info/10 text-info" },
+            { token: "27", name: "Ravi Patel", status: "Arrived", tone: "bg-warning/10 text-warning" },
+            { token: "28", name: "Neha Joshi", status: "Booked", tone: "bg-muted text-muted-foreground" },
+          ].map((row) => (
+            <li key={row.token} className="flex items-center gap-3 py-2.5">
+              <span className="grid size-8 place-items-center rounded-lg bg-primary/10 text-xs font-bold text-primary">#{row.token}</span>
+              <span className="min-w-0 flex-1 truncate text-[13px] font-medium">{row.name}</span>
+              <span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${row.tone}`}>{row.status}</span>
+            </li>
+          ))}
+        </ul>
+      </div>
+      <div className="absolute right-[-12px] bottom-0 flex items-center gap-3 rounded-2xl border border-border/70 bg-card p-3 pr-4 shadow-pop">
+        <span className="grid size-9 place-items-center rounded-xl bg-[#25D366]/12 text-[#1fa855]">
+          <MessageCircle className="size-[18px]" />
+        </span>
+        <div>
+          <p className="text-[12px] font-semibold">Your turn is next</p>
+          <p className="text-[10px] text-muted-foreground">WhatsApp alert to the patient</p>
+        </div>
+        <BellRing className="size-4 text-primary" />
+      </div>
+    </div>
+  );
+}
+
+/** Heading block of each sign-in page. */
+export function AuthHeading({ eyebrow, title, lead }: { eyebrow?: string; title: ReactNode; lead?: ReactNode }) {
+  return (
+    <div>
+      {eyebrow ? <p className="mb-3 text-xs font-semibold tracking-wide text-primary uppercase">{eyebrow}</p> : null}
+      <h1 className="text-[30px] leading-[1.15] font-semibold tracking-[-0.03em] text-foreground sm:text-[34px]">{title}</h1>
+      {lead ? <p className="mt-2.5 text-[14px] leading-relaxed text-muted-foreground">{lead}</p> : null}
+    </div>
+  );
+}
+
+/** A red box for a form-level problem. */
+export function AuthAlert({ children }: { children: ReactNode }) {
+  return (
+    <div role="alert" className="rounded-xl border border-destructive/25 bg-destructive/6 px-4 py-3 text-[13px] leading-relaxed text-destructive">
+      {children}
+    </div>
+  );
 }

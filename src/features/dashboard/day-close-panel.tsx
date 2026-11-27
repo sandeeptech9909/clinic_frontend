@@ -1,5 +1,6 @@
 "use client";
 
+import { Input, inputClass, labelClass } from "@/components/ui/field";
 import {
   addDayExpense,
   closeDay,
@@ -230,30 +231,30 @@ export function DayClosePanel({ date }: { date: string }) {
           )}
           {!data.closed ? (
             <div className="mt-3 grid gap-2 sm:grid-cols-[1fr_100px_100px_auto]">
-              <label className="label text-[11px]">
+              <label className={cn(labelClass, "text-[11px]")}>
                 What for
-                <input
-                  className="field"
+                <Input
+                  
                   value={expenseLabel}
                   maxLength={80}
                   placeholder="e.g. Tea / courier / cleaning"
                   onChange={(event) => setExpenseLabel(event.target.value.slice(0, 80))}
                 />
               </label>
-              <label className="label text-[11px]">
+              <label className={cn(labelClass, "text-[11px]")}>
                 Amount (₹)
-                <input
-                  className="field"
+                <Input
+                  
                   inputMode="numeric"
                   value={expenseAmount}
                   placeholder="0"
                   onChange={(event) => setExpenseAmount(event.target.value.replace(/\D/g, "").slice(0, 8))}
                 />
               </label>
-              <label className="label text-[11px]">
+              <label className={cn(labelClass, "text-[11px]")}>
                 Mode
                 <select
-                  className="field"
+                  className={cn(inputClass)}
                   value={expenseMode}
                   onChange={(event) => setExpenseMode(event.target.value as "cash" | "upi" | "other")}
                 >
@@ -280,20 +281,20 @@ export function DayClosePanel({ date }: { date: string }) {
       ) : null}
 
       <div className="grid gap-3 sm:grid-cols-[140px_1fr_auto]">
-        <label className="label text-xs">
+        <label className={cn(labelClass, "text-xs")}>
           Cash counted (₹)
-          <input
-            className="field"
+          <Input
+            
             inputMode="numeric"
             value={cashCounted}
             placeholder={String(Math.round(cashTarget))}
             onChange={(event) => setCashCounted(event.target.value.replace(/\D/g, "").slice(0, 8))}
           />
         </label>
-        <label className="label text-xs sm:col-span-1">
+        <label className={cn(labelClass, "text-xs sm:col-span-1")}>
           Handover note
-          <input
-            className="field"
+          <Input
+            
             value={note}
             maxLength={500}
             placeholder="e.g. Cash handed to owner · UPI matches Razorpay"

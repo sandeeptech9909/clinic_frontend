@@ -1,5 +1,6 @@
 "use client";
 
+import { Input, labelClass } from "@/components/ui/field";
 import { sessionQuery } from "@/api/auth/auth.api";
 import {
   addLabTest,
@@ -208,13 +209,13 @@ function HomeChargeCard() {
           <p className="text-[11px] text-muted-foreground">Added to home bookings and shown before the patient books. Leave empty for free.</p>
         </div>
       </div>
-      <label className="label w-28 text-xs">
+      <label className={cn(labelClass, "w-28 text-xs")}>
         Charge (₹)
-        <input className="field" inputMode="numeric" value={shownCharge} onChange={(event) => setCharge(event.target.value.replace(/\D/g, "").slice(0, 4))} placeholder="0" />
+        <Input  inputMode="numeric" value={shownCharge} onChange={(event) => setCharge(event.target.value.replace(/\D/g, "").slice(0, 4))} placeholder="0" />
       </label>
-      <label className="label w-36 text-xs">
+      <label className={cn(labelClass, "w-36 text-xs")}>
         Free from (₹)
-        <input className="field" inputMode="numeric" value={shownFree} onChange={(event) => setFreeAbove(event.target.value.replace(/\D/g, "").slice(0, 6))} placeholder="e.g. 1000" disabled={!Number(shownCharge)} />
+        <Input  inputMode="numeric" value={shownFree} onChange={(event) => setFreeAbove(event.target.value.replace(/\D/g, "").slice(0, 6))} placeholder="e.g. 1000" disabled={!Number(shownCharge)} />
       </label>
       <label className="flex w-full items-start gap-2 text-xs sm:w-auto sm:min-w-56">
         <input
@@ -268,13 +269,13 @@ function TestForm({ kind, test, singles, onDone }: { kind: "test" | "package"; t
 
   return (
     <form onSubmit={submit} className="grid gap-3 rounded-2xl border border-primary/30 bg-card p-4 shadow-sm sm:grid-cols-2 lg:grid-cols-3">
-      <label className="label sm:col-span-2 lg:col-span-1">
+      <label className={cn(labelClass, "sm:col-span-2 lg:col-span-1")}>
         {isPackage ? "Package name" : "Test name"}
-        <input className="field" value={form.name} onChange={(event) => set({ name: event.target.value })} placeholder={isPackage ? "Full body checkup" : "CBC (Complete blood count)"} autoFocus />
+        <Input  value={form.name} onChange={(event) => set({ name: event.target.value })} placeholder={isPackage ? "Full body checkup" : "CBC (Complete blood count)"} autoFocus />
       </label>
-      <label className="label">
+      <label className={labelClass}>
         {isPackage ? "Package price (₹)" : "Price (₹)"}
-        <input className="field" inputMode="numeric" value={form.price || ""} onChange={(event) => set({ price: Number(event.target.value.replace(/\D/g, "")) || 0 })} placeholder={isPackage ? "999" : "300"} />
+        <Input  inputMode="numeric" value={form.price || ""} onChange={(event) => set({ price: Number(event.target.value.replace(/\D/g, "")) || 0 })} placeholder={isPackage ? "999" : "300"} />
       </label>
       {isPackage ? (
         <div className="flex flex-col justify-end text-xs">
@@ -289,7 +290,7 @@ function TestForm({ kind, test, singles, onDone }: { kind: "test" | "package"; t
           )}
         </div>
       ) : (
-        <label className="label">
+        <label className={labelClass}>
           Sample
           <Select value={form.sampleType} onChange={(event) => set({ sampleType: event.target.value as LabTestInput["sampleType"] })}>
             {SAMPLE_TYPES.map((type) => (
@@ -301,14 +302,14 @@ function TestForm({ kind, test, singles, onDone }: { kind: "test" | "package"; t
         </label>
       )}
       {!isPackage ? (
-        <label className="label">
+        <label className={labelClass}>
           Fasting (hours, 0 if none)
-          <input className="field" inputMode="numeric" value={form.fastingHours} onChange={(event) => set({ fastingHours: Math.min(16, Number(event.target.value.replace(/\D/g, "")) || 0) })} />
+          <Input  inputMode="numeric" value={form.fastingHours} onChange={(event) => set({ fastingHours: Math.min(16, Number(event.target.value.replace(/\D/g, "")) || 0) })} />
         </label>
       ) : null}
-      <label className="label">
+      <label className={labelClass}>
         Report ready
-        <input className="field" value={form.reportTime} onChange={(event) => set({ reportTime: event.target.value })} placeholder="Same day 6 pm" maxLength={40} />
+        <Input  value={form.reportTime} onChange={(event) => set({ reportTime: event.target.value })} placeholder="Same day 6 pm" maxLength={40} />
       </label>
       <div className="flex flex-col justify-end gap-2">
         <label className="flex items-center gap-2 text-sm">

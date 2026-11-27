@@ -12,13 +12,16 @@ import {
   verifyClinicCode,
 } from "@/api/auth/auth.api";
 import { ApiError, setToken } from "@/api/client";
+import { signupPhoneApi } from "@/api/auth/auth.api";
 import { passwordIssue } from "@/components/ui/password-rules";
 import { landingUrl } from "@/lib/apps";
 import { useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { AUTH_BTN, AuthFrame } from "../auth-frame";
+import { authButtonClass } from "@/components/ui/outlined-field";
+import { ArrowLeft, ArrowRight } from "lucide-react";
+import { AuthAlert, AuthFrame, AuthHeading } from "../auth-frame";
 import { DevCredentialsHelper } from "../dev-credentials";
 import { ClinicStep } from "./clinic-step";
 import { OwnerStep } from "./owner-step";
@@ -47,6 +50,7 @@ const HEADINGS: Record<RegisterStep, { title: string; lead: string }> = {
   clinic: { title: "Set up your clinic.", lead: "Takes about two minutes. Start with your clinic's details." },
   owner: { title: "Now, about you.", lead: "You will be the clinic owner. Doctors and reception are added later from the desk." },
   verify: { title: "Check your email.", lead: "Type the code we just sent to confirm the owner login." },
+  mobile: { title: "Confirm the clinic mobile.", lead: "We sent a code on WhatsApp to the clinic's number. Patients will see this number." },
   password: { title: "Choose your password.", lead: "This creates your account. Next, you pick a plan." },
 };
 
@@ -71,6 +75,7 @@ export function RegisterFlow() {
   const [email, setEmail] = useState("");
   const [code, setCode] = useState("");
   const [password, setPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
   const [setupToken, setSetupToken] = useState("");
   const [cancelToken, setCancelToken] = useState("");
   const [devCode, setDevCode] = useState<string | undefined>();
@@ -79,6 +84,11 @@ export function RegisterFlow() {
   const [busy, setBusy] = useState(false);
   const [resending, setResending] = useState(false);
   const [cooldown, setCooldown] = useState(0);
+  // The clinic mobile's WhatsApp code: only when Meta has approved booking_otp.
+  const [withMobile, setWithMobile] = useState(false);
+  const [mobileLabel, setMobileLabel] = useState("");
+  const [mobileCode, setMobileCode] = useState("");
+  const lastTriedMobile = useRef("");
   const resumed = useRef(false);
   const lastTriedCode = useRef("");
 
@@ -167,7 +177,7 @@ export function RegisterFlow() {
         ownerName: ownerFullName(owner),
         ownerEmail: target,
         phone: clinic.phone,
-        specialty: clinic.specialty,
+        specialty: clinic.kind === "clinic" ? clinic.specialty.trim() || undefined : undefined,
         country: "IN",
         currency: "INR",
         currencySymbol: "₹",
@@ -206,6 +216,15 @@ export function RegisterFlow() {
       const result = await verifyClinicCode(email, value);
       if ("passwordRequired" in result) {
         setSetupToken(result.setupToken);
+        setDevCode(undefined);
+        const phone = await signupPhoneApi.status(result.setupToken).catch(() => null);
+        if (phone?.required && !phone.verified) {
+          setWithMobile(true);
+          setMobileLabel(phone.phone);
+          setStep("mobile");
+          await sendMobileCode(result.setupToken);
+          return;
+        }
         setStep("password");
         return;
       }
@@ -225,9 +244,45 @@ export function RegisterFlow() {
     }
   }
 
+  async function sendMobileCode(token = setupToken) {
+    setResending(true);
+    try {
+      const sent = await signupPhoneApi.send(token);
+      // Meta switched the template off in the meantime: carry on with the email check alone.
+      if (!sent.required) {
+        setWithMobile(false);
+        setStep("password");
+        return;
+      }
+      setDevCode(sent.devCode);
+      setCooldown(RESEND_COOLDOWN_SECONDS);
+    } catch (reason) {
+      setError({ message: messageOf(reason, "The code could not be sent on WhatsApp. Try again in a minute.") });
+    } finally {
+      setResending(false);
+    }
+  }
+
+  async function submitMobile(value = mobileCode) {
+    if (value.length !== 6) return setError({ message: "Enter the 6-digit code from WhatsApp." });
+    lastTriedMobile.current = value;
+    setBusy(true);
+    try {
+      await signupPhoneApi.verify(setupToken, value);
+      setDevCode(undefined);
+      setStep("password");
+    } catch (reason) {
+      setMobileCode("");
+      setError({ message: messageOf(reason, "That code did not work. Try again or send a new one.") });
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function submitPassword() {
     const issue = passwordIssue(password);
     if (issue) return setError({ message: `Password needs: ${issue}.` });
+    if (confirmPassword !== password) return setError({ message: "The two passwords do not match. Type the same password in both boxes." });
     setBusy(true);
     try {
       const result = await setupPassword(setupToken, password);
@@ -270,8 +325,14 @@ export function RegisterFlow() {
     if (step === "clinic") void submitClinic();
     else if (step === "owner") void submitOwner();
     else if (step === "verify") void submitCode();
+    else if (step === "mobile") void submitMobile();
     else void submitPassword();
   }
+
+  useEffect(() => {
+    if (step === "mobile" && mobileCode.length === 6 && !busy && mobileCode !== lastTriedMobile.current) void submitMobile(mobileCode);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mobileCode, step]);
 
   // A full code submits itself, once per code.
   useEffect(() => {
@@ -283,7 +344,7 @@ export function RegisterFlow() {
   const primaryLabel = busy
     ? step === "owner"
       ? "Creating your clinic…"
-      : step === "verify"
+      : step === "verify" || step === "mobile"
         ? "Checking the code…"
         : step === "password"
           ? "Creating your account…"
@@ -294,16 +355,17 @@ export function RegisterFlow() {
         ? "Create clinic & email my code"
         : step === "verify"
           ? "Verify email"
+          : step === "mobile"
+            ? "Verify mobile"
           : "Continue to choose a plan";
   const canGoBack = step === "owner";
 
   return (
     <AuthFrame mode="register">
-      <h1>{heading.title}</h1>
-      <p className="mt-3">{heading.lead}</p>
-      <RegisterStepper step={step} />
+      <AuthHeading title={heading.title} lead={heading.lead} />
+      <RegisterStepper step={step} withMobile={withMobile} />
 
-      <form onSubmit={onSubmit} noValidate>
+      <form onSubmit={onSubmit} noValidate className="mt-8 flex flex-col gap-5">
         {step === "clinic" ? (
           <ClinicStep
             value={clinic}
@@ -339,10 +401,32 @@ export function RegisterFlow() {
             devCode={devCode}
           />
         ) : null}
+        {step === "mobile" ? (
+          <VerifyStep
+            channel="whatsapp"
+            email={mobileLabel}
+            code={mobileCode}
+            onCode={(next) => {
+              setError(null);
+              setMobileCode(next);
+            }}
+            cooldown={cooldown}
+            resending={resending}
+            onResend={() => void sendMobileCode()}
+            onChangeEmail={() => undefined}
+            notice=""
+            devCode={devCode}
+          />
+        ) : null}
         {step === "password" ? (
           <PasswordStep
             email={email}
             password={password}
+            confirm={confirmPassword}
+            onConfirm={(value) => {
+              setError(null);
+              setConfirmPassword(value);
+            }}
             onPassword={(value) => {
               setError(null);
               setPassword(value);
@@ -351,7 +435,7 @@ export function RegisterFlow() {
         ) : null}
 
         {error ? (
-          <div role="alert" className="mt-4">
+          <AuthAlert>
             {error.message}
             {error.action === "signin" ? (
               <Link className="mt-1.5 block font-semibold underline" href="/login">
@@ -363,13 +447,13 @@ export function RegisterFlow() {
                 Contact ClinicTurn
               </a>
             ) : null}
-          </div>
+          </AuthAlert>
         ) : null}
 
-        <div className="auth-register-actions">
+        <div className="flex items-center gap-3 pt-1">
           {canGoBack ? (
             <button
-              className="auth-back"
+              className="flex h-[54px] shrink-0 items-center gap-1.5 rounded-xl border border-border bg-card px-4 text-sm font-semibold text-muted-foreground transition-colors hover:text-foreground disabled:opacity-50"
               type="button"
               disabled={busy}
               onClick={() => {
@@ -377,17 +461,22 @@ export function RegisterFlow() {
                 setStep("clinic");
               }}
             >
-              ← Back
+              <ArrowLeft className="size-4" />
+              Back
             </button>
           ) : null}
-          <button className={AUTH_BTN} type="submit" disabled={busy || (step === "password" && passwordIssue(password) !== null)}>
+          <button className={authButtonClass} type="submit" disabled={busy || (step === "password" && (passwordIssue(password) !== null || confirmPassword !== password))}>
             {primaryLabel}
+            {busy ? null : <ArrowRight className="size-4" />}
           </button>
         </div>
       </form>
 
-      <p className="auth-switch">
-        Already have a clinic? <Link href="/login">Sign in</Link>
+      <p className="mt-6 text-center text-sm text-muted-foreground">
+        Already have a clinic?{" "}
+        <Link href="/login" className="font-semibold text-primary hover:underline">
+          Sign in
+        </Link>
       </p>
       {step === "clinic" ? (
         <DevCredentialsHelper

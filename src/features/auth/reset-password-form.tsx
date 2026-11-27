@@ -3,7 +3,8 @@
 import { PasswordRules, passwordIssue } from "@/components/ui/password-rules";
 import { deskEntryPath, resetPassword, sessionQuery } from "@/api/auth/auth.api";
 import { ApiError, setToken } from "@/api/client";
-import { AUTH_BTN, AUTH_FIELD, AuthFrame } from "./auth-frame";
+import { authButtonClass, PasswordField } from "@/components/ui/outlined-field";
+import { AuthAlert, AuthFrame, AuthHeading } from "./auth-frame";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -38,10 +39,7 @@ export function ResetPasswordForm() {
 
   return (
     <AuthFrame>
-      <h1 className="text-[32px] font-semibold leading-tight tracking-tight">New password</h1>
-      <p className="mt-2 text-sm text-muted-foreground">
-        Choose a new password for your owner or doctor login. This signs you in and ends other sessions.
-      </p>
+      <AuthHeading title="New password" lead="Choose a new password for your owner or doctor login. This signs you in and ends other sessions." />
 
       {!token ? (
         <p className="mt-8 text-sm text-muted-foreground">
@@ -53,7 +51,7 @@ export function ResetPasswordForm() {
         </p>
       ) : (
         <form
-          className="mt-8 space-y-4"
+          className="mt-8 flex flex-col gap-5"
           onSubmit={(event) => {
             event.preventDefault();
             setError("");
@@ -61,34 +59,20 @@ export function ResetPasswordForm() {
           }}
         >
           <div>
-            <label htmlFor="new-password" className="mb-2 block text-sm text-muted-foreground">New password</label>
-            <input
-              className={AUTH_FIELD}
-              type="password"
-              minLength={8}
-              autoComplete="new-password"
-              id="new-password"
-              value={password}
-              onChange={(event) => setPassword(event.target.value)}
-              required
-            />
+            <PasswordField id="new-password" label="New password" value={password} onChange={setPassword} autoComplete="new-password" autoFocus />
             <PasswordRules password={password} className="mt-3" />
           </div>
-          <div>
-            <label htmlFor="confirm-password" className="mb-2 block text-sm text-muted-foreground">Confirm password</label>
-            <input
-              className={AUTH_FIELD}
-              type="password"
-              minLength={8}
-              autoComplete="new-password"
-              id="confirm-password"
-              value={confirm}
-              onChange={(event) => setConfirm(event.target.value)}
-              required
-            />
-          </div>
-          {error ? <p role="alert" className="text-xs font-medium text-destructive">{error}</p> : null}
-          <button type="submit" className={AUTH_BTN} disabled={mutation.isPending}>
+          <PasswordField
+            id="confirm-password"
+            label="Re-enter password"
+            value={confirm}
+            onChange={setConfirm}
+            autoComplete="new-password"
+            valid={confirm.length > 0 && confirm === password}
+            error={confirm.length > 0 && confirm !== password ? "The two passwords do not match." : undefined}
+          />
+          {error ? <AuthAlert>{error}</AuthAlert> : null}
+          <button type="submit" className={authButtonClass} disabled={mutation.isPending || !password || confirm !== password}>
             {mutation.isPending ? "Updating…" : "Save and sign in"}
           </button>
         </form>
