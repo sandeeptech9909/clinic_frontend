@@ -72,19 +72,19 @@ const STEPS: Step[] = [
   {
     href: "/app/doctors",
     title: "Doctors",
-    body: "Add doctors, weekly OPD hours (inside clinic hours), leave calendar, fees, and duty switch. No doctor hours → no bookings.",
+    body: "In the sidebar under Staff. Add doctors, weekly OPD hours (inside clinic hours), leave calendar, fees, and duty switch. No doctor hours → no bookings.",
     roles: ["owner"],
   },
   {
     href: "/app/doctors/me",
     title: "My profile",
-    body: "Your details, weekly hours, and leave. Use On duty in the sidebar — off duty, patients cannot book you on WhatsApp or the QR.",
+    body: "Open it from your name at the top right. Your details, weekly hours, and leave. Use On duty in the sidebar — off duty, patients cannot book you on WhatsApp or the QR.",
     roles: ["doctor"],
   },
   {
     href: "/app/team",
     title: "Reception",
-    body: "Give the front desk their own login. They run queue and bookings; they cannot change plan or clinic settings.",
+    body: "In the sidebar under Staff. Give the front desk their own login. They run queue and bookings; they cannot change plan or clinic settings.",
     roles: ["owner"],
   },
   {

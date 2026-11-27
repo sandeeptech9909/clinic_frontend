@@ -63,12 +63,10 @@ import {
   Smartphone,
   Trash2,
   UserPlus,
-  Users,
   Wallet,
   X,
   Zap,
 } from "lucide-react";
-import { PanelHead } from "@/components/ui/panel-kit";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 
@@ -206,12 +204,6 @@ export function PatientsScreen() {
       <h1 className="sr-only">Patient directory</h1>
 
       <Panel className="flex min-h-0 flex-1 flex-col overflow-hidden p-0">
-        <PanelHead
-          icon={Users}
-          title="Patient directory"
-          hint={`${stats.total} patients · ${stats.female} female · ${stats.male} male`}
-          className="hidden shrink-0 border-b border-border/60 px-5 py-4 sm:flex"
-        />
         <ListToolbar
           className="shrink-0 border-b border-border/60 bg-card p-2 sm:p-2.5"
           search={query}

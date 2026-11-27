@@ -1,4 +1,4 @@
-import { apiRequest } from "@/api/client";
+import { api, apiRequest } from "@/api/client";
 import { queryOptions } from "@tanstack/react-query";
 import { z } from "zod";
 
@@ -324,5 +324,84 @@ export function attendanceQuery(month: string | null) {
         }),
       ),
     staleTime: 15_000,
+  });
+}
+
+/** Opens the visit's prescription PDF (letterhead, logo, doctor, medicines) in a new tab to print or save. */
+export async function openPrescriptionPdf(appointmentId: string) {
+  // The tab opens first, inside the click, so the browser does not block it as a pop-up.
+  const tab = window.open("", "_blank");
+  const response = await api.get<Blob>(`/appointments/${appointmentId}/prescription.pdf`, { responseType: "blob" });
+  const url = URL.createObjectURL(response.data);
+  if (tab) tab.location.href = url;
+  else window.location.href = url;
+  setTimeout(() => URL.revokeObjectURL(url), 60_000);
+}
+
+// --- Billing report -------------------------------------------------------------------------
+
+export type BillingFilters = { from: string; to: string; doctorId?: string; status?: "paid" | "pending" | "free"; mode?: "cash" | "upi" | "card" | "other" | "online"; source?: "whatsapp" | "walkin" | "web" };
+
+const billingSchema = z.object({
+  from: z.string(),
+  to: z.string(),
+  scope: z.enum(["clinic", "doctor"]),
+  doctors: z.array(z.object({ id: z.string(), name: z.string() })),
+  summary: z.object({
+    visits: z.number(),
+    seen: z.number(),
+    billed: z.number(),
+    collected: z.number(),
+    pending: z.number(),
+    pendingVisits: z.number(),
+    free: z.number(),
+    refunded: z.number(),
+    refundedVisits: z.number(),
+    averagePerPaidVisit: z.number(),
+  }),
+  days: z.array(z.object({ date: z.string(), visits: z.number(), billed: z.number(), collected: z.number(), pending: z.number() })),
+  byDoctor: z.array(
+    z.object({
+      doctorId: z.string(),
+      name: z.string(),
+      visits: z.number(),
+      seen: z.number(),
+      billed: z.number(),
+      collected: z.number(),
+      pending: z.number(),
+      sharePercent: z.number().nullable(),
+      doctorShare: z.number().nullable(),
+      clinicShare: z.number().nullable(),
+    }),
+  ),
+  byMode: z.array(z.object({ mode: z.string(), amount: z.number(), visits: z.number() })),
+  bySource: z.array(z.object({ source: z.string(), visits: z.number(), collected: z.number() })),
+  rows: z.array(
+    z.object({
+      id: z.string(),
+      date: z.string(),
+      token: z.number(),
+      patientName: z.string(),
+      phoneLast4: z.string(),
+      doctorName: z.string(),
+      status: z.string(),
+      source: z.string(),
+      fee: z.number(),
+      paymentStatus: z.string(),
+      mode: z.string().nullable(),
+      refunded: z.boolean(),
+      due: z.number(),
+    }),
+  ),
+  truncated: z.boolean(),
+});
+export type BillingReport = z.infer<typeof billingSchema>;
+
+export function billingQuery(filters: BillingFilters) {
+  const params = Object.fromEntries(Object.entries(filters).filter(([, value]) => value));
+  return queryOptions({
+    queryKey: ["billing", params] as const,
+    queryFn: () => apiRequest({ url: "/billing", params }, billingSchema),
+    staleTime: 30_000,
   });
 }

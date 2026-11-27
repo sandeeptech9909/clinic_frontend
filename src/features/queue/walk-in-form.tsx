@@ -37,19 +37,11 @@ import { formatTimeFromMinutes, getClinicNowMinutes, getClinicToday } from "@/li
 import { UpiQrCode } from "@/components/queue/upi-qr-code";
 import { buildUpiPayUrl } from "@/lib/upi-pay";
 import { cn } from "@/lib/utils";
+import { DoctorSelect } from "@/components/ui/doctor-select";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { AlertCircle, Banknote, Check, ChevronDown, Clock, HeartHandshake, Lock, MessageCircle, QrCode, Siren, Stethoscope, UserPlus, Users } from "lucide-react";
+import { AlertCircle, Banknote, Clock, HeartHandshake, Lock, MessageCircle, QrCode, Siren, Stethoscope, UserPlus, Users } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-
-function doctorInitialsOf(name: string) {
-  return name
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((part) => part[0]?.toUpperCase() ?? "")
-    .join("");
-}
 
 function doctorMetaLine(doctor: Doctor | undefined) {
   if (!doctor) return "";
@@ -223,12 +215,10 @@ export function WalkInForm({
   const [weightKg, setWeightKg] = useState("");
   const [tempF, setTempF] = useState("");
   const [spo2, setSpo2] = useState("");
-  const [doctorMenuOpen, setDoctorMenuOpen] = useState(false);
   const clinicId = clinic?.id || "";
 
   const wasOpenRef = useRef(false);
   const paymentModePickedRef = useRef(false);
-  const doctorMenuRef = useRef<HTMLDivElement | null>(null);
 
   // Reset form + payment gates only when the surface becomes active — not on doctors refetch mid-UPI.
   useEffect(() => {
@@ -236,7 +226,6 @@ export function WalkInForm({
     wasOpenRef.current = active;
     if (!justOpened) return;
     paymentModePickedRef.current = false;
-    setDoctorMenuOpen(false);
     setError("");
     setFirstName("");
     setLastName("");
@@ -279,24 +268,6 @@ export function WalkInForm({
     if (!active || paymentModePickedRef.current) return;
     setPaymentMode(defaultPaymentMode);
   }, [active, defaultPaymentMode]);
-
-  useEffect(() => {
-    if (!doctorMenuOpen) return;
-    function onPointerDown(event: MouseEvent) {
-      if (!doctorMenuRef.current?.contains(event.target as Node)) {
-        setDoctorMenuOpen(false);
-      }
-    }
-    function onKeyDown(event: KeyboardEvent) {
-      if (event.key === "Escape") setDoctorMenuOpen(false);
-    }
-    document.addEventListener("mousedown", onPointerDown);
-    document.addEventListener("keydown", onKeyDown);
-    return () => {
-      document.removeEventListener("mousedown", onPointerDown);
-      document.removeEventListener("keydown", onKeyDown);
-    };
-  }, [doctorMenuOpen]);
 
   // Keep selection valid while active — do not force defaultDoctorId on every render (blocks switching).
   useEffect(() => {
@@ -811,10 +782,6 @@ export function WalkInForm({
     </section>
   );
 
-  const doctorMeta = doctorMetaLine(currentDoctor) || "On duty today";
-  const canPickDoctor = bookableDoctors.length > 1;
-  // A few doctors: one tap each, always in view. Many: the dropdown below.
-  const showDoctorChips = bookableDoctors.length > 1 && bookableDoctors.length <= 4;
   // Active doctors who cannot take a walk-in today, and why, so nobody wonders where they went.
   const notToday = doctors.filter(
     (doctor) => doctor.isActive && !bookableDoctors.some((row) => row.id === doctor.id) && !leaveDoctors.some((row) => row.id === doctor.id),
@@ -876,133 +843,17 @@ export function WalkInForm({
         </div>
       ) : (
         <>
-          {showDoctorChips ? (
-            <div className="grid grid-cols-2 gap-1.5" role="radiogroup" aria-label="Doctor for this visit">
-              {bookableDoctors.map((doctor: Doctor) => {
-                const on = doctor.id === selectedDoctorId;
-                return (
-                  <button
-                    key={doctor.id}
-                    type="button"
-                    role="radio"
-                    aria-checked={on}
-                    onClick={() => selectDoctor(doctor.id)}
-                    className={cn(
-                      "flex min-w-0 items-center gap-2 rounded-xl border px-2.5 py-2 text-left transition-colors",
-                      on ? "border-primary bg-primary/8 ring-1 ring-primary" : "border-border bg-card hover:border-primary/40",
-                    )}
-                  >
-                    <span
-                      className={cn(
-                        "grid size-7 shrink-0 place-items-center rounded-lg text-[10px] font-bold",
-                        on ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground",
-                      )}
-                    >
-                      {doctorInitialsOf(doctor.name)}
-                    </span>
-                    <span className="min-w-0">
-                      <span className="block truncate text-xs font-semibold text-foreground">{doctor.name}</span>
-                      <span className="block truncate text-[10px] text-muted-foreground">{doctorMetaLine(doctor) || "Available today"}</span>
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-          ) : null}
-          <div ref={doctorMenuRef} className={cn("relative", showDoctorChips && "hidden")}>
-            <button
-              type="button"
-              disabled={!canPickDoctor || showDoctorChips}
-              aria-haspopup="listbox"
-              aria-expanded={doctorMenuOpen}
-              aria-label="Doctor for this visit"
-              onClick={() => {
-                if (!canPickDoctor || showDoctorChips) return;
-                setDoctorMenuOpen((open) => !open);
-              }}
-              className={cn(
-                "flex w-full items-center gap-3 rounded-2xl border bg-card px-3 py-2.5 text-left transition-colors",
-                doctorMenuOpen
-                  ? "border-primary ring-2 ring-primary/20"
-                  : "border-border hover:border-border/90",
-                canPickDoctor && !showDoctorChips ? "cursor-pointer" : "cursor-default",
-              )}
-            >
-              {currentDoctor?.photoUrl ? (
-                <img
-                  src={currentDoctor.photoUrl}
-                  alt=""
-                  className="size-11 shrink-0 rounded-xl object-cover ring-1 ring-border/70"
-                />
-              ) : (
-                <div className="grid size-11 shrink-0 place-items-center rounded-xl bg-primary/10 text-sm font-bold text-primary ring-1 ring-primary/15">
-                  {doctorInitialsOf(currentDoctor?.name || "?")}
-                </div>
-              )}
-              <span className="min-w-0 flex-1">
-                <span className="block truncate text-sm font-semibold text-foreground">
-                  {currentDoctor?.name || "Select doctor"}
-                </span>
-                <span className="mt-0.5 block truncate text-[11px] text-muted-foreground">{doctorMeta}</span>
-              </span>
-              {canPickDoctor && !showDoctorChips ? (
-                <span className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-primary/10 px-2 py-1 text-[11px] font-semibold text-primary">
-                  Change doctor
-                  <ChevronDown className={cn("size-3.5 transition-transform", doctorMenuOpen && "rotate-180")} />
-                </span>
-              ) : null}
-            </button>
-
-            {doctorMenuOpen && canPickDoctor && !showDoctorChips ? (
-              <ul
-                role="listbox"
-                aria-label="Choose doctor"
-                className="absolute z-30 mt-1.5 max-h-64 w-full overflow-y-auto rounded-2xl border border-border bg-card p-1.5 shadow-lg"
-              >
-                {bookableDoctors.map((doctor: Doctor) => {
-                  const active = doctor.id === selectedDoctorId;
-                  const meta = doctorMetaLine(doctor) || "Available today";
-                  return (
-                    <li key={doctor.id} role="option" aria-selected={active}>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          selectDoctor(doctor.id);
-                          setDoctorMenuOpen(false);
-                        }}
-                        className={cn(
-                          "flex w-full items-center gap-3 rounded-xl px-2.5 py-2 text-left transition-colors",
-                          active ? "bg-primary/8" : "hover:bg-muted/60",
-                        )}
-                      >
-                        {doctor.photoUrl ? (
-                          <img
-                            src={doctor.photoUrl}
-                            alt=""
-                            className="size-9 shrink-0 rounded-lg object-cover ring-1 ring-border/70"
-                          />
-                        ) : (
-                          <div
-                            className={cn(
-                              "grid size-9 shrink-0 place-items-center rounded-lg text-[11px] font-bold",
-                              active ? "bg-primary/15 text-primary" : "bg-muted text-muted-foreground",
-                            )}
-                          >
-                            {doctorInitialsOf(doctor.name)}
-                          </div>
-                        )}
-                        <span className="min-w-0 flex-1">
-                          <span className="block truncate text-sm font-semibold text-foreground">{doctor.name}</span>
-                          <span className="mt-0.5 block truncate text-[11px] text-muted-foreground">{meta}</span>
-                        </span>
-                        {active ? <Check className="size-4 shrink-0 text-primary" /> : null}
-                      </button>
-                    </li>
-                  );
-                })}
-              </ul>
-            ) : null}
-          </div>
+          <DoctorSelect
+            label="Doctor for this visit"
+            value={selectedDoctorId || null}
+            onChange={selectDoctor}
+            options={bookableDoctors.map((doctor: Doctor) => ({
+              id: doctor.id,
+              name: doctor.name,
+              meta: doctorMetaLine(doctor) || "Available today",
+              photoUrl: doctor.photoUrl,
+            }))}
+          />
 
           <div className="grid grid-cols-3 gap-2">
             <div className="rounded-xl border border-border/60 bg-muted/30 px-2.5 py-2 text-center">

@@ -86,7 +86,7 @@ export function CollectorScreen() {
         </div>
       </header>
 
-      <main className="mx-auto flex max-w-xl flex-col gap-3 px-4 py-4">
+      <main className="mx-auto flex max-w-xl flex-col gap-3 px-2 pt-2 pb-4">
         <div className="grid grid-cols-2 gap-1 rounded-xl border border-border bg-card p-1" role="tablist" aria-label="Day">
           {(["Today", "Tomorrow"] as const).map((label, index) => (
             <button

@@ -2,7 +2,6 @@
 
 import { Input, labelClass } from "@/components/ui/field";
 import { bookingSourceLabel } from "@/lib/booking-source";
-import { Select } from "@/components/ui/select";
 import dynamic from "next/dynamic";
 
 import { sessionQuery } from "@/api/auth/auth.api";
@@ -28,7 +27,8 @@ import {
   BellRing,
   CheckCircle2,
   Clock,
-  Hourglass,
+  Download,
+  History,
   MessageCircle,
   Pause,
   Pencil,
@@ -42,6 +42,9 @@ import {
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { DutySwitch } from "@/features/doctors/duty-switch";
+import { DoctorSelect } from "@/components/ui/doctor-select";
+import { openPrescriptionPdf } from "@/api/care/care.api";
+import { Card } from "@/features/dashboard/clinic-overview";
 import { PendingPayment } from "./pending-payment";
 import { VisitNotes } from "./visit-notes";
 import { VideoCallButton } from "@/features/patients/components/patient-extras";
@@ -64,91 +67,70 @@ function sourceTone(source: QueueCard["source"]) {
 
 function WaitingRow({
   card,
-  index,
   isNext,
   onRemind,
   reminding,
 }: {
   card: QueueCard;
-  index: number;
   isNext: boolean;
   onRemind: (card: QueueCard) => void;
   reminding: boolean;
 }) {
   const status = turnStatus(card);
+  const meta = [
+    card.gender === "male" ? "M" : card.gender === "female" ? "F" : card.gender === "other" ? "O" : null,
+    card.age != null ? `${card.age} yrs` : null,
+    card.waitLabel ? `waited ${card.waitLabel}` : null,
+  ]
+    .filter(Boolean)
+    .join(" · ");
   return (
-    <li
-      className={cn(
-        "flex items-center gap-3 rounded-2xl border px-3 py-3 transition-colors",
-        isNext
-          ? "border-primary/35 bg-primary/[0.06] shadow-sm"
-          : "border-border/70 bg-card hover:border-primary/25 hover:bg-muted/20",
-      )}
-    >
-      <span
-        className={cn(
-          "grid size-8 shrink-0 place-items-center rounded-xl text-[11px] font-bold tabular-nums",
-          isNext ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground",
-        )}
-      >
-        {index + 1}
-      </span>
-      <div
-        className={cn(
-          "grid size-12 shrink-0 place-items-center rounded-2xl font-bold tabular-nums",
-          isNext ? "bg-primary/15 text-primary text-lg" : "bg-muted/80 text-foreground text-base",
-        )}
-      >
+    <li className={cn("flex items-center gap-3 rounded-2xl px-2.5 py-2.5 transition-colors", isNext ? "bg-primary/[0.07] ring-1 ring-primary/25" : "hover:bg-muted/50")}>
+      <span className={cn("grid size-11 shrink-0 place-items-center rounded-xl text-[13px] font-semibold tabular-nums", isNext ? "bg-primary text-primary-foreground" : "bg-muted text-foreground/80")}>
         #{card.tokenNo}
-      </div>
+      </span>
       <div className="min-w-0 flex-1">
-        <div className="flex flex-wrap items-center gap-1.5">
-          <p className="truncate text-sm font-semibold text-foreground">{card.patientName}</p>
-          {card.priority === "emergency" ? (
-            <span className="rounded-md bg-destructive/15 px-1.5 py-0.5 text-[10px] font-bold uppercase text-destructive">
-              Emergency
-            </span>
-          ) : card.priority === "high" ? (
-            <span className="rounded-md bg-warning/15 px-1.5 py-0.5 text-[10px] font-bold uppercase text-warning">
-              High
-            </span>
-          ) : null}
-          {card.paymentStatus === "pending" ? (
-            <span className="rounded-md bg-warning/15 px-1.5 py-0.5 text-[10px] font-bold text-warning">
-              ₹ pending
-            </span>
-          ) : null}
-        </div>
-        <p className="mt-0.5 truncate text-[11px] text-muted-foreground">
-          {[
-            card.gender === "male" ? "M" : card.gender === "female" ? "F" : card.gender === "other" ? "O" : null,
-            card.age != null ? `Age ${card.age}` : null,
-            card.waitLabel ? `Waited ${card.waitLabel}` : null,
-            card.patientReply === "coming" ? "Coming" : null,
-          ]
-            .filter(Boolean)
-            .join(" · ")}
+        <p className="flex items-center gap-1.5 truncate text-[13.5px] font-medium text-foreground">
+          <span className="truncate">{card.patientName}</span>
+          {card.priority === "emergency" ? <span className="shrink-0 rounded bg-destructive/12 px-1 text-[10px] font-bold text-destructive">SOS</span> : null}
+          {card.priority === "high" ? <span className="shrink-0 rounded bg-warning/15 px-1 text-[10px] font-bold text-warning">High</span> : null}
         </p>
-        {status ? <p className={cn("mt-0.5 truncate text-[11px] font-semibold", status.tone)}>{status.text}</p> : null}
+        <p className="truncate text-[12px] text-muted-foreground">
+          {meta || sourceLabel(card.source, card.online)}
+          {status ? <span className={cn("ml-1 font-medium", status.tone)}>· {status.text}</span> : null}
+        </p>
       </div>
+      {card.paymentStatus === "pending" ? <span className="hidden shrink-0 text-[11px] font-medium text-warning sm:inline">₹ due</span> : null}
       {canRemind(card) ? (
         <Button
           type="button"
           size="sm"
-          variant="outline"
-          className="h-8 shrink-0 gap-1 px-2 text-[11px]"
+          variant={isNext ? "default" : "outline"}
+          className="h-8 shrink-0 gap-1 rounded-lg px-2.5 text-[12px]"
           loading={reminding}
           onClick={() => onRemind(card)}
           title={`Ask ${card.patientName} on WhatsApp to come in now`}
         >
           <BellRing className="size-3.5" />
-          Remind
+          {isNext ? "Call in" : "Remind"}
         </Button>
-      ) : null}
-      <span className={cn("shrink-0 rounded-lg px-2 py-1 text-[10px] font-bold", sourceTone(card.source))}>
-        {sourceLabel(card.source, card.online)}
-      </span>
+      ) : (
+        <span className={cn("shrink-0 rounded-md px-1.5 py-0.5 text-[11px] font-medium", sourceTone(card.source))}>{sourceLabel(card.source, card.online)}</span>
+      )}
     </li>
+  );
+}
+
+/** A tool in the consultation: icon in a ring, label under it. */
+function ToolButton({ icon: Icon, label, onClick, done, tone }: { icon: typeof Activity; label: string; onClick: () => void; done?: boolean; tone?: string }) {
+  return (
+    <button type="button" onClick={onClick} className="group flex min-w-0 flex-col items-center">
+      <span className={cn("relative grid size-12 place-items-center rounded-2xl ring-1 ring-border transition-colors group-hover:bg-muted group-hover:ring-foreground/15 sm:size-14", tone)}>
+        <Icon className="size-5" strokeWidth={1.75} />
+        {done ? <span className="absolute -top-1 -right-1 grid size-4 place-items-center rounded-full bg-success text-white ring-2 ring-card"><CheckCircle2 className="size-3" /></span> : null}
+      </span>
+      <span className="mt-1.5 truncate text-[12px] text-foreground/80">{label}</span>
+    </button>
   );
 }
 
@@ -297,490 +279,294 @@ export function DoctorScreen() {
   const formattedTimer = `${String(elapsedMins).padStart(2, "0")}:${String(elapsedSecs).padStart(2, "0")}`;
   const isOvertime = elapsedMins >= avgMinutes;
 
+  const vitalChips = serving?.vitals
+    ? [
+        serving.vitals.bpSystolic ? `BP ${serving.vitals.bpSystolic}/${serving.vitals.bpDiastolic || "—"}` : null,
+        serving.vitals.pulse ? `Pulse ${serving.vitals.pulse}` : null,
+        serving.vitals.spo2 ? `SpO₂ ${serving.vitals.spo2}%` : null,
+        serving.vitals.temperatureF ? `${serving.vitals.temperatureF}°F` : null,
+        serving.vitals.weightKg ? `${serving.vitals.weightKg} kg` : null,
+      ].filter((chip): chip is string => Boolean(chip))
+    : [];
+
   return (
-    <Page className="gap-4">
-      {/* Header */}
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="min-w-0">
-          <p className="text-[11px] font-bold uppercase tracking-wide text-muted-foreground">Doctor desk</p>
-          <h1 className="mt-0.5 truncate text-xl font-semibold tracking-tight text-foreground sm:text-2xl">
-            {doctorName}
-          </h1>
-          <p className="mt-0.5 text-[13px] text-muted-foreground">
-            {[currentDoctor?.specialty, currentDoctor?.roomNumber ? `Room ${currentDoctor.roomNumber}` : null]
-              .filter(Boolean)
-              .join(" · ") || "Today's OPD queue"}
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center justify-end gap-2">
+    <Page>
+      {/* Whose desk this is, and their status */}
+      <Card className="flex flex-col gap-3 p-3 sm:flex-row sm:items-center sm:p-3">
+        {!locked && activeDoctors.length > 1 ? (
+          // The picker is the identity here: one card with the doctor's name, not two.
+          <DoctorSelect
+            className="min-w-0 sm:w-80"
+            label="Doctor desk"
+            value={doctorId}
+            onChange={setDoctorId}
+            options={activeDoctors.map((d) => ({
+              id: d.id,
+              name: d.name,
+              meta: [d.specialty, d.roomNumber ? `Room ${d.roomNumber}` : null].filter(Boolean).join(" · ") || (d.isActive ? null : "Inactive"),
+              photoUrl: d.photoUrl,
+            }))}
+          />
+        ) : (
+          <div className="flex min-w-0 items-center gap-3 px-1">
+            <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-primary/10 text-[15px] font-semibold text-primary">
+              {doctorName.replace(/^dr\.?\s*/i, "").slice(0, 1).toUpperCase()}
+            </span>
+            <div className="min-w-0">
+              <p className="truncate text-[16px] font-semibold tracking-[-0.02em]">{doctorName}</p>
+              <p className="truncate text-[12.5px] text-muted-foreground">{[currentDoctor?.specialty, currentDoctor?.roomNumber ? `Room ${currentDoctor.roomNumber}` : null].filter(Boolean).join(" · ")}</p>
+            </div>
+          </div>
+        )}
+        <div className="flex flex-1 flex-wrap items-center gap-2 sm:justify-end">
+          <span className="text-[12.5px] text-muted-foreground">{avgMinutes} min a patient</span>
           {session.data?.role === "owner" && currentDoctor ? (
             <DutySwitch doctorId={currentDoctor.id} onDuty={currentDoctor.onDuty} />
-          ) : null}
+          ) : (
+            <span className={cn("inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[12px] font-semibold", onDuty ? "bg-success/10 text-success" : "bg-destructive/10 text-destructive")}>
+              <span className={cn("size-1.5 rounded-full", onDuty ? "bg-success" : "bg-destructive")} />
+              {onDuty ? "On duty" : "Off duty"}
+            </span>
+          )}
           {canEditProfile && currentDoctor ? (
-            <Link
-              href={`/app/doctors/${currentDoctor.id}/edit`}
-              className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-border bg-card px-3 text-xs font-semibold text-foreground hover:bg-muted"
-            >
+            <Link href={`/app/doctors/${currentDoctor.id}/edit`} className="inline-flex h-9 items-center gap-1.5 rounded-xl px-3 text-[13px] font-medium ring-1 ring-border hover:bg-muted">
               <Pencil className="size-3.5" />
               Profile
             </Link>
           ) : null}
-          {!locked && activeDoctors.length > 1 ? (
-            <Select
-              wrapperClassName="w-auto max-w-[14rem]"
-              className="h-9 sm:h-9"
-              value={doctorId}
-              onChange={(e) => setDoctorId(e.target.value)}
-              aria-label="Select doctor"
-            >
-              {activeDoctors.map((d) => (
-                <option key={d.id} value={d.id}>
-                  {d.name}
-                  {d.isActive ? "" : " (inactive)"}
-                </option>
-              ))}
-            </Select>
-          ) : null}
         </div>
-      </div>
+      </Card>
 
       {callingNotice ? (
-        <div className="flex items-center gap-2 rounded-xl border border-primary/25 bg-primary/8 px-3 py-2 text-xs font-medium text-primary">
+        <div className="flex items-center gap-2 rounded-xl bg-primary/8 px-3 py-2 text-[13px] font-medium text-primary">
           <Volume2 className="size-4" />
-          <span>{callingNotice}</span>
+          {callingNotice}
         </div>
       ) : null}
-
       {currentDoctor && !onDuty ? (
-        <div className="rounded-xl border border-warning/30 bg-warning/10 px-3 py-2 text-xs font-medium text-warning">
-          {session.data?.role === "owner" ? "This doctor is off duty" : "You are off duty"}: patients cannot book on
-          WhatsApp or QR. Existing visits stay in the queue.
+        <div className="rounded-xl bg-warning/10 px-3 py-2 text-[13px] font-medium text-warning">
+          {session.data?.role === "owner" ? "This doctor is off duty" : "You are off duty"}: patients cannot book on WhatsApp or QR. Existing visits stay in the queue.
         </div>
       ) : null}
-
       {error ? <ErrorText>{error}</ErrorText> : null}
 
-      {/* KPI strip */}
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-6">
-        <div className="rounded-2xl border border-border/70 bg-card px-3.5 py-3">
-          <p className="text-[10px] font-bold uppercase tracking-wide text-muted-foreground">In room</p>
-          <p className="mt-1 text-xl font-bold tabular-nums text-primary">
-            {serving ? `#${serving.tokenNo}` : "—"}
-          </p>
-        </div>
-        <div className="rounded-2xl border border-primary/20 bg-primary/[0.06] px-3.5 py-3">
-          <p className="flex items-center gap-1 text-[10px] font-bold uppercase tracking-wide text-primary">
-            <Users className="size-3" />
-            Waiting
-          </p>
-          <p className="mt-1 text-xl font-bold tabular-nums text-primary">{totalWaiting}</p>
-        </div>
-        <div className="rounded-2xl border border-border/70 bg-card px-3.5 py-3">
-          <p className="text-[10px] font-bold uppercase tracking-wide text-muted-foreground">Done today</p>
-          <p className="mt-1 text-xl font-bold tabular-nums text-foreground">{doneToday}</p>
-        </div>
-        <div className="rounded-2xl border border-border/70 bg-card px-3.5 py-3">
-          <p className="flex items-center gap-1 text-[10px] font-bold uppercase tracking-wide text-muted-foreground">
-            <Hourglass className="size-3" />
-            Est. wait
-          </p>
-          <p className="mt-1 text-xl font-bold tabular-nums text-foreground">
-            {totalWaiting > 0 ? `~${estWait}m` : "—"}
-          </p>
-        </div>
-        <div className="rounded-2xl border border-success/25 bg-success/[0.07] px-3.5 py-3">
-          <p className="text-[10px] font-bold uppercase tracking-wide text-success">Collected today</p>
-          <p className="mt-1 text-xl font-bold tabular-nums text-foreground">₹{money.collected.toLocaleString("en-IN")}</p>
-        </div>
-        <div className={cn("rounded-2xl border px-3.5 py-3", money.pending > 0 ? "border-warning/30 bg-warning/10" : "border-border/70 bg-card")}>
-          <p className={cn("text-[10px] font-bold uppercase tracking-wide", money.pending > 0 ? "text-warning" : "text-muted-foreground")}>Fee pending</p>
-          <p className="mt-1 text-xl font-bold tabular-nums text-foreground">₹{money.pending.toLocaleString("en-IN")}</p>
-        </div>
-      </div>
-
-      <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-[minmax(0,1.05fr)_minmax(20rem,0.95fr)]">
-        {/* Now serving */}
-        <section className="overflow-hidden rounded-3xl border border-border/70 bg-card shadow-sm">
-          <div className="flex items-center justify-between gap-2 border-b border-border/60 px-4 py-3 sm:px-5">
+      <div className="grid grid-cols-1 items-start gap-4 sm:gap-5 xl:grid-cols-[minmax(0,1fr)_24rem]">
+        {/* The consultation */}
+        <Card className="flex flex-col p-0 sm:p-0">
+          <div className="flex items-center justify-between gap-3 px-5 pt-5 sm:px-6 sm:pt-6">
             <div>
-              <p className="text-[11px] font-bold uppercase tracking-wide text-muted-foreground">Now in room</p>
-              <p className="text-sm font-semibold text-foreground">
-                {serving ? "Consultation in progress" : "Room is free"}
-              </p>
+              <h2 className="text-[17px] font-semibold tracking-[-0.02em]">{serving ? "In the room" : "Room is free"}</h2>
+              <p className="mt-0.5 text-[13px] text-muted-foreground">{serving ? sourceLabel(serving.source, serving.online) : nextPatient ? `Next outside: #${nextPatient.tokenNo} · ${nextPatient.patientName}` : "Nobody waiting"}</p>
             </div>
             {serving ? (
-              <div
-                className={cn(
-                  "inline-flex items-center gap-1.5 rounded-full border px-3 py-1 font-mono text-xs font-bold",
-                  isOvertime
-                    ? "border-warning/40 bg-warning/15 text-warning"
-                    : "border-primary/30 bg-primary/10 text-primary",
-                )}
-              >
-                <Timer className="size-3.5" />
-                <span className="tabular-nums">{formattedTimer}</span>
-              </div>
+              <span className={cn("inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 font-mono text-[13px] font-semibold tabular-nums", isOvertime ? "bg-warning/12 text-warning" : "bg-muted text-foreground")}>
+                <Timer className="size-4" />
+                {formattedTimer}
+              </span>
             ) : null}
           </div>
 
-          <div className="px-4 py-4 sm:px-5 sm:py-5">
+          <div className="px-5 py-5 sm:px-6">
             {queue.isPending ? (
               <div className="space-y-3">
-                <Skeleton className="h-12 w-28 rounded-2xl" />
-                <Skeleton className="h-7 w-48" />
-                <Skeleton className="h-24 rounded-2xl" />
+                <Skeleton className="h-14 w-40 rounded-2xl" />
+                <Skeleton className="h-20 rounded-2xl" />
               </div>
             ) : serving ? (
-              <div className="space-y-4">
-                <div className="flex flex-wrap items-end gap-3">
-                  <p className="text-5xl font-bold leading-none tracking-tight text-primary tabular-nums">
-                    #{serving.tokenNo}
-                  </p>
+              <div className="space-y-5">
+                <div className="flex flex-wrap items-end gap-x-5 gap-y-2">
+                  <p className="text-[52px] leading-none font-semibold tracking-[-0.04em] tabular-nums text-foreground">#{serving.tokenNo}</p>
                   <div className="min-w-0 pb-1">
-                    <h2 className="truncate text-xl font-semibold tracking-tight text-foreground">
-                      {serving.patientName}
-                    </h2>
-                    <p className="mt-0.5 text-[12px] text-muted-foreground">
-                      {[
-                        serving.gender ? serving.gender : null,
-                        serving.age != null ? `Age ${serving.age}` : null,
-                        serving.waitLabel ? `Waited ${serving.waitLabel}` : null,
-                        sourceLabel(serving.source, serving.online),
-                      ]
-                        .filter(Boolean)
-                        .join(" · ")}
+                    <p className="truncate text-[22px] font-semibold tracking-[-0.02em]">{serving.patientName}</p>
+                    <p className="mt-0.5 text-[13px] text-muted-foreground">
+                      {[serving.gender, serving.age != null ? `${serving.age} yrs` : null, serving.waitLabel ? `waited ${serving.waitLabel}` : null].filter(Boolean).join(" · ")}
                     </p>
                   </div>
                 </div>
 
-                <MedicalAlert key={serving.patientId} patientId={serving.patientId} compact onOpenHistory={() => setHistoryOpen(true)} />
-
                 {serving.priority === "emergency" ? (
-                  <div className="flex items-center gap-2 rounded-xl border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs font-bold text-destructive">
+                  <div className="flex items-center gap-2 rounded-xl bg-destructive/10 px-3 py-2 text-[13px] font-semibold text-destructive">
                     <AlertTriangle className="size-4 shrink-0" />
                     Emergency case
                   </div>
                 ) : null}
+                <MedicalAlert key={serving.patientId} patientId={serving.patientId} compact onOpenHistory={() => setHistoryOpen(true)} />
 
-                {serving.paymentStatus === "pending" ? (
-                  <PendingPayment
-                    key={serving.id}
-                    appointmentId={serving.id}
-                    fee={serving.consultationFee}
-                    advancePaidInr={serving.advancePaidInr}
-                    currencySymbol={currencySymbol}
-                  />
-                ) : null}
+                <div className="grid grid-cols-4 gap-2 sm:max-w-md">
+                  <ToolButton icon={Activity} label="Vitals" done={vitalChips.length > 0} onClick={() => setVitalsOpen(true)} />
+                  {allowDigitalRx ? <ToolButton icon={Pill} label={serving.digitalRx ? "Edit Rx" : "Prescribe"} done={Boolean(serving.digitalRx?.medicines?.length)} onClick={() => setPrescriptionOpen(true)} /> : null}
+                  <ToolButton icon={History} label="History" onClick={() => setHistoryOpen(true)} />
+                  <ToolButton icon={Printer} label="Print" onClick={() => setPrintOpen(true)} />
+                </div>
 
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                  <div className="rounded-2xl border border-border/70 bg-muted/15 p-3">
-                    <div className="mb-2 flex items-center justify-between">
-                      <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-foreground">
-                        <Activity className="size-3.5 text-destructive" />
-                        Vitals
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => setVitalsOpen(true)}
-                        className="text-[11px] font-semibold text-primary hover:underline"
-                      >
-                        {serving.vitals ? "Edit" : "+ Add"}
-                      </button>
-                    </div>
-                    {serving.vitals && Object.values(serving.vitals).some((v) => v != null) ? (
-                      <div className="flex flex-wrap gap-1.5 text-[11px]">
-                        {serving.vitals.bpSystolic ? (
-                          <span className="rounded-lg bg-background px-2 py-1 font-semibold">
-                            BP {serving.vitals.bpSystolic}/{serving.vitals.bpDiastolic || "—"}
-                          </span>
-                        ) : null}
-                        {serving.vitals.pulse ? (
-                          <span className="rounded-lg bg-background px-2 py-1 font-semibold">
-                            Pulse {serving.vitals.pulse}
-                          </span>
-                        ) : null}
-                        {serving.vitals.spo2 ? (
-                          <span className="rounded-lg bg-background px-2 py-1 font-semibold">
-                            SpO2 {serving.vitals.spo2}%
-                          </span>
-                        ) : null}
-                        {serving.vitals.temperatureF ? (
-                          <span className="rounded-lg bg-background px-2 py-1 font-semibold">
-                            {serving.vitals.temperatureF}°F
-                          </span>
-                        ) : null}
-                        {serving.vitals.weightKg ? (
-                          <span className="rounded-lg bg-background px-2 py-1 font-semibold">
-                            {serving.vitals.weightKg} kg
-                          </span>
-                        ) : null}
-                      </div>
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <div className="rounded-2xl bg-muted/50 p-3.5">
+                    <p className="text-[12px] font-medium text-muted-foreground">Vitals</p>
+                    {vitalChips.length ? (
+                      <p className="mt-1 text-[14px] font-medium text-foreground">{vitalChips.join(" · ")}</p>
                     ) : (
-                      <p className="text-[11px] text-muted-foreground">No vitals yet</p>
+                      <button type="button" onClick={() => setVitalsOpen(true)} className="mt-1 text-[13px] font-medium text-primary hover:underline">
+                        Add BP, pulse, weight
+                      </button>
                     )}
                   </div>
-
-                  <div className="rounded-2xl border border-border/70 bg-muted/15 p-3">
-                    <div className="mb-2 flex items-center justify-between">
-                      <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-foreground">
-                        <Pill className="size-3.5 text-success" />
-                        {allowDigitalRx ? "Rx" : "Slip"}
-                      </span>
-                      <div className="flex items-center gap-2">
-                        {allowDigitalRx ? (
-                          <button
-                            type="button"
-                            onClick={() => setPrescriptionOpen(true)}
-                            className="text-[11px] font-semibold text-success hover:underline"
-                          >
-                            {serving.digitalRx ? "Edit" : "+ Prescribe"}
-                          </button>
-                        ) : null}
-                        <button
-                          type="button"
-                          onClick={() => setPrintOpen(true)}
-                          className="text-[11px] font-semibold text-muted-foreground hover:text-foreground"
-                          title="Print token"
-                        >
-                          <Printer className="size-3.5" />
-                        </button>
-                      </div>
-                    </div>
-                    {allowDigitalRx ? (
-                      serving.digitalRx?.medicines?.length ? (
-                        <p className="line-clamp-2 text-[11px] text-muted-foreground">
-                          {serving.digitalRx.diagnosis ? `Dx: ${serving.digitalRx.diagnosis} · ` : ""}
+                  <div className="rounded-2xl bg-muted/50 p-3.5">
+                    <p className="text-[12px] font-medium text-muted-foreground">{allowDigitalRx ? "Prescription" : "Slip"}</p>
+                    {allowDigitalRx && serving.digitalRx?.medicines?.length ? (
+                      <>
+                        <p className="mt-1 line-clamp-2 text-[14px] font-medium text-foreground">
+                          {serving.digitalRx.diagnosis ? `${serving.digitalRx.diagnosis} · ` : ""}
                           {serving.digitalRx.medicines.map((m) => m.medicineName).join(", ")}
                         </p>
-                      ) : (
-                        <p className="text-[11px] text-muted-foreground">No prescription yet</p>
-                      )
+                        <button
+                          type="button"
+                          onClick={() => openPrescriptionPdf(serving.id).catch(() => toast.error("Could not open the prescription PDF."))}
+                          className="mt-2 inline-flex items-center gap-1 text-[13px] font-semibold text-primary hover:underline"
+                        >
+                          <Download className="size-3.5" />
+                          Prescription PDF
+                        </button>
+                      </>
+                    ) : allowDigitalRx ? (
+                      <button type="button" onClick={() => setPrescriptionOpen(true)} className="mt-1 text-[13px] font-medium text-primary hover:underline">
+                        Write the prescription
+                      </button>
                     ) : (
-                      <p className="text-[11px] text-muted-foreground">Print token slip if needed</p>
+                      <p className="mt-1 text-[13px] text-muted-foreground">Print the token slip if needed</p>
                     )}
                   </div>
                 </div>
 
+                {serving.paymentStatus === "pending" ? (
+                  <PendingPayment key={serving.id} appointmentId={serving.id} fee={serving.consultationFee} advancePaidInr={serving.advancePaidInr} currencySymbol={currencySymbol} />
+                ) : null}
                 <VideoCallButton key={`video-${serving.id}`} appointmentId={serving.id} patientId={serving.patientId} patientName={serving.patientName} />
                 <VisitNotes key={`notes-${serving.id}`} appointmentId={serving.id} patientId={serving.patientId} />
               </div>
             ) : (
-              <div className="flex flex-col items-start py-6">
-                <span className="grid size-12 place-items-center rounded-2xl bg-muted text-muted-foreground">
-                  <CheckCircle2 className="size-6" />
+              <div className="flex flex-col items-center py-10 text-center">
+                <span className="grid size-16 place-items-center rounded-3xl bg-muted text-muted-foreground">
+                  <CheckCircle2 className="size-7" />
                 </span>
-                <p className="mt-3 text-base font-semibold text-foreground">No one in the room</p>
+                <p className="mt-4 text-[17px] font-semibold">No one in the room</p>
                 <p className="mt-1 max-w-sm text-[13px] text-muted-foreground">
-                  {nextPatient
-                    ? `Next outside: #${nextPatient.tokenNo} · ${nextPatient.patientName}`
-                    : "Waiting list is empty. New walk-ins and bookings will show on the right."}
+                  {nextPatient ? `#${nextPatient.tokenNo} ${nextPatient.patientName} is next. Call them in when you are ready.` : "The waiting list is empty. New walk-ins and bookings appear on the right."}
                 </p>
               </div>
             )}
           </div>
 
           {paused ? (
-            <div className="flex flex-col gap-2 border-t border-warning/30 bg-warning/10 px-4 py-3 sm:px-5" role="status">
+            <div className="mt-auto flex flex-col gap-3 border-t border-warning/25 bg-warning/8 px-5 py-4 sm:px-6" role="status">
               <div className="flex items-start gap-2.5">
-                <span className="grid size-8 shrink-0 place-items-center rounded-xl bg-warning/20 text-warning">
-                  <Pause className="size-4" />
-                </span>
-                <div className="min-w-0">
-                  <p className="text-sm font-semibold text-foreground">Queue paused since {pausedAt}</p>
-                  <p className="text-[12px] text-muted-foreground">
-                    Nobody is called in until you resume. {totalWaiting > 0 ? `${totalWaiting} waiting keep their places.` : ""} Patients see that the doctor has stepped out.
-                  </p>
+                <Pause className="mt-0.5 size-4 shrink-0 text-warning" />
+                <div>
+                  <p className="text-[14px] font-semibold">Queue paused since {pausedAt}</p>
+                  <p className="text-[12.5px] text-muted-foreground">Nobody is called in until you resume. {totalWaiting > 0 ? `${totalWaiting} waiting keep their places.` : ""}</p>
                 </div>
               </div>
               <div className="flex flex-col gap-2 sm:flex-row">
-                <Button
-                  type="button"
-                  className="h-11 flex-1 gap-2 font-semibold shadow-brand"
-                  disabled={!doctorId || pause.isPending || totalWaiting === 0}
-                  onClick={() => pause.mutate({ paused: false, callNext: true })}
-                >
+                <Button type="button" className="h-12 flex-1 gap-2 rounded-xl font-semibold shadow-brand" disabled={!doctorId || pause.isPending || totalWaiting === 0} onClick={() => pause.mutate({ paused: false, callNext: true })}>
                   <Play className="size-4 fill-current" />
                   {pause.isPending ? "Resuming…" : "Resume & call next"}
-                  <ArrowRight className="size-4" />
                 </Button>
-                <Button
-                  type="button"
-                  variant="outline"
-                  className="h-11 font-semibold"
-                  disabled={pause.isPending}
-                  onClick={() => pause.mutate({ paused: false })}
-                >
+                <Button type="button" variant="outline" className="h-12 rounded-xl font-semibold" disabled={pause.isPending} onClick={() => pause.mutate({ paused: false })}>
                   Resume only
                 </Button>
               </div>
             </div>
           ) : (
-          <div className="flex flex-col gap-2 border-t border-border/60 bg-muted/15 px-4 py-3 sm:flex-row sm:items-center sm:px-5">
-            <Button
-              className="h-11 flex-1 gap-2 font-semibold shadow-brand"
-              type="button"
-              disabled={!doctorId || next.isPending || (totalWaiting === 0 && !serving)}
-              onClick={() => next.mutate()}
-            >
-              {next.isPending ? (
-                "Calling…"
-              ) : (
-                <>
-                  <Play className="size-4 fill-current" />
-                  {serving ? "Finish & call next" : "Call next patient"}
-                  <ArrowRight className="size-4" />
-                </>
-              )}
-            </Button>
-            <Button
-              type="button"
-              variant="outline"
-              className="h-11 gap-2 font-semibold"
-              onClick={() => setDelayOpen(true)}
-            >
-              <BellRing className="size-4 text-warning" />
-              Running late
-            </Button>
-            <Button
-              type="button"
-              variant="outline"
-              className="h-11 gap-2 font-semibold"
-              disabled={!doctorId || pause.isPending}
-              title="For rounds or a break: nobody is called in until you resume"
-              onClick={() => setPauseOpen(true)}
-            >
-              <Pause className="size-4" />
-              {serving ? "Finish & pause" : "Pause queue"}
-            </Button>
-            {delayMinutes > 0 ? (
-              <Button
-                type="button"
-                variant="outline"
-                className="h-11 font-semibold"
-                disabled={clearDelay.isPending}
-                onClick={() => clearDelay.mutate()}
-              >
-                Clear delay ({delayMinutes}m)
-              </Button>
-            ) : null}
-          </div>
-          )}
-        </section>
-
-        {/* Waiting list — hero */}
-        <section className="flex min-h-[28rem] flex-col overflow-hidden rounded-3xl border border-border/70 bg-card shadow-sm xl:min-h-[36rem]">
-          <div className="border-b border-border/60 px-4 py-3.5 sm:px-5">
-            <div className="flex items-start justify-between gap-2">
-              <div>
-                <p className="text-[11px] font-bold uppercase tracking-wide text-primary">Waiting</p>
-                <h2 className="text-base font-semibold tracking-tight text-foreground">
-                  {totalWaiting === 0
-                    ? "No one waiting"
-                    : `${totalWaiting} patient${totalWaiting === 1 ? "" : "s"} outside`}
-                </h2>
-                <p className="mt-0.5 text-[12px] text-muted-foreground">
-                  {avgMinutes} min slot
-                  {delayMinutes > 0 ? ` · +${delayMinutes}m delay` : ""}
-                  {totalWaiting > 0 ? ` · ~${estWait}m total` : ""}
-                </p>
-              </div>
-              <span className="grid size-11 place-items-center rounded-2xl bg-primary/10 text-sm font-bold tabular-nums text-primary">
-                {totalWaiting}
-              </span>
-            </div>
-
-            {nextPatient ? (
-              <div className="mt-3 flex items-center gap-3 rounded-2xl border border-primary/25 bg-primary/[0.05] px-3 py-2.5">
-                <span className="grid size-10 place-items-center rounded-xl bg-primary text-sm font-bold text-primary-foreground">
-                  #{nextPatient.tokenNo}
-                </span>
-                <div className="min-w-0 flex-1">
-                  <p className="text-[10px] font-bold uppercase tracking-wide text-primary">Up next</p>
-                  <p className="truncate text-sm font-semibold text-foreground">{nextPatient.patientName}</p>
-                </div>
-                {canRemind(nextPatient) ? (
-                  <Button
-                    type="button"
-                    size="sm"
-                    className="h-8 shrink-0 gap-1 px-2.5 text-[11px]"
-                    loading={remind.isPending && remind.variables?.id === nextPatient.id}
-                    onClick={() => remind.mutate(nextPatient)}
-                  >
-                    <BellRing className="size-3.5" />
-                    Ask to come in
-                  </Button>
+            <div className="mt-auto flex flex-col gap-2 border-t border-border/60 px-5 py-4 sm:flex-row sm:items-center sm:px-6">
+              <Button className="h-12 flex-1 gap-2 rounded-xl text-[15px] font-semibold shadow-brand" type="button" disabled={!doctorId || next.isPending || (totalWaiting === 0 && !serving)} onClick={() => next.mutate()}>
+                {next.isPending ? (
+                  "Calling…"
                 ) : (
-                  <span className={cn("shrink-0 text-[11px] font-semibold", turnStatus(nextPatient)?.tone ?? "text-muted-foreground")}>
-                    {turnStatus(nextPatient)?.text ?? (nextPatient.waitLabel || "Ready")}
-                  </span>
+                  <>
+                    <Play className="size-4 fill-current" />
+                    {serving ? "Finish & call next" : "Call next patient"}
+                    <ArrowRight className="size-4" />
+                  </>
                 )}
-              </div>
-            ) : null}
-          </div>
-
-          <div className="min-h-0 flex-1 overflow-y-auto px-3 py-3 sm:px-4">
-            {queue.isPending ? (
-              <ul className="space-y-2">
-                {[0, 1, 2, 3, 4].map((row) => (
-                  <li key={row} className="flex items-center gap-3 rounded-2xl border border-border/70 p-3">
-                    <Skeleton className="size-8 rounded-xl" />
-                    <Skeleton className="size-12 rounded-2xl" />
-                    <div className="min-w-0 flex-1 space-y-1.5">
-                      <Skeleton className="h-4 w-32" />
-                      <Skeleton className="h-3 w-24" />
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            ) : queue.isError ? (
-              <div className="flex flex-col items-center justify-center py-12 text-center">
-                <AlertTriangle className="size-7 text-warning" />
-                <p className="mt-2 text-sm font-semibold text-foreground">Could not load waiting list</p>
-                <Button
-                  type="button"
-                  variant="outline"
-                  className="mt-3 h-9 text-xs"
-                  onClick={() => void queryClient.invalidateQueries({ queryKey: ["queue"] })}
-                >
-                  Retry
+              </Button>
+              <div className="grid grid-cols-2 gap-2 sm:flex">
+                <Button type="button" variant="outline" className="h-12 gap-2 rounded-xl font-medium" onClick={() => setDelayOpen(true)}>
+                  <BellRing className="size-4 text-warning" />
+                  Running late
+                </Button>
+                <Button type="button" variant="outline" className="h-12 gap-2 rounded-xl font-medium" disabled={!doctorId || pause.isPending} title="For rounds or a break: nobody is called in until you resume" onClick={() => setPauseOpen(true)}>
+                  <Pause className="size-4" />
+                  {serving ? "Finish & pause" : "Pause"}
                 </Button>
               </div>
-            ) : waitingList.length === 0 ? (
-              <div className="flex flex-col items-center justify-center px-4 py-14 text-center">
-                <span className="grid size-14 place-items-center rounded-3xl bg-success/10 text-success">
-                  <Users className="size-6" />
-                </span>
-                <p className="mt-3 text-sm font-semibold text-foreground">Lobby is clear</p>
-                <p className="mt-1 max-w-[16rem] text-[12px] leading-relaxed text-muted-foreground">
-                  {doneToday > 0
-                    ? `${doneToday} finished today. New walk-ins and bookings for ${doctorName} appear here.`
-                    : `Walk-ins and appointments for ${doctorName} will show in this list.`}
-                </p>
-              </div>
-            ) : (
-              <ul className="space-y-2">
-                {waitingList.map((card, index) => (
-                  <WaitingRow
-                    key={card.id}
-                    card={card}
-                    index={index}
-                    isNext={index === 0}
-                    onRemind={(row) => remind.mutate(row)}
-                    reminding={remind.isPending && remind.variables?.id === card.id}
-                  />
-                ))}
-              </ul>
-            )}
-          </div>
+              {delayMinutes > 0 ? (
+                <Button type="button" variant="ghost" className="h-12 rounded-xl font-medium" disabled={clearDelay.isPending} onClick={() => clearDelay.mutate()}>
+                  Clear delay ({delayMinutes}m)
+                </Button>
+              ) : null}
+            </div>
+          )}
+        </Card>
 
-          <div className="flex items-center justify-between gap-2 border-t border-border/60 px-4 py-2.5 text-[11px] text-muted-foreground sm:px-5">
-            <span className="inline-flex items-center gap-1">
-              <Clock className="size-3" />
-              Auto-refreshes
-            </span>
-            <span className="font-semibold text-primary">{onDuty ? "On duty" : "Off duty"}</span>
-          </div>
-        </section>
+        <div className="grid grid-cols-1 gap-4 sm:gap-5 md:grid-cols-2 xl:grid-cols-1">
+          {/* Today in numbers */}
+          <Card className="grid grid-cols-2 gap-x-4 gap-y-5">
+            <Fig label="Waiting" value={String(totalWaiting)} note={totalWaiting ? `~${estWait} min to clear` : "Lobby is clear"} />
+            <Fig label="Seen today" value={String(doneToday)} note={delayMinutes ? `${delayMinutes} min behind` : "On time"} tone={delayMinutes ? "warn" : "good"} />
+            <Fig label="Collected" value={`₹${money.collected.toLocaleString("en-IN")}`} note="Paid fees today" tone="good" />
+            <Fig label="Fee pending" value={`₹${money.pending.toLocaleString("en-IN")}`} note={money.pending ? "From patients seen" : "Nothing due"} tone={money.pending ? "warn" : undefined} />
+          </Card>
+
+          {/* The line outside */}
+          <Card className="flex min-h-[22rem] flex-col p-0 sm:p-0 xl:max-h-[calc(100dvh-20rem)]">
+            <div className="flex items-start justify-between gap-2 px-5 pt-5">
+              <div>
+                <h2 className="text-[17px] font-semibold tracking-[-0.02em]">Waiting</h2>
+                <p className="mt-0.5 text-[13px] text-muted-foreground">{totalWaiting === 0 ? "No one outside" : `${totalWaiting} outside · ${avgMinutes} min slot`}</p>
+              </div>
+              <span className="inline-flex items-center gap-1 text-[11.5px] text-muted-foreground">
+                <Clock className="size-3" />
+                Live
+              </span>
+            </div>
+            <div className="mt-3 min-h-0 flex-1 overflow-y-auto px-2.5 pb-3">
+              {queue.isPending ? (
+                <ul className="space-y-1.5 px-2">
+                  {[0, 1, 2, 3].map((row) => (
+                    <li key={row} className="flex items-center gap-3 py-2">
+                      <Skeleton className="size-11 rounded-xl" />
+                      <div className="flex-1 space-y-1.5">
+                        <Skeleton className="h-4 w-32" />
+                        <Skeleton className="h-3 w-20" />
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              ) : queue.isError ? (
+                <div className="flex flex-col items-center py-12 text-center">
+                  <AlertTriangle className="size-6 text-warning" />
+                  <p className="mt-2 text-sm font-semibold">Could not load the waiting list</p>
+                  <Button type="button" variant="outline" className="mt-3 h-9 text-xs" onClick={() => void queryClient.invalidateQueries({ queryKey: ["queue"] })}>
+                    Retry
+                  </Button>
+                </div>
+              ) : waitingList.length === 0 ? (
+                <div className="flex flex-col items-center px-4 py-14 text-center">
+                  <span className="grid size-14 place-items-center rounded-3xl bg-success/10 text-success">
+                    <Users className="size-6" />
+                  </span>
+                  <p className="mt-3 text-sm font-semibold">Lobby is clear</p>
+                  <p className="mt-1 max-w-[16rem] text-[12.5px] text-muted-foreground">{doneToday > 0 ? `${doneToday} finished today.` : `Walk-ins and bookings for ${doctorName} show here.`}</p>
+                </div>
+              ) : (
+                <ul className="space-y-1">
+                  {waitingList.map((card, index) => (
+                    <WaitingRow key={card.id} card={card} isNext={index === 0} onRemind={(row) => remind.mutate(row)} reminding={remind.isPending && remind.variables?.id === card.id} />
+                  ))}
+                </ul>
+              )}
+            </div>
+          </Card>
+        </div>
       </div>
 
       <Modal
@@ -912,5 +698,15 @@ export function DoctorScreen() {
         onClose={() => setPrintOpen(false)}
       />
     </Page>
+  );
+}
+
+function Fig({ label, value, note, tone }: { label: string; value: string; note: string; tone?: "good" | "warn" }) {
+  return (
+    <div className="min-w-0">
+      <p className="text-[13px] text-muted-foreground">{label}</p>
+      <p className="mt-1 truncate text-[26px] leading-tight font-semibold tracking-[-0.03em] tabular-nums">{value}</p>
+      <p className={cn("mt-0.5 truncate text-[12px]", tone === "good" ? "text-success" : tone === "warn" ? "text-warning" : "text-muted-foreground")}>{note}</p>
+    </div>
   );
 }

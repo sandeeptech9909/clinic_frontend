@@ -376,6 +376,7 @@ export function LocationFields({
         ) : null}
       </div>
 
+      <div className="flex flex-col">
       <label className={labelClass} htmlFor={`${idPrefix}-pincode`}>
         PIN code
         <Input
@@ -388,15 +389,16 @@ export function LocationFields({
           value={value.pincode}
           onChange={(event) => void onPincode(event.target.value)}
         />
+      </label>
         {pinNote ? (
           <span className={cn("mt-1 flex items-start gap-1 text-[11px] font-medium", pinNote.tone === "ok" ? "text-success" : "text-warning")} aria-live="polite">
             {pinNote.tone === "ok" ? <Check className="mt-px size-3 shrink-0" /> : null}
             {pinNote.text}
           </span>
         ) : (
-          <span className="mt-1 block text-[11px] font-normal text-muted-foreground">Type the PIN: state and city fill in by themselves.</span>
+          <span className="mt-1 block text-[11px] font-normal text-muted-foreground">Type the PIN: the rest fills in by itself.</span>
         )}
-      </label>
+      </div>
     </div>
   );
 }

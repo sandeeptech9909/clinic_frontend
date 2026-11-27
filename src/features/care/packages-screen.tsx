@@ -67,8 +67,8 @@ export function PackagesScreen() {
         <section className="rounded-2xl border border-border/60 bg-card p-4 shadow-card sm:p-5">
           <PanelHead
             icon={Boxes}
-            title="Packages"
-            hint="What the clinic sells"
+            title="What you sell"
+            hint="Cards and courses"
             action={
               isOwner ? (
                 <Button type="button" size="sm" className="rounded-xl" onClick={() => setEditing({ id: null, draft: { ...EXAMPLES[0]!, name: "" } })}>

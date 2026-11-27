@@ -15,7 +15,6 @@ import { Check, CheckCheck, Crown, Send } from "lucide-react";
 import { ChatList, type ChatFilter } from "./chat-list";
 import { ChatThread } from "./chat-thread";
 import { groupChats } from "./chats";
-import { WhatsAppLineBar } from "./whatsapp-line-bar";
 import { WhatsAppIcon } from "@/components/brand/whatsapp-icon";
 import Link from "next/link";
 import { useMemo, useState, useSyncExternalStore } from "react";
@@ -121,13 +120,6 @@ export function MessagesScreen() {
   return (
     <Page className="h-full max-h-full min-h-0 overflow-hidden">
       <h1 className="sr-only">WhatsApp messages</h1>
-      <WhatsAppLineBar
-        configured={clinic?.whatsappChannelType === "dedicated"}
-        live={clinic?.whatsappOwnLineLive === true}
-        sharedDigits={clinic?.bookingWhatsAppPhone}
-        ownDigits={clinic?.whatsappDisplayPhone}
-        isOwner={canUpgrade}
-      />
       <div className="flex min-h-0 flex-1 overflow-hidden rounded-2xl border border-border/80 bg-card shadow-card">
         <aside
           className={cn(

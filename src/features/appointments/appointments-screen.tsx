@@ -18,7 +18,6 @@ import { useClinicToday } from "@/lib/clinic-clock";
 import { addDays, formatDateLabel } from "@/lib/dates";
 import { cn } from "@/lib/utils";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { PanelHead } from "@/components/ui/panel-kit";
 import { Calendar, CalendarDays, CalendarPlus, ChevronLeft, ChevronRight, Filter, Stethoscope, Users } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { StatusFilter, monthNames } from "./appointment-helpers";
@@ -327,12 +326,6 @@ export function AppointmentsScreen() {
 
       {viewMode === "table" ? (
         <Panel className="flex min-h-0 flex-1 flex-col overflow-hidden p-0">
-          <PanelHead
-            icon={CalendarDays}
-            title="Bookings"
-            hint={`${rows.length} on ${selectedDate === todayStr ? "today" : formatDateLabel(selectedDate, dateFormat)}`}
-            className="hidden shrink-0 border-b border-border/60 px-5 py-4 sm:flex"
-          />
           <ListToolbar
             className="shrink-0 border-b border-border/60 bg-card p-2 sm:p-2.5"
             search={searchQuery}

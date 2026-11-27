@@ -40,7 +40,7 @@ export function PlansScreen() {
       <section className="rounded-2xl border border-border/60 bg-card shadow-card">
         <PanelHead
           icon={CalendarCheck2}
-          title="Plans"
+          title="Sittings and balance"
           hint="Start a plan from the patient's file → Specialty care"
           className="border-b border-border/60 p-4 sm:px-5"
           action={

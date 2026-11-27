@@ -7,19 +7,26 @@ import { Page } from "@/components/shell/page";
 import { Button } from "@/components/ui/button";
 import { Input, labelClass } from "@/components/ui/field";
 import { Modal } from "@/components/ui/modal";
-import { EmptyNote, PanelHead, Segmented, StatCard } from "@/components/ui/panel-kit";
+import { Segmented, StatCard } from "@/components/ui/panel-kit";
 import { Skeleton } from "@/components/ui/skeleton";
 import { toast } from "@/components/ui/toaster";
+import { Card } from "@/features/dashboard/clinic-overview";
 import { cn } from "@/lib/utils";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { AlertTriangle, History, IndianRupee, Minus, Package, Pill, Plus, Search, ShoppingCart } from "lucide-react";
+import { AlertTriangle, ArrowDownLeft, ArrowUpRight, IndianRupee, Minus, Package, PackagePlus, Pill, Plus, Search } from "lucide-react";
 import { useState } from "react";
 
 const rupees = (value: number) => `₹${value.toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
 const errorText = (error: unknown) => (error instanceof ApiError ? error.message : "Could not save. Try again.");
-type Move = { item: StockItem; reason: "sale" | "purchase" | "adjust" | "expired" };
+const expiryLabel = (iso: string) => new Date(`${iso}T00:00:00Z`).toLocaleDateString("en-IN", { month: "short", year: "numeric", timeZone: "UTC" });
 
-/** Medicines at the clinic's own counter: what is in stock, sales, and what to reorder. */
+type Direction = "add" | "remove";
+type RemoveReason = "sale" | "expired" | "damaged";
+
+/**
+ * The clinic's own medicine counter. Every medicine shows how much is left against its reorder
+ * level, with plain Add and Remove: stock in from a supplier, stock out as a sale, expiry or loss.
+ */
 export function PharmacyScreen() {
   const session = useQuery(sessionQuery);
   const canEdit = session.data?.role === "owner" || session.data?.role === "receptionist" || session.data?.soloDesk === true;
@@ -28,14 +35,20 @@ export function PharmacyScreen() {
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState<"all" | "low" | "expiring">("all");
   const [adding, setAdding] = useState(false);
-  const [move, setMove] = useState<Move | null>(null);
-  const [tab, setTab] = useState<"stock" | "log">("stock");
+  const [moving, setMoving] = useState<{ item: StockItem; direction: Direction } | null>(null);
   const refresh = () => queryClient.invalidateQueries({ queryKey: ["pharmacy"] });
 
+  // One tap: one unit in or out, for the quick counter work.
+  const quick = useMutation({
+    mutationFn: (input: { item: StockItem; direction: Direction }) => opsApi.move(input.item.id, { qty: 1, reason: input.direction === "add" ? "purchase" : "sale" }),
+    onSuccess: refresh,
+    onError: (error) => toast.error(errorText(error)),
+  });
+
   const items = (data.data?.items ?? []).filter(
-    (item) =>
-      item.name.toLowerCase().includes(search.trim().toLowerCase()) && (filter === "all" || (filter === "low" ? item.low : item.expiring)),
+    (item) => item.name.toLowerCase().includes(search.trim().toLowerCase()) && (filter === "all" || (filter === "low" ? item.low : item.expiring)),
   );
+  const low = (data.data?.items ?? []).filter((item) => item.low);
 
   return (
     <Page>
@@ -47,127 +60,182 @@ export function PharmacyScreen() {
         <StatCard icon={IndianRupee} tone="good" label="Sales, 30 days" value={data.data ? rupees(data.data.summary.salesThisMonth) : undefined} loading={data.isPending} hint={data.data ? `${rupees(data.data.summary.salesRecent)} today and yesterday` : undefined} />
       </div>
 
-      <section className="rounded-2xl border border-border/60 bg-card shadow-card">
-        <div className="space-y-3 border-b border-border/60 p-4 sm:px-5">
-          <PanelHead
-            icon={Pill}
-            title="Medicine stock"
-            hint="Sell from here; stock goes down by itself"
-            action={
-              <>
-                <Segmented
-                  label="View"
-                  value={tab}
-                  onChange={setTab}
-                  options={[
-                    { value: "stock", label: "Stock" },
-                    { value: "log", label: "History" },
-                  ]}
-                />
-                {canEdit ? (
-                  <Button type="button" size="sm" className="rounded-xl" onClick={() => setAdding(true)}>
-                    <Plus className="size-3.5" />
-                    Add medicine
-                  </Button>
-                ) : null}
-              </>
-            }
-          />
-          {tab === "stock" ? (
-            <div className="flex flex-wrap items-center gap-2">
-              <label className="relative min-w-48 flex-1">
-                <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
-                <Input className="pl-9" placeholder="Search medicine" value={search} onChange={(event) => setSearch(event.target.value)} />
-              </label>
-              <Segmented
-                label="Filter"
-                value={filter}
-                onChange={setFilter}
-                options={[
-                  { value: "all", label: "All" },
-                  { value: "low", label: "Low", count: data.data?.summary.low },
-                  { value: "expiring", label: "Expiring", count: data.data?.summary.expiring },
-                ]}
-              />
+      <div className="grid grid-cols-1 items-start gap-4 sm:gap-5 xl:grid-cols-[minmax(0,1fr)_22rem]">
+        <Card className="p-0 sm:p-0">
+          <div className="flex flex-col gap-3 px-5 pt-5 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <h2 className="text-[17px] font-semibold tracking-[-0.02em]">Medicine stock</h2>
+              <p className="mt-0.5 text-[13px] text-muted-foreground">Add when a supplier delivers; remove when you sell or throw out</p>
             </div>
-          ) : null}
-        </div>
-
-        {data.isPending ? (
-          <div className="p-4">
-            <Skeleton className="h-40 rounded-2xl" />
-          </div>
-        ) : tab === "log" ? (
-          <ul className="divide-y divide-border/60">
-            {(data.data?.moves ?? []).map((row) => (
-              <li key={row.id} className="flex items-center gap-3 px-4 py-2.5 text-sm sm:px-5">
-                <span className={cn("w-14 shrink-0 text-right font-semibold tabular-nums", row.qty < 0 ? "text-destructive" : "text-success")}>{row.qty > 0 ? `+${row.qty}` : row.qty}</span>
-                <div className="min-w-0 flex-1">
-                  <p className="truncate font-medium">{row.itemName}</p>
-                  <p className="truncate text-xs text-muted-foreground">
-                    {row.reason}
-                    {row.patientName ? ` · ${row.patientName}` : ""}
-                    {row.note ? ` · ${row.note}` : ""} · {row.byName}
-                  </p>
-                </div>
-                <span className="shrink-0 text-xs text-muted-foreground">
-                  {row.amount ? `${rupees(row.amount)} · ` : ""}
-                  {new Date(row.at).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit", timeZone: "Asia/Kolkata" })}
-                </span>
-              </li>
-            ))}
-            {data.data?.moves.length === 0 ? (
-              <li>
-                <EmptyNote icon={History} title="No stock changes yet" />
-              </li>
+            {canEdit ? (
+              <Button type="button" className="h-10 gap-1.5 rounded-xl" onClick={() => setAdding(true)}>
+                <PackagePlus className="size-4" />
+                New medicine
+              </Button>
             ) : null}
-          </ul>
-        ) : items.length === 0 ? (
-          <EmptyNote icon={Pill} title={data.data?.items.length ? "Nothing matches" : "No medicines yet"} hint="Add the medicines you keep at the counter, with opening stock and price." />
-        ) : (
-          <ul className="divide-y divide-border/60">
-            {items.map((item) => (
-              <li key={item.id} className="flex flex-col gap-2 px-4 py-3 sm:flex-row sm:items-center sm:px-5">
-                <div className="min-w-0 flex-1">
-                  <p className="truncate text-sm font-semibold">{item.name}</p>
-                  <p className="text-xs text-muted-foreground">
-                    {rupees(item.price)} / {item.unit}
-                    {item.batch ? ` · batch ${item.batch}` : ""}
-                    {item.expiry ? ` · exp ${item.expiry.slice(5, 7)}/${item.expiry.slice(2, 4)}` : ""}
-                    {item.expired ? <span className="ml-1 font-semibold text-destructive">expired</span> : item.expiring ? <span className="ml-1 font-semibold text-warning">expiring</span> : null}
-                  </p>
-                </div>
-                <span className={cn("w-fit rounded-full px-2.5 py-1 text-xs font-bold tabular-nums", item.low ? "bg-destructive/10 text-destructive" : "bg-success/10 text-success")}>
-                  {item.stock} {item.unit}
-                </span>
-                {canEdit ? (
-                  <div className="flex gap-1.5">
-                    <Button type="button" size="sm" className="rounded-xl" disabled={item.stock <= 0} onClick={() => setMove({ item, reason: "sale" })}>
-                      <ShoppingCart className="size-3.5" />
-                      Sell
-                    </Button>
-                    <Button type="button" size="sm" variant="outline" className="rounded-xl" onClick={() => setMove({ item, reason: "purchase" })}>
-                      <Plus className="size-3.5" />
-                      Stock in
-                    </Button>
-                    <Button type="button" size="sm" variant="ghost" aria-label="Correct the count" className="rounded-xl" onClick={() => setMove({ item, reason: "adjust" })}>
-                      <Minus className="size-3.5" />
-                    </Button>
-                  </div>
-                ) : null}
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
+          </div>
+          <div className="flex flex-wrap items-center gap-2 px-5 pt-4">
+            <label className="flex h-10 min-w-48 flex-1 items-center gap-2 rounded-xl bg-muted px-3">
+              <Search className="size-4 text-muted-foreground" />
+              <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search medicine" aria-label="Search medicine" className="min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground/70" />
+            </label>
+            <Segmented
+              label="Filter"
+              value={filter}
+              onChange={setFilter}
+              options={[
+                { value: "all", label: "All" },
+                { value: "low", label: "Low", count: data.data?.summary.low },
+                { value: "expiring", label: "Expiring", count: data.data?.summary.expiring },
+              ]}
+            />
+          </div>
 
-      <AddMedicine open={adding} onClose={() => setAdding(false)} onSaved={refresh} />
-      <MoveStock move={move} onClose={() => setMove(null)} onSaved={refresh} />
+          <div className="mt-3 hidden grid-cols-[minmax(0,1fr)_9rem_13rem] gap-4 border-y border-border/60 bg-muted/30 px-5 py-2 text-[12px] font-medium text-muted-foreground md:grid">
+            <span>Medicine</span>
+            <span>In stock</span>
+            <span className="text-right">{canEdit ? "Stock in / out" : ""}</span>
+          </div>
+
+          {data.isPending ? (
+            <div className="space-y-3 p-5">
+              {[0, 1, 2].map((row) => (
+                <Skeleton key={row} className="h-14 rounded-xl" />
+              ))}
+            </div>
+          ) : items.length === 0 ? (
+            <div className="flex flex-col items-center px-6 py-14 text-center">
+              <span className="grid size-14 place-items-center rounded-3xl bg-muted text-muted-foreground">
+                <Pill className="size-6" />
+              </span>
+              <p className="mt-3 text-sm font-semibold">{data.data?.items.length ? "Nothing matches" : "No medicines yet"}</p>
+              <p className="mt-1 max-w-xs text-[12.5px] text-muted-foreground">Add the medicines you keep at the counter, with opening stock, price and expiry.</p>
+            </div>
+          ) : (
+            <ul className="divide-y divide-border/50">
+              {items.map((item) => {
+                const level = Math.min(100, Math.round((item.stock / Math.max(1, item.reorderAt * 3)) * 100));
+                return (
+                  <li key={item.id} className="grid grid-cols-1 gap-3 px-5 py-4 md:grid-cols-[minmax(0,1fr)_9rem_13rem] md:items-center md:gap-4">
+                    <div className="flex min-w-0 items-center gap-3">
+                      <span className={cn("grid size-10 shrink-0 place-items-center rounded-xl", item.low ? "bg-destructive/10 text-destructive" : "bg-primary/10 text-primary")}>
+                        <Pill className="size-[18px]" />
+                      </span>
+                      <div className="min-w-0">
+                        <p className="truncate text-[14px] font-semibold">{item.name}</p>
+                        <p className="truncate text-[12px] text-muted-foreground">
+                          {rupees(item.price)} / {item.unit}
+                          {item.batch ? ` · batch ${item.batch}` : ""}
+                          {item.expiry ? (
+                            <span className={cn(item.expired ? "font-semibold text-destructive" : item.expiring ? "font-semibold text-warning" : "")}>
+                              {` · ${item.expired ? "expired" : "exp"} ${expiryLabel(item.expiry)}`}
+                            </span>
+                          ) : null}
+                        </p>
+                      </div>
+                    </div>
+                    <div>
+                      <p className="flex items-baseline gap-1">
+                        <span className={cn("text-[20px] font-semibold tabular-nums", item.low && "text-destructive")}>{item.stock}</span>
+                        <span className="text-[12px] text-muted-foreground">{item.unit}</span>
+                      </p>
+                      <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-muted">
+                        <div className={cn("h-full rounded-full", item.low ? "bg-destructive" : level < 60 ? "bg-warning" : "bg-success")} style={{ width: `${Math.max(level, item.stock ? 4 : 0)}%` }} />
+                      </div>
+                      <p className="mt-1 text-[11px] text-muted-foreground">Reorder at {item.reorderAt}</p>
+                    </div>
+                    {canEdit ? (
+                      <div className="flex items-center gap-2 md:justify-end">
+                        <div className="flex items-center rounded-xl ring-1 ring-border">
+                          <button type="button" aria-label={`Remove one ${item.unit} of ${item.name}`} disabled={item.stock <= 0 || quick.isPending} onClick={() => quick.mutate({ item, direction: "remove" })} className="grid size-9 place-items-center rounded-l-xl text-foreground/70 hover:bg-muted disabled:opacity-40">
+                            <Minus className="size-4" />
+                          </button>
+                          <span className="w-px self-stretch bg-border" />
+                          <button type="button" aria-label={`Add one ${item.unit} of ${item.name}`} disabled={quick.isPending} onClick={() => quick.mutate({ item, direction: "add" })} className="grid size-9 place-items-center rounded-r-xl text-foreground/70 hover:bg-muted disabled:opacity-40">
+                            <Plus className="size-4" />
+                          </button>
+                        </div>
+                        <Button type="button" size="sm" variant="outline" className="h-9 gap-1 rounded-xl" disabled={item.stock <= 0} onClick={() => setMoving({ item, direction: "remove" })}>
+                          <ArrowUpRight className="size-3.5" />
+                          Remove
+                        </Button>
+                        <Button type="button" size="sm" className="h-9 gap-1 rounded-xl" onClick={() => setMoving({ item, direction: "add" })}>
+                          <ArrowDownLeft className="size-3.5" />
+                          Add
+                        </Button>
+                      </div>
+                    ) : null}
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </Card>
+
+        <div className="grid grid-cols-1 gap-4 sm:gap-5 md:grid-cols-2 xl:grid-cols-1">
+          <Card>
+            <h2 className="text-[17px] font-semibold tracking-[-0.02em]">To reorder</h2>
+            <p className="mt-0.5 text-[13px] text-muted-foreground">At or below the reorder level</p>
+            <ul className="mt-4 space-y-3">
+              {low.length === 0 ? <li className="text-[13px] text-muted-foreground">Everything is well stocked.</li> : null}
+              {low.slice(0, 8).map((item) => (
+                <li key={item.id} className="flex items-center gap-3">
+                  <span className="min-w-0 flex-1 truncate text-[13.5px] font-medium">{item.name}</span>
+                  <span className="text-[12.5px] tabular-nums text-destructive">
+                    {item.stock} / {item.reorderAt}
+                  </span>
+                  {canEdit ? (
+                    <button type="button" onClick={() => setMoving({ item, direction: "add" })} className="rounded-lg px-2 py-1 text-[12px] font-semibold text-primary hover:bg-primary/8">
+                      Add
+                    </button>
+                  ) : null}
+                </li>
+              ))}
+            </ul>
+          </Card>
+          <Card>
+            <h2 className="text-[17px] font-semibold tracking-[-0.02em]">Stock activity</h2>
+            <p className="mt-0.5 text-[13px] text-muted-foreground">Last 30 days</p>
+            <ul className="mt-4 max-h-[28rem] space-y-3 overflow-y-auto">
+              {(data.data?.moves ?? []).length === 0 ? <li className="text-[13px] text-muted-foreground">No stock changes yet.</li> : null}
+              {(data.data?.moves ?? []).slice(0, 40).map((row) => (
+                <li key={row.id} className="flex items-start gap-3">
+                  <span className={cn("mt-0.5 grid size-8 shrink-0 place-items-center rounded-lg", row.qty > 0 ? "bg-success/10 text-success" : "bg-destructive/10 text-destructive")}>
+                    {row.qty > 0 ? <ArrowDownLeft className="size-4" /> : <ArrowUpRight className="size-4" />}
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="flex items-baseline justify-between gap-2">
+                      <span className="truncate text-[13px] font-medium">{row.itemName}</span>
+                      <span className={cn("shrink-0 text-[13px] font-semibold tabular-nums", row.qty > 0 ? "text-success" : "text-destructive")}>{row.qty > 0 ? `+${row.qty}` : row.qty}</span>
+                    </span>
+                    <span className="block truncate text-[11.5px] text-muted-foreground">
+                      {moveLabel(row.reason, row.note)}
+                      {row.patientName ? ` · ${row.patientName}` : ""}
+                      {row.amount ? ` · ${rupees(row.amount)}` : ""} · {row.byName} ·{" "}
+                      {new Date(row.at).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit", timeZone: "Asia/Kolkata" })}
+                    </span>
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </Card>
+        </div>
+      </div>
+
+      <NewMedicine open={adding} onClose={() => setAdding(false)} onSaved={refresh} />
+      <MoveStock key={moving ? `${moving.item.id}:${moving.direction}` : "none"} moving={moving} onClose={() => setMoving(null)} onSaved={refresh} />
     </Page>
   );
 }
 
-function AddMedicine({ open, onClose, onSaved }: { open: boolean; onClose: () => void; onSaved: () => unknown }) {
+function moveLabel(reason: string, note: string | null) {
+  if (reason === "purchase") return note === "Opening stock" ? "Opening stock" : "Stock in";
+  if (reason === "sale") return "Sold";
+  if (reason === "expired") return "Expired";
+  return note?.startsWith("Damaged") ? "Damaged or lost" : "Count corrected";
+}
+
+function NewMedicine({ open, onClose, onSaved }: { open: boolean; onClose: () => void; onSaved: () => unknown }) {
   const empty = { name: "", unit: "strip", price: "", reorderAt: "5", openingStock: "", batch: "", expiry: "" };
   const [form, setForm] = useState(empty);
   const save = useMutation({
@@ -193,7 +261,7 @@ function AddMedicine({ open, onClose, onSaved }: { open: boolean; onClose: () =>
   });
   const set = (key: keyof typeof empty) => (event: React.ChangeEvent<HTMLInputElement>) => setForm({ ...form, [key]: event.target.value });
   return (
-    <Modal open={open} title="Add medicine" onClose={onClose}>
+    <Modal open={open} title="New medicine" description="It starts with the opening stock you enter." onClose={onClose}>
       <form
         className="grid grid-cols-2 gap-3"
         onSubmit={(event) => {
@@ -218,7 +286,7 @@ function AddMedicine({ open, onClose, onSaved }: { open: boolean; onClose: () =>
           <Input inputMode="numeric" value={form.openingStock} onChange={set("openingStock")} placeholder="20" />
         </label>
         <label className={labelClass}>
-          Reorder at
+          Reorder when below
           <Input inputMode="numeric" value={form.reorderAt} onChange={set("reorderAt")} />
         </label>
         <label className={labelClass}>
@@ -229,12 +297,12 @@ function AddMedicine({ open, onClose, onSaved }: { open: boolean; onClose: () =>
           Expiry
           <Input type="date" value={form.expiry} onChange={set("expiry")} />
         </label>
-        <div className="col-span-2 flex justify-end gap-2">
+        <div className="col-span-2 flex justify-end gap-2 pt-1">
           <Button type="button" variant="outline" className="rounded-xl" onClick={onClose}>
             Cancel
           </Button>
           <Button type="submit" className="rounded-xl" disabled={save.isPending || !form.name.trim()}>
-            Add
+            Add medicine
           </Button>
         </div>
       </form>
@@ -242,75 +310,137 @@ function AddMedicine({ open, onClose, onSaved }: { open: boolean; onClose: () =>
   );
 }
 
-function MoveStock({ move, onClose, onSaved }: { move: Move | null; onClose: () => void; onSaved: () => unknown }) {
+/** Add stock (a delivery) or remove stock (sold, expired, damaged), with a preview of the new count. */
+function MoveStock({ moving, onClose, onSaved }: { moving: { item: StockItem; direction: Direction } | null; onClose: () => void; onSaved: () => unknown }) {
+  const [direction, setDirection] = useState<Direction>(moving?.direction ?? "add");
+  const [reason, setReason] = useState<RemoveReason>("sale");
   const [qty, setQty] = useState("1");
   const [patient, setPatient] = useState("");
   const [note, setNote] = useState("");
+  const [batch, setBatch] = useState("");
   const [expiry, setExpiry] = useState("");
   const save = useMutation({
     mutationFn: () => {
       const amount = Number(qty) || 0;
-      // "Correct the count" takes the new count and sends the difference.
-      const delta = move!.reason === "adjust" ? amount - move!.item.stock : amount;
-      return opsApi.move(move!.item.id, { qty: delta, reason: move!.reason, patientName: patient || null, note: note || null, expiry: expiry || null });
+      const item = moving!.item;
+      if (direction === "add") return opsApi.move(item.id, { qty: amount, reason: "purchase", note: note || null, batch: batch || null, expiry: expiry || null });
+      if (reason === "damaged") return opsApi.move(item.id, { qty: -amount, reason: "adjust", note: `Damaged or lost${note ? `: ${note}` : ""}` });
+      return opsApi.move(item.id, { qty: amount, reason, patientName: reason === "sale" ? patient || null : null, note: note || null });
     },
     onSuccess: async () => {
-      setQty("1");
-      setPatient("");
-      setNote("");
-      setExpiry("");
       onClose();
       await onSaved();
-      toast.success("Stock updated.");
+      toast.success(direction === "add" ? "Stock added." : "Stock removed.");
     },
     onError: (error) => toast.error(errorText(error)),
   });
-  if (!move) return null;
-  const title = move.reason === "sale" ? `Sell ${move.item.name}` : move.reason === "purchase" ? `Stock in: ${move.item.name}` : `Correct count: ${move.item.name}`;
-  const amount = (Number(qty) || 0) * move.item.price;
+  if (!moving) return null;
+  const { item } = moving;
+  const amount = Number(qty) || 0;
+  const after = direction === "add" ? item.stock + amount : item.stock - amount;
   return (
-    <Modal open title={title} onClose={onClose}>
+    <Modal open title={item.name} description={`${item.stock} ${item.unit} in stock · ${rupees(item.price)} each`} onClose={onClose}>
       <form
-        className="grid gap-3"
+        className="flex flex-col gap-4"
         onSubmit={(event) => {
           event.preventDefault();
           save.mutate();
         }}
       >
-        <p className="text-xs text-muted-foreground">
-          In stock: <b className="text-foreground">{move.item.stock} {move.item.unit}</b>
-        </p>
-        <label className={labelClass}>
-          {move.reason === "adjust" ? "Actual count on the shelf" : `Quantity (${move.item.unit})`}
-          <Input inputMode="numeric" value={qty} onChange={(event) => setQty(event.target.value.replace(/\D/g, ""))} autoFocus />
-        </label>
-        {move.reason === "sale" ? (
-          <>
+        <Segmented
+          label="Stock"
+          className="w-full [&>button]:flex-1 [&>button]:justify-center"
+          value={direction}
+          onChange={setDirection}
+          options={[
+            { value: "add", label: "Add stock" },
+            { value: "remove", label: "Remove stock" },
+          ]}
+        />
+
+        {direction === "remove" ? (
+          <div className="grid grid-cols-3 gap-2" role="radiogroup" aria-label="Why">
+            {(
+              [
+                ["sale", "Sold"],
+                ["expired", "Expired"],
+                ["damaged", "Damaged / lost"],
+              ] as const
+            ).map(([value, label]) => (
+              <button
+                key={value}
+                type="button"
+                role="radio"
+                aria-checked={reason === value}
+                onClick={() => setReason(value)}
+                className={cn("rounded-xl px-2 py-2.5 text-[13px] font-medium ring-1 transition-colors", reason === value ? "bg-primary/8 text-primary ring-primary" : "ring-border hover:bg-muted")}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        ) : null}
+
+        <div>
+          <p className="mb-2 text-[13px] font-medium text-foreground/80">Quantity ({item.unit})</p>
+          <div className="flex items-center gap-2">
+            <button type="button" aria-label="Less" onClick={() => setQty(String(Math.max(1, amount - 1)))} className="grid size-12 place-items-center rounded-xl ring-1 ring-border hover:bg-muted">
+              <Minus className="size-4" />
+            </button>
+            <Input inputMode="numeric" value={qty} onChange={(event) => setQty(event.target.value.replace(/\D/g, ""))} className="h-12 flex-1 text-center text-lg font-semibold tabular-nums sm:h-12" aria-label="Quantity" autoFocus />
+            <button type="button" aria-label="More" onClick={() => setQty(String(amount + 1))} className="grid size-12 place-items-center rounded-xl ring-1 ring-border hover:bg-muted">
+              <Plus className="size-4" />
+            </button>
+          </div>
+          <div className="mt-2 flex flex-wrap gap-1.5">
+            {[5, 10, 20, 50].map((preset) => (
+              <button key={preset} type="button" onClick={() => setQty(String(preset))} className="rounded-lg bg-muted px-2.5 py-1 text-[12px] font-medium hover:bg-muted/70">
+                {preset}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {direction === "add" ? (
+          <div className="grid grid-cols-2 gap-3">
             <label className={labelClass}>
-              Patient (optional)
-              <Input value={patient} onChange={(event) => setPatient(event.target.value)} />
+              Batch
+              <Input value={batch} onChange={(event) => setBatch(event.target.value)} placeholder={item.batch ?? ""} />
             </label>
-            <p className="rounded-xl bg-muted/50 px-3 py-2 text-sm">
-              Amount: <b>{rupees(amount)}</b>
-            </p>
-          </>
-        ) : null}
-        {move.reason === "purchase" ? (
+            <label className={labelClass}>
+              Expiry
+              <Input type="date" value={expiry} onChange={(event) => setExpiry(event.target.value)} />
+            </label>
+            <label className={cn(labelClass, "col-span-2")}>
+              Supplier or bill no.
+              <Input value={note} onChange={(event) => setNote(event.target.value)} />
+            </label>
+          </div>
+        ) : reason === "sale" ? (
           <label className={labelClass}>
-            New expiry (optional)
-            <Input type="date" value={expiry} onChange={(event) => setExpiry(event.target.value)} />
+            Patient (optional)
+            <Input value={patient} onChange={(event) => setPatient(event.target.value)} />
           </label>
-        ) : null}
-        <label className={labelClass}>
-          Note
-          <Input value={note} onChange={(event) => setNote(event.target.value)} placeholder={move.reason === "purchase" ? "Supplier, bill no." : ""} />
-        </label>
+        ) : (
+          <label className={labelClass}>
+            Note
+            <Input value={note} onChange={(event) => setNote(event.target.value)} placeholder={reason === "expired" ? "Batch, returned to supplier…" : "What happened"} />
+          </label>
+        )}
+
+        <div className="flex items-center justify-between rounded-xl bg-muted/60 px-4 py-3 text-[13px]">
+          <span className="text-muted-foreground">
+            {item.stock} → <b className={cn("text-foreground", after < 0 && "text-destructive")}>{after}</b> {item.unit}
+          </span>
+          {direction === "remove" && reason === "sale" ? <b>{rupees(amount * item.price)}</b> : null}
+        </div>
+
         <div className="flex justify-end gap-2">
           <Button type="button" variant="outline" className="rounded-xl" onClick={onClose}>
             Cancel
           </Button>
-          <Button type="submit" className="rounded-xl" disabled={save.isPending || qty === ""}>
-            Save
+          <Button type="submit" className="rounded-xl" disabled={save.isPending || amount <= 0 || after < 0}>
+            {direction === "add" ? `Add ${amount}` : `Remove ${amount}`}
           </Button>
         </div>
       </form>

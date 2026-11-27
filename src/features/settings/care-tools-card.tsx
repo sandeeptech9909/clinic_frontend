@@ -39,6 +39,7 @@ export function CareToolsCard() {
   const saved = new Set(clinic?.careTools ?? []);
   const recommended = new Set(clinic?.careToolsRecommended ?? []);
   const [draft, setDraft] = useState<Set<string> | null>(null);
+  const [showAll, setShowAll] = useState(false);
   const current = draft ?? saved;
   const changed = draft !== null && (draft.size !== saved.size || [...draft].some((key) => !saved.has(key)));
   const save = useMutation({
@@ -77,8 +78,10 @@ export function CareToolsCard() {
       <p className="mt-3 text-xs leading-relaxed text-muted-foreground">
         Each clinic sees only the tools its work needs. Switched-off tools disappear from the menu and patient files, and send no reminders. Records already saved are kept.
       </p>
-      <ul className="mt-4 grid gap-2.5 md:grid-cols-2">
-        {CARE_TOOLS.map((tool) => {
+      <p className="mt-5 text-[12.5px] font-semibold text-foreground">For your clinic</p>
+      <ul className="mt-2 grid gap-2.5 md:grid-cols-2">
+        {/* What this clinic's specialties use, and anything the owner already switched on. */}
+        {CARE_TOOLS.filter((tool) => recommended.has(tool.key) || saved.has(tool.key) || showAll).map((tool) => {
           const Icon = ICONS[tool.key];
           const on = current.has(tool.key);
           return (
@@ -114,6 +117,11 @@ export function CareToolsCard() {
           );
         })}
       </ul>
+      {CARE_TOOLS.some((tool) => !recommended.has(tool.key) && !saved.has(tool.key)) ? (
+        <button type="button" onClick={() => setShowAll((value) => !value)} className="mt-3 text-[13px] font-medium text-primary hover:underline">
+          {showAll ? "Show only my clinic's tools" : `Show tools for other specialties (${CARE_TOOLS.filter((tool) => !recommended.has(tool.key) && !saved.has(tool.key)).length})`}
+        </button>
+      ) : null}
       {changed ? (
         <div className="mt-4 flex flex-wrap justify-end gap-2">
           <Button type="button" variant="outline" className="rounded-xl" onClick={() => setDraft(null)}>

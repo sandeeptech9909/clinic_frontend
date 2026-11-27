@@ -27,7 +27,7 @@ export function WalkInScreen() {
   const roster = useMemo(() => doctors.data ?? [], [doctors.data]);
 
   return (
-    <Page className="flex h-full min-h-0 w-full max-w-none flex-1 flex-col gap-0 overflow-hidden p-2 sm:p-3">
+    <Page className="flex h-full min-h-0 w-full max-w-none flex-1 flex-col gap-0 overflow-hidden p-2">
       <h1 className="sr-only">Register walk-in</h1>
       <WalkInForm
         active

@@ -12,7 +12,7 @@ import {
   uploadDoctorPhoto,
 } from "@/api/doctors/doctors.api";
 import { getClinicToday } from "@/lib/dates";
-import { Page, Panel } from "@/components/shell/page";
+import { Page } from "@/components/shell/page";
 import { Button } from "@/components/ui/button";
 import { Modal } from "@/components/ui/modal";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -20,25 +20,21 @@ import { cn } from "@/lib/utils";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   AlertCircle,
-  ArrowLeft,
-  Calendar,
   Camera,
   CheckCircle2,
-  Clock,
-  Image as ImageIcon,
-  KeyRound,
   Loader2,
   MessageCircle,
   Save,
   Sparkles,
   Stethoscope,
   Trash2,
-  Upload,
 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { PasswordAccountForm } from "@/features/auth/password-account-form";
+import { Card } from "@/features/dashboard/clinic-overview";
+import type { ReactNode } from "react";
 import { DoctorNameFields, doctorFirstName } from "./doctor-name-fields";
 import { DoctorLeavesEditor } from "./doctor-leaves-editor";
 import { WeeklyScheduleEditor } from "./weekly-schedule-editor";
@@ -302,137 +298,125 @@ export function EditDoctorScreen({ doctorId }: { doctorId: string }) {
     );
   }
 
+  const sections = [
+    { id: "profile", label: "Profile" },
+    { id: "fees", label: "Visits & fees" },
+    { id: "hours", label: "Weekly hours" },
+    { id: "leave", label: "Leave" },
+    { id: "whatsapp", label: "WhatsApp" },
+    { id: "about", label: "About" },
+    ...(isOwnDoctorProfile && session.data?.email ? [{ id: "password", label: "Password" }] : []),
+  ];
+  const saveButton = (
+    <Button type="button" onClick={() => update.mutate()} disabled={update.isPending} className="h-10 gap-1.5 rounded-xl px-4 text-[13px] font-semibold shadow-brand">
+      {update.isPending ? <Loader2 className="size-4 animate-spin" /> : <Save className="size-4" />}
+      {update.isPending ? "Saving…" : "Save changes"}
+    </Button>
+  );
+
   return (
-    <Page>
-      {/* Top Navigation Bar with Back Button */}
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border/60 pb-3">
-        <div className="flex items-center gap-3">
-          <Link href={backHref}>
-            <Button
-              variant="outline"
-              size="sm"
-              className="h-8 gap-1.5 rounded-xl px-2.5 text-xs font-semibold cursor-pointer"
-            >
-              <ArrowLeft className="size-3.5" />
-              <span>{isOwner ? "Back to Roster" : "Back to desk"}</span>
-            </Button>
-          </Link>
-          <div className="h-4 w-px bg-border/80" />
-          <div className="flex items-center gap-2">
-            <span className="text-xs font-medium text-muted-foreground">{isOwner ? "Doctor Roster" : "My profile"}</span>
-            <span className="text-muted-foreground/60">/</span>
-            <span className="font-semibold text-xs text-foreground">Edit {doctor.name}</span>
+    <Page className="pb-24 sm:pb-2">
+      {/* Who this is, at a glance, with the actions */}
+      <Card className="flex flex-col gap-5 lg:flex-row lg:items-center">
+        <div className="flex min-w-0 flex-1 items-center gap-4">
+          <label className="group relative size-20 shrink-0 cursor-pointer overflow-hidden rounded-2xl bg-muted ring-1 ring-border sm:size-24" title={photoUrl ? "Change photo" : "Add photo"}>
+            {photoUrl ? (
+              <img src={photoUrl} alt={name || "Doctor"} className="size-full object-cover" />
+            ) : (
+              <span className="grid size-full place-items-center text-2xl font-semibold text-foreground/60">{(name || "D").replace(/^dr\.?\s*/i, "").slice(0, 1).toUpperCase()}</span>
+            )}
+            <span className="absolute inset-x-0 bottom-0 flex items-center justify-center gap-1 bg-foreground/60 py-1 text-[11px] font-medium text-background opacity-0 transition-opacity group-hover:opacity-100">
+              <Camera className="size-3" />
+              {photoUrl ? "Change" : "Add"}
+            </span>
+            {uploadingPhoto ? (
+              <span className="absolute inset-0 grid place-items-center bg-background/70">
+                <Loader2 className="size-5 animate-spin text-primary" />
+              </span>
+            ) : null}
+            <input type="file" accept="image/*" className="hidden" onChange={handlePhotoUpload} disabled={uploadingPhoto} />
+          </label>
+          <div className="min-w-0">
+            <p className="truncate text-[22px] font-semibold tracking-[-0.03em]">{name || doctor.name}</p>
+            <p className="truncate text-[13.5px] text-muted-foreground">
+              {[specialty === "Other" ? customSpecialty : specialty, qualification === "Other" ? customQualification : qualification, registrationNumber ? `Reg. ${registrationNumber}` : null].filter(Boolean).join(" · ")}
+            </p>
+            <div className="mt-2 flex flex-wrap gap-1.5 text-[12px]">
+              {roomNumber ? <span className="rounded-full bg-muted px-2.5 py-0.5">Room {roomNumber}</span> : null}
+              {consultationFee ? <span className="rounded-full bg-muted px-2.5 py-0.5">Fee {currencySymbol}{consultationFee}</span> : null}
+              {followUpFee ? <span className="rounded-full bg-muted px-2.5 py-0.5">Follow-up {currencySymbol}{followUpFee}</span> : null}
+              <span className="rounded-full bg-muted px-2.5 py-0.5">{avgMinutes} min a visit</span>
+            </div>
           </div>
         </div>
-
-        <div className="flex items-center gap-2">
-          {savedToast && (
-            <span className="inline-flex items-center gap-1 text-xs font-bold text-success bg-success/10 border border-success/20 px-2.5 py-1 rounded-xl">
-              <CheckCircle2 className="size-3.5" />
-              <span>Changes Saved!</span>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            role="switch"
+            aria-checked={isActive}
+            onClick={() => setIsActive(!isActive)}
+            className={cn("inline-flex h-10 items-center gap-2 rounded-xl px-3 text-[13px] font-medium ring-1", isActive ? "bg-success/8 text-success ring-success/30" : "text-muted-foreground ring-border")}
+          >
+            <span className={cn("relative h-5 w-9 rounded-full transition-colors", isActive ? "bg-success" : "bg-muted-foreground/30")}>
+              <span className={cn("absolute top-0.5 size-4 rounded-full bg-white shadow transition-[left]", isActive ? "left-[18px]" : "left-0.5")} />
             </span>
-          )}
+            {isActive ? "Active on roster" : "Inactive"}
+          </button>
           {isOwner ? (
             <Button
-              variant="outline"
-              size="sm"
+              variant="ghost"
               type="button"
-              className="h-8 gap-1.5 rounded-xl border-destructive/30 px-2.5 text-xs font-semibold text-destructive hover:bg-destructive/10"
+              className="h-10 gap-1.5 rounded-xl px-3 text-[13px] text-destructive hover:bg-destructive/10"
               onClick={() => {
                 setDeleteError("");
                 setConfirmDelete(true);
               }}
             >
-              <Trash2 className="size-3.5" />
+              <Trash2 className="size-4" />
               Delete
             </Button>
           ) : null}
-          <Link href={backHref}>
-            <Button variant="ghost" size="sm" className="h-8 text-xs font-semibold">
-              Done
-            </Button>
-          </Link>
-          <Button
-            size="sm"
-            onClick={() => update.mutate()}
-            disabled={update.isPending}
-            className="h-8 gap-1.5 rounded-xl px-4 text-xs font-semibold bg-primary text-primary-foreground hover:bg-primary/90 shadow-brand cursor-pointer"
-          >
-            {update.isPending ? (
-              <>
-                <Loader2 className="size-3.5 animate-spin" />
-                <span>Saving Profile…</span>
-              </>
-            ) : (
-              <>
-                <Save className="size-3.5" />
-                <span>Save Changes</span>
-              </>
-            )}
-          </Button>
+          <span className="hidden sm:inline-flex">{saveButton}</span>
         </div>
-      </div>
+      </Card>
 
-      {/* Error alert banner */}
-      {error && (
-        <div className="rounded-2xl border border-destructive/30 bg-destructive/10 p-3.5 text-destructive flex items-center gap-2 text-xs">
+      {savedToast ? (
+        <p className="flex items-center gap-1.5 rounded-xl bg-success/10 px-3 py-2 text-[13px] font-medium text-success">
+          <CheckCircle2 className="size-4" />
+          Changes saved.
+        </p>
+      ) : null}
+      {error ? (
+        <p className="flex items-center gap-2 rounded-xl bg-destructive/10 px-3 py-2 text-[13px] text-destructive">
           <AlertCircle className="size-4 shrink-0" />
-          <span>{error}</span>
-        </div>
-      )}
+          {error}
+        </p>
+      ) : null}
       {leaveNotice ? (
-        <div className="rounded-2xl border border-warning/30 bg-warning/10 p-3.5 text-warning flex items-center gap-2 text-xs">
-          <MessageCircle className="size-4 shrink-0 text-warning" />
-          <span className="font-medium">{leaveNotice}</span>
-        </div>
+        <p className="flex items-center gap-2 rounded-xl bg-warning/10 px-3 py-2 text-[13px] font-medium text-warning">
+          <MessageCircle className="size-4 shrink-0" />
+          {leaveNotice}
+        </p>
       ) : null}
 
-      {/* Main 2-Column Responsive Layout. Not a <form>: the login password card below is its own form,
-          and forms cannot nest. Save lives in the header. */}
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
-        {/* Left Column (2 Cols): Credentials, Specialty, Tariff & Schedule */}
-        <div className="space-y-6 lg:col-span-2">
-          {/* Section 1: Professional Identity */}
-          <Panel className="p-5 space-y-4">
-            <div className="flex items-center justify-between border-b border-border/60 pb-3">
-              <div className="flex items-center gap-2">
-                <Stethoscope className="size-4 text-primary" />
-                <div>
-                  <h2 className="font-display text-sm font-bold text-foreground">Practitioner Identity & Credentials</h2>
-                  <p className="text-[11px] text-muted-foreground">Official medical degree, registration, and department</p>
-                </div>
-              </div>
+      {/* Jump to a part of the profile */}
+      <nav aria-label="Profile sections" className="sticky top-0 z-10 -mx-2 flex gap-1 overflow-x-auto bg-background/90 px-2 py-1.5 backdrop-blur [scrollbar-width:none]">
+        {sections.map((section) => (
+          <a key={section.id} href={`#doc-${section.id}`} className="shrink-0 rounded-lg px-3 py-1.5 text-[13px] font-medium text-muted-foreground hover:bg-muted hover:text-foreground">
+            {section.label}
+          </a>
+        ))}
+      </nav>
 
-              {/* Roster Active Status Toggle */}
-              <label className="flex items-center gap-2 cursor-pointer select-none">
-                <span className="text-xs font-semibold text-foreground">Roster Active:</span>
-                <input
-                  type="checkbox"
-                  checked={isActive}
-                  onChange={(e) => setIsActive(e.target.checked)}
-                  className="size-4 rounded accent-primary cursor-pointer"
-                />
-                <span
-                  className={cn(
-                    "rounded-full px-2 py-0.5 text-[11px] font-bold border",
-                    isActive
-                      ? "bg-success/10 text-success border-success/20"
-                      : "bg-muted text-muted-foreground border-border",
-                  )}
-                >
-                  {isActive ? "On Duty" : "Inactive"}
-                </span>
-              </label>
-            </div>
-
+      <div className="grid grid-cols-1 items-start gap-4 sm:gap-5 xl:grid-cols-[minmax(0,1fr)_24rem]">
+        <div className="flex min-w-0 flex-col gap-4 sm:gap-5">
+          <Section id="profile" title="Profile" hint="Name, speciality and registration, as printed on the prescription">
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <DoctorNameFields value={name} onChange={setName} />
-
               <div>
                 <label className={labelClass}>
-                  Specialty / Department *
+                  Speciality
                   <Select
-                    className="text-xs bg-card"
                     value={specialty}
                     onChange={(e) => {
                       setSpecialty(e.target.value);
@@ -444,25 +428,15 @@ export function EditDoctorScreen({ doctorId }: { doctorId: string }) {
                         {s}
                       </option>
                     ))}
-                    <option value="Other">Other / Custom Specialty</option>
+                    <option value="Other">Other</option>
                   </Select>
                 </label>
-                {specialty === "Other" && (
-                  <Input
-                    className="mt-2 text-xs"
-                    placeholder="Type custom specialty name"
-                    value={customSpecialty}
-                    onChange={(e) => setCustomSpecialty(e.target.value)}
-                    required
-                  />
-                )}
+                {specialty === "Other" ? <Input className="mt-2" placeholder="Type the speciality" value={customSpecialty} onChange={(e) => setCustomSpecialty(e.target.value)} required /> : null}
               </div>
-
               <div>
                 <label className={labelClass}>
-                  Medical Qualifications
+                  Qualification
                   <Select
-                    className="text-xs bg-card"
                     value={qualification}
                     onChange={(e) => {
                       setQualification(e.target.value);
@@ -474,175 +448,70 @@ export function EditDoctorScreen({ doctorId }: { doctorId: string }) {
                         {q}
                       </option>
                     ))}
-                    <option value="Other">Other Qualifications</option>
+                    <option value="Other">Other</option>
                   </Select>
                 </label>
-                {qualification === "Other" && (
-                  <Input
-                    className="mt-2 text-xs"
-                    placeholder="e.g. MBBS, DCH (London)"
-                    value={customQualification}
-                    onChange={(e) => setCustomQualification(e.target.value)}
-                  />
-                )}
+                {qualification === "Other" ? <Input className="mt-2" placeholder="e.g. MBBS, DCH" value={customQualification} onChange={(e) => setCustomQualification(e.target.value)} /> : null}
               </div>
+              <label className={labelClass}>
+                Registration number
+                <Input className="uppercase" placeholder="e.g. G-45213" value={registrationNumber} onChange={(e) => setRegistrationNumber(e.target.value)} />
+              </label>
+              <label className={labelClass}>
+                Years of experience
+                <Input type="number" min={0} max={60} placeholder="e.g. 12" value={experienceYears} onChange={(e) => setExperienceYears(e.target.value)} />
+              </label>
+            </div>
+          </Section>
 
-              <div>
-                <label className={labelClass}>
-                  Registration Number (MCI / State Council)
+          <Section id="fees" title="Visits and fees" hint="The visit length sets booking times and the wait shown to patients">
+            <p className="text-[13px] font-medium text-foreground/80">Time for one visit</p>
+            <div className="mt-2 flex flex-wrap gap-1.5">
+              {consultTimes.map((t) => (
+                <button
+                  key={t}
+                  type="button"
+                  onClick={() => setAvgMinutes(t)}
+                  aria-pressed={avgMinutes === t}
+                  className={cn("rounded-xl px-3.5 py-2 text-[13px] font-medium ring-1 transition-colors", avgMinutes === t ? "bg-primary text-primary-foreground ring-primary" : "ring-border hover:bg-muted")}
+                >
+                  {t} min
+                </button>
+              ))}
+            </div>
+            <div className="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-3">
+              <label className={labelClass}>
+                Room or cabin
+                <Input placeholder="e.g. Cabin 2" value={roomNumber} onChange={(e) => setRoomNumber(e.target.value)} />
+              </label>
+              <label className={labelClass}>
+                First visit fee ({currencySymbol})
+                <Input type="number" min={0} step={50} placeholder="500" value={consultationFee} onChange={(e) => setConsultationFee(e.target.value)} />
+              </label>
+              <label className={labelClass}>
+                Follow-up fee ({currencySymbol})
+                <Input type="number" min={0} step={50} placeholder="300" value={followUpFee} onChange={(e) => setFollowUpFee(e.target.value)} />
+              </label>
+              {allowReportsCsv && isOwner ? (
+                <label className={cn(labelClass, "sm:col-span-3")}>
+                  Doctor&apos;s share of fees (%)
                   <Input
-                    className="text-xs font-mono uppercase"
-                    placeholder="e.g. MCI-2015-88492"
-                    value={registrationNumber}
-                    onChange={(e) => setRegistrationNumber(e.target.value)}
-                  />
-                </label>
-              </div>
-
-              <div>
-                <label className={labelClass}>
-                  Years of Clinical Experience
-                  <Input
-                    className="text-xs"
+                    className="sm:max-w-48"
                     type="number"
                     min={0}
-                    max={60}
-                    placeholder="e.g. 12"
-                    value={experienceYears}
-                    onChange={(e) => setExperienceYears(e.target.value)}
+                    max={100}
+                    step={1}
+                    placeholder="e.g. 60"
+                    value={payoutSharePercent}
+                    onChange={(e) => setPayoutSharePercent(e.target.value.replace(/[^\d.]/g, "").slice(0, 5))}
                   />
+                  <span className="text-[12px] font-normal text-muted-foreground">Used in Billing to show what the doctor gets and what the clinic keeps. Only the owner can change it.</span>
                 </label>
-              </div>
-            </div>
-          </Panel>
-
-          {/* Section 2: Clinical Consultation Desk & Fees */}
-          <Panel className="p-5 space-y-4">
-            <div className="flex items-center gap-2 border-b border-border/60 pb-3">
-              <Clock className="size-4 text-primary" />
-              <div>
-                <h2 className="font-display text-sm font-bold text-foreground">Appointment slot & fees</h2>
-                <p className="text-[11px] text-muted-foreground">
-                  Slot length drives booking times and queue wait estimates
-                </p>
-              </div>
-            </div>
-
-            <div className="rounded-2xl border border-border/70 bg-muted/15 p-3.5">
-              <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-                <label className="text-xs font-semibold text-foreground">
-                  Appointment slot duration:{" "}
-                  <span className="font-bold text-primary">{avgMinutes} minutes</span>
-                </label>
-                <span className="text-[11px] text-muted-foreground">One visit = one slot</span>
-              </div>
-              <div className="flex flex-wrap gap-1.5">
-                {consultTimes.map((t) => (
-                  <button
-                    key={t}
-                    type="button"
-                    onClick={() => setAvgMinutes(t)}
-                    className={cn(
-                      "rounded-lg border px-3 py-1.5 text-xs font-semibold transition-all cursor-pointer",
-                      avgMinutes === t
-                        ? "border-primary bg-primary text-primary-foreground shadow-2xs"
-                        : "border-border/80 bg-background text-foreground hover:bg-muted",
-                    )}
-                  >
-                    {t} min
-                  </button>
-                ))}
-              </div>
-              <p className="mt-2 text-[11px] text-muted-foreground">
-                Book Appointment only offers start times that fit this length inside the doctor&apos;s weekly hours.
-              </p>
-            </div>
-
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-3 pt-2">
-              <div>
-                <label className={labelClass}>
-                  Cabin / Room Number
-                  <Input
-                    className="text-xs font-medium"
-                    placeholder="e.g. OPD-104 / Cabin 2"
-                    value={roomNumber}
-                    onChange={(e) => setRoomNumber(e.target.value)}
-                  />
-                </label>
-              </div>
-
-              <div>
-                <label className={labelClass}>
-                  First Consultation Fee ({currencySymbol})
-                  <div className="relative">
-                    <span className="absolute left-3 top-1/2 -translate-y-1/2 text-xs font-bold text-muted-foreground">{currencySymbol}</span>
-                    <Input
-                      className="pl-8 text-xs font-mono font-medium"
-                      type="number"
-                      min={0}
-                      step={50}
-                      placeholder={"e.g. 500"}
-                      value={consultationFee}
-                      onChange={(e) => setConsultationFee(e.target.value)}
-                    />
-                  </div>
-                </label>
-              </div>
-
-              <div>
-                <label className={labelClass}>
-                  Follow-up Visit Fee ({currencySymbol})
-                  <div className="relative">
-                    <span className="absolute left-3 top-1/2 -translate-y-1/2 text-xs font-bold text-muted-foreground">{currencySymbol}</span>
-                    <Input
-                      className="pl-8 text-xs font-mono font-medium"
-                      type="number"
-                      min={0}
-                      step={50}
-                      placeholder={"e.g. 300"}
-                      value={followUpFee}
-                      onChange={(e) => setFollowUpFee(e.target.value)}
-                    />
-                  </div>
-                </label>
-              </div>
-
-              {allowReportsCsv && isOwner ? (
-                <div className="sm:col-span-2">
-                  <label className={labelClass}>
-                    Payout share (%)
-                    <Input
-                      className="text-xs font-mono font-medium"
-                      type="number"
-                      min={0}
-                      max={100}
-                      step={1}
-                      placeholder="e.g. 60"
-                      value={payoutSharePercent}
-                      onChange={(e) => setPayoutSharePercent(e.target.value.replace(/[^\d.]/g, "").slice(0, 5))}
-                    />
-                  </label>
-                  <p className="mt-1 text-[11px] text-muted-foreground">
-                    {doctor?.labCounter
-                      ? "Enterprise: this counter’s share of collected lab fees for the payout ledger on Reports. Only the owner can change this."
-                      : "Enterprise: doctor’s share of collected fees for the payout ledger on Reports. Only the owner can change this."}
-                  </p>
-                </div>
               ) : null}
             </div>
-          </Panel>
+          </Section>
 
-          {/* Section 3: Weekly OPD hours */}
-          <Panel className="space-y-4 p-5">
-            <div className="flex items-center gap-2 border-b border-border/60 pb-3">
-              <Clock className="size-4 text-primary" />
-              <div>
-                <h2 className="font-display text-sm font-bold text-foreground">Weekly OPD hours</h2>
-                <p className="text-[11px] text-muted-foreground">
-                  Recurring week: half-day, full day, or Off even if the clinic is open
-                </p>
-              </div>
-            </div>
+          <Section id="hours" title="Weekly hours" hint="When this doctor sees patients each week, inside the clinic's hours">
             <WeeklyScheduleEditor
               key={`${doctor.id}-hours`}
               doctorId={doctor.id}
@@ -654,21 +523,9 @@ export function EditDoctorScreen({ doctorId }: { doctorId: string }) {
                 await invalidateDoctorRosterQueries(queryClient);
               }}
             />
-          </Panel>
+          </Section>
 
-          {/* Section 4: One-off leave (owner + this doctor) */}
-          <Panel className="space-y-4 p-5">
-            <div className="flex items-center gap-2 border-b border-border/60 pb-3">
-              <Calendar className="size-4 text-destructive" />
-              <div>
-                <h2 className="font-display text-sm font-bold text-foreground">Leave dates</h2>
-                <p className="text-[11px] text-muted-foreground">
-                  {isOwnDoctorProfile
-                    ? "Mark your leave when the clinic is open but you are away"
-                    : "One-off leave when the clinic is open but this doctor is away"}
-                </p>
-              </div>
-            </div>
+          <Section id="leave" title="Leave" hint={isOwnDoctorProfile ? "Days you are away while the clinic is open" : "Days this doctor is away while the clinic is open"}>
             <DoctorLeavesEditor
               key={`${doctor.id}-leaves`}
               doctorId={doctor.id}
@@ -687,137 +544,53 @@ export function EditDoctorScreen({ doctorId }: { doctorId: string }) {
                 setLeaveNotice(message);
               }}
             />
-          </Panel>
+          </Section>
         </div>
 
-        {/* Right Column (1 Col): Photo Upload, WhatsApp, Bio */}
-        <div className="space-y-6">
-          {/* Photo Upload Panel */}
-          <Panel className="p-5 space-y-4">
-            <div className="flex items-center gap-2 border-b border-border/60 pb-3">
-              <Camera className="size-4 text-primary" />
-              <div>
-                <h3 className="font-display text-sm font-bold text-foreground">Practitioner Portrait</h3>
-                <p className="text-[11px] text-muted-foreground">Displayed on digital TV display & patient ticket</p>
-              </div>
-            </div>
-
-            <div className="flex flex-col items-center gap-4">
-              <div className="relative group size-32 rounded-2xl overflow-hidden border-2 border-border/80 bg-muted/30 shadow-xs flex items-center justify-center">
-                {photoUrl ? (
-                  <img src={photoUrl} alt={name || "Practitioner Portrait"} className="size-full object-cover" />
-                ) : (
-                  <div className="flex flex-col items-center justify-center text-muted-foreground">
-                    <ImageIcon className="size-9 stroke-[1.5]" />
-                    <span className="text-[10px] mt-1 font-medium">No photo</span>
-                  </div>
-                )}
-                {uploadingPhoto && (
-                  <div className="absolute inset-0 bg-background/80 backdrop-blur-xs flex items-center justify-center">
-                    <Loader2 className="size-6 animate-spin text-primary" />
-                  </div>
-                )}
-              </div>
-
-              <div className="w-full text-center">
-                <label className="inline-flex items-center gap-1.5 rounded-xl border border-border bg-card px-3 py-1.5 text-xs font-semibold text-foreground hover:bg-muted transition-colors cursor-pointer shadow-xs">
-                  <Upload className="size-3.5" />
-                  <span>{photoUrl ? "Change Photo" : "Upload Photo"}</span>
-                  <input
-                    type="file"
-                    accept="image/*"
-                    className="hidden"
-                    onChange={handlePhotoUpload}
-                    disabled={uploadingPhoto}
-                  />
-                </label>
-                <p className="text-[10px] text-muted-foreground mt-1.5">PNG, JPG or WebP up to 5MB</p>
-              </div>
-            </div>
-          </Panel>
-
-          {/* WhatsApp Direct Routing Panel */}
-          <Panel className="p-5 space-y-4">
-            <div className="flex items-center gap-2 border-b border-border/60 pb-3">
-              <MessageCircle className="size-4 text-success" />
-              <div>
-                <h3 className="font-display text-sm font-bold text-foreground">WhatsApp Routing</h3>
-                <p className="text-[11px] text-muted-foreground">
-                  {allowDedicatedWhatsApp
-                    ? "Direct booking link & consultation alerts"
-                    : "Shared platform line on Starter · dedicated on Pro+"}
-                </p>
-              </div>
-            </div>
-
+        <div className="flex min-w-0 flex-col gap-4 sm:gap-5">
+          <Section id="whatsapp" title="WhatsApp" hint={allowDedicatedWhatsApp ? "Where this doctor's booking messages come from" : "Shared ClinicTurn line on Starter"}>
             {allowDedicatedWhatsApp ? (
-              <div>
-                <label className={labelClass}>
-                  Doctor WhatsApp Mobile Number
-                  <Input
-                    className="font-mono text-xs"
-                    placeholder="e.g. +91 98000 00010"
-                    value={whatsappPhone}
-                    onChange={(e) => setWhatsappPhone(e.target.value)}
-                  />
-                </label>
-                <p className="text-[11px] text-muted-foreground mt-1">
-                  If left blank, messages route via primary clinic WhatsApp number ({clinic?.phone || "Clinic WhatsApp"}
-                  ).
-                </p>
-              </div>
+              <label className={labelClass}>
+                Doctor&apos;s WhatsApp number
+                <Input placeholder="+91 98000 00010" value={whatsappPhone} onChange={(e) => setWhatsappPhone(e.target.value)} />
+                <span className="text-[12px] font-normal text-muted-foreground">Leave empty to use the clinic number ({clinic?.phone || "clinic WhatsApp"}).</span>
+              </label>
             ) : (
-              <p className="text-xs text-muted-foreground">
-                Starter routes this doctor through the shared platform WhatsApp number. Per-doctor lines unlock on Pro
-                and Enterprise.
-              </p>
+              <p className="text-[13px] text-muted-foreground">Starter uses the shared ClinicTurn WhatsApp number. A number per doctor is on Pro and Enterprise.</p>
             )}
-
-            {/* Direct Booking Link Preview */}
-            <div className="rounded-xl border border-success/20 bg-success/5 p-3 text-xs space-y-1">
-              <div className="flex items-center gap-1 font-semibold text-success text-[11px]">
-                <Sparkles className="size-3 text-success" />
-                <span>Direct WhatsApp Booking Command</span>
-              </div>
-              <p className="font-mono text-[11px] text-foreground bg-background/80 p-1.5 rounded border border-border/60 break-all select-all">
+            <div className="mt-4 rounded-xl bg-muted/60 p-3">
+              <p className="flex items-center gap-1 text-[12px] font-medium text-muted-foreground">
+                <Sparkles className="size-3.5 text-primary" />
+                Patients book this doctor by sending
+              </p>
+              <p className="mt-1 font-mono text-[13px] break-all select-all">
                 BOOK {clinicSlug} {name || "doctor"}
               </p>
             </div>
-          </Panel>
+          </Section>
 
-          {/* Doctor Bio / Clinical Summary */}
-          <Panel className="p-5 space-y-3">
-            <label className={labelClass}>
-              Professional Biography & Clinical Summary
-              <textarea
-                className={cn(textareaClass, "text-xs min-h-[100px] leading-relaxed resize-none")}
-                placeholder="Brief summary of doctor's medical expertise, special procedures, previous hospital affiliations, and consultation approach."
-                value={bio}
-                onChange={(e) => setBio(e.target.value)}
-                maxLength={800}
-              />
-            </label>
-            <div className="flex justify-between text-[10px] text-muted-foreground">
-              <span>Max 800 characters</span>
-              <span>{bio.length}/800</span>
-            </div>
-          </Panel>
+          <Section id="about" title="About" hint="A short note patients may see">
+            <textarea
+              className={cn(textareaClass, "min-h-[120px] resize-none leading-relaxed")}
+              placeholder="Experience, special procedures, earlier hospitals, how they consult."
+              value={bio}
+              onChange={(e) => setBio(e.target.value)}
+              maxLength={800}
+            />
+            <p className="mt-1 text-right text-[11px] text-muted-foreground tabular-nums">{bio.length}/800</p>
+          </Section>
 
           {isOwnDoctorProfile && session.data?.email ? (
-            <Panel className="p-5 space-y-3">
-              <div className="flex items-center gap-2 border-b border-border/60 pb-3">
-                <KeyRound className="size-4 text-primary" />
-                <div>
-                  <h2 className="font-display text-sm font-bold text-foreground">Login password</h2>
-                  <p className="text-[11px] text-muted-foreground">
-                    Updating password signs out other devices. You can also email yourself a reset link.
-                  </p>
-                </div>
-              </div>
+            <Section id="password" title="Password" hint="Changing it signs out your other devices">
               <PasswordAccountForm email={session.data.email} compact />
-            </Panel>
+            </Section>
           ) : null}
         </div>
+      </div>
+
+      {/* Phone: Save always in reach */}
+      <div className="fixed inset-x-0 bottom-[calc(64px+env(safe-area-inset-bottom))] z-20 border-t border-border/70 bg-card/95 px-3 py-2.5 backdrop-blur sm:hidden">
+        <div className="[&>button]:w-full">{saveButton}</div>
       </div>
 
       <Modal
@@ -860,5 +633,15 @@ export function EditDoctorScreen({ doctorId }: { doctorId: string }) {
         </div>
       </Modal>
     </Page>
+  );
+}
+
+function Section({ id, title, hint, children }: { id: string; title: string; hint?: string; children: ReactNode }) {
+  return (
+    <section id={`doc-${id}`} className="scroll-mt-16 rounded-[20px] bg-card p-5 ring-1 ring-border/60 sm:p-6">
+      <h2 className="text-[17px] font-semibold tracking-[-0.02em]">{title}</h2>
+      {hint ? <p className="mt-0.5 text-[13px] text-muted-foreground">{hint}</p> : null}
+      <div className="mt-5">{children}</div>
+    </section>
   );
 }

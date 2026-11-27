@@ -5,7 +5,7 @@ export function Page({ children, className }: { children: ReactNode; className?:
   return (
     <main
       className={cn(
-        "clinic-page flex w-full min-w-0 flex-1 flex-col gap-4 p-3 sm:gap-5 sm:p-5 lg:p-6 [&>*]:min-w-0",
+        "clinic-page flex w-full min-w-0 flex-1 flex-col gap-4 p-2 sm:gap-5 [&>*]:min-w-0",
         className,
       )}
     >

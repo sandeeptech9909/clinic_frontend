@@ -85,6 +85,7 @@ import {
   type LucideIcon,
   Sparkles,
 } from "lucide-react";
+import Link from "next/link";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
@@ -1078,7 +1079,7 @@ export function SettingsScreen() {
 
   const settingsNav: Array<{
     group: string;
-    items: Array<{ id: SettingsTab; label: string; icon: LucideIcon }>;
+    items: Array<{ id: SettingsTab; label: string; icon: LucideIcon; href?: string }>;
   }> = [
     {
       group: clinic?.kind === "lab" ? "Lab" : "Clinic",
@@ -1113,7 +1114,6 @@ export function SettingsScreen() {
   ];
 
   const flatNav = settingsNav.flatMap((g) => g.items);
-  const activeMeta = flatNav.find((item) => item.id === activeTab) ?? flatNav[0];
   const clinicSaveTabs: SettingsTab[] = ["profile", "hours", "holidays", "whatsapp", "payments"];
   const showClinicSave = clinicSaveTabs.includes(activeTab);
 
@@ -1156,9 +1156,26 @@ export function SettingsScreen() {
     </div>
   );
 
-  function renderNavButton(item: { id: SettingsTab; label: string; icon: LucideIcon }, compact = false) {
+  function renderNavButton(item: { id: SettingsTab; label: string; icon: LucideIcon; href?: string }, compact = false) {
     const Icon = item.icon;
     const active = activeTab === item.id;
+    if (item.href) {
+      return (
+        <Link
+          key={item.id}
+          href={item.href}
+          data-tour={`settings-${item.id}`}
+          className={cn(
+            "inline-flex items-center gap-2 rounded-xl text-left text-[13px] font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground",
+            compact ? "shrink-0 px-3 py-2" : "w-full px-3 py-2.5",
+          )}
+        >
+          <Icon className="size-3.5 shrink-0 opacity-70" />
+          {item.label}
+          {compact ? null : <ChevronRight className="ml-auto size-3.5 opacity-50" />}
+        </Link>
+      );
+    }
     return (
       <button
         key={item.id}
@@ -1193,10 +1210,6 @@ export function SettingsScreen() {
         <div className="flex h-full min-h-0 flex-1 flex-col overflow-hidden md:flex-row md:gap-2">
           {/* Desktop sidebar — full height */}
           <aside className="hidden h-full w-[220px] shrink-0 flex-col border-r border-border/70 bg-card md:flex lg:w-[240px]">
-            <div className="shrink-0 border-b border-border/60 px-4 py-4">
-              <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-muted-foreground">Settings</p>
-              <p className="mt-1 truncate text-sm font-semibold text-foreground">{clinic?.name || "Clinic"}</p>
-            </div>
             <nav aria-label="Settings sections" className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-2.5">
               {settingsNav.map((group) => (
                 <div key={group.group} className="flex flex-col gap-0.5">
@@ -1213,10 +1226,6 @@ export function SettingsScreen() {
           <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
             {/* Mobile top nav */}
             <div className="shrink-0 border-b border-border/70 bg-background md:hidden">
-              <div className="flex items-center justify-between gap-2 px-3 py-2.5">
-                <p className="text-sm font-semibold text-foreground">Settings</p>
-                <p className="truncate text-[11px] text-muted-foreground">{activeMeta.label}</p>
-              </div>
               <nav
                 aria-label="Settings sections"
                 className="flex gap-1 overflow-x-auto px-2 pb-2 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"

@@ -29,13 +29,10 @@ import {
   Check,
   Clock,
   Copy,
-  Crown,
   Edit,
   ExternalLink,
-  HelpCircle,
   Loader2,
   MessageCircle,
-  Shield,
   Stethoscope,
   Trash2,
   Upload,
@@ -166,11 +163,6 @@ export function DoctorsScreen() {
 
   // Plan limits check
   const maxDoctors = clinic?.maxDoctors ?? (clinicPlan === "starter" ? 1 : clinicPlan === "pro" ? 5 : 20);
-  // Seats on each plan, as set in Admin → Pricing.
-  const seats = clinic?.planSeats;
-  const proSeats = seats?.pro ?? { doctors: 5, reception: 5 };
-  const entSeats = seats?.enterprise ?? { doctors: 20, reception: 20 };
-  const mySeats = seats?.[clinicPlan as "starter" | "pro" | "enterprise"] ?? { reception: clinic?.maxReceptionists ?? 1 };
   const isLimitReached = roster.length >= maxDoctors;
   const isDowngradedExceeded = clinic?.isDowngradedExceeded ?? (activeCount > maxDoctors);
 
@@ -334,106 +326,54 @@ export function DoctorsScreen() {
         </div>
       )}
 
-      {/* The header already says "Doctors": only the action here. A lab's counters come from its hours. */}
-      <div className="flex justify-end">
-        {clinic?.kind === "lab" ? (
-          <p className="text-xs text-muted-foreground">
-            Counters are made from the lab&apos;s hours. Add reception or collectors in{" "}
-            <Link href="/app/team" className="font-semibold text-primary hover:underline">
-              Team
-            </Link>
-            .
-          </p>
-        ) : isLimitReached ? (
-            <Button size="sm" disabled title="Roster limit reached for this plan">
-              <UserPlus className="size-3.5" />
-              Add doctor
-            </Button>
+      {/* Seats and the one action, in a single strip: no plan essay, no separate number boxes. */}
+      <section className="flex flex-col gap-4 rounded-[20px] bg-card p-4 ring-1 ring-border/60 sm:p-5 lg:flex-row lg:items-center">
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
+            <p className="text-[22px] font-semibold tracking-[-0.03em] tabular-nums">
+              {activeCount}
+              <span className="text-muted-foreground"> / {maxDoctors}</span>
+            </p>
+            <p className="text-[13px] text-muted-foreground">
+              {clinic?.kind === "lab" ? "counters" : "doctor seats"} in use · <span className="capitalize">{clinicPlan}</span> plan
+              {clinic?.customSeats ? " (custom)" : ""}
+            </p>
+          </div>
+          <div className="mt-2.5 h-2 max-w-md overflow-hidden rounded-full bg-muted">
+            <div className={cn("h-full rounded-full", isLimitReached ? "bg-warning" : "bg-primary")} style={{ width: `${Math.min(100, Math.round((activeCount / Math.max(1, maxDoctors)) * 100))}%` }} />
+          </div>
+        </div>
+        <div className="flex flex-wrap gap-x-8 gap-y-2 text-[13px]">
+          <span>
+            <span className="text-muted-foreground">On the roster </span>
+            <b className="tabular-nums">{roster.length}</b>
+          </span>
+          <span>
+            <span className="text-muted-foreground">Daily slots </span>
+            <b className="tabular-nums">{totalSlots}</b>
+          </span>
+        </div>
+        <div className="flex shrink-0 flex-wrap items-center gap-2">
+          {clinic?.kind === "lab" ? (
+            <p className="max-w-xs text-xs text-muted-foreground">Counters come from the lab&apos;s hours.</p>
+          ) : isLimitReached ? (
+            <>
+              <span className="text-[12.5px] font-medium text-warning">All seats in use</span>
+              <Link href="/app/settings#plan" className="inline-flex h-10 items-center gap-1.5 rounded-xl px-3.5 text-[13px] font-semibold ring-1 ring-border hover:bg-muted">
+                <Zap className="size-4 text-primary" />
+                More seats
+              </Link>
+            </>
           ) : (
-            <Link href="/app/doctors/new">
-              <Button size="sm" className="shadow-brand font-semibold">
-                <UserPlus className="size-3.5" />
-                Add doctor
-              </Button>
+            <Link href="/app/doctors/new" className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-primary px-4 text-[13px] font-semibold text-primary-foreground shadow-brand hover:bg-primary/90">
+              <UserPlus className="size-4" />
+              Add doctor
             </Link>
           )}
-      </div>
-
-      <div className="rounded-xl border border-border bg-card p-3 sm:p-4">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-primary/10 text-primary">
-              {clinicPlan === "enterprise" ? (
-                <Crown className="size-5 text-purple-600 dark:text-purple-400" />
-              ) : clinicPlan === "pro" ? (
-                <Zap className="size-5 text-primary" />
-              ) : (
-                <Shield className="size-5 text-muted-foreground" />
-              )}
-            </span>
-            <div>
-              <div className="flex items-center gap-2">
-                <span className="text-sm font-semibold capitalize text-foreground">
-                  {clinicPlan} plan
-                </span>
-                <span
-                  className={cn(
-                    "rounded-full border px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider",
-                    clinicPlan === "enterprise"
-                      ? "border-purple-500/30 bg-purple-500/10 text-purple-700 dark:text-purple-300"
-                      : clinicPlan === "pro"
-                      ? "border-primary/30 bg-primary/10 text-primary"
-                      : "border-border bg-muted text-muted-foreground"
-                  )}
-                >
-                  {maxDoctors === 1 ? "1 Doctor Limit" : `Up to ${maxDoctors} Doctors`}
-                  {clinic?.customSeats ? " · custom" : ""}
-                </span>
-              </div>
-              <p className="text-xs text-muted-foreground mt-0.5">
-                {clinicPlan === "starter"
-                  ? `Starter includes ${maxDoctors} doctor seat${maxDoctors === 1 ? "" : "s"} and ${mySeats.reception} reception login${mySeats.reception === 1 ? "" : "s"}; a doctor working alone can run the desk. Patients book on the ClinicTurn WhatsApp line with the booking QR. Pro adds up to ${proSeats.doctors} doctors and ${proSeats.reception} reception logins.`
-                  : clinicPlan === "pro"
-                    ? `Pro includes up to ${maxDoctors} doctors and ${mySeats.reception} reception logins, the clinic's own WhatsApp number, doctors' own WhatsApp numbers, message log, TV, and staff inbox. Enterprise adds up to ${entSeats.doctors} doctors, ${entSeats.reception} reception logins and reports.`
-                    : `Enterprise includes up to ${maxDoctors} doctors and ${mySeats.reception} reception logins, every Pro feature, visit reports, and priority support.`}
-              </p>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-2">
-            <span className="text-xs font-semibold text-foreground">
-              Active seats: <strong className="text-primary">{activeCount}</strong> / {maxDoctors} Seats
-            </span>
-          </div>
         </div>
-
-        {isLimitReached && (
-          <div className="mt-3 flex items-center gap-2 rounded-xl border border-warning/20 bg-warning/10 px-3 py-2 text-xs text-warning">
-            <HelpCircle className="size-4 shrink-0" />
-            <span>
-              Doctor roster limit reached for your <strong>{clinicPlan}</strong> plan ({roster.length}/{maxDoctors} doctors). Delete a doctor or upgrade the plan to add another seat. Active now: {activeCount}.
-            </span>
-          </div>
-        )}
-      </div>
+      </section>
 
       {loginNote ? <p className="rounded-xl border border-primary/20 bg-primary/5 px-3 py-2 text-sm">{loginNote}</p> : null}
-
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-        <div className="rounded-xl border border-border bg-card p-3">
-          <p className="text-[11px] font-medium text-muted-foreground">Roster</p>
-          <p className="mt-1 text-2xl font-semibold tabular-nums">{roster.length}</p>
-        </div>
-        <div className="rounded-xl border border-border bg-card p-3">
-          <p className="text-[11px] font-medium text-muted-foreground">Active</p>
-          <p className="mt-1 text-2xl font-semibold tabular-nums">{activeCount}</p>
-        </div>
-
-        <div className="col-span-2 rounded-xl border border-border bg-card p-3 sm:col-span-1">
-          <p className="text-[11px] font-medium text-muted-foreground">Daily slots</p>
-          <p className="mt-1 text-2xl font-semibold tabular-nums">{totalSlots}</p>
-        </div>
-      </div>
 
       {/* Add Doctor Modal */}
       <Modal
@@ -1077,7 +1017,7 @@ export function DoctorsScreen() {
       ) : (
         <div className="grid grid-cols-1 items-start gap-4 sm:gap-5 lg:grid-cols-[18rem_minmax(0,1fr)]">
           <Panel className="flex flex-col gap-4 lg:sticky lg:top-4">
-            <PanelHead icon={Stethoscope} title="Doctors" hint={`${roster.length} on the roster`} />
+            <PanelHead icon={Stethoscope} title="Roster" hint={`${roster.length} doctors`} />
             <Segmented
               value={doctorView}
               onChange={setDoctorView}
