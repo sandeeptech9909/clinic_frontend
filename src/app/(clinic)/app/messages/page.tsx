@@ -11,7 +11,7 @@ export const metadata: Metadata = {
 
 export default function MessagesPage() {
   return (
-    <RoleGate allow={ROUTE_ROLES.messages}>
+    <RoleGate allow={ROUTE_ROLES.messages} permission="messages">
       <Suspense fallback={<ListFeedSkeleton label="Loading messages…" />}>
         <MessagesScreen />
       </Suspense>

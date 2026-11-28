@@ -89,6 +89,11 @@ export function ListToolbar({
       <div className="flex min-w-0 flex-wrap items-center gap-2 2xl:shrink-0">
         {quick}
         {filters}
+        {onReset && activeCount > 0 ? (
+          <button type="button" onClick={onReset} className="shrink-0 px-1.5 text-[12.5px] font-medium text-muted-foreground underline-offset-2 hover:text-foreground hover:underline">
+            Clear all ({activeCount})
+          </button>
+        ) : null}
         {secondary}
         {primary}
       </div>

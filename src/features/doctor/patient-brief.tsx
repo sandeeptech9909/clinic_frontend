@@ -1,0 +1,128 @@
+"use client";
+
+import { patientBriefQuery, type BriefTrend } from "@/api/care/insights.api";
+import { Skeleton } from "@/components/ui/skeleton";
+import { cn } from "@/lib/utils";
+import { useQuery } from "@tanstack/react-query";
+import { ArrowDownRight, ArrowRight, ArrowUpRight, CalendarClock, House, Pill } from "lucide-react";
+
+const shortDate = (iso: string) => new Date(`${iso.slice(0, 10)}T00:00:00Z`).toLocaleDateString("en-IN", { day: "numeric", month: "short", timeZone: "UTC" });
+const monthYear = (iso: string) => new Date(`${iso.slice(0, 10)}T00:00:00Z`).toLocaleDateString("en-IN", { month: "short", year: "numeric", timeZone: "UTC" });
+const TREND_LABEL: Record<BriefTrend["kind"], string> = { bp: "BP", sugar: "Sugar", weight: "Weight", pulse: "Pulse" };
+
+function Spark({ points, high }: { points: BriefTrend["points"]; high: boolean }) {
+  if (points.length < 2) return null;
+  const values = points.map((point) => point.value);
+  const min = Math.min(...values);
+  const max = Math.max(...values);
+  const span = max - min || 1;
+  const path = values.map((value, index) => `${(index / (values.length - 1)) * 56},${18 - ((value - min) / span) * 16 + 1}`).join(" ");
+  return (
+    <svg viewBox="0 0 56 20" className="h-5 w-14" aria-hidden>
+      <polyline points={path} fill="none" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" className={high ? "stroke-destructive" : "stroke-primary"} />
+    </svg>
+  );
+}
+
+function TrendTile({ trend }: { trend: BriefTrend }) {
+  const Arrow = trend.direction === "up" ? ArrowUpRight : trend.direction === "down" ? ArrowDownRight : ArrowRight;
+  return (
+    <div className={cn("min-w-0 rounded-xl px-3 py-2", trend.high ? "bg-destructive/8 ring-1 ring-destructive/25" : "bg-muted/60")}>
+      <p className="flex items-center gap-1 text-[11.5px] font-medium text-muted-foreground">
+        {TREND_LABEL[trend.kind]}
+        {trend.source === "home" ? <House className="size-3" aria-label="Home reading" /> : null}
+        <span className="ml-auto">{shortDate(trend.at)}</span>
+      </p>
+      <div className="mt-0.5 flex items-end justify-between gap-2">
+        <p className={cn("truncate text-[15px] leading-tight font-semibold tabular-nums", trend.high ? "text-destructive" : "text-foreground")}>
+          {trend.latest}
+          <span className="ml-1 text-[11px] font-medium text-muted-foreground">{trend.unit}</span>
+        </p>
+        <span className="flex shrink-0 items-center gap-0.5">
+          <Spark points={trend.points} high={trend.high} />
+          {trend.direction ? <Arrow className={cn("size-3.5", trend.direction === "steady" ? "text-muted-foreground" : trend.high ? "text-destructive" : "text-foreground/70")} aria-label={trend.direction} /> : null}
+        </span>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * The patient in thirty seconds, before they sit down: how often they have come, how their BP,
+ * sugar and weight are moving (clinic and home readings), what they are still taking, the last
+ * three visits, and anything due. Allergies sit in the medical alert just above it.
+ */
+export function PatientBrief({ patientId, visitId, className }: { patientId: string; visitId?: string | null; className?: string }) {
+  const brief = useQuery(patientBriefQuery(patientId, visitId));
+  if (brief.isPending) return <Skeleton className={cn("h-28 rounded-2xl", className)} />;
+  if (brief.isError || !brief.data) return null;
+  const data = brief.data;
+
+  if (data.visitCount === 0 && data.trends.length === 0 && data.due.length === 0) {
+    return <p className={cn("rounded-2xl bg-muted/40 px-3.5 py-3 text-[13px] text-muted-foreground", className)}>First visit here. No earlier records.</p>;
+  }
+
+  return (
+    <section className={cn("space-y-3 rounded-2xl border border-border/70 p-3.5", className)} aria-label="Patient summary">
+      <p className="text-[12.5px] text-muted-foreground">
+        <span className="font-semibold text-foreground">
+          {data.visitCount} earlier {data.visitCount === 1 ? "visit" : "visits"}
+        </span>
+        {data.firstVisit ? ` since ${monthYear(data.firstVisit)}` : ""}
+        {data.lastVisit ? ` · last on ${shortDate(data.lastVisit)}` : ""}
+      </p>
+
+      {data.due.length ? (
+        <ul className="space-y-1">
+          {data.due.map((line) => (
+            <li key={line} className="flex items-start gap-2 rounded-lg bg-warning/10 px-2.5 py-1.5 text-[12.5px] font-medium text-warning">
+              <CalendarClock className="mt-0.5 size-3.5 shrink-0" />
+              {line}
+            </li>
+          ))}
+        </ul>
+      ) : null}
+
+      {data.trends.length ? (
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+          {data.trends.map((trend) => (
+            <TrendTile key={trend.kind} trend={trend} />
+          ))}
+        </div>
+      ) : null}
+
+      {data.currentMeds.length ? (
+        <div>
+          <p className="mb-1.5 text-[11.5px] font-medium text-muted-foreground">Still taking</p>
+          <ul className="flex flex-wrap gap-1.5">
+            {data.currentMeds.map((med) => (
+              <li key={med.name} className="inline-flex items-center gap-1.5 rounded-lg bg-success/10 px-2 py-1 text-[12px] text-foreground">
+                <Pill className="size-3 text-success" />
+                <span className="font-medium">{med.name}</span>
+                {med.dose ? <span className="text-muted-foreground">{med.dose}</span> : null}
+                <span className="text-muted-foreground">till {shortDate(med.until)}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+
+      {data.lastVisits.length ? (
+        <div>
+          <p className="mb-1 text-[11.5px] font-medium text-muted-foreground">Last {data.lastVisits.length === 1 ? "visit" : `${data.lastVisits.length} visits`}</p>
+          <ol className="space-y-1">
+            {data.lastVisits.map((visit) => (
+              <li key={visit.id} className="flex gap-2.5 text-[12.5px]">
+                <span className="w-12 shrink-0 font-medium tabular-nums text-muted-foreground">{shortDate(visit.date)}</span>
+                <span className="min-w-0 flex-1 truncate">
+                  <span className="font-medium text-foreground">{visit.diagnosis || visit.complaints || "No diagnosis noted"}</span>
+                  {visit.medicines.length ? <span className="text-muted-foreground"> · {visit.medicines.join(", ")}</span> : null}
+                </span>
+              </li>
+            ))}
+          </ol>
+        </div>
+      ) : null}
+    </section>
+  );
+}

@@ -1,5 +1,6 @@
 "use client";
 
+import { canUse } from "@/lib/permissions";
 import { sessionQuery } from "@/api/auth/auth.api";
 import { clearToken } from "@/api/client";
 import { Button } from "@/components/ui/button";
@@ -34,8 +35,10 @@ const pages: Array<{ href: string; label: string; parent?: { href: string; label
   { href: "/app/doctors/new", label: "Add doctor", parent: { href: "/app/doctors", label: "Doctors" } },
   { href: "/app/doctors", label: "Doctors" },
   { href: "/app/team", label: "Reception" },
+  { href: "/app/activity", label: "Activity log" },
   { href: "/app/settings", label: "Settings" },
   { href: "/app/billing", label: "Billing" },
+  { href: "/app/lost-revenue", label: "Lost revenue" },
   { href: "/app/reports", label: "Reports" },
   { href: "/app/messages", label: "Messages" },
   { href: "/app/inbox", label: "Inbox" },
@@ -62,8 +65,11 @@ export function ClinicHeader({ onMenu }: { onMenu: () => void }) {
   const clock = useClinicClockLabel(timezone, dateFormat);
   const role = session.data?.role;
   const page = pages.find((item) => (item.href === "/app" ? pathname === "/app" : pathname === item.href || pathname.startsWith(`${item.href}/`)));
-  const pageLabel = isLab && page?.href === "/app/doctors" ? "Counters" : isLab && page?.href === "/app/team" ? "Team" : (page?.label ?? "Desk");
-  const canWalkIn = !isLab && (role === "owner" || role === "receptionist" || session.data?.soloDesk === true) && !pathname.startsWith("/app/walk-in");
+  // A doctor on their own profile sees "My profile", not the owner's "Doctors".
+  const ownProfile = role === "doctor" && Boolean(session.data?.doctorId) && pathname.startsWith(`/app/doctors/${session.data?.doctorId}`);
+  const pageLabel = ownProfile ? "My profile" : isLab && page?.href === "/app/doctors" ? "Counters" : isLab && page?.href === "/app/team" ? "Team" : (page?.label ?? "Desk");
+  // Walk-in follows the owner's Queue switch for reception and doctors, like the sidebar does.
+  const canWalkIn = !isLab && Boolean(role) && role !== "collector" && role !== "superadmin" && canUse(session.data, "queue") && !pathname.startsWith("/app/walk-in");
 
   useEffect(() => {
     if (!clinicName) return;

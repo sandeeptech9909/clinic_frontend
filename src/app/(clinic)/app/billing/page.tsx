@@ -5,7 +5,7 @@ import { BillingScreen } from "@/features/care/billing-screen";
 
 export default function Page() {
   return (
-    <RoleGate allow={["owner", "doctor"]}>
+    <RoleGate allow={["owner", "doctor"]} permission="billing">
       <BillingScreen />
     </RoleGate>
   );

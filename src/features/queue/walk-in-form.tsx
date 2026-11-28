@@ -173,9 +173,11 @@ export function WalkInForm({
   const today = getClinicToday(timezone);
 
   // Walk-in list: active + has today's hours + not on leave (onDuty not required).
+  // A doctor login adds walk-ins to its own queue only (the API refuses other doctors' queues).
+  const ownDoctorId = session.data?.role === "doctor" ? (session.data.doctorId ?? null) : null;
   const bookableDoctors: Doctor[] = useMemo(
-    () => doctorsForWalkInOnDate(doctors, today),
-    [doctors, today],
+    () => doctorsForWalkInOnDate(doctors, today).filter((doctor) => !ownDoctorId || doctor.id === ownDoctorId),
+    [doctors, today, ownDoctorId],
   );
   const leaveDoctors: Doctor[] = useMemo(
     () => doctorsOnLeaveOnDate(doctors, today),
@@ -186,7 +188,7 @@ export function WalkInForm({
 
   // Doctor selection state: defaults to 1 bookable doctor if only 1 exists, or defaultDoctorId
   const [selectedDoctorId, setSelectedDoctorId] = useState(() => {
-    const bookable = doctorsForWalkInOnDate(doctors, today);
+    const bookable = doctorsForWalkInOnDate(doctors, today).filter((doctor) => !ownDoctorId || doctor.id === ownDoctorId);
     if (bookable.length === 1) return bookable[0].id;
     if (defaultDoctorId && bookable.some((d: Doctor) => d.id === defaultDoctorId)) return defaultDoctorId;
     return bookable[0]?.id || "";

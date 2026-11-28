@@ -6,7 +6,7 @@ import { PackagesScreen } from "@/features/care/packages-screen";
 
 export default function Page() {
   return (
-    <RoleGate allow={["owner", "receptionist"]}>
+    <RoleGate allow={["owner", "receptionist"]} permission="packages">
       <ToolGate tool="packages" label="Packages">
         <PackagesScreen />
       </ToolGate>

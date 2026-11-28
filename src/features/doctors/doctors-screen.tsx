@@ -46,6 +46,7 @@ import { DutySwitch } from "./duty-switch";
 import { ResetLoginButton } from "@/features/team/reset-login-button";
 import { DoctorLeavesEditor } from "./doctor-leaves-editor";
 import { WeeklyScheduleEditor } from "./weekly-schedule-editor";
+import { setupGaps } from "./doctor-setup-screen";
 
 const weekdays = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const specialties = [
@@ -326,46 +327,43 @@ export function DoctorsScreen() {
         </div>
       )}
 
-      {/* Seats and the one action, in a single strip: no plan essay, no separate number boxes. */}
-      <section className="flex flex-col gap-4 rounded-[20px] bg-card p-4 ring-1 ring-border/60 sm:p-5 lg:flex-row lg:items-center">
-        <div className="min-w-0 flex-1">
-          <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
-            <p className="text-[22px] font-semibold tracking-[-0.03em] tabular-nums">
-              {activeCount}
-              <span className="text-muted-foreground"> / {maxDoctors}</span>
-            </p>
-            <p className="text-[13px] text-muted-foreground">
-              {clinic?.kind === "lab" ? "counters" : "doctor seats"} in use · <span className="capitalize">{clinicPlan}</span> plan
-              {clinic?.customSeats ? " (custom)" : ""}
-            </p>
-          </div>
-          <div className="mt-2.5 h-2 max-w-md overflow-hidden rounded-full bg-muted">
+      {/* The roster in numbers, and the one action. */}
+      <section className="grid shrink-0 grid-cols-2 gap-px overflow-hidden rounded-[20px] bg-border/60 ring-1 ring-border/60 lg:grid-cols-[minmax(0,1.4fr)_repeat(3,minmax(0,1fr))_auto] [&>*]:bg-card">
+        <div className="col-span-2 min-w-0 px-4 py-3 lg:col-span-1">
+          <p className="text-[11.5px] text-muted-foreground">{clinic?.kind === "lab" ? "Counters" : "Doctor seats"} · <span className="capitalize">{clinicPlan}</span> plan{clinic?.customSeats ? " (custom)" : ""}</p>
+          <p className="text-[20px] leading-tight font-semibold tabular-nums">
+            {activeCount}
+            <span className="text-[14px] font-medium text-muted-foreground"> / {maxDoctors} in use</span>
+          </p>
+          <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-muted">
             <div className={cn("h-full rounded-full", isLimitReached ? "bg-warning" : "bg-primary")} style={{ width: `${Math.min(100, Math.round((activeCount / Math.max(1, maxDoctors)) * 100))}%` }} />
           </div>
         </div>
-        <div className="flex flex-wrap gap-x-8 gap-y-2 text-[13px]">
-          <span>
-            <span className="text-muted-foreground">On the roster </span>
-            <b className="tabular-nums">{roster.length}</b>
-          </span>
-          <span>
-            <span className="text-muted-foreground">Daily slots </span>
-            <b className="tabular-nums">{totalSlots}</b>
-          </span>
+        <div className="min-w-0 px-4 py-3">
+          <p className="text-[11.5px] text-muted-foreground">On the roster</p>
+          <p className="text-[20px] leading-tight font-semibold tabular-nums">{roster.length}</p>
+          <p className="text-[11px] text-muted-foreground">{roster.length - activeCount ? `${roster.length - activeCount} inactive` : "All active"}</p>
         </div>
-        <div className="flex shrink-0 flex-wrap items-center gap-2">
+        <div className="min-w-0 px-4 py-3">
+          <p className="text-[11.5px] text-muted-foreground">On duty now</p>
+          <p className="text-[20px] leading-tight font-semibold tabular-nums text-success">{roster.filter((d) => d.isActive && d.onDuty).length}</p>
+          <p className="text-[11px] text-muted-foreground">Taking bookings</p>
+        </div>
+        <div className="min-w-0 px-4 py-3">
+          <p className="text-[11.5px] text-muted-foreground">Daily slots</p>
+          <p className="text-[20px] leading-tight font-semibold tabular-nums">{totalSlots}</p>
+          <p className="text-[11px] text-muted-foreground">Across the week&apos;s hours</p>
+        </div>
+        <div className="flex min-w-0 items-center justify-end gap-2 px-4 py-3">
           {clinic?.kind === "lab" ? (
-            <p className="max-w-xs text-xs text-muted-foreground">Counters come from the lab&apos;s hours.</p>
+            <p className="max-w-[12rem] text-[11.5px] text-muted-foreground">Counters come from the lab&apos;s hours.</p>
           ) : isLimitReached ? (
-            <>
-              <span className="text-[12.5px] font-medium text-warning">All seats in use</span>
-              <Link href="/app/settings#plan" className="inline-flex h-10 items-center gap-1.5 rounded-xl px-3.5 text-[13px] font-semibold ring-1 ring-border hover:bg-muted">
-                <Zap className="size-4 text-primary" />
-                More seats
-              </Link>
-            </>
+            <Link href="/app/settings#plan" className="inline-flex h-10 w-full items-center justify-center gap-1.5 rounded-xl px-3.5 text-[13px] font-semibold ring-1 ring-warning/40 text-warning hover:bg-warning/8 lg:w-auto">
+              <Zap className="size-4" />
+              All seats used · More seats
+            </Link>
           ) : (
-            <Link href="/app/doctors/new" className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-primary px-4 text-[13px] font-semibold text-primary-foreground shadow-brand hover:bg-primary/90">
+            <Link href="/app/doctors/new" className="inline-flex h-10 w-full items-center justify-center gap-1.5 rounded-xl bg-primary px-4 text-[13px] font-semibold text-primary-foreground hover:bg-primary/90 lg:w-auto">
               <UserPlus className="size-4" />
               Add doctor
             </Link>
@@ -1015,14 +1013,45 @@ export function DoctorsScreen() {
       ) : roster.length === 0 ? (
         <div className={emptyClass}>No doctors registered yet. Add your first doctor above.</div>
       ) : (
-        <div className="grid grid-cols-1 items-start gap-4 sm:gap-5 lg:grid-cols-[18rem_minmax(0,1fr)]">
-          <Panel className="flex flex-col gap-4 lg:sticky lg:top-4">
+        <div className="grid grid-cols-1 items-start gap-3 lg:grid-cols-[17rem_minmax(0,1fr)]">
+          {/* Phone and tablet: doctors in one sideways row, so the chosen doctor is right below. */}
+          <div className="-mx-2 flex gap-2 overflow-x-auto px-2 pb-1 [scrollbar-width:none] lg:hidden" role="tablist" aria-label="Doctors">
+            {roster.map((doctor) => {
+              const on = doctor.id === shownDoctorId;
+              return (
+                <button
+                  key={doctor.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={on}
+                  onClick={() => setPickedDoctorId(doctor.id)}
+                  className={cn("flex shrink-0 items-center gap-2 rounded-xl py-1.5 pr-3 pl-1.5 text-left ring-1 transition-colors", on ? "bg-primary/8 ring-primary/40" : "bg-card ring-border/70")}
+                >
+                  {doctor.photoUrl ? (
+                    <img src={doctor.photoUrl} alt="" className="size-8 rounded-lg object-cover" />
+                  ) : (
+                    <span className={cn("grid size-8 place-items-center rounded-lg text-[12px] font-semibold", on ? "bg-primary text-primary-foreground" : "bg-muted text-foreground/70")}>
+                      {doctor.name.replace(/^Dr\.?\s*/i, "").slice(0, 1).toUpperCase()}
+                    </span>
+                  )}
+                  <span className="max-w-[9rem]">
+                    <span className="block truncate text-[12.5px] font-semibold">{doctor.name}</span>
+                    <span className="flex items-center gap-1 text-[10.5px] text-muted-foreground">
+                      <span className={cn("size-1.5 rounded-full", doctor.isActive && doctor.onDuty ? "bg-success" : "bg-muted-foreground/50")} />
+                      {doctor.isActive && doctor.onDuty ? "On duty" : "Off"}
+                    </span>
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+          <Panel className="hidden flex-col gap-4 lg:sticky lg:top-4 lg:flex">
             <PanelHead icon={Stethoscope} title="Roster" hint={`${roster.length} doctors`} />
             <Segmented
               value={doctorView}
               onChange={setDoctorView}
               label="Doctors"
-              className="w-full [&>button]:flex-1 [&>button]:justify-center"
+              className="w-full [&>button]:flex-1 [&>button]:justify-center [&>button]:whitespace-nowrap [&>button]:px-2"
               options={[
                 { value: "all", label: "All", count: roster.length },
                 { value: "duty", label: "On duty" },
@@ -1062,279 +1091,208 @@ export function DoctorsScreen() {
               ? `https://wa.me/${cleanPhone}?text=${encodeURIComponent(`Hello ${doctor.name}, testing your WhatsApp consultation line.`)}`
               : null;
             const hasDedicatedWhatsApp = !!doctor.whatsappPhone;
+            const days = [1, 2, 3, 4, 5, 6, 0].map((weekday) => ({ weekday, rows: doctor.schedules.filter((row) => row.weekday === weekday).sort((x, y) => x.startTime.localeCompare(y.startTime)) }));
+            const workingDays = days.filter((day) => day.rows.length > 0).length;
+            const weeklyMinutes = doctor.schedules.reduce((sum, row) => {
+              const [sh, sm] = row.startTime.split(":").map(Number) as [number, number];
+              const [eh, em] = row.endTime.split(":").map(Number) as [number, number];
+              return sum + Math.max(0, eh * 60 + em - (sh * 60 + sm));
+            }, 0);
+            const today = getClinicToday(clinic?.timezone || "Asia/Kolkata");
+            const upcomingLeave = doctor.leaves.filter((leave) => leave.leaveDate.slice(0, 10) >= today).sort((x, y) => x.leaveDate.localeCompare(y.leaveDate));
+            const rupee = (value: number | null | undefined) => (value != null ? `${currencySymbol}${value.toLocaleString("en-IN")}` : "Not set");
+            const leaveLabel = (iso: string) => new Date(`${iso}T00:00:00Z`).toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" });
 
             return (
-              <Panel key={doctor.id} className="flex flex-col gap-5 rounded-3xl transition-colors hover:border-primary/45 hover:shadow-xl">
-                {/* Doctor Card Top Header */}
-                <div className="flex flex-wrap items-start justify-between gap-4">
-                  <div className="flex min-w-0 items-center gap-3.5">
+              <div key={doctor.id} className="flex flex-col gap-3">
+                {/* Who: photo, name, credentials, and what can be done */}
+                <Panel className="flex flex-col gap-4 2xl:flex-row 2xl:items-center">
+                  <div className="flex min-w-0 flex-1 items-center gap-4">
                     <div className="relative shrink-0">
                       {doctor.photoUrl ? (
-                        <img
-                          src={doctor.photoUrl}
-                          alt={doctor.name}
-                          className="size-12 rounded-2xl object-cover ring-2 ring-primary/30 shadow-xs"
-                        />
+                        <img src={doctor.photoUrl} alt={doctor.name} className="size-16 rounded-2xl object-cover ring-1 ring-border/70" />
                       ) : (
-                        <span className="grid size-12 shrink-0 place-items-center rounded-2xl bg-linear-to-br from-primary/15 to-primary/5 font-display text-xl font-bold text-primary ring-1 ring-primary/20 shadow-xs">
-                          {doctor.name.replace(/^Dr\.\s*/i, "").slice(0, 1)}
+                        <span className="grid size-16 place-items-center rounded-2xl bg-primary/10 text-[22px] font-semibold text-primary">
+                          {doctor.name.replace(/^Dr\.?\s*/i, "").slice(0, 1).toUpperCase()}
                         </span>
                       )}
-                      {doctor.isActive ? (
-                        <span className="absolute -bottom-0.5 -right-0.5 size-3 rounded-full bg-success ring-2 ring-card animate-pulse" />
-                      ) : null}
+                      <span className={cn("absolute -right-1 -bottom-1 size-4 rounded-full ring-[3px] ring-card", doctor.isActive && doctor.onDuty ? "bg-success" : "bg-muted-foreground/50")} title={doctor.isActive && doctor.onDuty ? "On duty" : "Off duty"} />
                     </div>
-
                     <div className="min-w-0">
-                      <div className="flex items-center gap-2">
-                        <h3 className="font-display text-xl font-bold tracking-tight text-foreground sm:text-2xl">
-                          {doctor.name}
-                        </h3>
-                      </div>
-                      <p className="text-xs text-muted-foreground flex items-center gap-2 mt-0.5">
-                        <span className="font-semibold text-foreground/80">{doctor.specialty ?? "General OPD"}</span>
-                        <span>·</span>
-                        <span>{doctor.avgConsultMinutes} min appointment slot</span>
-                      </p>
-
-                      {/* Doctor Clinical & Fee Badges */}
-                      <div className="flex flex-wrap items-center gap-1.5 mt-2 text-[10px]">
-                        {doctor.qualification ? (
-                          <span className="rounded-md border border-border/80 bg-muted/40 px-2 py-0.5 font-semibold text-foreground">
-                            {doctor.qualification}
-                          </span>
-                        ) : null}
-                        {doctor.experienceYears ? (
-                          <span className="rounded-md border border-border/80 bg-muted/40 px-2 py-0.5 font-medium text-muted-foreground">
-                            {doctor.experienceYears}y exp
-                          </span>
-                        ) : null}
-                        {doctor.roomNumber ? (
-                          <span className="rounded-md border border-primary/20 bg-primary/5 px-2 py-0.5 font-bold text-primary">
-                            Chamber: {doctor.roomNumber}
-                          </span>
-                        ) : null}
-                        {doctor.consultationFee !== undefined && doctor.consultationFee !== null ? (
-                          <span className="rounded-md border border-success/20 bg-success/10 px-2 py-0.5 font-bold text-success">
-                            Fee: {currencySymbol}{doctor.consultationFee}
-                          </span>
-                        ) : null}
-                        {doctor.followUpFee !== undefined && doctor.followUpFee !== null ? (
-                          <span className="rounded-md border border-border/80 bg-muted/30 px-2 py-0.5 text-muted-foreground">
-                            Follow-up: {currencySymbol}{doctor.followUpFee}
-                          </span>
-                        ) : null}
-                        {doctor.registrationNumber ? (
-                          <span className="rounded-md border border-border/80 bg-muted/30 px-2 py-0.5 font-mono text-muted-foreground">
-                            Reg: {doctor.registrationNumber}
-                          </span>
-                        ) : null}
+                      <h2 className="line-clamp-2 text-[19px] leading-tight font-semibold tracking-[-0.02em]">{doctor.name}</h2>
+                      <p className="mt-0.5 line-clamp-2 text-[12.5px] text-muted-foreground">{[doctor.specialty ?? "General OPD", doctor.qualification].filter(Boolean).join(" · ")}</p>
+                      <div className="mt-2 flex flex-wrap gap-1.5 text-[11.5px]">
+                        {doctor.roomNumber ? <span className="rounded-md bg-primary/8 px-2 py-0.5 font-medium text-primary">Room {doctor.roomNumber}</span> : null}
+                        {doctor.experienceYears ? <span className="rounded-md bg-muted px-2 py-0.5 text-foreground/75">{doctor.experienceYears} yrs experience</span> : null}
+                        {doctor.registrationNumber ? <span className="rounded-md bg-muted px-2 py-0.5 font-mono text-foreground/75">Reg {doctor.registrationNumber}</span> : null}
+                        {!doctor.isActive ? <span className="rounded-md bg-warning/12 px-2 py-0.5 font-medium text-warning">Not on the roster</span> : null}
                       </div>
                     </div>
                   </div>
-
-                  <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">
-                    <Link href={`/app/doctors/${doctor.id}/edit`}>
-                      <Button
-                        variant="outline"
-                        className="h-8 gap-1.5 rounded-xl px-2.5 text-xs font-semibold cursor-pointer"
-                        type="button"
-                      >
-                        <Edit className="size-3.5 text-muted-foreground" />
-                        <span>Edit Profile</span>
-                      </Button>
+                  <div className="grid grid-cols-2 items-center gap-2 sm:flex sm:flex-wrap 2xl:justify-end [&>*]:w-full sm:[&>*]:w-auto">
+                    {doctor.isActive ? <DutySwitch doctorId={doctor.id} onDuty={doctor.onDuty} /> : null}
+                    {isOwner && doctor.staffId ? <ResetLoginButton staffId={doctor.staffId} name={doctor.name} className="h-9 rounded-xl text-[12.5px]" /> : null}
+                    <Link href={`/app/doctors/${doctor.id}/edit`} className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-primary px-3.5 text-[13px] font-semibold text-primary-foreground hover:bg-primary/90">
+                      <Edit className="size-3.5" />
+                      Edit profile
                     </Link>
-
                     {isOwner ? (
-                      <Button
-                        variant="outline"
-                        className="h-8 gap-1.5 rounded-xl border-destructive/30 px-2.5 text-xs font-semibold text-destructive hover:bg-destructive/10 hover:text-destructive cursor-pointer"
+                      <button
                         type="button"
+                        aria-label={`Delete ${doctor.name}`}
+                        title="Delete doctor"
                         onClick={() => {
                           setDeleteError("");
                           setDeleteDoctorTarget(doctor);
                         }}
+                        className="inline-flex h-9 min-w-9 items-center justify-center gap-1.5 rounded-xl px-2 text-[12.5px] font-medium text-destructive ring-1 ring-border hover:bg-destructive/8"
                       >
-                        <Trash2 className="size-3.5" />
-                        <span>Delete</span>
-                      </Button>
+                        <Trash2 className="size-4" />
+                        <span className="sm:hidden">Delete</span>
+                      </button>
                     ) : null}
-
-                    <span
-                      className={cn(
-                        "rounded-full border px-3 py-1 text-xs font-semibold",
-                        doctor.isActive
-                          ? "border-success/20 bg-success/10 text-success"
-                          : "border-muted bg-muted/60 text-muted-foreground",
-                      )}
-                    >
-                      {doctor.isActive ? "Active in Roster" : "Inactive"}
-                    </span>
-                    {doctor.isActive ? <DutySwitch doctorId={doctor.id} onDuty={doctor.onDuty} /> : null}
-                    {isOwner && doctor.staffId ? <ResetLoginButton staffId={doctor.staffId} name={doctor.name} className="rounded-xl text-xs" /> : null}
                   </div>
-                </div>
+                </Panel>
 
-                {/* WhatsApp Consultation Channel Card for this Doctor */}
-                <div className="rounded-2xl border border-success/20 bg-linear-to-r from-success/5 to-transparent p-3.5">
-                  <div className="flex flex-wrap items-center justify-between gap-3">
-                    <div className="flex items-center gap-2.5 min-w-0">
-                      <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-success/15 text-success">
-                        <MessageCircle className="size-4" />
-                      </span>
-                      <div className="min-w-0">
-                        <p className="text-xs font-bold text-foreground flex items-center gap-1.5">
-                          <span>Doctor WhatsApp Channel:</span>
-                          {hasDedicatedWhatsApp ? (
-                            <span className="font-mono text-success font-semibold">
-                              {doctor.whatsappPhone}
-                            </span>
-                          ) : (
-                            <span className="text-muted-foreground font-normal">
-                              Central Reception ({clinic?.phone || "Not set"})
-                </span>
-                          )}
-                        </p>
-                        <p className="text-[11px] text-muted-foreground">
-                          {hasDedicatedWhatsApp
-                            ? "Patients booking this doctor can connect directly on this WhatsApp line."
-                            : allowDedicatedWhatsApp
-                              ? "No personal line set. Add one from Edit Profile."
-                              : "No personal line set. Upgrading to Pro enables dedicated lines for each doctor."}
-                        </p>
-                      </div>
-                    </div>
-
-                    <div className="flex items-center gap-2">
-                      {testUrl && (
-                        <a
-                          href={testUrl}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="inline-flex items-center gap-1.5 rounded-xl border border-success/30 bg-success/10 px-3 py-1.5 text-xs font-semibold text-success hover:bg-success/20 transition-colors shadow-2xs"
-                        >
-                          <MessageCircle className="size-3.5" />
-                          <span>Test WhatsApp</span>
-                          <ExternalLink className="size-3" />
-                        </a>
-                      )}
-
-                      <Button
-                        variant="outline"
-                        className="h-8 gap-1.5 rounded-xl px-2.5 text-xs font-semibold"
-                        type="button"
-                        onClick={() => copyDoctorBookingLink(doctor)}
-                      >
-                        {copiedLinkDoctorId === doctor.id ? (
-                          <>
-                            <Check className="size-3.5 text-success" />
-                            <span>Copied!</span>
-                          </>
-                        ) : (
-                          <>
-                            <Copy className="size-3.5" />
-                            <span>Copy Booking Link</span>
-                          </>
-                        )}
-                      </Button>
-                    </div>
-                  </div>
-              </div>
-
-                {/* Weekly Working Schedule Grid */}
-                <div>
-                  <p className="text-xs font-semibold tracking-wider text-muted-foreground uppercase mb-2">
-                    Weekly Schedule
-                  </p>
-                  {doctor.schedules.length === 0 ? (
-                    <p className="rounded-xl border border-dashed border-border/70 p-3 text-xs text-muted-foreground bg-muted/20">
-                      No active sessions configured. Add hours below to enable bookings.
+                {isOwner && setupGaps(doctor).length > 0 ? (
+                  <div className="flex flex-col gap-2 rounded-2xl bg-warning/8 px-4 py-3 ring-1 ring-warning/25 sm:flex-row sm:items-center">
+                    <p className="min-w-0 flex-1 text-[12.5px] text-warning">
+                      <span className="font-semibold">Not ready for bookings yet.</span> Still needed: {setupGaps(doctor).join(", ")}.
                     </p>
-                  ) : (
-                    <ul className="grid grid-cols-2 gap-2 sm:grid-cols-4 xl:grid-cols-7">
-                {doctor.schedules.map((row) => (
-                        <li
-                          key={row.id}
-                          className="flex flex-col justify-between rounded-xl border border-primary/20 bg-primary/5 p-2.5 text-xs shadow-2xs transition-colors hover:border-primary/40 hover:border-primary/50 hover:bg-primary/10"
-                        >
-                          <div className="flex items-center justify-between">
-                            <span className="font-bold text-primary">{weekdays[row.weekday]}</span>
-                            <span className="text-[10px] text-muted-foreground font-semibold">Max {row.maxTokens}</span>
-                          </div>
-                          <span className="mt-2 block font-mono text-xs font-semibold text-foreground">
-                      {row.startTime}–{row.endTime}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-                  )}
-                </div>
-
-                {doctor.leaves.length > 0 ? (
-                  <div>
-                    <p className="mb-1.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                      Upcoming leave
-                    </p>
-                    <div className="flex flex-wrap gap-1.5">
-                      {doctor.leaves.map((leave) => {
-                        const dateStr = leave.leaveDate.slice(0, 10);
-                        return (
-                          <span
-                            key={leave.id}
-                            className="inline-flex items-center gap-1.5 rounded-lg border border-destructive/20 bg-destructive/10 px-2.5 py-1 text-xs font-medium text-destructive"
-                          >
-                            <Calendar className="size-3" />
-                            <span>{dateStr}</span>
-                            {leave.reason ? (
-                              <span className="max-w-[7rem] truncate text-[10px] opacity-80">{leave.reason}</span>
-                            ) : null}
-                            <button
-                              type="button"
-                              onClick={() => removeLeaveMutation.mutate({ doctorId: doctor.id, leaveDate: dateStr })}
-                              disabled={removeLeaveMutation.isPending}
-                              title={`Cancel leave on ${dateStr}`}
-                              className="ml-1 cursor-pointer rounded p-0.5 transition-colors hover:bg-destructive/20"
-                            >
-                              <X className="size-3" />
-                            </button>
-                          </span>
-                        );
-                      })}
-                    </div>
+                    <Link href={`/app/doctors/${doctor.id}/setup`} className="inline-flex h-9 shrink-0 items-center justify-center rounded-xl bg-warning px-3.5 text-[12.5px] font-semibold text-white hover:bg-warning/90">
+                      Finish setup
+                    </Link>
                   </div>
                 ) : null}
 
-                <div className="flex flex-col gap-2.5 border-t border-border/60 pt-4">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="text-xs font-medium text-muted-foreground">Weekly hours</span>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      className="rounded-xl text-xs font-semibold"
-                      onClick={() => setHoursFor(doctor.id)}
-                    >
-                      <Clock className="size-3.5" />
-                      Edit weekly hours
-                    </Button>
-                  </div>
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="text-xs font-medium text-muted-foreground">
-                      Leave (clinic open, doctor away)
-                    </span>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      className="rounded-xl text-xs font-semibold"
-                      onClick={() => setLeaveFor(doctor.id)}
-                    >
-                      <Calendar className="size-3.5" />
-                      Manage leave
-                    </Button>
+                {/* Visits and fees, one strip */}
+                <div className="grid grid-cols-2 gap-px overflow-hidden rounded-[20px] bg-border/60 ring-1 ring-border/60 lg:grid-cols-4 [&>*]:bg-card">
+                  {[
+                    { label: "First visit fee", value: rupee(doctor.consultationFee), note: "Per consultation" },
+                    { label: "Follow-up fee", value: rupee(doctor.followUpFee), note: "Return visits" },
+                    { label: "Visit length", value: `${doctor.avgConsultMinutes} min`, note: "Sets booking times" },
+                    { label: "Hours a week", value: `${Math.round((weeklyMinutes / 60) * 10) / 10} h`, note: `${workingDays} working ${workingDays === 1 ? "day" : "days"}` },
+                  ].map((item) => (
+                    <div key={item.label} className="min-w-0 px-4 py-3">
+                      <p className="truncate text-[11.5px] text-muted-foreground">{item.label}</p>
+                      <p className={cn("truncate text-[18px] leading-tight font-semibold tabular-nums", item.value === "Not set" && "text-[14px] font-medium text-muted-foreground")}>{item.value}</p>
+                      <p className="truncate text-[11px] text-muted-foreground">{item.note}</p>
+                    </div>
+                  ))}
+                </div>
+
+                <div className="grid grid-cols-1 items-stretch gap-3 xl:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]">
+                  {/* The week, Monday first; days off shown as Off */}
+                  <Panel className="flex flex-col gap-3">
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <h3 className="text-[14.5px] font-semibold">Weekly hours</h3>
+                        <p className="text-[12px] text-muted-foreground">When patients can book this doctor</p>
+                      </div>
+                      <Button type="button" variant="outline" size="sm" className="h-8 gap-1.5 rounded-lg text-[12px]" onClick={() => setHoursFor(doctor.id)}>
+                        <Clock className="size-3.5" />
+                        Edit
+                      </Button>
+                    </div>
+                    <ul className="divide-y divide-border/50">
+                      {days.map((day) => (
+                        <li key={day.weekday} className="flex items-center gap-3 py-2 text-[12.5px]">
+                          <span className={cn("w-10 font-semibold", day.rows.length ? "text-foreground" : "text-muted-foreground")}>{weekdays[day.weekday]}</span>
+                          {day.rows.length ? (
+                            <span className="flex flex-1 flex-wrap gap-1.5">
+                              {day.rows.map((row) => (
+                                <span key={row.id} className="rounded-md bg-primary/8 px-2 py-0.5 font-medium text-primary tabular-nums">
+                                  {row.startTime}–{row.endTime}
+                                </span>
+                              ))}
+                            </span>
+                          ) : (
+                            <span className="flex-1 text-muted-foreground">Off</span>
+                          )}
+                          {day.rows.length ? <span className="shrink-0 text-[11px] text-muted-foreground tabular-nums">up to {day.rows.reduce((sum, row) => sum + row.maxTokens, 0)}</span> : null}
+                        </li>
+                      ))}
+                    </ul>
+                  </Panel>
+
+                  <div className="flex flex-col gap-3">
+                    {/* Leave ahead */}
+                    <Panel className="flex flex-col gap-3">
+                      <div className="flex items-start justify-between gap-2">
+                        <div>
+                          <h3 className="text-[14.5px] font-semibold">Leave</h3>
+                          <p className="text-[12px] text-muted-foreground">Clinic open, this doctor away</p>
+                        </div>
+                        <Button type="button" variant="outline" size="sm" className="h-8 gap-1.5 rounded-lg text-[12px]" onClick={() => setLeaveFor(doctor.id)}>
+                          <Calendar className="size-3.5" />
+                          Add leave
+                        </Button>
+                      </div>
+                      {upcomingLeave.length === 0 ? (
+                        <p className="rounded-xl bg-muted/40 px-3 py-3 text-center text-[12.5px] text-muted-foreground">No leave coming up.</p>
+                      ) : (
+                        <ul className="flex flex-col gap-1.5">
+                          {upcomingLeave.slice(0, 5).map((leave) => {
+                            const dateStr = leave.leaveDate.slice(0, 10);
+                            return (
+                              <li key={leave.id} className="flex items-center gap-2 rounded-lg bg-destructive/6 px-2.5 py-1.5 text-[12.5px]">
+                                <Calendar className="size-3.5 shrink-0 text-destructive" />
+                                <span className="font-medium">{leaveLabel(dateStr)}</span>
+                                {leave.reason ? <span className="min-w-0 flex-1 truncate text-muted-foreground">{leave.reason}</span> : <span className="flex-1" />}
+                                <button
+                                  type="button"
+                                  onClick={() => removeLeaveMutation.mutate({ doctorId: doctor.id, leaveDate: dateStr })}
+                                  disabled={removeLeaveMutation.isPending}
+                                  aria-label={`Cancel leave on ${dateStr}`}
+                                  title="Cancel this leave"
+                                  className="grid size-6 place-items-center rounded-md text-muted-foreground hover:bg-destructive/12 hover:text-destructive"
+                                >
+                                  <X className="size-3.5" />
+                                </button>
+                              </li>
+                            );
+                          })}
+                          {upcomingLeave.length > 5 ? <li className="text-[11.5px] text-muted-foreground">+{upcomingLeave.length - 5} more</li> : null}
+                        </ul>
+                      )}
+                    </Panel>
+
+                    {/* Booking line */}
+                    <Panel className="flex flex-col gap-3">
+                      <div className="flex items-center gap-2.5">
+                        <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-success/12 text-success">
+                          <MessageCircle className="size-4" />
+                        </span>
+                        <div className="min-w-0">
+                          <h3 className="text-[14.5px] font-semibold">Booking on WhatsApp</h3>
+                          <p className="truncate text-[12px] text-muted-foreground">
+                            {hasDedicatedWhatsApp ? <span className="font-mono text-foreground/80">{doctor.whatsappPhone}</span> : `Clinic line ${clinic?.phone || "not set"}`}
+                          </p>
+                        </div>
+                      </div>
+                      <p className="text-[11.5px] text-muted-foreground">
+                        {hasDedicatedWhatsApp
+                          ? "Patients of this doctor reach this number."
+                          : allowDedicatedWhatsApp
+                            ? "No own number yet: add one in Edit profile."
+                            : "Pro gives each doctor an own WhatsApp line."}
+                      </p>
+                      <div className="flex flex-wrap gap-2">
+                        <Button type="button" variant="outline" size="sm" className="h-8 gap-1.5 rounded-lg text-[12px]" onClick={() => copyDoctorBookingLink(doctor)}>
+                          {copiedLinkDoctorId === doctor.id ? <Check className="size-3.5 text-success" /> : <Copy className="size-3.5" />}
+                          {copiedLinkDoctorId === doctor.id ? "Copied" : "Copy booking link"}
+                        </Button>
+                        {testUrl ? (
+                          <a href={testUrl} target="_blank" rel="noreferrer" className="inline-flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-[12px] font-medium text-success ring-1 ring-success/30 hover:bg-success/8">
+                            Test on WhatsApp
+                            <ExternalLink className="size-3" />
+                          </a>
+                        ) : null}
+                      </div>
+                    </Panel>
                   </div>
                 </div>
-            </Panel>
+              </div>
             );
           })}
           </div>

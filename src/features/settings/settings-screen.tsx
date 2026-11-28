@@ -39,6 +39,13 @@ import {
 import { PasswordAccountForm } from "@/features/auth/password-account-form";
 import { SPECIALTIES } from "@/features/auth/register/register-model";
 import { AutomationCard } from "./automation-card";
+import { AccessScreen } from "./access-screen";
+import dynamic from "next/dynamic";
+
+// Whole pages shown inside Settings: loaded only when their tab opens.
+const FeedbackScreen = dynamic(() => import("@/features/feedback/feedback-screen").then((mod) => mod.FeedbackScreen), { ssr: false });
+const ReferralsScreen = dynamic(() => import("@/features/referrals/referrals-screen").then((mod) => mod.ReferralsScreen), { ssr: false });
+const PackagesScreen = dynamic(() => import("@/features/care/packages-screen").then((mod) => mod.PackagesScreen), { ssr: false });
 import { CareToolsCard } from "./care-tools-card";
 import { CreditsCard } from "./credits-card";
 import { ExtraSeatsCard } from "./extra-seats-card";
@@ -84,6 +91,9 @@ import {
   Zap,
   type LucideIcon,
   Sparkles,
+  Stethoscope,
+  ShieldCheck,
+  Boxes,
 } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -130,6 +140,10 @@ type SettingsTab =
   | "whatsapp-credits"
   | "care-tools"
   | "whatsapp-messages"
+  | "feedback"
+  | "referrals"
+  | "packages"
+  | "access"
   | "account"
   | "password"
   | "branches"
@@ -141,25 +155,35 @@ function SettingsSection({
   children,
   action,
   footer,
+  wide = false,
 }: {
   title: string;
   detail?: string;
   children: React.ReactNode;
   action?: React.ReactNode;
   footer?: React.ReactNode;
+  /** Tables and grids use the full width; forms keep a readable width. */
+  wide?: boolean;
 }) {
+  const width = wide ? "w-full" : "w-full max-w-4xl";
   return (
-    <section className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl border border-border/70 bg-card">
-      <div className="flex shrink-0 items-start justify-between gap-3 border-b border-border/60 px-4 py-4 sm:px-5">
-        <div className="min-w-0">
-          <h2 className="text-base font-semibold tracking-tight text-foreground sm:text-[17px]">{title}</h2>
-          {detail ? <p className="mt-1 text-[12px] leading-relaxed text-muted-foreground sm:text-[13px]">{detail}</p> : null}
+    <section className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-[20px] bg-card ring-1 ring-border/60">
+      <div className="shrink-0 border-b border-border/60 px-4 py-3.5 sm:px-6 sm:py-4">
+        <div className={cn("flex items-start justify-between gap-3", width)}>
+          <div className="min-w-0">
+            <h2 className="text-[15.5px] font-semibold tracking-[-0.01em] text-foreground">{title}</h2>
+            {detail ? <p className="mt-0.5 max-w-2xl text-[12.5px] leading-relaxed text-muted-foreground">{detail}</p> : null}
+          </div>
+          {action ? <div className="shrink-0">{action}</div> : null}
         </div>
-        {action ? <div className="shrink-0">{action}</div> : null}
       </div>
-      <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4 sm:px-5 sm:py-5">{children}</div>
+      <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4 sm:px-6 sm:py-5">
+        <div className={width}>{children}</div>
+      </div>
       {footer ? (
-        <div className="shrink-0 border-t border-border/60 bg-muted/15 px-4 py-3 sm:px-5">{footer}</div>
+        <div className="shrink-0 border-t border-border/60 bg-muted/20 px-4 py-3 sm:px-6">
+          <div className={width}>{footer}</div>
+        </div>
       ) : null}
     </section>
   );
@@ -596,6 +620,10 @@ export function SettingsScreen() {
     "whatsapp-credits",
     "care-tools",
     "whatsapp-messages",
+    "feedback",
+    "referrals",
+    "packages",
+    "access",
     "account",
     "password",
     "branches",
@@ -1101,6 +1129,23 @@ export function SettingsScreen() {
       ],
     },
     {
+      // The owner's look-back pages: kept here so the sidebar stays the day's work.
+      group: "Patients",
+      items: [
+        ...(clinic?.allowGoogleReview ? [{ id: "feedback" as const, label: "Feedback", icon: Star }] : []),
+        ...(clinic?.kind === "lab" ? [] : [{ id: "referrals" as const, label: "Referrals", icon: Stethoscope }]),
+        ...(clinic?.kind !== "lab" && (clinic?.careTools ?? []).includes("packages") ? [{ id: "packages" as const, label: "Packages", icon: Boxes }] : []),
+      ],
+    },
+    {
+      // Who works here and what each login can open. Doctors / Reception live in the main nav.
+      group: "Staff & access",
+      items:
+        session.data?.role === "owner"
+          ? [{ id: "access" as const, label: "Roles & access", icon: ShieldCheck }]
+          : [],
+    },
+    {
       group: "Account",
       items: [
         { id: "account", label: "Account", icon: UserRound },
@@ -1183,14 +1228,16 @@ export function SettingsScreen() {
         data-tour={`settings-${item.id}`}
         onClick={() => selectTab(item.id)}
         className={cn(
-          "inline-flex items-center gap-2 rounded-xl text-left text-[13px] font-medium transition-colors",
-          compact ? "shrink-0 px-3 py-2" : "w-full px-3 py-2.5",
+          "relative inline-flex items-center gap-2.5 rounded-xl text-left text-[13px] font-medium transition-colors",
+          compact ? "shrink-0 px-3 py-2" : "w-full px-2.5 py-2",
           active
-            ? "bg-primary text-primary-foreground shadow-sm"
-            : "text-muted-foreground hover:bg-muted hover:text-foreground",
+            ? "bg-primary/10 font-semibold text-primary"
+            : "text-foreground/70 hover:bg-muted hover:text-foreground",
+          compact && !active && "bg-card ring-1 ring-border/70",
         )}
       >
-        <Icon className={cn("size-3.5 shrink-0", active ? "opacity-100" : "opacity-70")} />
+        {active && !compact ? <span aria-hidden className="absolute inset-y-1.5 -left-2.5 w-[3px] rounded-r-full bg-primary" /> : null}
+        <Icon className={cn("size-4 shrink-0", active ? "text-primary" : "text-muted-foreground")} />
         {item.label}
       </button>
     );
@@ -1207,13 +1254,13 @@ export function SettingsScreen() {
           </div>
         </div>
       ) : (
-        <div className="flex h-full min-h-0 flex-1 flex-col overflow-hidden md:flex-row md:gap-2">
-          {/* Desktop sidebar — full height */}
-          <aside className="hidden h-full w-[220px] shrink-0 flex-col border-r border-border/70 bg-card md:flex lg:w-[240px]">
-            <nav aria-label="Settings sections" className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-2.5">
-              {settingsNav.map((group) => (
+        <div className="flex h-full min-h-0 flex-1 flex-col gap-2 overflow-hidden md:flex-row md:gap-3">
+          {/* Desktop: the sections as a card of their own */}
+          <aside className="hidden h-full w-[224px] shrink-0 flex-col overflow-hidden rounded-[20px] bg-card ring-1 ring-border/60 md:flex">
+            <nav aria-label="Settings sections" className="flex min-h-0 flex-1 flex-col gap-3.5 overflow-y-auto px-2.5 py-3 [scrollbar-width:thin]">
+              {settingsNav.filter((group) => group.items.length > 0).map((group) => (
                 <div key={group.group} className="flex flex-col gap-0.5">
-                  <p className="px-3 pb-1 pt-1 text-[10px] font-bold uppercase tracking-[0.14em] text-muted-foreground">
+                  <p className="px-2.5 pb-1 text-[10.5px] font-semibold uppercase tracking-[0.08em] text-muted-foreground/75">
                     {group.group}
                   </p>
                   {group.items.map((item) => renderNavButton(item))}
@@ -1225,10 +1272,10 @@ export function SettingsScreen() {
           {/* Main panel */}
           <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
             {/* Mobile top nav */}
-            <div className="shrink-0 border-b border-border/70 bg-background md:hidden">
+            <div className="shrink-0 md:hidden">
               <nav
                 aria-label="Settings sections"
-                className="flex gap-1 overflow-x-auto px-2 pb-2 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+                className="flex gap-1.5 overflow-x-auto pb-2 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
               >
                 {flatNav.map((item) => renderNavButton(item, true))}
               </nav>
@@ -2252,6 +2299,23 @@ export function SettingsScreen() {
               {activeTab === "whatsapp-credits" ? <CreditsCard /> : null}
               {activeTab === "care-tools" ? <CareToolsCard /> : null}
               {activeTab === "whatsapp-messages" ? <AutomationCard /> : null}
+              {/* Whole pages shown here: they scroll inside the panel like every other section. */}
+              {activeTab === "feedback" || activeTab === "referrals" || activeTab === "packages" ? (
+                <div className="min-h-0 flex-1 overflow-y-auto rounded-[20px] [&>main]:p-0">
+                  {activeTab === "feedback" ? <FeedbackScreen /> : null}
+                  {activeTab === "referrals" ? <ReferralsScreen /> : null}
+                  {activeTab === "packages" ? <PackagesScreen /> : null}
+                </div>
+              ) : null}
+              {activeTab === "access" ? (
+                <SettingsSection
+                  wide
+                  title="Roles & access"
+                  detail="Choose which pages each reception and doctor login can open. Switched-off pages leave their menu and stay closed on the server too."
+                >
+                  <AccessScreen />
+                </SettingsSection>
+              ) : null}
 
               {activeTab === "account" ? (
                 <SettingsSection title="Account" detail="Who is signed in on this desk.">

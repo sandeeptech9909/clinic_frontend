@@ -6,7 +6,7 @@ import { AttendanceScreen } from "@/features/care/attendance-screen";
 
 export default function Page() {
   return (
-    <RoleGate allow={["owner", "receptionist", "doctor"]}>
+    <RoleGate allow={["owner", "receptionist", "doctor"]} permission="attendance">
       <ToolGate tool="attendance" label="Staff attendance">
         <AttendanceScreen />
       </ToolGate>

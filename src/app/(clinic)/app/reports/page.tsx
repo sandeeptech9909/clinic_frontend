@@ -8,7 +8,7 @@ export const metadata: Metadata = { title: "Reports" };
 
 export default function ReportsPage() {
   return (
-    <RoleGate allow={ROUTE_ROLES.reports}>
+    <RoleGate allow={ROUTE_ROLES.reports} permission="reports">
       <Suspense>
         <ReportsScreen />
       </Suspense>

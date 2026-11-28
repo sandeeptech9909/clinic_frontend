@@ -66,6 +66,12 @@ const GROUPS: Array<{ title: string; note?: string; items: Switch[] }> = [
       { key: "prescriptionSummary", template: "prescription_summary", title: "Prescription", detail: "Medicines, advice and the PDF link when the doctor taps Save & Send Rx." },
       { key: "npsFeedback", template: "nps_feedback", title: "Google review request", detail: "After a finished visit, with your review link.", needs: "allowGoogleReview" },
       { key: "followUpRecall", template: "follow_up_recall", title: "Follow-up due", detail: "On the follow-up date the doctor set." },
+      {
+        key: "doseReminders",
+        template: "medicine_dose_reminder",
+        title: "Medicine time reminders",
+        detail: "Add-on. At each dose time (8 am, 1:30 pm, 6 pm, 9 pm) for prescriptions where the doctor ticks it. About 2 messages a day per patient, from your credits.",
+      },
     ],
   },
   {

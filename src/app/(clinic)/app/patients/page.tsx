@@ -11,7 +11,7 @@ export const metadata: Metadata = {
 
 export default function PatientsPage() {
   return (
-    <RoleGate allow={ROUTE_ROLES.patients}>
+    <RoleGate allow={ROUTE_ROLES.patients} permission="patients">
       <Suspense fallback={<PatientsPageSkeleton />}>
         <PatientsScreen />
       </Suspense>

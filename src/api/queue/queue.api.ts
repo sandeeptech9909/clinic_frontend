@@ -23,6 +23,7 @@ export const prescriptionItemSchema = z.object({
 
 export const digitalRxSchema = z.object({
   rxId: z.string().optional(),
+  doseReminders: z.boolean().optional(),
   doctorId: z.string().optional(),
   doctorName: z.string().optional(),
   createdAt: z.string().optional(),
@@ -648,7 +649,7 @@ export function clinicReferralsQuery(month: string) {
 
 export function saveAppointmentPrescription(
   appointmentId: string,
-  rx: { diagnosis?: string; advice?: string; followUpDays?: number; medicines: PrescriptionItem[]; language?: "en" | "hi" | "gu" },
+  rx: { diagnosis?: string; advice?: string; followUpDays?: number; medicines: PrescriptionItem[]; language?: "en" | "hi" | "gu"; doseReminders?: boolean },
 ) {
   return apiRequest(
     { method: "POST", url: `/appointments/${appointmentId}/prescription`, data: rx },

@@ -6,7 +6,7 @@ import { PharmacyScreen } from "@/features/care/pharmacy-screen";
 
 export default function Page() {
   return (
-    <RoleGate allow={["owner", "receptionist", "doctor"]}>
+    <RoleGate allow={["owner", "receptionist", "doctor"]} permission="pharmacy">
       <ToolGate tool="pharmacy" label="Pharmacy stock">
         <PharmacyScreen />
       </ToolGate>

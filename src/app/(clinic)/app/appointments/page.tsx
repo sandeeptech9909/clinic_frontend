@@ -11,7 +11,7 @@ export const metadata: Metadata = {
 
 export default function AppointmentsPage() {
   return (
-    <RoleGate allow={ROUTE_ROLES.appointments}>
+    <RoleGate allow={ROUTE_ROLES.appointments} permission="queue">
       <Suspense fallback={<AppointmentsPageSkeleton />}>
         <AppointmentsScreen />
       </Suspense>

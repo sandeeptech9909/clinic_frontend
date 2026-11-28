@@ -8,7 +8,7 @@ export const metadata: Metadata = { title: "Feedback" };
 
 export default function FeedbackPage() {
   return (
-    <RoleGate allow={ROUTE_ROLES.feedback}>
+    <RoleGate allow={ROUTE_ROLES.feedback} permission="feedback">
       <Suspense>
         <FeedbackScreen />
       </Suspense>

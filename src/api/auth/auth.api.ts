@@ -12,6 +12,8 @@ const sessionSchema = z.object({
   doctorId: z.string().nullable(),
   /** A doctor with no reception login who is the only doctor: they also run the desk. */
   soloDesk: z.boolean().optional(),
+  /** Pages this login may open (the owner's choice, or the role's defaults). Null: everything. */
+  permissions: z.array(z.string()).nullable().optional(),
   clinic: z
     .object({
       id: z.string(),

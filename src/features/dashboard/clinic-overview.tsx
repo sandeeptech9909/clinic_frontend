@@ -6,13 +6,26 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { addDays } from "@/lib/dates";
 import { cn } from "@/lib/utils";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowUpRight, CalendarPlus, ChevronRight, LayoutList, MessageCircle, QrCode, Stethoscope, UserPlus, Users } from "lucide-react";
+import {
+  ArrowUpRight,
+  CalendarPlus,
+  CheckCircle2,
+  Hourglass,
+  IndianRupee,
+  LayoutList,
+  MessageCircle,
+  QrCode,
+  Stethoscope,
+  UserPlus,
+  Users,
+} from "lucide-react";
 import Link from "next/link";
-import { useState, type ReactNode } from "react";
+import { useState, type ComponentType, type ReactNode } from "react";
+import { AreaChart } from "@/components/ui/area-chart";
 
 /**
- * The clinic's day at a glance, laid out as one board: patients today with a bar per doctor,
- * the money, quick actions, how the day is going, where patients came from, and who is next.
+ * The clinic's day as one even board: four numbers across the top, then the charts, then the
+ * people. Every card in a row has the same height, so the board reads like a printed day sheet.
  */
 
 export type DoctorRow = {
@@ -28,7 +41,6 @@ export type DoctorRow = {
 type Lane = { doctor: { id: string; name: string }; nowServing: QueueCard | null; waiting: QueueCard[]; done: QueueCard[] };
 
 const rupees = (value: number) => `₹${Math.round(value).toLocaleString("en-IN")}`;
-const firstName = (name: string) => name.replace(/^dr\.?\s*/i, "").split(" ")[0] ?? name;
 const initials = (name: string) =>
   name
     .replace(/^dr\.?\s*/i, "")
@@ -37,32 +49,54 @@ const initials = (name: string) =>
     .slice(0, 2)
     .map((part) => part[0]!.toUpperCase())
     .join("");
+const minutesText = (minutes: number) => (minutes >= 60 ? `${Math.floor(minutes / 60)} h ${minutes % 60} min` : `${minutes} min`);
 
-/** Diagonal lines over a filled bar, so colour is not the only thing telling the parts apart. */
-const hatch = "bg-[repeating-linear-gradient(135deg,transparent_0_5px,rgb(255_255_255/0.22)_5px_7px)]";
-
+/** The card every page uses. */
 export function Card({ className, children }: { className?: string; children: ReactNode }) {
   return <section className={cn("min-w-0 rounded-[20px] bg-card p-5 ring-1 ring-border/60 sm:p-6", className)}>{children}</section>;
 }
 
-function CardTitle({ title, hint, action }: { title: ReactNode; hint?: ReactNode; action?: ReactNode }) {
+/** A dashboard card: tighter padding, and it fills its grid cell so a row lines up. */
+export function Panel({ className, children }: { className?: string; children: ReactNode }) {
+  return <Card className={cn("flex h-full flex-col p-4 sm:p-5", className)}>{children}</Card>;
+}
+
+export function CardTitle({ title, hint, action }: { title: ReactNode; hint?: ReactNode; action?: ReactNode }) {
   return (
-    <div className="flex items-start justify-between gap-3">
+    <div className="flex min-h-8 items-start justify-between gap-3">
       <div className="min-w-0">
-        <h2 className="truncate text-[17px] font-semibold tracking-[-0.02em] text-foreground">{title}</h2>
-        {hint ? <p className="mt-0.5 truncate text-[13px] text-muted-foreground">{hint}</p> : null}
+        <h2 className="truncate text-[14.5px] font-semibold tracking-[-0.01em] text-foreground">{title}</h2>
+        {hint ? <p className="mt-0.5 truncate text-[12px] text-muted-foreground">{hint}</p> : null}
       </div>
       {action ? <div className="shrink-0">{action}</div> : null}
     </div>
   );
 }
 
-function Legend({ items }: { items: Array<{ label: string; className: string }> }) {
+export function Toggle<T extends string>({ value, options, onChange }: { value: T; options: Array<{ value: T; label: string }>; onChange: (value: T) => void }) {
   return (
-    <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[12.5px] text-muted-foreground">
+    <div className="inline-flex rounded-lg bg-muted p-0.5 text-[11.5px] font-medium">
+      {options.map((option) => (
+        <button
+          key={option.value}
+          type="button"
+          aria-pressed={value === option.value}
+          onClick={() => onChange(option.value)}
+          className={cn("rounded-md px-2 py-1 transition-colors", value === option.value ? "bg-card text-foreground shadow-xs" : "text-muted-foreground hover:text-foreground")}
+        >
+          {option.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+export function Legend({ items }: { items: Array<{ label: string; className: string }> }) {
+  return (
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11.5px] text-muted-foreground">
       {items.map((item) => (
         <span key={item.label} className="inline-flex items-center gap-1.5">
-          <i className={cn("size-2.5 rounded-[3px]", item.className)} />
+          <i className={cn("size-2 rounded-full", item.className)} />
           {item.label}
         </span>
       ))}
@@ -85,10 +119,52 @@ export function moneyToday(lanes: Lane[]) {
   return { collected, pending };
 }
 
-// --- Patients today ------------------------------------------------------------------------------
+// --- The day in four numbers, on one card -------------------------------------------------------------
 
-export function PatientsTodayCard({
-  rows,
+function Stat({
+  label,
+  value,
+  note,
+  icon: Icon,
+  tint,
+  tone,
+  percent,
+}: {
+  label: string;
+  value: string;
+  note: ReactNode;
+  icon: ComponentType<{ className?: string }>;
+  tint: string;
+  tone?: "good" | "warn";
+  /** A thin ring around the icon: how full this number is (seen of today, say). */
+  percent?: number;
+}) {
+  const size = 40;
+  const radius = 17;
+  const length = 2 * Math.PI * radius;
+  return (
+    <div className="flex min-w-0 items-center gap-3 px-4 py-3.5 sm:px-5">
+      <span className="relative grid size-10 shrink-0 place-items-center">
+        {percent != null ? (
+          <svg width={size} height={size} className="absolute inset-0 -rotate-90" aria-hidden>
+            <circle cx={size / 2} cy={size / 2} r={radius} fill="none" strokeWidth={3} className="stroke-muted" />
+            <circle cx={size / 2} cy={size / 2} r={radius} fill="none" strokeWidth={3} strokeLinecap="round" strokeDasharray={`${(Math.min(100, percent) / 100) * length} ${length}`} className="stroke-success" />
+          </svg>
+        ) : null}
+        <span className={cn("grid place-items-center rounded-full", percent != null ? "size-7" : "size-10 rounded-xl", tint)}>
+          <Icon className={percent != null ? "size-3.5" : "size-[18px]"} />
+        </span>
+      </span>
+      <div className="min-w-0">
+        <p className="truncate text-[12px] text-muted-foreground">{label}</p>
+        <p className="truncate text-[22px] leading-tight font-semibold tracking-[-0.02em] tabular-nums text-foreground">{value}</p>
+        <p className={cn("truncate text-[11.5px]", tone === "good" ? "text-success" : tone === "warn" ? "text-warning" : "text-muted-foreground")}>{note}</p>
+      </div>
+    </div>
+  );
+}
+
+export function DashboardStats({
   total,
   waiting,
   whatsappWaiting,
@@ -97,11 +173,9 @@ export function PatientsTodayCard({
   completionRate,
   money,
   showMoney,
-  owner,
-  today,
+  avgConsultMinutes,
   loading,
 }: {
-  rows: DoctorRow[];
   total: number;
   waiting: number;
   whatsappWaiting: number;
@@ -110,297 +184,158 @@ export function PatientsTodayCard({
   completionRate: number;
   money: { collected: number; pending: number };
   showMoney: boolean;
-  owner: boolean;
-  today: string;
+  avgConsultMinutes: number;
   loading: boolean;
 }) {
+  const dash = (value: string) => (loading ? "—" : value);
+  return (
+    // Hairlines between the four come from the gap showing the border colour behind them.
+    <Card className="grid shrink-0 grid-cols-2 gap-px overflow-hidden bg-border/60 p-0 sm:p-0 lg:grid-cols-4 [&>*]:bg-card">
+      <Stat label="Patients today" value={dash(String(total))} icon={Users} tint="bg-primary/10 text-primary" note={total ? `${done} seen · ${waiting} waiting` : "No visits yet"} />
+      <Stat
+        label="Waiting now"
+        value={dash(String(waiting))}
+        icon={Hourglass}
+        tint="bg-chart-4/15 text-chart-4"
+        tone={waiting ? "warn" : "good"}
+        note={waiting ? `${whatsappWaiting} WhatsApp · ${walkinWaiting} walk-in · ~${minutesText(waiting * avgConsultMinutes)}` : "Lobby is clear"}
+      />
+      <Stat label="Seen today" value={dash(String(done))} icon={CheckCircle2} tint="bg-success/10 text-success" tone="good" percent={total ? completionRate : 0} note={total ? `${completionRate}% of today's patients` : "Nobody seen yet"} />
+      {showMoney ? (
+        <Stat
+          label="Collected today"
+          value={dash(rupees(money.collected))}
+          icon={IndianRupee}
+          tint="bg-chart-3/12 text-chart-3"
+          tone={money.pending ? "warn" : "good"}
+          note={money.pending ? `${rupees(money.pending)} still to collect` : "Nothing pending"}
+        />
+      ) : (
+        <Stat label="Per patient" value={`${avgConsultMinutes} min`} icon={Stethoscope} tint="bg-chart-3/12 text-chart-3" note="Average consultation" />
+      )}
+    </Card>
+  );
+}
+
+// --- Patients chart -------------------------------------------------------------------------------------
+
+export function PatientsChartCard({ rows, owner, today, loading }: { rows: DoctorRow[]; owner: boolean; today: string; loading: boolean }) {
   const [view, setView] = useState<"today" | "week">("today");
   const week = useQuery({ ...reportSummaryQuery(addDays(today, -6), today, owner && view === "week"), staleTime: 5 * 60_000, retry: false });
-  const bars =
-    view === "today"
-      ? rows.map((row) => ({
-          key: row.doctor.id,
-          label: firstName(row.doctor.name),
-          parts: [
-            { value: row.done, className: "bg-primary" },
-            { value: row.serving ? 1 : 0, className: "bg-chart-3" },
-            { value: row.waiting, className: "bg-chart-4" },
-          ],
-        }))
-      : (week.data?.days ?? []).map((day) => ({
-          key: day.date,
-          label: new Date(`${day.date}T00:00:00Z`).toLocaleDateString("en-IN", { weekday: "short", timeZone: "UTC" }),
-          parts: [
-            { value: day.done, className: "bg-primary" },
-            { value: 0, className: "bg-chart-3" },
-            { value: Math.max(0, day.visits - day.done), className: "bg-chart-4" },
-          ],
-        }));
-  const peak = Math.max(4, ...bars.map((bar) => bar.parts.reduce((sum, part) => sum + part.value, 0)));
-  const ticks = [peak, Math.round(peak / 2), 0];
+  const days = week.data?.days ?? [];
+  const weekVisits = days.reduce((sum, day) => sum + day.visits, 0);
+  const todayTotal = rows.reduce((sum, row) => sum + row.done + row.waiting + (row.serving ? 1 : 0), 0);
+  const widest = Math.max(1, ...rows.map((row) => row.done + row.waiting + (row.serving ? 1 : 0)));
 
   return (
-    <Card className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_13rem] lg:gap-8">
-      <div className="min-w-0">
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div>
-            <p className="text-[40px] leading-none font-semibold tracking-[-0.04em] tabular-nums text-foreground sm:text-[44px]">{loading ? "—" : total}</p>
-            <p className="mt-2 text-[13px] text-muted-foreground">Patients today</p>
-          </div>
-          <div className="flex flex-col items-end gap-3">
-            {owner ? (
-              <div className="inline-flex rounded-lg border border-border/80 p-0.5 text-[12px] font-medium">
-                {(["today", "week"] as const).map((value) => (
-                  <button
-                    key={value}
-                    type="button"
-                    onClick={() => setView(value)}
-                    className={cn("rounded-md px-2.5 py-1 transition-colors", view === value ? "bg-muted text-foreground" : "text-muted-foreground hover:text-foreground")}
-                  >
-                    {value === "today" ? "By doctor" : "7 days"}
-                  </button>
-                ))}
-              </div>
-            ) : null}
-            <Legend
-              items={[
-                { label: view === "today" ? "Seen" : "Seen", className: "bg-primary" },
-                ...(view === "today" ? [{ label: "With doctor", className: "bg-chart-3" }] : []),
-                { label: view === "today" ? "Waiting" : "Booked, not seen", className: "bg-chart-4" },
+    <Panel>
+      <CardTitle
+        title={view === "today" ? "Patients by doctor" : "Last 7 days"}
+        hint={view === "today" ? `${todayTotal} today across ${rows.length} ${rows.length === 1 ? "doctor" : "doctors"}` : `${weekVisits} visits this week`}
+        action={
+          owner ? (
+            <Toggle
+              value={view}
+              onChange={setView}
+              options={[
+                { value: "today", label: "Today" },
+                { value: "week", label: "7 days" },
               ]}
             />
-          </div>
-        </div>
-
-        <div className="mt-6 flex gap-3">
-          <div className="flex h-48 flex-col justify-between pb-6 text-right text-[11px] text-muted-foreground tabular-nums" aria-hidden>
-            {ticks.map((tick, index) => (
-              <span key={`${tick}-${index}`}>{tick}</span>
-            ))}
-          </div>
-          <div className="relative min-w-0 flex-1">
-            <div className="pointer-events-none absolute inset-x-0 top-0 bottom-6 flex flex-col justify-between" aria-hidden>
-              {ticks.map((tick, index) => (
-                <span key={`${tick}-${index}`} className="h-px bg-border/70" />
-              ))}
-            </div>
-            {loading || (view === "week" && week.isPending) ? (
-              <Skeleton className="h-48 w-full rounded-xl" />
-            ) : bars.length === 0 ? (
-              <p className="grid h-48 place-items-center text-sm text-muted-foreground">No doctors on duty today.</p>
-            ) : (
-              <div className="relative flex h-48 items-end gap-2 sm:gap-3" role="img" aria-label="Patients by doctor today">
-                {bars.map((bar) => {
-                  const sum = bar.parts.reduce((total, part) => total + part.value, 0);
-                  return (
-                    <div key={bar.key} className="group flex h-full min-w-0 flex-1 flex-col items-center justify-end gap-2">
-                      <div className="relative flex w-full max-w-14 flex-1 flex-col justify-end">
-                        {/* The empty track keeps every column the same height, like a ruler. */}
-                        <div className="absolute inset-0 rounded-lg bg-muted/70" />
-                        <div className="relative flex flex-col-reverse gap-[3px] overflow-hidden rounded-lg" style={{ height: `${(sum / peak) * 100}%` }}>
-                          {bar.parts
-                            .filter((part) => part.value > 0)
-                            .map((part, index) => (
-                              <span key={index} className={cn("w-full rounded-[6px]", part.className, hatch)} style={{ flexGrow: part.value }} />
-                            ))}
-                        </div>
-                        {sum > 0 ? (
-                          <span className="pointer-events-none absolute -top-7 left-1/2 hidden -translate-x-1/2 rounded-md bg-foreground px-1.5 py-0.5 text-[11px] font-semibold text-background tabular-nums group-hover:block">
-                            {sum}
-                          </span>
-                        ) : null}
-                      </div>
-                      <span className="h-4 w-full truncate text-center text-[12px] text-muted-foreground">{bar.label}</span>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-          </div>
-        </div>
+          ) : null
+        }
+      />
+      <div className="mt-3">
+        <Legend
+          items={
+            view === "today"
+              ? [
+                  { label: "Seen", className: "bg-primary" },
+                  { label: "With doctor", className: "bg-chart-3" },
+                  { label: "Waiting", className: "bg-chart-4" },
+                ]
+              : [
+                  { label: "Visits", className: "bg-primary" },
+                  { label: "Seen", className: "bg-chart-3" },
+                ]
+          }
+        />
       </div>
 
-      <div className="grid grid-cols-2 gap-5 border-border/70 sm:grid-cols-3 lg:grid-cols-1 lg:content-between lg:border-l lg:pl-8">
-        <Figure label="Waiting now" value={loading ? "—" : String(waiting)} note={waiting ? `${whatsappWaiting} WhatsApp · ${walkinWaiting} walk-in` : "Lobby is clear"} />
-        <Figure label="Seen today" value={loading ? "—" : String(done)} note={total ? `${completionRate}% of today's patients` : "No visits yet"} tone="good" />
-        {showMoney ? (
-          <Figure label="Collected today" value={loading ? "—" : rupees(money.collected)} note={money.pending ? `${rupees(money.pending)} still to collect` : "Nothing pending"} tone={money.pending ? "warn" : "good"} />
-        ) : null}
-      </div>
-    </Card>
-  );
-}
-
-function Figure({ label, value, note, tone }: { label: string; value: string; note: string; tone?: "good" | "warn" }) {
-  return (
-    <div className="min-w-0">
-      <p className="text-[13px] text-muted-foreground">{label}</p>
-      <p className="mt-1.5 truncate text-[28px] leading-tight font-semibold tracking-[-0.03em] tabular-nums text-foreground">{value}</p>
-      <p className={cn("mt-1 truncate text-[12.5px]", tone === "good" ? "text-success" : tone === "warn" ? "text-warning" : "text-muted-foreground")}>{note}</p>
-    </div>
-  );
-}
-
-// --- Quick actions and doctors ---------------------------------------------------------------------
-
-export function FrontDeskCard({
-  rows,
-  desk,
-  walkInHref,
-  onOpenQueue,
-}: {
-  rows: DoctorRow[];
-  desk: boolean;
-  walkInHref: string;
-  onOpenQueue: (doctorId?: string) => void;
-}) {
-  const actions = [
-    ...(desk ? [{ label: "Walk-in", icon: UserPlus, href: walkInHref }] : []),
-    { label: "Book", icon: CalendarPlus, href: "/app/appointments" },
-    { label: "Queue", icon: LayoutList, onClick: () => onOpenQueue() },
-    { label: "Patients", icon: Users, href: "/app/patients" },
-    ...(desk ? [{ label: "QR", icon: QrCode, href: "/app/settings#booking" }] : [{ label: "Desk", icon: Stethoscope, href: "/app/doctor" }]),
-  ].slice(0, 5);
-  return (
-    <Card className="flex flex-col">
-      <CardTitle title="Front desk" hint="Quick actions" />
-      <div className="mt-5 grid grid-cols-5 gap-2">
-        {actions.map((action) => {
-          const body = (
-            <>
-              <span className="grid aspect-square w-full max-w-14 place-items-center rounded-2xl ring-1 ring-border transition-colors group-hover:bg-muted group-hover:ring-foreground/15">
-                <action.icon className="size-5 text-foreground/80" strokeWidth={1.75} />
-              </span>
-              <span className="mt-2 truncate text-[12.5px] text-foreground/80">{action.label}</span>
-            </>
-          );
-          return "href" in action && action.href ? (
-            <Link key={action.label} href={action.href} className="group flex min-w-0 flex-col items-center">
-              {body}
-            </Link>
+      <div className="mt-4 flex-1">
+        {loading || (view === "week" && week.isPending) ? (
+          <Skeleton className="h-44 w-full rounded-xl" />
+        ) : view === "week" ? (
+          days.length ? (
+            <AreaChart
+              height={190}
+              labels={days.map((day) => new Date(`${day.date}T00:00:00Z`).toLocaleDateString("en-IN", { weekday: "short", timeZone: "UTC" }))}
+              series={[
+                { name: "Visits", values: days.map((day) => day.visits), stroke: "var(--primary)", fill: true },
+                { name: "Seen", values: days.map((day) => day.done), stroke: "var(--chart-3)" },
+              ]}
+            />
           ) : (
-            <button key={action.label} type="button" onClick={"onClick" in action ? action.onClick : undefined} className="group flex min-w-0 flex-col items-center">
-              {body}
-            </button>
-          );
-        })}
+            <p className="grid h-44 place-items-center text-[13px] text-muted-foreground">No visits in the last 7 days.</p>
+          )
+        ) : rows.length === 0 ? (
+          <p className="grid h-44 place-items-center text-[13px] text-muted-foreground">No doctors on duty today.</p>
+        ) : (
+          <ul className="space-y-3.5" aria-label="Patients by doctor today">
+            {rows.map((row) => {
+              const parts = [
+                { label: "Seen", value: row.done, className: "bg-primary" },
+                { label: "With doctor", value: row.serving ? 1 : 0, className: "bg-chart-3" },
+                { label: "Waiting", value: row.waiting, className: "bg-chart-4" },
+              ];
+              const sum = parts.reduce((total, part) => total + part.value, 0);
+              return (
+                <li key={row.doctor.id} className="grid grid-cols-[7.5rem_minmax(0,1fr)_2rem] items-center gap-3">
+                  <span className="flex min-w-0 items-center gap-2">
+                    <span className="grid size-6 shrink-0 place-items-center rounded-full bg-muted text-[10px] font-semibold text-foreground/70">{initials(row.doctor.name)}</span>
+                    <span className="truncate text-[12.5px] font-medium text-foreground/85">{row.doctor.name.replace(/^dr\.?\s*/i, "Dr ")}</span>
+                  </span>
+                  <span className="relative h-3 rounded-full bg-muted/70">
+                    <span className="absolute inset-y-0 left-0 flex gap-[3px]" style={{ width: `${(sum / widest) * 100}%` }}>
+                      {parts
+                        .filter((part) => part.value > 0)
+                        .map((part) => (
+                          <span key={part.label} title={`${part.label}: ${part.value}`} className={cn("h-full rounded-full", part.className)} style={{ flexGrow: part.value }} />
+                        ))}
+                    </span>
+                  </span>
+                  <span className="text-right text-[13px] font-semibold tabular-nums">{sum}</span>
+                </li>
+              );
+            })}
+          </ul>
+        )}
       </div>
-
-      <div className="mt-6 flex items-center justify-between">
-        <p className="text-[14px] font-medium text-foreground">Doctors today</p>
-        <span className="text-[12px] text-muted-foreground">{rows.length} on duty</span>
-      </div>
-      <div className="mt-3 flex gap-3 overflow-x-auto pb-1 [scrollbar-width:none]">
-        {rows.length === 0 ? <p className="text-[13px] text-muted-foreground">No doctor on duty.</p> : null}
-        {rows.map((row) => {
-          const busy = Boolean(row.serving);
-          return (
-            <button key={row.doctor.id} type="button" onClick={() => onOpenQueue(row.doctor.id)} className="group flex w-14 shrink-0 flex-col items-center" title={`${row.doctor.name}: ${row.waiting} waiting`}>
-              <span className="relative grid size-12 place-items-center rounded-2xl bg-muted text-[14px] font-semibold text-foreground/80 transition-colors group-hover:bg-primary/10 group-hover:text-primary">
-                {initials(row.doctor.name)}
-                <span className={cn("absolute -right-0.5 -bottom-0.5 size-3 rounded-full ring-2 ring-card", row.paused ? "bg-muted-foreground" : busy ? "bg-chart-3" : "bg-success")} />
-              </span>
-              <span className="mt-1.5 w-full truncate text-center text-[12px] text-foreground/80">{firstName(row.doctor.name)}</span>
-              <span className="text-[11px] text-muted-foreground tabular-nums">{row.waiting} waiting</span>
-            </button>
-          );
-        })}
-      </div>
-    </Card>
+    </Panel>
   );
 }
 
-// --- Day progress and a tip -------------------------------------------------------------------------
+// --- Turn-up ring -----------------------------------------------------------------------------------------
 
-export function DayProgressCard({ done, total, avgConsultMinutes, waiting }: { done: number; total: number; avgConsultMinutes: number; waiting: number }) {
-  const percent = total ? Math.min(100, Math.round((done / total) * 100)) : 0;
-  const minutesLeft = waiting * avgConsultMinutes;
+function Ring({ percent, size = 112, stroke = 10, className }: { percent: number; size?: number; stroke?: number; className?: string }) {
+  const radius = (size - stroke) / 2;
+  const length = 2 * Math.PI * radius;
   return (
-    <Card>
-      <CardTitle title="Today's progress" hint={`About ${avgConsultMinutes} min a patient`} />
-      <div className="mt-6 h-9 overflow-hidden rounded-xl bg-muted">
-        <div className={cn("h-full rounded-xl bg-primary transition-[width] duration-500", hatch)} style={{ width: `${Math.max(percent, done ? 4 : 0)}%` }} />
-      </div>
-      <div className="mt-2.5 flex justify-between text-[13px] tabular-nums">
-        <span className="font-medium text-foreground">{done} seen</span>
-        <span className="text-muted-foreground">{total} today</span>
-      </div>
-      <p className="mt-3 text-[12.5px] text-muted-foreground">
-        {waiting ? `${waiting} still waiting · roughly ${minutesLeft >= 60 ? `${Math.floor(minutesLeft / 60)} h ${minutesLeft % 60} min` : `${minutesLeft} min`} of consultations left` : "Nobody waiting right now."}
-      </p>
-    </Card>
+    <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} className="-rotate-90" aria-hidden>
+      <circle cx={size / 2} cy={size / 2} r={radius} fill="none" strokeWidth={stroke} className="stroke-muted" />
+      <circle
+        cx={size / 2}
+        cy={size / 2}
+        r={radius}
+        fill="none"
+        strokeWidth={stroke}
+        strokeLinecap="round"
+        strokeDasharray={`${(Math.min(100, percent) / 100) * length} ${length}`}
+        className={cn("transition-[stroke-dasharray] duration-500", className ?? "stroke-primary")}
+      />
+    </svg>
   );
 }
-
-export function TipCard({ owner }: { owner: boolean }) {
-  const tip = owner
-    ? { title: "Fill the morning before it starts", body: "Print the booking QR for your reception desk. Patients scan it, book in a minute, and get their token on WhatsApp.", href: "/app/settings#booking", cta: "Get the booking QR" }
-    : { title: "Keep the lobby calm", body: "Patients get a WhatsApp alert when their turn is near, so they can wait outside instead of at the counter.", href: "/app/queue", cta: "Open the queue" };
-  return (
-    <Card className="relative overflow-hidden">
-      <div className="relative z-10 max-w-[78%]">
-        <h2 className="text-[17px] font-semibold tracking-[-0.02em] text-foreground">{tip.title}</h2>
-        <p className="mt-2 text-[13.5px] leading-relaxed text-muted-foreground">{tip.body}</p>
-        <Link href={tip.href} className="mt-4 inline-flex items-center gap-1 text-[13.5px] font-medium text-foreground hover:text-primary">
-          {tip.cta}
-          <ChevronRight className="size-4" />
-        </Link>
-      </div>
-      {/* A small block pattern in the brand colours, for the corner. */}
-      <div className="pointer-events-none absolute -right-2 bottom-3 grid grid-cols-3 gap-1.5 opacity-90" aria-hidden>
-        {["", "bg-primary/25", "bg-primary/40", "", "bg-chart-4/40", "bg-primary/30", "bg-primary/15", "bg-chart-4/25", "bg-primary/45"].map((tone, index) => (
-          <span key={index} className={cn("size-7 rounded-md", tone || "bg-transparent", tone && hatch)} />
-        ))}
-      </div>
-    </Card>
-  );
-}
-
-// --- Where patients came from ---------------------------------------------------------------------
-
-export function VisitMixCard({ lanes }: { lanes: Lane[] }) {
-  const counts = { whatsapp: 0, walkin: 0, web: 0 };
-  for (const lane of lanes) {
-    for (const card of [lane.nowServing, ...lane.waiting, ...lane.done]) {
-      if (!card || card.status === "cancelled") continue;
-      counts[card.source] += 1;
-    }
-  }
-  const total = counts.whatsapp + counts.walkin + counts.web;
-  const parts = [
-    { key: "whatsapp", label: "WhatsApp", value: counts.whatsapp, className: "bg-primary" },
-    { key: "walkin", label: "Walk-in", value: counts.walkin, className: "bg-chart-4" },
-    { key: "web", label: "QR / online", value: counts.web, className: "bg-chart-3" },
-  ];
-  const pct = (value: number) => (total ? Math.round((value / total) * 100) : 0);
-  return (
-    <Card className="flex flex-col">
-      <CardTitle title="Visit mix" hint="How patients booked today" />
-      <p className="mt-6 text-[34px] leading-none font-semibold tracking-[-0.04em] tabular-nums">{total}</p>
-      <p className="mt-1.5 text-[13px] text-muted-foreground">visits</p>
-      <div className="mt-5 flex h-7 gap-1 overflow-hidden rounded-lg">
-        {total === 0 ? <span className="flex-1 rounded-lg bg-muted" /> : null}
-        {parts
-          .filter((part) => part.value > 0)
-          .map((part) => (
-            <span key={part.key} className={cn("rounded-md", part.className, hatch)} style={{ flexGrow: part.value }} title={`${part.label}: ${part.value}`} />
-          ))}
-      </div>
-      <ul className="mt-5 space-y-2.5">
-        {parts.map((part) => (
-          <li key={part.key} className="flex items-center gap-2.5 text-[13.5px]">
-            <i className={cn("size-2.5 rounded-[3px]", part.className)} />
-            <span className="flex-1 text-foreground/85">{part.label}</span>
-            <span className="tabular-nums text-muted-foreground">{part.value}</span>
-            <span className="w-10 text-right font-medium tabular-nums">{pct(part.value)}%</span>
-          </li>
-        ))}
-      </ul>
-    </Card>
-  );
-}
-
-// --- Turn-up gauge ----------------------------------------------------------------------------------
 
 export function TurnUpCard({ lanes }: { lanes: Lane[] }) {
   let booked = 0;
@@ -414,99 +349,166 @@ export function TurnUpCard({ lanes }: { lanes: Lane[] }) {
       if (card.status === "done") seen += 1;
     }
   }
-  const showed = booked - missed;
-  const percent = booked ? Math.round((showed / booked) * 100) : 0;
-  // A half ring of 10 segments; the filled ones are the share that turned up.
-  const segments = 10;
-  const filled = Math.round((percent / 100) * segments);
-  const radius = 78;
-  const cx = 100;
-  const cy = 96;
-  const arc = (index: number) => {
-    const gap = 0.045;
-    const start = Math.PI + (index / segments) * Math.PI + gap / 2;
-    const end = Math.PI + ((index + 1) / segments) * Math.PI - gap / 2;
-    const p = (angle: number, r: number) => `${cx + r * Math.cos(angle)} ${cy + r * Math.sin(angle)}`;
-    return `M ${p(start, radius)} A ${radius} ${radius} 0 0 1 ${p(end, radius)}`;
-  };
+  const came = booked - missed;
+  const percent = booked ? Math.round((came / booked) * 100) : 0;
   return (
-    <Card className="flex flex-col">
-      <CardTitle title="Turn-up" hint="Patients who came today" />
-      <p className="mt-6 text-[34px] leading-none font-semibold tracking-[-0.04em] tabular-nums">{showed}</p>
-      <p className="mt-1.5 text-[13px] text-muted-foreground">of {booked} booked{missed ? ` · ${missed} missed` : ""}</p>
-      <div className="relative mx-auto mt-4 w-full max-w-[240px]">
-        <svg viewBox="0 0 200 110" className="w-full" aria-hidden>
-          {Array.from({ length: segments }, (_, index) => (
-            <path key={index} d={arc(index)} fill="none" strokeWidth={22} strokeLinecap="butt" className={index < filled ? "stroke-primary" : "stroke-muted"} />
-          ))}
-        </svg>
-        <div className="absolute inset-x-0 bottom-0 text-center">
-          <p className="text-[26px] leading-none font-semibold tabular-nums">{percent}%</p>
-          <p className="mt-1 text-[12px] text-muted-foreground">turned up</p>
+    <Panel>
+      <CardTitle title="Turn-up" hint="Booked patients who came" />
+      <div className="relative mx-auto my-4 grid place-items-center">
+        <Ring percent={percent} className={percent >= 80 || !booked ? "stroke-primary" : "stroke-chart-4"} />
+        <div className="absolute text-center">
+          <p className="text-[22px] leading-none font-semibold tabular-nums">{booked ? `${percent}%` : "—"}</p>
+          <p className="mt-1 text-[11px] text-muted-foreground">came</p>
         </div>
       </div>
-      <p className="mt-auto pt-4 text-[12.5px] text-muted-foreground">{seen} seen so far. A missed visit gets a WhatsApp to pick a new day.</p>
-    </Card>
+      <dl className="mt-auto grid grid-cols-3 divide-x divide-border/70 rounded-xl bg-muted/50 py-2 text-center">
+        {[
+          ["Booked", booked],
+          ["Seen", seen],
+          ["Missed", missed],
+        ].map(([label, value]) => (
+          <div key={label}>
+            <dt className="text-[11px] text-muted-foreground">{label}</dt>
+            <dd className={cn("text-[15px] font-semibold tabular-nums", label === "Missed" && Number(value) > 0 && "text-destructive")}>{value}</dd>
+          </div>
+        ))}
+      </dl>
+    </Panel>
   );
 }
 
-// --- Per-doctor progress ----------------------------------------------------------------------------
+// --- Visit mix donut ----------------------------------------------------------------------------------------
+
+export function VisitMixCard({ lanes }: { lanes: Lane[] }) {
+  const counts = { whatsapp: 0, walkin: 0, web: 0 };
+  for (const lane of lanes) {
+    for (const card of [lane.nowServing, ...lane.waiting, ...lane.done]) {
+      if (!card || card.status === "cancelled") continue;
+      counts[card.source] += 1;
+    }
+  }
+  const total = counts.whatsapp + counts.walkin + counts.web;
+  const parts = [
+    { key: "whatsapp", label: "WhatsApp", value: counts.whatsapp, dot: "bg-success", stroke: "stroke-success" },
+    { key: "walkin", label: "Walk-in", value: counts.walkin, dot: "bg-chart-4", stroke: "stroke-chart-4" },
+    { key: "web", label: "QR / online", value: counts.web, dot: "bg-chart-3", stroke: "stroke-chart-3" },
+  ];
+  const pct = (value: number) => (total ? Math.round((value / total) * 100) : 0);
+  const size = 112;
+  const stroke = 14;
+  const radius = (size - stroke) / 2;
+  const length = 2 * Math.PI * radius;
+  const gap = parts.filter((part) => part.value > 0).length > 1 ? 3 : 0;
+  let offset = 0;
+  return (
+    <Panel>
+      <CardTitle title="Visit mix" hint="How patients booked today" />
+      <div className="relative mx-auto my-4 grid place-items-center">
+        <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} className="-rotate-90" aria-hidden>
+          <circle cx={size / 2} cy={size / 2} r={radius} fill="none" strokeWidth={stroke} className="stroke-muted" />
+          {parts.map((part) => {
+            if (!part.value) return null;
+            const dash = Math.max(0, (part.value / total) * length - gap);
+            const circle = (
+              <circle key={part.key} cx={size / 2} cy={size / 2} r={radius} fill="none" strokeWidth={stroke} strokeDasharray={`${dash} ${length}`} strokeDashoffset={-offset} className={part.stroke} />
+            );
+            offset += (part.value / total) * length;
+            return circle;
+          })}
+        </svg>
+        <div className="absolute text-center">
+          <p className="text-[22px] leading-none font-semibold tabular-nums">{total}</p>
+          <p className="mt-1 text-[11px] text-muted-foreground">visits</p>
+        </div>
+      </div>
+      <ul className="mt-auto space-y-1.5">
+        {parts.map((part) => (
+          <li key={part.key} className="flex items-center gap-2 text-[12.5px]">
+            <i className={cn("size-2 rounded-full", part.dot)} />
+            <span className="flex-1 text-foreground/85">{part.label}</span>
+            <span className="tabular-nums text-muted-foreground">{part.value}</span>
+            <span className="w-9 text-right font-medium tabular-nums">{pct(part.value)}%</span>
+          </li>
+        ))}
+      </ul>
+    </Panel>
+  );
+}
+
+// --- Doctors --------------------------------------------------------------------------------------------------
 
 export function DoctorsProgressCard({ rows, onOpenQueue }: { rows: DoctorRow[]; onOpenQueue: (doctorId?: string) => void }) {
   return (
-    <Card>
+    <Panel>
       <CardTitle
         title="Doctors"
-        hint="Seen of today's patients"
+        hint={`${rows.length} on duty today`}
         action={
-          <button type="button" onClick={() => onOpenQueue()} className="inline-flex h-8 items-center gap-1 rounded-lg px-2.5 text-[12.5px] font-medium ring-1 ring-border hover:bg-muted">
+          <button type="button" onClick={() => onOpenQueue()} className="inline-flex h-7 items-center gap-1 rounded-lg px-2 text-[12px] font-medium ring-1 ring-border hover:bg-muted">
             Queue
             <ArrowUpRight className="size-3.5" />
           </button>
         }
       />
-      <ul className="mt-5 space-y-4">
-        {rows.length === 0 ? <li className="text-[13px] text-muted-foreground">No doctor on duty.</li> : null}
+      <div className="mt-3 hidden grid-cols-[minmax(0,1fr)_7rem_4rem] gap-3 border-b border-border/60 pb-1.5 text-[11px] font-medium text-muted-foreground sm:grid">
+        <span>Doctor</span>
+        <span>Seen</span>
+        <span className="text-right">Waiting</span>
+      </div>
+      <ul className="divide-y divide-border/50">
+        {rows.length === 0 ? <li className="py-8 text-center text-[13px] text-muted-foreground">No doctor on duty.</li> : null}
         {rows.map((row) => {
           const total = row.done + row.waiting + (row.serving ? 1 : 0);
           const percent = total ? Math.round((row.done / total) * 100) : 0;
+          const status = row.paused ? "Paused" : row.serving ? `With #${row.serving.tokenNo}` : "Room free";
           return (
             <li key={row.doctor.id}>
-              <button type="button" onClick={() => onOpenQueue(row.doctor.id)} className="flex w-full items-center gap-3 text-left">
-                <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-muted text-[13px] font-semibold text-foreground/75">{initials(row.doctor.name)}</span>
-                <span className="min-w-0 flex-1">
-                  <span className="flex items-baseline justify-between gap-2">
-                    <span className="truncate text-[13.5px] font-medium text-foreground">{row.doctor.name}</span>
-                    <span className="shrink-0 text-[12.5px] tabular-nums text-foreground">
-                      {row.done}
-                      <span className="text-muted-foreground"> / {total}</span>
+              <button type="button" onClick={() => onOpenQueue(row.doctor.id)} className="grid w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-3 py-2.5 text-left sm:grid-cols-[minmax(0,1fr)_7rem_4rem]">
+                <span className="flex min-w-0 items-center gap-2.5">
+                  <span className="relative grid size-8 shrink-0 place-items-center rounded-lg bg-muted text-[11.5px] font-semibold text-foreground/75">
+                    {initials(row.doctor.name)}
+                    <span className={cn("absolute -right-0.5 -bottom-0.5 size-2.5 rounded-full ring-2 ring-card", row.paused ? "bg-muted-foreground" : row.serving ? "bg-chart-3" : "bg-success")} />
+                  </span>
+                  <span className="min-w-0">
+                    <span className="block truncate text-[13px] font-medium text-foreground">{row.doctor.name}</span>
+                    <span className={cn("block truncate text-[11.5px]", row.delay > 0 ? "text-warning" : "text-muted-foreground")}>
+                      {status}
+                      {row.delay > 0 ? ` · ${row.delay} min behind` : ""}
                     </span>
                   </span>
-                  <span className="mt-1.5 block h-2.5 overflow-hidden rounded-full bg-muted">
-                    <span className={cn("block h-full rounded-full", row.delay > 0 ? "bg-chart-4" : "bg-primary", hatch)} style={{ width: `${Math.max(percent, row.done ? 6 : 0)}%` }} />
+                </span>
+                <span className="hidden items-center gap-2 sm:flex">
+                  <span className="h-1.5 flex-1 overflow-hidden rounded-full bg-muted">
+                    <span className={cn("block h-full rounded-full", row.delay > 0 ? "bg-chart-4" : "bg-primary")} style={{ width: `${Math.max(percent, row.done ? 6 : 0)}%` }} />
                   </span>
-                  <span className="mt-1 block text-[11.5px] text-muted-foreground">
-                    {row.paused ? "Paused" : row.serving ? `With #${row.serving.tokenNo}` : "Room free"}
-                    {row.delay > 0 ? ` · ${row.delay} min behind` : ""}
+                  <span className="w-9 text-right text-[12px] tabular-nums">
+                    {row.done}
+                    <span className="text-muted-foreground">/{total}</span>
                   </span>
+                </span>
+                <span className="text-right text-[13px] font-semibold tabular-nums">
+                  <span className="text-[11px] font-normal text-muted-foreground sm:hidden">
+                    {row.done}/{total} seen ·{" "}
+                  </span>
+                  {row.waiting}
                 </span>
               </button>
             </li>
           );
         })}
       </ul>
-    </Card>
+    </Panel>
   );
 }
 
-// --- Up next and recent ------------------------------------------------------------------------------
+// --- Up next and recent ------------------------------------------------------------------------------------------
 
 const STATUS: Record<string, { label: string; className: string }> = {
-  waiting: { label: "Waiting", className: "text-warning" },
-  serving: { label: "With doctor", className: "text-info" },
-  done: { label: "Seen", className: "text-success" },
-  no_show: { label: "Missed", className: "text-destructive" },
-  cancelled: { label: "Cancelled", className: "text-muted-foreground" },
+  waiting: { label: "Waiting", className: "bg-chart-4/12 text-chart-4" },
+  serving: { label: "With doctor", className: "bg-chart-3/12 text-chart-3" },
+  done: { label: "Seen", className: "bg-success/10 text-success" },
+  no_show: { label: "Missed", className: "bg-destructive/10 text-destructive" },
+  cancelled: { label: "Cancelled", className: "bg-muted text-muted-foreground" },
 };
 
 export function PatientFlowCard({ lanes, onOpenQueue, className }: { lanes: Lane[]; onOpenQueue: (doctorId?: string) => void; className?: string }) {
@@ -520,60 +522,94 @@ export function PatientFlowCard({ lanes, onOpenQueue, className }: { lanes: Lane
   const recent = lanes
     .flatMap((lane) => lane.done.map((card) => ({ card, doctor: lane.doctor, stage: (card.status === "no_show" ? "no_show" : card.status === "cancelled" ? "cancelled" : "done") as keyof typeof STATUS })))
     .reverse();
-  const list = (view === "next" ? next : recent).slice(0, 8);
+  const list = (view === "next" ? next : recent).slice(0, 5);
   return (
-    <Card className={cn("flex flex-col", className)}>
+    <Panel className={className}>
       <CardTitle
         title="Patients"
+        hint={view === "next" ? `${next.length} in the line` : `${recent.length} finished`}
         action={
-          <div className="inline-flex rounded-lg border border-border/80 p-0.5 text-[12px] font-medium">
-            {(["next", "recent"] as const).map((value) => (
-              <button key={value} type="button" onClick={() => setView(value)} className={cn("rounded-md px-2.5 py-1", view === value ? "bg-muted text-foreground" : "text-muted-foreground hover:text-foreground")}>
-                {value === "next" ? "Up next" : "Recent"}
-              </button>
-            ))}
-          </div>
+          <Toggle
+            value={view}
+            onChange={setView}
+            options={[
+              { value: "next", label: "Up next" },
+              { value: "recent", label: "Recent" },
+            ]}
+          />
         }
       />
-      <div className="mt-5 flex items-center justify-between text-[12.5px] text-muted-foreground">
-        <span>Patient</span>
-        <span>{view === "next" ? "Status" : "Fee"}</span>
-      </div>
       <ul className="mt-2 flex-1 divide-y divide-border/50">
-        {list.length === 0 ? (
-          <li className="py-10 text-center text-[13px] text-muted-foreground">{view === "next" ? "Nobody waiting." : "No visits finished yet."}</li>
-        ) : null}
+        {list.length === 0 ? <li className="py-8 text-center text-[13px] text-muted-foreground">{view === "next" ? "Nobody waiting." : "No visits finished yet."}</li> : null}
         {list.map(({ card, doctor, stage }) => {
           const status = STATUS[stage] ?? STATUS.waiting!;
           const fee = card.consultationFee ?? 0;
           return (
             <li key={card.id}>
-              <button type="button" onClick={() => onOpenQueue(doctor.id)} className="flex w-full items-center gap-3 py-3 text-left">
-                <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-muted text-[12.5px] font-semibold text-foreground/80 tabular-nums">#{card.tokenNo}</span>
+              <button type="button" onClick={() => onOpenQueue(doctor.id)} className="flex w-full items-center gap-2.5 py-2 text-left">
+                <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-muted text-[11.5px] font-semibold text-foreground/80 tabular-nums">#{card.tokenNo}</span>
                 <span className="min-w-0 flex-1">
-                  <span className="flex items-center gap-1.5 truncate text-[13.5px] font-medium text-foreground">
-                    {card.patientName}
-                    {card.source === "whatsapp" ? <MessageCircle className="size-3.5 shrink-0 text-[#1fa855]" /> : null}
+                  <span className="flex items-center gap-1 truncate text-[13px] font-medium text-foreground">
+                    <span className="truncate">{card.patientName}</span>
+                    {card.source === "whatsapp" ? <MessageCircle className="size-3 shrink-0 text-success" /> : null}
                   </span>
-                  <span className="block truncate text-[12px] text-muted-foreground">{doctor.name}</span>
+                  <span className="block truncate text-[11.5px] text-muted-foreground">{doctor.name}</span>
                 </span>
-                <span className="shrink-0 text-right">
-                  {view === "next" ? (
-                    <span className={cn("text-[12.5px] font-medium", status.className)}>{status.label}</span>
-                  ) : (
-                    <>
-                      <span className="block text-[13px] font-medium tabular-nums text-foreground">{fee ? rupees(fee) : "—"}</span>
-                      <span className={cn("block text-[11.5px]", card.paymentStatus === "paid" ? "text-success" : card.paymentStatus === "free" ? "text-muted-foreground" : "text-warning")}>
-                        {stage === "done" ? (card.paymentStatus === "paid" ? "Paid" : card.paymentStatus === "free" ? "Free" : "Pending") : status.label}
-                      </span>
-                    </>
-                  )}
-                </span>
+                {view === "next" ? (
+                  <span className={cn("shrink-0 rounded-md px-1.5 py-0.5 text-[11px] font-medium", status.className)}>{status.label}</span>
+                ) : (
+                  <span className="shrink-0 text-right">
+                    <span className="block text-[12.5px] font-medium tabular-nums">{fee ? rupees(fee) : "—"}</span>
+                    <span className={cn("block text-[11px]", card.paymentStatus === "paid" ? "text-success" : card.paymentStatus === "free" ? "text-muted-foreground" : "text-warning")}>
+                      {stage === "done" ? (card.paymentStatus === "paid" ? "Paid" : card.paymentStatus === "free" ? "Free" : "Pending") : status.label}
+                    </span>
+                  </span>
+                )}
               </button>
             </li>
           );
         })}
       </ul>
-    </Card>
+    </Panel>
+  );
+}
+
+// --- Quick actions ---------------------------------------------------------------------------------------------------
+
+export function FrontDeskCard({ desk, walkInHref, onOpenQueue }: { desk: boolean; walkInHref: string; onOpenQueue: (doctorId?: string) => void }) {
+  const actions = [
+    ...(desk ? [{ label: "Walk-in", icon: UserPlus, href: walkInHref, tint: "bg-primary/10 text-primary" }] : []),
+    { label: "Book", icon: CalendarPlus, href: "/app/appointments", tint: "bg-chart-3/12 text-chart-3" },
+    { label: "Queue", icon: LayoutList, onClick: () => onOpenQueue(), tint: "bg-chart-4/15 text-chart-4" },
+    { label: "Patients", icon: Users, href: "/app/patients", tint: "bg-success/10 text-success" },
+    { label: "Doctor desk", icon: Stethoscope, href: "/app/doctor", tint: "bg-primary/10 text-primary" },
+    ...(desk ? [{ label: "Booking QR", icon: QrCode, href: "/app/settings#booking", tint: "bg-muted text-foreground/75" }] : []),
+  ].slice(0, 6);
+  return (
+    <Panel>
+      <CardTitle title="Front desk" hint="Quick actions" />
+      <div className="mt-3 grid grid-cols-3 content-start gap-2">
+        {actions.map((action) => {
+          const body = (
+            <>
+              <span className={cn("grid size-9 place-items-center rounded-xl", action.tint)}>
+                <action.icon className="size-[18px]" />
+              </span>
+              <span className="mt-1.5 w-full truncate text-center text-[11.5px] font-medium text-foreground/80">{action.label}</span>
+            </>
+          );
+          const className = "flex min-w-0 flex-col items-center justify-center rounded-xl px-1 py-2.5 ring-1 ring-border/70 transition-colors hover:bg-muted/60";
+          return "href" in action && action.href ? (
+            <Link key={action.label} href={action.href} className={className}>
+              {body}
+            </Link>
+          ) : (
+            <button key={action.label} type="button" onClick={"onClick" in action ? action.onClick : undefined} className={className}>
+              {body}
+            </button>
+          );
+        })}
+      </div>
+    </Panel>
   );
 }

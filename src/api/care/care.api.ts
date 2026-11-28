@@ -299,6 +299,55 @@ export const attendanceDaySchema = z.object({
 });
 export type AttendanceDay = z.infer<typeof attendanceDaySchema>;
 
+const attendanceRowSchema = z.object({
+  date: z.string(),
+  weekday: z.number(),
+  status: z.enum(["present", "late", "half", "leave", "absent", "off", "holiday", "upcoming", "not_in", "unmarked"]),
+  shift: z.object({ start: z.string(), end: z.string() }).nullable(),
+  inTime: z.string().nullable(),
+  outTime: z.string().nullable(),
+  lateMinutes: z.number(),
+  earlyMinutes: z.number(),
+  workedMinutes: z.number(),
+  note: z.string().nullable(),
+});
+export type AttendanceRow = z.infer<typeof attendanceRowSchema>;
+
+const monthSummarySchema = z.object({
+  dueDays: z.number(),
+  present: z.number(),
+  late: z.number(),
+  lateMinutes: z.number(),
+  half: z.number(),
+  leave: z.number(),
+  absent: z.number(),
+  earlyDays: z.number(),
+  workedMinutes: z.number(),
+});
+
+const paySchema = z
+  .object({
+    salary: z.number(),
+    workingDays: z.number(),
+    perDay: z.number(),
+    lines: z.array(z.object({ label: z.string(), days: z.number(), amount: z.number() })),
+    deductions: z.number(),
+    net: z.number(),
+  })
+  .nullable();
+
+const attendanceReportSchema = z.object({
+  staffId: z.string(),
+  name: z.string(),
+  role: z.string(),
+  shiftLabel: z.string(),
+  summary: monthSummarySchema,
+  days: z.array(attendanceRowSchema),
+  today: attendanceRowSchema.nullable(),
+  pay: paySchema,
+});
+export type AttendanceReport = z.infer<typeof attendanceReportSchema>;
+
 export function attendanceQuery(month: string | null) {
   return queryOptions({
     queryKey: ["attendance", month] as const,
@@ -309,22 +358,25 @@ export function attendanceQuery(month: string | null) {
           today: z.string(),
           month: z.string(),
           me: attendanceDaySchema.nullable(),
-          people: z.array(
-            z.object({
-              staffId: z.string(),
-              name: z.string(),
-              role: z.string(),
-              present: z.number(),
-              leave: z.number(),
-              absent: z.number(),
-              today: attendanceDaySchema.nullable(),
-            }),
-          ),
+          /** Owner: everyone's month against their shift, with pay. */
+          people: z.array(attendanceReportSchema),
           days: z.array(attendanceDaySchema),
+          /** Everyone else: their own month. */
+          report: attendanceReportSchema.nullable().optional(),
         }),
       ),
     staleTime: 15_000,
   });
+}
+
+/** Owner only: a staff member's salary slip for a month, opened as a PDF to print or save. */
+export async function openSalarySlip(staffId: string, month: string) {
+  const tab = window.open("", "_blank");
+  const response = await api.get<Blob>("/attendance/salary-slip.pdf", { params: { staffId, month }, responseType: "blob" });
+  const url = URL.createObjectURL(response.data);
+  if (tab) tab.location.href = url;
+  else window.location.href = url;
+  setTimeout(() => URL.revokeObjectURL(url), 60_000);
 }
 
 /** Opens the visit's prescription PDF (letterhead, logo, doctor, medicines) in a new tab to print or save. */
@@ -340,7 +392,7 @@ export async function openPrescriptionPdf(appointmentId: string) {
 
 // --- Billing report -------------------------------------------------------------------------
 
-export type BillingFilters = { from: string; to: string; doctorId?: string; status?: "paid" | "pending" | "free"; mode?: "cash" | "upi" | "card" | "other" | "online"; source?: "whatsapp" | "walkin" | "web" };
+export type BillingFilters = { from: string; to: string; doctorId?: string; status?: "paid" | "pending" | "free"; mode?: "cash" | "upi" | "card" | "other" | "online"; source?: "whatsapp" | "walkin" | "web"; visit?: "done" | "no_show" | "cancelled" | "open" };
 
 const billingSchema = z.object({
   from: z.string(),

@@ -19,7 +19,7 @@ export default function ReferralsPage() {
   if (isLab) return null;
 
   return (
-    <RoleGate allow={["owner", "receptionist"]}>
+    <RoleGate allow={["owner", "receptionist"]} permission="referrals">
       <ReferralsScreen />
     </RoleGate>
   );

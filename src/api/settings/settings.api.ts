@@ -158,6 +158,7 @@ export const AUTOMATION_KEYS = [
   "noShowRebook",
   "refillReminders",
   "chronicRecalls",
+  "doseReminders",
   "paymentReminder",
   "paymentReceipt",
   "dailySummary",
@@ -169,8 +170,16 @@ export const AUTOMATION_KEYS = [
 
 export type ClinicAutomation = Record<(typeof AUTOMATION_KEYS)[number], boolean>;
 
+/** Dose reminders are an add-on the owner turns on; every other message is on unless switched off. */
+const OFF_BY_DEFAULT = new Set<string>(["doseReminders"]);
+
 export const automationSchema = z.object(
-  Object.fromEntries(AUTOMATION_KEYS.map((key) => [key, z.boolean().catch(true).default(true)])) as Record<
+  Object.fromEntries(
+    AUTOMATION_KEYS.map((key) => {
+      const fallback = !OFF_BY_DEFAULT.has(key);
+      return [key, z.boolean().catch(fallback).default(fallback)];
+    }),
+  ) as Record<
     (typeof AUTOMATION_KEYS)[number],
     z.ZodDefault<z.ZodCatch<z.ZodBoolean>>
   >,

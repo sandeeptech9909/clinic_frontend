@@ -1,45 +1,48 @@
 "use client";
 
-import { Input, labelClass, textareaClass } from "@/components/ui/field";
-import { Select } from "@/components/ui/select";
 import { sessionQuery } from "@/api/auth/auth.api";
 import { ApiError } from "@/api/client";
 import { invalidateDoctorRosterQueries } from "@/api/desk/invalidate";
-import {
-  deleteDoctor,
-  doctorsQuery,
-  updateDoctor,
-  uploadDoctorPhoto,
-} from "@/api/doctors/doctors.api";
-import { getClinicToday } from "@/lib/dates";
+import { deleteDoctor, doctorsQuery, updateDoctor, uploadDoctorPhoto, type Doctor } from "@/api/doctors/doctors.api";
 import { Page } from "@/components/shell/page";
 import { Button } from "@/components/ui/button";
+import { Input, textareaClass } from "@/components/ui/field";
 import { Modal } from "@/components/ui/modal";
+import { Select } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
+import { toast } from "@/components/ui/toaster";
+import { PasswordAccountForm } from "@/features/auth/password-account-form";
+import { AccessPanel } from "@/features/team/access-editor";
+import { getClinicToday } from "@/lib/dates";
 import { cn } from "@/lib/utils";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
-  AlertCircle,
+  AlertTriangle,
+  ArrowLeft,
+  CalendarOff,
   Camera,
-  CheckCircle2,
+  Check,
+  Clock,
+  Copy,
+  FileText,
+  IndianRupee,
+  KeyRound,
   Loader2,
+  Lock,
   MessageCircle,
-  Save,
-  Sparkles,
   Stethoscope,
   Trash2,
+  UserRound,
 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
-import { PasswordAccountForm } from "@/features/auth/password-account-form";
-import { Card } from "@/features/dashboard/clinic-overview";
-import type { ReactNode } from "react";
-import { DoctorNameFields, doctorFirstName } from "./doctor-name-fields";
+import { useEffect, useMemo, useState, type ComponentType, type ReactNode } from "react";
 import { DoctorLeavesEditor } from "./doctor-leaves-editor";
+import { DoctorNameFields, doctorFirstName } from "./doctor-name-fields";
+import { DutySwitch } from "./duty-switch";
 import { WeeklyScheduleEditor } from "./weekly-schedule-editor";
 
-const specialties = [
+const SPECIALTIES = [
   "General Physician / Internal Medicine",
   "Cardiologist (Heart Specialist)",
   "Dermatologist & Cosmetologist (Skin & Hair)",
@@ -63,7 +66,7 @@ const specialties = [
   "Clinical Nutritionist & Dietitian",
 ];
 
-const qualifications = [
+const QUALIFICATIONS = [
   "MBBS",
   "MBBS, MD (General Medicine)",
   "MBBS, MS (General Surgery)",
@@ -81,8 +84,187 @@ const qualifications = [
   "BPT / MPT (Physiotherapy)",
 ];
 
-const consultTimes = [5, 8, 10, 12, 15, 20, 25, 30, 45];
+const VISIT_MINUTES = [5, 8, 10, 12, 15, 20, 25, 30, 45];
 
+/** Everything this page saves in one go. Hours, leave, access and password save on their own. */
+type Form = {
+  name: string;
+  specialty: string;
+  customSpecialty: string;
+  qualification: string;
+  customQualification: string;
+  registrationNumber: string;
+  experienceYears: string;
+  avgMinutes: number;
+  roomNumber: string;
+  consultationFee: string;
+  followUpFee: string;
+  payoutSharePercent: string;
+  isActive: boolean;
+  whatsappPhone: string;
+  bio: string;
+  photoUrl: string;
+};
+
+const text = (value: number | null | undefined) => (value === undefined || value === null ? "" : String(value));
+
+function formFrom(doctor: Doctor): Form {
+  const knownSpecialty = SPECIALTIES.includes(doctor.specialty ?? "");
+  const knownQualification = QUALIFICATIONS.includes(doctor.qualification ?? "");
+  return {
+    name: doctor.name,
+    specialty: knownSpecialty ? (doctor.specialty ?? SPECIALTIES[0]!) : doctor.specialty ? "Other" : SPECIALTIES[0]!,
+    customSpecialty: knownSpecialty ? "" : (doctor.specialty ?? ""),
+    qualification: knownQualification ? (doctor.qualification ?? "MBBS") : doctor.qualification ? "Other" : "MBBS",
+    customQualification: knownQualification ? "" : (doctor.qualification ?? ""),
+    registrationNumber: doctor.registrationNumber ?? "",
+    experienceYears: text(doctor.experienceYears),
+    avgMinutes: doctor.avgConsultMinutes,
+    roomNumber: doctor.roomNumber ?? "",
+    consultationFee: text(doctor.consultationFee),
+    followUpFee: text(doctor.followUpFee),
+    payoutSharePercent: text(doctor.payoutSharePercent),
+    isActive: doctor.isActive,
+    whatsappPhone: doctor.whatsappPhone ?? "",
+    bio: doctor.bio ?? "",
+    photoUrl: doctor.photoUrl ?? "",
+  };
+}
+
+const initials = (name: string) =>
+  name
+    .replace(/^dr\.?\s*/i, "")
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((part) => part[0]!.toUpperCase())
+    .join("") || "D";
+
+// --- Building blocks ------------------------------------------------------------------------------
+
+const SECTION_ICON: Record<string, ComponentType<{ className?: string }>> = {
+  profile: UserRound,
+  fees: IndianRupee,
+  hours: Clock,
+  leave: CalendarOff,
+  booking: MessageCircle,
+  about: FileText,
+  access: KeyRound,
+  password: Lock,
+  danger: AlertTriangle,
+};
+
+/** One card of the page: icon, title and a line under it, then its rows. */
+function Section({ id, title, description, tone, children, flush }: { id: string; title: string; description?: string; tone?: "danger"; children: ReactNode; flush?: boolean }) {
+  const Icon = SECTION_ICON[id] ?? UserRound;
+  return (
+    <section id={`doc-${id}`} aria-labelledby={`doc-${id}-title`} className={cn("shrink-0 scroll-mt-24 overflow-hidden rounded-[20px] bg-card ring-1 lg:scroll-mt-2", tone === "danger" ? "ring-destructive/25" : "ring-border/60")}>
+      <header className="flex items-start gap-3 px-5 pt-5 pb-4 sm:px-6">
+        <span className={cn("grid size-9 shrink-0 place-items-center rounded-xl", tone === "danger" ? "bg-destructive/10 text-destructive" : "bg-primary/10 text-primary")}>
+          <Icon className="size-[18px]" />
+        </span>
+        <div className="min-w-0">
+          <h2 id={`doc-${id}-title`} className="text-[15px] leading-tight font-semibold tracking-[-0.01em]">
+            {title}
+          </h2>
+          {description ? <p className="mt-0.5 text-[12.5px] text-muted-foreground">{description}</p> : null}
+        </div>
+      </header>
+      <div className={cn(flush ? "border-t border-border/60 px-5 py-5 sm:px-6" : "divide-y divide-border/60 border-t border-border/60")}>{children}</div>
+    </section>
+  );
+}
+
+/** A setting: what it is on the left, the control on the right; stacked on a phone. */
+function Row({ label, hint, htmlFor, children }: { label: string; hint?: string; htmlFor?: string; children: ReactNode }) {
+  return (
+    <div className="grid gap-2 px-5 py-4 sm:px-6 md:grid-cols-[13rem_minmax(0,1fr)] md:gap-6">
+      <div className="min-w-0">
+        <label htmlFor={htmlFor} className="text-[13px] font-medium text-foreground">
+          {label}
+        </label>
+        {hint ? <p className="mt-0.5 text-[12px] leading-snug text-muted-foreground">{hint}</p> : null}
+      </div>
+      <div className="min-w-0">{children}</div>
+    </div>
+  );
+}
+
+/** A number field with ₹ in front or % behind. */
+function AffixInput({ id, value, onChange, prefix, suffix, placeholder, max }: { id?: string; value: string; onChange: (value: string) => void; prefix?: string; suffix?: string; placeholder?: string; max?: number }) {
+  return (
+    <div className="flex h-11 items-stretch overflow-hidden rounded-xl border border-input bg-card transition-[border-color,box-shadow] focus-within:border-primary focus-within:shadow-[0_0_0_3px] focus-within:shadow-primary/12">
+      {prefix ? <span className="grid place-items-center border-r border-input bg-muted/50 px-3 text-[13px] font-medium text-muted-foreground">{prefix}</span> : null}
+      <input
+        id={id}
+        inputMode="numeric"
+        value={value}
+        placeholder={placeholder}
+        onChange={(event) => {
+          const digits = event.target.value.replace(/[^\d]/g, "").slice(0, 7);
+          onChange(max != null && digits && Number(digits) > max ? String(max) : digits);
+        }}
+        className="min-w-0 flex-1 bg-transparent px-3 text-[14px] tabular-nums outline-none placeholder:text-muted-foreground/60"
+      />
+      {suffix ? <span className="grid place-items-center border-l border-input bg-muted/50 px-3 text-[13px] font-medium text-muted-foreground">{suffix}</span> : null}
+    </div>
+  );
+}
+
+function Toggle({ checked, onChange, label, disabled }: { checked: boolean; onChange: (next: boolean) => void; label: string; disabled?: boolean }) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={checked}
+      aria-label={label}
+      disabled={disabled}
+      onClick={() => onChange(!checked)}
+      className={cn(
+        "relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:opacity-50",
+        checked ? "bg-primary" : "bg-muted-foreground/30",
+      )}
+    >
+      <span className={cn("inline-block size-[18px] rounded-full bg-white shadow-sm transition-transform", checked ? "translate-x-[23px]" : "translate-x-[3px]")} />
+    </button>
+  );
+}
+
+/** Lights the menu item of the section in view; with two on screen, the first in page order. */
+function useActiveSection(ids: string[], ready: boolean) {
+  const [active, setActive] = useState(ids[0] ?? "");
+  const key = ids.join(",");
+  useEffect(() => {
+    const visible = new Set<string>();
+    const order = key.split(",");
+    const observer = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          const id = entry.target.id.replace(/^doc-/, "");
+          if (entry.isIntersecting) visible.add(id);
+          else visible.delete(id);
+        }
+        const first = order.find((id) => visible.has(id));
+        if (first) setActive(first);
+      },
+      { rootMargin: "-96px 0px -55% 0px" },
+    );
+    for (const id of order) {
+      const element = document.getElementById(`doc-${id}`);
+      if (element) observer.observe(element);
+    }
+    return () => observer.disconnect();
+  }, [key, ready]);
+  return active;
+}
+
+// --- The page ----------------------------------------------------------------------------------------
+
+/**
+ * A doctor's profile, laid out like settings: a menu of sections on the left, each setting with
+ * its explanation beside the control, and one Save bar that appears only when something changed.
+ * Hours, leave, access and password save on their own, right where they are edited.
+ */
 export function EditDoctorScreen({ doctorId }: { doctorId: string }) {
   const router = useRouter();
   const session = useQuery(sessionQuery);
@@ -90,17 +272,14 @@ export function EditDoctorScreen({ doctorId }: { doctorId: string }) {
   const queryClient = useQueryClient();
 
   const clinic = session.data?.clinic;
-  const clinicSlug = clinic?.slug || "clinic";
-  const currencySymbol = "₹";
-  const allowDedicatedWhatsApp = clinic?.allowDedicatedWhatsApp === true;
-  const allowReportsCsv = clinic?.allowReportsCsv === true;
+  const allowOwnNumber = clinic?.allowDedicatedWhatsApp === true;
+  const allowPayoutShare = clinic?.allowReportsCsv === true;
   const isOwner = session.data?.role === "owner";
-  const isOwnDoctorProfile =
-    session.data?.role === "doctor" && session.data.doctorId === doctorId;
+  const isOwnProfile = session.data?.role === "doctor" && session.data.doctorId === doctorId;
   const backHref = isOwner ? "/app/doctors" : "/app/doctor";
+  const doctor = (doctors.data ?? []).find((row) => row.id === doctorId);
 
-  const doctor = (doctors.data ?? []).find((d) => d.id === doctorId);
-
+  // A doctor can only open their own profile.
   useEffect(() => {
     if (!session.data) return;
     if (session.data.role === "doctor" && session.data.doctorId !== doctorId) {
@@ -108,433 +287,372 @@ export function EditDoctorScreen({ doctorId }: { doctorId: string }) {
     }
   }, [session.data, doctorId, router]);
 
-  // Form Fields
-  const [name, setName] = useState("");
-  const [confirmDelete, setConfirmDelete] = useState(false);
-  const [deleteError, setDeleteError] = useState("");
-  const [specialty, setSpecialty] = useState("General Physician / Internal Medicine");
-  const [customSpecialty, setCustomSpecialty] = useState("");
-  const [avgMinutes, setAvgMinutes] = useState(8);
-  const [isActive, setIsActive] = useState(true);
-  const [whatsappPhone, setWhatsappPhone] = useState("");
-  const [qualification, setQualification] = useState("MBBS");
-  const [customQualification, setCustomQualification] = useState("");
-  const [experienceYears, setExperienceYears] = useState("");
-  const [registrationNumber, setRegistrationNumber] = useState("");
-  const [consultationFee, setConsultationFee] = useState("");
-  const [followUpFee, setFollowUpFee] = useState("");
-  const [payoutSharePercent, setPayoutSharePercent] = useState("");
-  const [roomNumber, setRoomNumber] = useState("");
-  const [bio, setBio] = useState("");
-  const [photoUrl, setPhotoUrl] = useState("");
-  const [uploadingPhoto, setUploadingPhoto] = useState(false);
+  const saved = useMemo(() => (doctor ? formFrom(doctor) : null), [doctor]);
+  const [form, setForm] = useState<Form | null>(null);
+  // The saved profile the form started from: while nothing is edited, the form follows the server.
+  const [base, setBase] = useState<Form | null>(null);
+  useEffect(() => {
+    if (!saved) return;
+    setForm((current) => (!current || !base || JSON.stringify(current) === JSON.stringify(base) ? saved : current));
+    setBase(saved);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs when the server's copy changes, reading the last base
+  }, [saved]);
+  const dirty = Boolean(form && saved && JSON.stringify(form) !== JSON.stringify(saved));
+  const set = <K extends keyof Form>(field: K, value: Form[K]) => setForm((current) => (current ? { ...current, [field]: value } : current));
+
+  const [uploading, setUploading] = useState(false);
   const [error, setError] = useState("");
   const [leaveNotice, setLeaveNotice] = useState("");
-  const [savedToast, setSavedToast] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [deleteError, setDeleteError] = useState("");
+  const [copied, setCopied] = useState(false);
 
-  // Populate state once doctor is loaded
+  // Leaving with unsaved changes asks first.
   useEffect(() => {
-    if (!doctor) return;
-    setName(doctor.name);
-    if (specialties.includes(doctor.specialty ?? "")) {
-      setSpecialty(doctor.specialty ?? "General Physician / Internal Medicine");
-      setCustomSpecialty("");
-    } else if (doctor.specialty) {
-      setSpecialty("Other");
-      setCustomSpecialty(doctor.specialty);
-    }
-    if (qualifications.includes(doctor.qualification ?? "")) {
-      setQualification(doctor.qualification ?? "MBBS");
-      setCustomQualification("");
-    } else if (doctor.qualification) {
-      setQualification("Other");
-      setCustomQualification(doctor.qualification);
-    }
-    setAvgMinutes(doctor.avgConsultMinutes);
-    setIsActive(doctor.isActive);
-    setWhatsappPhone(doctor.whatsappPhone ?? "");
-    setExperienceYears(
-      doctor.experienceYears !== undefined && doctor.experienceYears !== null ? String(doctor.experienceYears) : ""
-    );
-    setRegistrationNumber(doctor.registrationNumber ?? "");
-    setConsultationFee(
-      doctor.consultationFee !== undefined && doctor.consultationFee !== null ? String(doctor.consultationFee) : ""
-    );
-    setFollowUpFee(
-      doctor.followUpFee !== undefined && doctor.followUpFee !== null ? String(doctor.followUpFee) : ""
-    );
-    setPayoutSharePercent(
-      doctor.payoutSharePercent !== undefined && doctor.payoutSharePercent !== null
-        ? String(doctor.payoutSharePercent)
-        : "",
-    );
-    setRoomNumber(doctor.roomNumber ?? "");
-    setBio(doctor.bio ?? "");
-    setPhotoUrl(doctor.photoUrl ?? "");
-  }, [doctor]);
-
-  const handlePhotoUpload = (event: React.ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0];
-    if (!file) return;
-    setUploadingPhoto(true);
-    setError("");
-    const reader = new FileReader();
-    reader.onload = async (ev) => {
-      const data = ev.target?.result as string;
-      try {
-        const result = await uploadDoctorPhoto(doctorId, data, file.type);
-        setPhotoUrl(result.url);
-      } catch (err) {
-        setError(err instanceof Error ? err.message : "Could not upload the photo");
-      } finally {
-        setUploadingPhoto(false);
-      }
-    };
-    reader.onerror = () => {
-      setError("Failed to process photo");
-      setUploadingPhoto(false);
-    };
-    reader.readAsDataURL(file);
-  };
+    if (!dirty) return;
+    const warn = (event: BeforeUnloadEvent) => event.preventDefault();
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [dirty]);
 
   const update = useMutation({
     mutationFn: () => {
-      if (!doctorFirstName(name)) throw new Error("Enter the doctor's first name.");
-      const effectiveSpecialty = customSpecialty.trim() || specialty;
-      const effectiveQual = customQualification.trim() || qualification;
-
+      if (!form) throw new Error("Nothing to save");
+      if (!doctorFirstName(form.name)) throw new Error("Enter the doctor's first name.");
+      const specialty = form.specialty === "Other" ? form.customSpecialty.trim() : form.specialty;
+      const qualification = form.qualification === "Other" ? form.customQualification.trim() : form.qualification;
       return updateDoctor(doctorId, {
-        name: name.trim(),
-        specialty: effectiveSpecialty || null,
-        avgConsultMinutes: avgMinutes,
-        isActive,
-        whatsappPhone: allowDedicatedWhatsApp ? whatsappPhone.trim() || null : null,
-        qualification: effectiveQual.trim() || null,
-        experienceYears: experienceYears ? Number(experienceYears) : null,
-        registrationNumber: registrationNumber.trim() || null,
-        consultationFee: consultationFee ? Number(consultationFee) : null,
-        followUpFee: followUpFee ? Number(followUpFee) : null,
-        payoutSharePercent:
-          allowReportsCsv && isOwner
-            ? payoutSharePercent.trim() === ""
-              ? null
-              : Math.min(100, Math.max(0, Number(payoutSharePercent)))
-            : undefined,
-        roomNumber: roomNumber.trim() || null,
-        bio: bio.trim() || null,
-        photoUrl: photoUrl.trim() || null,
+        name: form.name.trim(),
+        specialty: specialty || null,
+        avgConsultMinutes: form.avgMinutes,
+        isActive: form.isActive,
+        whatsappPhone: allowOwnNumber ? form.whatsappPhone.trim() || null : null,
+        qualification: qualification || null,
+        experienceYears: form.experienceYears ? Number(form.experienceYears) : null,
+        registrationNumber: form.registrationNumber.trim() || null,
+        consultationFee: form.consultationFee ? Number(form.consultationFee) : null,
+        followUpFee: form.followUpFee ? Number(form.followUpFee) : null,
+        payoutSharePercent: allowPayoutShare && isOwner ? (form.payoutSharePercent === "" ? null : Math.min(100, Number(form.payoutSharePercent))) : undefined,
+        roomNumber: form.roomNumber.trim() || null,
+        bio: form.bio.trim() || null,
+        photoUrl: form.photoUrl.trim() || null,
       });
     },
     onSuccess: async () => {
       setError("");
-      setSavedToast(true);
-      setTimeout(() => setSavedToast(false), 3000);
+      // Take the server's copy next (no skeleton flash): the form adopts it when it arrives.
+      setBase(null);
       await invalidateDoctorRosterQueries(queryClient);
+      toast.success("Profile saved.");
     },
-    onError: (reason) => setError(reason instanceof ApiError ? reason.message : "Could not update the doctor profile"),
+    onError: (reason) => setError(reason instanceof ApiError || reason instanceof Error ? reason.message : "Could not save the profile"),
   });
 
-  const removeDoctorMutation = useMutation({
+  const remove = useMutation({
     mutationFn: () => deleteDoctor(doctorId),
     onSuccess: async () => {
       await invalidateDoctorRosterQueries(queryClient);
       router.push("/app/doctors");
     },
-    onError: (err) => setDeleteError(err instanceof ApiError ? err.message : "Could not delete the doctor"),
+    onError: (reason) => setDeleteError(reason instanceof ApiError ? reason.message : "Could not delete the doctor"),
   });
 
-  if (doctors.isPending) {
+  function pickPhoto(file: File | undefined) {
+    if (!file) return;
+    if (file.size > 4 * 1024 * 1024) {
+      setError("Choose a photo under 4 MB.");
+      return;
+    }
+    setUploading(true);
+    setError("");
+    const reader = new FileReader();
+    reader.onload = async () => {
+      try {
+        const result = await uploadDoctorPhoto(doctorId, String(reader.result), file.type);
+        // The photo is saved on the server already; keep the form in step without marking it changed.
+        await invalidateDoctorRosterQueries(queryClient);
+        setForm((current) => (current ? { ...current, photoUrl: result.url } : current));
+        toast.success("Photo updated.");
+      } catch (reason) {
+        setError(reason instanceof Error ? reason.message : "Could not upload the photo");
+      } finally {
+        setUploading(false);
+      }
+    };
+    reader.onerror = () => {
+      setError("Could not read that photo");
+      setUploading(false);
+    };
+    reader.readAsDataURL(file);
+  }
+
+  const sections = [
+    { id: "profile", label: "Profile" },
+    { id: "fees", label: "Visits and fees" },
+    { id: "hours", label: "Weekly hours" },
+    { id: "leave", label: "Leave" },
+    { id: "booking", label: "Booking" },
+    { id: "about", label: "About" },
+    ...(isOwner ? [{ id: "access", label: "Access" }] : []),
+    ...(isOwnProfile && session.data?.email ? [{ id: "password", label: "Password" }] : []),
+    ...(isOwner ? [{ id: "danger", label: "Delete" }] : []),
+  ];
+  const active = useActiveSection(
+    sections.map((section) => section.id),
+    // The sections exist only once the form is filled (a skeleton shows before).
+    Boolean(doctor && form),
+  );
+
+  if (doctors.isPending || (doctor && !form)) {
     return (
       <Page>
-        <div className="flex flex-col gap-3 pb-1 pt-0.5 sm:flex-row sm:items-start sm:justify-between">
-          <div className="space-y-2">
-            <Skeleton className="h-7 w-44" />
-            <Skeleton className="h-3.5 w-64 max-w-full" />
-          </div>
-          <div className="flex gap-2">
-            <Skeleton className="h-10 w-28" />
-            <Skeleton className="h-10 w-24" />
-          </div>
-        </div>
-        <div className="mt-2 grid grid-cols-1 gap-6 lg:grid-cols-3">
-          <div className="space-y-4 lg:col-span-2">
-            <div className="space-y-3 rounded-2xl border border-border bg-card p-4 sm:p-5">
-              <Skeleton className="h-5 w-36" />
-              <Skeleton className="h-11 w-full" />
-              <Skeleton className="h-11 w-full" />
-              <Skeleton className="h-24 w-full rounded-2xl" />
-            </div>
-            <div className="space-y-3 rounded-2xl border border-border bg-card p-4 sm:p-5">
-              <Skeleton className="h-5 w-40" />
-              <Skeleton className="h-40 w-full rounded-2xl" />
-            </div>
-          </div>
-          <div className="space-y-3 rounded-2xl border border-border bg-card p-4 sm:p-5">
-            <Skeleton className="h-5 w-28" />
-            <Skeleton className="h-32 w-full rounded-2xl" />
-            <Skeleton className="h-24 w-full rounded-2xl" />
+        <Skeleton className="h-16 rounded-[20px]" />
+        <div className="grid gap-4 lg:grid-cols-[15rem_minmax(0,1fr)]">
+          <Skeleton className="hidden h-96 rounded-[20px] lg:block" />
+          <div className="space-y-4">
+            <Skeleton className="h-72 rounded-[20px]" />
+            <Skeleton className="h-56 rounded-[20px]" />
           </div>
         </div>
       </Page>
     );
   }
 
-  if (!doctor) {
+  if (!doctor || !form) {
     return (
       <Page>
-        <div className="flex flex-col items-center justify-center p-12 text-center rounded-3xl border border-dashed border-border/80 bg-muted/20">
-          <Stethoscope className="size-10 text-muted-foreground mb-3" />
-          <h2 className="font-display text-lg font-bold text-foreground">Practitioner Not Found</h2>
-          <p className="text-xs text-muted-foreground mt-1 max-w-sm">
-            This practitioner profile does not exist or has been removed from this clinic roster.
-          </p>
-          <Link href={backHref} className="mt-4">
-            <Button size="sm" className="rounded-xl text-xs font-semibold">
-              {isOwner ? "Return to Doctor Roster" : "Back to doctor desk"}
-            </Button>
+        <div className="mx-auto flex max-w-md flex-col items-center rounded-[20px] bg-card p-10 text-center ring-1 ring-border/60">
+          <span className="grid size-12 place-items-center rounded-2xl bg-muted text-muted-foreground">
+            <Stethoscope className="size-5" />
+          </span>
+          <h2 className="mt-4 text-[16px] font-semibold">Doctor not found</h2>
+          <p className="mt-1 text-[13px] text-muted-foreground">This profile was removed or belongs to another clinic.</p>
+          <Link href={backHref} className="mt-5 inline-flex h-10 items-center rounded-xl bg-primary px-4 text-[13px] font-semibold text-primary-foreground hover:bg-primary/90">
+            {isOwner ? "Back to doctors" : "Back to the desk"}
           </Link>
         </div>
       </Page>
     );
   }
 
-  const sections = [
-    { id: "profile", label: "Profile" },
-    { id: "fees", label: "Visits & fees" },
-    { id: "hours", label: "Weekly hours" },
-    { id: "leave", label: "Leave" },
-    { id: "whatsapp", label: "WhatsApp" },
-    { id: "about", label: "About" },
-    ...(isOwnDoctorProfile && session.data?.email ? [{ id: "password", label: "Password" }] : []),
-  ];
-  const saveButton = (
-    <Button type="button" onClick={() => update.mutate()} disabled={update.isPending} className="h-10 gap-1.5 rounded-xl px-4 text-[13px] font-semibold shadow-brand">
-      {update.isPending ? <Loader2 className="size-4 animate-spin" /> : <Save className="size-4" />}
-      {update.isPending ? "Saving…" : "Save changes"}
-    </Button>
-  );
+  const shownName = form.name || doctor.name;
+  const specialtyLine = [form.specialty === "Other" ? form.customSpecialty : form.specialty, form.qualification === "Other" ? form.customQualification : form.qualification].filter(Boolean).join(" · ");
+  const bookingText = `BOOK ${clinic?.slug || "clinic"} ${shownName}`;
+  const today = getClinicToday(clinic?.timezone || "Asia/Kolkata");
 
   return (
-    <Page className="pb-24 sm:pb-2">
-      {/* Who this is, at a glance, with the actions */}
-      <Card className="flex flex-col gap-5 lg:flex-row lg:items-center">
-        <div className="flex min-w-0 flex-1 items-center gap-4">
-          <label className="group relative size-20 shrink-0 cursor-pointer overflow-hidden rounded-2xl bg-muted ring-1 ring-border sm:size-24" title={photoUrl ? "Change photo" : "Add photo"}>
-            {photoUrl ? (
-              <img src={photoUrl} alt={name || "Doctor"} className="size-full object-cover" />
-            ) : (
-              <span className="grid size-full place-items-center text-2xl font-semibold text-foreground/60">{(name || "D").replace(/^dr\.?\s*/i, "").slice(0, 1).toUpperCase()}</span>
-            )}
-            <span className="absolute inset-x-0 bottom-0 flex items-center justify-center gap-1 bg-foreground/60 py-1 text-[11px] font-medium text-background opacity-0 transition-opacity group-hover:opacity-100">
-              <Camera className="size-3" />
-              {photoUrl ? "Change" : "Add"}
-            </span>
-            {uploadingPhoto ? (
-              <span className="absolute inset-0 grid place-items-center bg-background/70">
-                <Loader2 className="size-5 animate-spin text-primary" />
-              </span>
-            ) : null}
-            <input type="file" accept="image/*" className="hidden" onChange={handlePhotoUpload} disabled={uploadingPhoto} />
-          </label>
-          <div className="min-w-0">
-            <p className="truncate text-[22px] font-semibold tracking-[-0.03em]">{name || doctor.name}</p>
-            <p className="truncate text-[13.5px] text-muted-foreground">
-              {[specialty === "Other" ? customSpecialty : specialty, qualification === "Other" ? customQualification : qualification, registrationNumber ? `Reg. ${registrationNumber}` : null].filter(Boolean).join(" · ")}
-            </p>
-            <div className="mt-2 flex flex-wrap gap-1.5 text-[12px]">
-              {roomNumber ? <span className="rounded-full bg-muted px-2.5 py-0.5">Room {roomNumber}</span> : null}
-              {consultationFee ? <span className="rounded-full bg-muted px-2.5 py-0.5">Fee {currencySymbol}{consultationFee}</span> : null}
-              {followUpFee ? <span className="rounded-full bg-muted px-2.5 py-0.5">Follow-up {currencySymbol}{followUpFee}</span> : null}
-              <span className="rounded-full bg-muted px-2.5 py-0.5">{avgMinutes} min a visit</span>
-            </div>
-          </div>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            role="switch"
-            aria-checked={isActive}
-            onClick={() => setIsActive(!isActive)}
-            className={cn("inline-flex h-10 items-center gap-2 rounded-xl px-3 text-[13px] font-medium ring-1", isActive ? "bg-success/8 text-success ring-success/30" : "text-muted-foreground ring-border")}
-          >
-            <span className={cn("relative h-5 w-9 rounded-full transition-colors", isActive ? "bg-success" : "bg-muted-foreground/30")}>
-              <span className={cn("absolute top-0.5 size-4 rounded-full bg-white shadow transition-[left]", isActive ? "left-[18px]" : "left-0.5")} />
-            </span>
-            {isActive ? "Active on roster" : "Inactive"}
-          </button>
-          {isOwner ? (
-            <Button
-              variant="ghost"
-              type="button"
-              className="h-10 gap-1.5 rounded-xl px-3 text-[13px] text-destructive hover:bg-destructive/10"
-              onClick={() => {
-                setDeleteError("");
-                setConfirmDelete(true);
-              }}
-            >
-              <Trash2 className="size-4" />
-              Delete
-            </Button>
-          ) : null}
-          <span className="hidden sm:inline-flex">{saveButton}</span>
-        </div>
-      </Card>
-
-      {savedToast ? (
-        <p className="flex items-center gap-1.5 rounded-xl bg-success/10 px-3 py-2 text-[13px] font-medium text-success">
-          <CheckCircle2 className="size-4" />
-          Changes saved.
-        </p>
-      ) : null}
+    <Page className="pb-32 lg:h-[calc(100dvh-4rem)] lg:overflow-hidden lg:pb-2">
+      <h1 className="sr-only">{isOwnProfile ? "My profile" : `${shownName}: profile`}</h1>
       {error ? (
-        <p className="flex items-center gap-2 rounded-xl bg-destructive/10 px-3 py-2 text-[13px] text-destructive">
-          <AlertCircle className="size-4 shrink-0" />
+        <p role="alert" className="flex items-center gap-2 rounded-xl bg-destructive/8 px-4 py-2.5 text-[13px] font-medium text-destructive">
+          <AlertTriangle className="size-4 shrink-0" />
           {error}
         </p>
       ) : null}
-      {leaveNotice ? (
-        <p className="flex items-center gap-2 rounded-xl bg-warning/10 px-3 py-2 text-[13px] font-medium text-warning">
-          <MessageCircle className="size-4 shrink-0" />
-          {leaveNotice}
-        </p>
-      ) : null}
+      {leaveNotice ? <p className="rounded-xl bg-warning/10 px-4 py-2.5 text-[13px] font-medium text-warning">{leaveNotice}</p> : null}
 
-      {/* Jump to a part of the profile */}
-      <nav aria-label="Profile sections" className="sticky top-0 z-10 -mx-2 flex gap-1 overflow-x-auto bg-background/90 px-2 py-1.5 backdrop-blur [scrollbar-width:none]">
-        {sections.map((section) => (
-          <a key={section.id} href={`#doc-${section.id}`} className="shrink-0 rounded-lg px-3 py-1.5 text-[13px] font-medium text-muted-foreground hover:bg-muted hover:text-foreground">
-            {section.label}
-          </a>
-        ))}
+      {/* Phone and tablet: the section menu as one row */}
+      <nav aria-label="Profile sections" className="sticky top-0 z-20 -mx-2 bg-background/85 px-2 py-1.5 backdrop-blur lg:hidden">
+        <div className="flex gap-1 overflow-x-auto rounded-xl bg-muted p-1 [scrollbar-width:none]">
+          {sections.map((section) => {
+            const Icon = SECTION_ICON[section.id] ?? UserRound;
+            return (
+              <a
+                key={section.id}
+                href={`#doc-${section.id}`}
+                aria-current={active === section.id ? "true" : undefined}
+                className={cn("inline-flex shrink-0 items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[12.5px] font-medium", active === section.id ? "bg-card text-foreground shadow-xs" : "text-muted-foreground")}
+              >
+                <Icon className="size-3.5" />
+                {section.label}
+              </a>
+            );
+          })}
+        </div>
       </nav>
 
-      <div className="grid grid-cols-1 items-start gap-4 sm:gap-5 xl:grid-cols-[minmax(0,1fr)_24rem]">
-        <div className="flex min-w-0 flex-col gap-4 sm:gap-5">
-          <Section id="profile" title="Profile" hint="Name, speciality and registration, as printed on the prescription">
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-              <DoctorNameFields value={name} onChange={setName} />
-              <div>
-                <label className={labelClass}>
-                  Speciality
-                  <Select
-                    value={specialty}
-                    onChange={(e) => {
-                      setSpecialty(e.target.value);
-                      if (e.target.value !== "Other") setCustomSpecialty("");
-                    }}
-                  >
-                    {specialties.map((s) => (
-                      <option key={s} value={s}>
-                        {s}
-                      </option>
-                    ))}
-                    <option value="Other">Other</option>
-                  </Select>
-                </label>
-                {specialty === "Other" ? <Input className="mt-2" placeholder="Type the speciality" value={customSpecialty} onChange={(e) => setCustomSpecialty(e.target.value)} required /> : null}
-              </div>
-              <div>
-                <label className={labelClass}>
-                  Qualification
-                  <Select
-                    value={qualification}
-                    onChange={(e) => {
-                      setQualification(e.target.value);
-                      if (e.target.value !== "Other") setCustomQualification("");
-                    }}
-                  >
-                    {qualifications.map((q) => (
-                      <option key={q} value={q}>
-                        {q}
-                      </option>
-                    ))}
-                    <option value="Other">Other</option>
-                  </Select>
-                </label>
-                {qualification === "Other" ? <Input className="mt-2" placeholder="e.g. MBBS, DCH" value={customQualification} onChange={(e) => setCustomQualification(e.target.value)} /> : null}
-              </div>
-              <label className={labelClass}>
-                Registration number
-                <Input className="uppercase" placeholder="e.g. G-45213" value={registrationNumber} onChange={(e) => setRegistrationNumber(e.target.value)} />
-              </label>
-              <label className={labelClass}>
-                Years of experience
-                <Input type="number" min={0} max={60} placeholder="e.g. 12" value={experienceYears} onChange={(e) => setExperienceYears(e.target.value)} />
-              </label>
+      <div className="grid gap-4 lg:min-h-0 lg:flex-1 lg:grid-cols-[15rem_minmax(0,1fr)]">
+        {/* Desktop: who, and the section menu, staying in view */}
+        <aside className="hidden min-h-0 flex-col gap-3 lg:flex">
+          <div className="flex flex-col items-center rounded-[20px] bg-card p-5 text-center ring-1 ring-border/60">
+            <div className="relative">
+              {form.photoUrl ? (
+                <img src={form.photoUrl} alt="" className="size-20 rounded-2xl object-cover ring-1 ring-border/70" />
+              ) : (
+                <span className="grid size-20 place-items-center rounded-2xl bg-primary/10 text-[24px] font-semibold text-primary">{initials(shownName)}</span>
+              )}
+              <span className={cn("absolute -right-1 -bottom-1 size-4 rounded-full ring-[3px] ring-card", doctor.isActive && doctor.onDuty ? "bg-success" : "bg-muted-foreground/50")} />
             </div>
-          </Section>
-
-          <Section id="fees" title="Visits and fees" hint="The visit length sets booking times and the wait shown to patients">
-            <p className="text-[13px] font-medium text-foreground/80">Time for one visit</p>
-            <div className="mt-2 flex flex-wrap gap-1.5">
-              {consultTimes.map((t) => (
-                <button
-                  key={t}
-                  type="button"
-                  onClick={() => setAvgMinutes(t)}
-                  aria-pressed={avgMinutes === t}
-                  className={cn("rounded-xl px-3.5 py-2 text-[13px] font-medium ring-1 transition-colors", avgMinutes === t ? "bg-primary text-primary-foreground ring-primary" : "ring-border hover:bg-muted")}
+            <p className="mt-3 line-clamp-2 text-[14.5px] font-semibold">{shownName}</p>
+            <p className="mt-0.5 line-clamp-2 text-[12px] text-muted-foreground">{specialtyLine}</p>
+            {doctor.isActive ? (
+              <div className="mt-3">
+                <DutySwitch doctorId={doctor.id} onDuty={doctor.onDuty} />
+              </div>
+            ) : (
+              <span className="mt-3 rounded-full bg-muted px-2.5 py-1 text-[12px] font-medium text-muted-foreground">Not on the roster</span>
+            )}
+          </div>
+          <nav aria-label="Profile sections" className="flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto rounded-[20px] bg-card p-2 ring-1 ring-border/60">
+            {sections.map((section) => {
+              const Icon = SECTION_ICON[section.id] ?? UserRound;
+              const on = active === section.id;
+              return (
+                <a
+                  key={section.id}
+                  href={`#doc-${section.id}`}
+                  aria-current={on ? "true" : undefined}
+                  className={cn(
+                    "relative flex items-center gap-2.5 rounded-xl px-3 py-2 text-[13px] font-medium transition-colors",
+                    on ? "bg-primary/8 text-primary" : section.id === "danger" ? "text-destructive/80 hover:bg-destructive/6" : "text-foreground/70 hover:bg-muted hover:text-foreground",
+                  )}
                 >
-                  {t} min
-                </button>
-              ))}
-            </div>
-            <div className="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-3">
-              <label className={labelClass}>
-                Room or cabin
-                <Input placeholder="e.g. Cabin 2" value={roomNumber} onChange={(e) => setRoomNumber(e.target.value)} />
-              </label>
-              <label className={labelClass}>
-                First visit fee ({currencySymbol})
-                <Input type="number" min={0} step={50} placeholder="500" value={consultationFee} onChange={(e) => setConsultationFee(e.target.value)} />
-              </label>
-              <label className={labelClass}>
-                Follow-up fee ({currencySymbol})
-                <Input type="number" min={0} step={50} placeholder="300" value={followUpFee} onChange={(e) => setFollowUpFee(e.target.value)} />
-              </label>
-              {allowReportsCsv && isOwner ? (
-                <label className={cn(labelClass, "sm:col-span-3")}>
-                  Doctor&apos;s share of fees (%)
-                  <Input
-                    className="sm:max-w-48"
-                    type="number"
-                    min={0}
-                    max={100}
-                    step={1}
-                    placeholder="e.g. 60"
-                    value={payoutSharePercent}
-                    onChange={(e) => setPayoutSharePercent(e.target.value.replace(/[^\d.]/g, "").slice(0, 5))}
-                  />
-                  <span className="text-[12px] font-normal text-muted-foreground">Used in Billing to show what the doctor gets and what the clinic keeps. Only the owner can change it.</span>
-                </label>
-              ) : null}
-            </div>
+                  {on ? <span aria-hidden className="absolute inset-y-2 left-0 w-[3px] rounded-r-full bg-primary" /> : null}
+                  <Icon className="size-4" />
+                  {section.label}
+                </a>
+              );
+            })}
+            <Link href={backHref} className="mt-auto flex items-center gap-2.5 rounded-xl px-3 py-2 text-[13px] font-medium text-muted-foreground hover:bg-muted hover:text-foreground">
+              <ArrowLeft className="size-4" />
+              {isOwner ? "All doctors" : "Back to the desk"}
+            </Link>
+          </nav>
+        </aside>
+
+        {/* Only this column scrolls on a computer; the menu and profile stay put. */}
+        <div id="doc-scroll" className="flex min-w-0 flex-col gap-4 lg:min-h-0 lg:overflow-y-auto lg:overscroll-contain lg:pr-1 lg:pb-24 [scrollbar-width:thin]">
+          <Section id="profile" title="Profile" description="As it is printed on the prescription and shown to patients.">
+            <Row label="Photo" hint="A clear face photo. JPG or PNG, under 4 MB.">
+              <div className="flex items-center gap-4">
+                {form.photoUrl ? (
+                  <img src={form.photoUrl} alt="" className="size-16 rounded-2xl object-cover ring-1 ring-border/70" />
+                ) : (
+                  <span className="grid size-16 place-items-center rounded-2xl bg-primary/10 text-[18px] font-semibold text-primary">{initials(shownName)}</span>
+                )}
+                <div className="flex flex-wrap gap-2">
+                  <label className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-xl px-3 text-[13px] font-medium ring-1 ring-border transition-colors hover:bg-muted">
+                    {uploading ? <Loader2 className="size-4 animate-spin" /> : <Camera className="size-4" />}
+                    {form.photoUrl ? "Change" : "Upload"}
+                    <input type="file" accept="image/jpeg,image/png,image/webp" className="sr-only" disabled={uploading} onChange={(event) => pickPhoto(event.target.files?.[0])} />
+                  </label>
+                  {form.photoUrl ? (
+                    <button type="button" onClick={() => set("photoUrl", "")} className="inline-flex h-9 items-center rounded-xl px-3 text-[13px] font-medium text-muted-foreground hover:bg-muted hover:text-foreground">
+                      Remove
+                    </button>
+                  ) : null}
+                </div>
+              </div>
+            </Row>
+            <Row label="Name" hint="Dr. is added for you.">
+              <div className="grid gap-3 sm:grid-cols-2 [&_label]:text-[12px]">
+                <DoctorNameFields value={form.name} onChange={(value) => set("name", value)} />
+              </div>
+            </Row>
+            <Row label="Speciality" htmlFor="doc-specialty">
+              <Select id="doc-specialty" value={form.specialty} onChange={(event) => set("specialty", event.target.value)}>
+                {SPECIALTIES.map((value) => (
+                  <option key={value} value={value}>
+                    {value}
+                  </option>
+                ))}
+                <option value="Other">Other</option>
+              </Select>
+              {form.specialty === "Other" ? <Input className="mt-2" placeholder="Type the speciality" value={form.customSpecialty} onChange={(event) => set("customSpecialty", event.target.value)} /> : null}
+            </Row>
+            <Row label="Qualification" htmlFor="doc-qualification">
+              <Select id="doc-qualification" value={form.qualification} onChange={(event) => set("qualification", event.target.value)}>
+                {QUALIFICATIONS.map((value) => (
+                  <option key={value} value={value}>
+                    {value}
+                  </option>
+                ))}
+                <option value="Other">Other</option>
+              </Select>
+              {form.qualification === "Other" ? <Input className="mt-2" placeholder="e.g. MBBS, DCH" value={form.customQualification} onChange={(event) => set("customQualification", event.target.value)} /> : null}
+            </Row>
+            <Row label="Registration and experience" hint="Medical council number, printed on the prescription.">
+              <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_10rem]">
+                <Input aria-label="Registration number" className="uppercase" placeholder="e.g. G-45213" value={form.registrationNumber} onChange={(event) => set("registrationNumber", event.target.value)} />
+                <AffixInput value={form.experienceYears} onChange={(value) => set("experienceYears", value)} suffix="years" placeholder="12" max={60} />
+              </div>
+            </Row>
           </Section>
 
-          <Section id="hours" title="Weekly hours" hint="When this doctor sees patients each week, inside the clinic's hours">
+          <Section id="fees" title="Visits and fees" description="The visit length sets booking times and the wait patients are told.">
+            <Row label="Time for one visit" hint="An average, so the queue's wait is right.">
+              <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label="Time for one visit">
+                {VISIT_MINUTES.map((value) => (
+                  <button
+                    key={value}
+                    type="button"
+                    role="radio"
+                    aria-checked={form.avgMinutes === value}
+                    onClick={() => set("avgMinutes", value)}
+                    className={cn("h-9 rounded-xl px-3 text-[13px] font-medium ring-1 transition-colors", form.avgMinutes === value ? "bg-primary text-primary-foreground ring-primary" : "ring-border hover:bg-muted")}
+                  >
+                    {value} min
+                  </button>
+                ))}
+              </div>
+            </Row>
+            <Row label="Fees" hint="Shown on the bill. Leave the follow-up empty to charge the full fee.">
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div>
+                  <p className="mb-1 text-[12px] text-muted-foreground">First visit</p>
+                  <AffixInput value={form.consultationFee} onChange={(value) => set("consultationFee", value)} prefix="₹" placeholder="500" />
+                </div>
+                <div>
+                  <p className="mb-1 text-[12px] text-muted-foreground">Follow-up</p>
+                  <AffixInput value={form.followUpFee} onChange={(value) => set("followUpFee", value)} prefix="₹" placeholder="300" />
+                </div>
+              </div>
+            </Row>
+            {allowPayoutShare && isOwner ? (
+              <Row label="Doctor's share" hint="Revenue shows what the doctor gets and what the clinic keeps. Only you can change it.">
+                <div className="max-w-40">
+                  <AffixInput value={form.payoutSharePercent} onChange={(value) => set("payoutSharePercent", value)} suffix="%" placeholder="60" max={100} />
+                </div>
+              </Row>
+            ) : null}
+            <Row label="Room or cabin" htmlFor="doc-room" hint="Told to the patient when they are called in.">
+              <Input id="doc-room" className="max-w-56" placeholder="e.g. Cabin 2" value={form.roomNumber} onChange={(event) => set("roomNumber", event.target.value)} />
+            </Row>
+            {isOwner ? (
+              <Row label="On the roster" hint="Off: hidden from booking and the queue. Past visits stay.">
+                <div className="flex items-center gap-3">
+                  <Toggle checked={form.isActive} onChange={(value) => set("isActive", value)} label="On the roster" />
+                  <span className="text-[13px] text-muted-foreground">{form.isActive ? "Taking patients" : "Not taking patients"}</span>
+                </div>
+              </Row>
+            ) : null}
+          </Section>
+
+          <Section id="hours" title="Weekly hours" description="When patients can book, inside the clinic's hours. Saves on its own." flush>
             <WeeklyScheduleEditor
               key={`${doctor.id}-hours`}
               doctorId={doctor.id}
               schedules={doctor.schedules}
-              clinicOpenTime={session.data?.clinic?.clinicOpenTime || "09:00"}
-              clinicCloseTime={session.data?.clinic?.clinicCloseTime || "21:00"}
-              clinicWeeklyHours={session.data?.clinic?.clinicWeeklyHours}
+              clinicOpenTime={clinic?.clinicOpenTime || "09:00"}
+              clinicCloseTime={clinic?.clinicCloseTime || "21:00"}
+              clinicWeeklyHours={clinic?.clinicWeeklyHours}
               onSaved={async () => {
                 await invalidateDoctorRosterQueries(queryClient);
+                toast.success("Hours saved.");
               }}
             />
           </Section>
 
-          <Section id="leave" title="Leave" hint={isOwnDoctorProfile ? "Days you are away while the clinic is open" : "Days this doctor is away while the clinic is open"}>
+          <Section id="leave" title="Leave" description={isOwnProfile ? "Days you are away while the clinic is open. Booked patients are told on WhatsApp." : "Days this doctor is away while the clinic is open. Booked patients are told on WhatsApp."} flush>
             <DoctorLeavesEditor
               key={`${doctor.id}-leaves`}
               doctorId={doctor.id}
               leaves={doctor.leaves}
-              todayIso={getClinicToday(session.data?.clinic?.timezone || "Asia/Kolkata")}
-              clinicOpenTime={session.data?.clinic?.clinicOpenTime || "09:00"}
-              clinicCloseTime={session.data?.clinic?.clinicCloseTime || "21:00"}
-              clinicWeeklyHours={session.data?.clinic?.clinicWeeklyHours}
-              clinicHolidays={session.data?.clinic?.clinicHolidays}
+              todayIso={today}
+              clinicOpenTime={clinic?.clinicOpenTime || "09:00"}
+              clinicCloseTime={clinic?.clinicCloseTime || "21:00"}
+              clinicWeeklyHours={clinic?.clinicWeeklyHours}
+              clinicHolidays={clinic?.clinicHolidays}
               onChanged={async () => {
                 setError("");
                 await invalidateDoctorRosterQueries(queryClient);
@@ -545,103 +663,133 @@ export function EditDoctorScreen({ doctorId }: { doctorId: string }) {
               }}
             />
           </Section>
-        </div>
 
-        <div className="flex min-w-0 flex-col gap-4 sm:gap-5">
-          <Section id="whatsapp" title="WhatsApp" hint={allowDedicatedWhatsApp ? "Where this doctor's booking messages come from" : "Shared ClinicTurn line on Starter"}>
-            {allowDedicatedWhatsApp ? (
-              <label className={labelClass}>
-                Doctor&apos;s WhatsApp number
-                <Input placeholder="+91 98000 00010" value={whatsappPhone} onChange={(e) => setWhatsappPhone(e.target.value)} />
-                <span className="text-[12px] font-normal text-muted-foreground">Leave empty to use the clinic number ({clinic?.phone || "clinic WhatsApp"}).</span>
-              </label>
-            ) : (
-              <p className="text-[13px] text-muted-foreground">Starter uses the shared ClinicTurn WhatsApp number. A number per doctor is on Pro and Enterprise.</p>
-            )}
-            <div className="mt-4 rounded-xl bg-muted/60 p-3">
-              <p className="flex items-center gap-1 text-[12px] font-medium text-muted-foreground">
-                <Sparkles className="size-3.5 text-primary" />
-                Patients book this doctor by sending
-              </p>
-              <p className="mt-1 font-mono text-[13px] break-all select-all">
-                BOOK {clinicSlug} {name || "doctor"}
-              </p>
-            </div>
+          <Section id="booking" title="Booking on WhatsApp" description="How patients reach this doctor.">
+            <Row label="WhatsApp number" htmlFor="doc-whatsapp" hint={allowOwnNumber ? `Empty: the clinic line ${clinic?.phone ?? ""}.` : "Pro gives each doctor an own number."}>
+              {allowOwnNumber ? (
+                <Input id="doc-whatsapp" inputMode="tel" placeholder="+91 98000 00010" value={form.whatsappPhone} onChange={(event) => set("whatsappPhone", event.target.value)} />
+              ) : (
+                <p className="flex h-11 items-center rounded-xl bg-muted/50 px-3 text-[13px] text-muted-foreground">Clinic line {clinic?.phone ?? ""}</p>
+              )}
+            </Row>
+            <Row label="Booking message" hint="Patients send this to book. Share it on a poster or your status.">
+              <div className="flex items-center gap-2 rounded-xl bg-muted/50 py-1.5 pr-1.5 pl-3">
+                <code className="min-w-0 flex-1 truncate font-mono text-[13px]">{bookingText}</code>
+                <button
+                  type="button"
+                  onClick={() =>
+                    navigator.clipboard.writeText(bookingText).then(() => {
+                      setCopied(true);
+                      setTimeout(() => setCopied(false), 1800);
+                    })
+                  }
+                  className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg bg-card px-2.5 text-[12px] font-medium ring-1 ring-border hover:bg-muted"
+                >
+                  {copied ? <Check className="size-3.5 text-success" /> : <Copy className="size-3.5" />}
+                  {copied ? "Copied" : "Copy"}
+                </button>
+              </div>
+            </Row>
           </Section>
 
-          <Section id="about" title="About" hint="A short note patients may see">
+          <Section id="about" title="About" description="A short note patients may see on the booking page." flush>
             <textarea
-              className={cn(textareaClass, "min-h-[120px] resize-none leading-relaxed")}
+              aria-label="About the doctor"
+              className={cn(textareaClass, "min-h-[120px] resize-y leading-relaxed")}
               placeholder="Experience, special procedures, earlier hospitals, how they consult."
-              value={bio}
-              onChange={(e) => setBio(e.target.value)}
+              value={form.bio}
+              onChange={(event) => set("bio", event.target.value)}
               maxLength={800}
             />
-            <p className="mt-1 text-right text-[11px] text-muted-foreground tabular-nums">{bio.length}/800</p>
+            <p className="mt-1.5 text-right text-[11.5px] text-muted-foreground tabular-nums">{form.bio.length}/800</p>
           </Section>
 
-          {isOwnDoctorProfile && session.data?.email ? (
-            <Section id="password" title="Password" hint="Changing it signs out your other devices">
+          {isOwner ? (
+            <Section id="access" title="Access" description="Pages this doctor's login can open. Switched-off pages are closed on the server too." flush>
+              <AccessPanel doctorId={doctorId} />
+            </Section>
+          ) : null}
+
+          {isOwnProfile && session.data?.email ? (
+            <Section id="password" title="Password" description="Changing it signs out your other devices." flush>
               <PasswordAccountForm email={session.data.email} compact />
+            </Section>
+          ) : null}
+
+          {isOwner ? (
+            <Section id="danger" title="Delete doctor" description="Removes the doctor and their login from the roster." tone="danger" flush>
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                <p className="text-[13px] text-muted-foreground">Past visits, bills and prescriptions stay on record. Finish or cancel this doctor&apos;s open visits first.</p>
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="h-10 shrink-0 gap-1.5 rounded-xl text-destructive ring-destructive/30 hover:bg-destructive/8 hover:text-destructive"
+                  onClick={() => {
+                    setDeleteError("");
+                    setConfirmDelete(true);
+                  }}
+                >
+                  <Trash2 className="size-4" />
+                  Delete {shownName}
+                </Button>
+              </div>
             </Section>
           ) : null}
         </div>
       </div>
 
-      {/* Phone: Save always in reach */}
-      <div className="fixed inset-x-0 bottom-[calc(64px+env(safe-area-inset-bottom))] z-20 border-t border-border/70 bg-card/95 px-3 py-2.5 backdrop-blur sm:hidden">
-        <div className="[&>button]:w-full">{saveButton}</div>
+      {/* Unsaved changes: one bar, above the phone's bottom menu */}
+      <div
+        aria-hidden={!dirty}
+        className={cn(
+          "fixed inset-x-3 bottom-[calc(72px+env(safe-area-inset-bottom))] z-30 mx-auto max-w-xl transition-all duration-200 md:bottom-5 lg:left-[calc(232px+1.5rem)]",
+          dirty ? "translate-y-0 opacity-100" : "pointer-events-none translate-y-4 opacity-0",
+        )}
+      >
+        <div className="flex items-center gap-3 rounded-2xl bg-foreground px-4 py-2.5 text-background shadow-pop">
+          <span className="size-2 shrink-0 rounded-full bg-warning" />
+          <p className="min-w-0 flex-1 truncate text-[13px] font-medium">Unsaved changes</p>
+          <button type="button" onClick={() => saved && setForm(saved)} disabled={update.isPending || !dirty} className="h-8 rounded-lg px-3 text-[12.5px] font-medium opacity-75 hover:opacity-100">
+            Discard
+          </button>
+          <Button type="button" className="h-9 rounded-xl px-4 font-semibold" loading={update.isPending} onClick={() => update.mutate()}>
+            Save
+          </Button>
+        </div>
       </div>
 
       <Modal
         open={confirmDelete}
-        title="Delete doctor?"
-        description="Past visits stay on record. This doctor and their login are removed from the active roster."
+        title={`Delete ${shownName}?`}
+        description="Their login stops at once and they leave the roster. Past visits, bills and prescriptions stay on record."
         onClose={() => {
-          if (removeDoctorMutation.isPending) return;
+          if (remove.isPending) return;
           setConfirmDelete(false);
           setDeleteError("");
         }}
       >
-        <div className="mt-2 flex flex-col gap-4">
-          <div className="rounded-2xl border border-destructive/20 bg-destructive/10 p-3.5 text-xs text-destructive">
-            <p className="font-semibold">Remove {doctor.name} from roster</p>
-            <p className="mt-1 opacity-90">Finish or cancel any open visits for this doctor first.</p>
-          </div>
-          {deleteError ? <p className="text-xs text-destructive">{deleteError}</p> : null}
-          <div className="flex flex-col gap-2.5 border-t border-border/50 pt-3 sm:flex-row sm:justify-end">
+        <div className="flex flex-col gap-4">
+          {deleteError ? <p className="rounded-xl bg-destructive/8 px-3 py-2 text-[12.5px] font-medium text-destructive">{deleteError}</p> : null}
+          <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
             <Button
               type="button"
-              variant="ghost"
-              disabled={removeDoctorMutation.isPending}
+              variant="outline"
+              className="h-10 rounded-xl"
+              disabled={remove.isPending}
               onClick={() => {
                 setConfirmDelete(false);
                 setDeleteError("");
               }}
             >
-              Keep doctor
+              Keep {shownName.replace(/^dr\.?\s*/i, "Dr ")}
             </Button>
-            <Button
-              type="button"
-              className="bg-destructive font-semibold text-destructive-foreground hover:bg-destructive/90"
-              disabled={removeDoctorMutation.isPending}
-              onClick={() => removeDoctorMutation.mutate()}
-            >
-              {removeDoctorMutation.isPending ? "Removing…" : "Delete doctor"}
+            <Button type="button" className="h-10 gap-1.5 rounded-xl bg-destructive font-semibold text-white hover:bg-destructive/90" loading={remove.isPending} onClick={() => remove.mutate()}>
+              <Trash2 className="size-4" />
+              Delete doctor
             </Button>
           </div>
         </div>
       </Modal>
     </Page>
-  );
-}
-
-function Section({ id, title, hint, children }: { id: string; title: string; hint?: string; children: ReactNode }) {
-  return (
-    <section id={`doc-${id}`} className="scroll-mt-16 rounded-[20px] bg-card p-5 ring-1 ring-border/60 sm:p-6">
-      <h2 className="text-[17px] font-semibold tracking-[-0.02em]">{title}</h2>
-      {hint ? <p className="mt-0.5 text-[13px] text-muted-foreground">{hint}</p> : null}
-      <div className="mt-5">{children}</div>
-    </section>
   );
 }

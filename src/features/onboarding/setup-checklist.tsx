@@ -34,7 +34,8 @@ function useSetupSteps() {
   const clinic = session.data?.clinic;
   const staffId = session.data?.id ?? "";
   const allowReception = clinic?.allowReceptionistLogins === true;
-  const reception = useQuery({ ...receptionistsQuery, enabled: allowReception });
+  // The login list is the owner's; the checklist shows only to the owner anyway.
+  const reception = useQuery({ ...receptionistsQuery, enabled: allowReception && session.data?.role === "owner" });
   const hydrated = useOnboardingHydrated();
   const tourDone = useOnboardingStore((state) => isTourDone(state, staffId));
   const qrDone = useOnboardingStore((state) => isMarked(state, staffId, "qr"));

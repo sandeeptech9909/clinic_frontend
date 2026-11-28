@@ -6,7 +6,8 @@ import { Button } from "@/components/ui/button";
 import type { PrescriptionItem, QueueCard } from "@/api/queue/queue.api";
 import { saveAppointmentPrescription } from "@/api/queue/queue.api";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Trash2, Send, Check, Stethoscope, Sparkles, BookmarkPlus, History, FileText, X, AlertTriangle } from "lucide-react";
+import { Trash2, Send, Check, Stethoscope, Sparkles, BookmarkPlus, History, FileText, X, AlertTriangle, BellRing } from "lucide-react";
+import { DOSE_TIMES, dosePlan } from "@/lib/dose-schedule";
 import { patientHistoryQuery } from "@/api/patients/patients.api";
 import { allergyClashes } from "@/lib/allergy";
 import { cn } from "@/lib/utils";
@@ -71,6 +72,10 @@ function PrescriptionEditor({ card, onClose }: { card: QueueCard; onClose: () =>
   const [savingTemplate, setSavingTemplate] = useState(false);
   const [templateName, setTemplateName] = useState("");
   const [shareTemplate, setShareTemplate] = useState(false);
+  // Medicine-time reminders on WhatsApp: only when the clinic has the add-on on.
+  const doseAddOn = session.data?.clinic?.automation?.doseReminders === true;
+  const [doseOn, setDoseOn] = useState(card?.digitalRx?.doseReminders === true);
+  const dose = dosePlan(medicines);
 
   const addMedicine = (item: PrescriptionItem) => {
     setMedicines((prev) => [...prev, item]);
@@ -143,6 +148,7 @@ function PrescriptionEditor({ card, onClose }: { card: QueueCard; onClose: () =>
         followUpDays: followUpDays && followUpDays > 0 ? followUpDays : undefined,
         medicines,
         language: rxLanguage,
+        doseReminders: doseAddOn && doseOn && dose.rows.length > 0,
       });
     },
     onSuccess: async () => {
@@ -408,6 +414,37 @@ function PrescriptionEditor({ card, onClose }: { card: QueueCard; onClose: () =>
             ))}
           </div>
         </div>
+
+        {doseAddOn && medicines.length > 0 ? (
+          <div className={cn("rounded-xl border p-3 text-xs", doseOn && dose.rows.length ? "border-success/40 bg-success/5" : "border-border/70 bg-muted/20")}>
+            <label className="flex items-start gap-2.5">
+              <input
+                type="checkbox"
+                className="mt-0.5 size-4 accent-[var(--success)]"
+                checked={doseOn && dose.rows.length > 0}
+                disabled={dose.rows.length === 0}
+                onChange={(event) => setDoseOn(event.target.checked)}
+              />
+              <span className="min-w-0">
+                <span className="flex items-center gap-1.5 font-semibold text-foreground">
+                  <BellRing className="size-3.5 text-success" />
+                  Remind the patient at each medicine time on WhatsApp
+                </span>
+                {dose.rows.length ? (
+                  <span className="mt-1 block text-muted-foreground">
+                    {dose.times.map((slot) => `${slot.charAt(0).toUpperCase()}${slot.slice(1)} ${DOSE_TIMES[slot]}`).join(" · ")} for {dose.days} {dose.days === 1 ? "day" : "days"}. About {dose.messages} messages from
+                    the clinic&apos;s credits. The patient can reply STOP.
+                  </span>
+                ) : (
+                  <span className="mt-1 block text-muted-foreground">Add a dose pattern (like 1-0-1) and the number of days to a medicine to use this.</span>
+                )}
+                {dose.rows.length && dose.skipped.length ? (
+                  <span className="mt-0.5 block text-warning">No reminder for {dose.skipped.join(", ")}: no clear dose times or days.</span>
+                ) : null}
+              </span>
+            </label>
+          </div>
+        ) : null}
 
         {/* Save the current prescription as a template */}
         {savingTemplate ? (

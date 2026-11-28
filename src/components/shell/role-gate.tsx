@@ -2,6 +2,7 @@
 
 import { sessionQuery } from "@/api/auth/auth.api";
 import { canAccessRoles, type ClinicRole } from "@/lib/roles";
+import { canUse, type Permission } from "@/lib/permissions";
 import { useQuery } from "@tanstack/react-query";
 import { ShieldAlert } from "lucide-react";
 import Link from "next/link";
@@ -37,15 +38,19 @@ export function RoleGate({
   allow,
   children,
   fallbackHref = "/app",
+  permission,
 }: {
   allow: readonly ClinicRole[];
+  /** The owner's switch for this page. For reception and doctor logins it decides (the owner can give a page the role lacks). */
+  permission?: Permission;
   children: ReactNode;
   fallbackHref?: string;
 }) {
   const session = useQuery(sessionQuery);
   const router = useRouter();
   const role = session.data?.role;
-  const allowed = canAccessRoles(role, allow, session.data?.soloDesk === true);
+  const deskLogin = role === "receptionist" || role === "doctor";
+  const allowed = permission && deskLogin ? canUse(session.data, permission) : canAccessRoles(role, allow, session.data?.soloDesk === true);
   const ready = Boolean(session.data);
   // Keep SSR + first hydrate identical — session only exists in the browser cache.
   const mounted = useSyncExternalStore(emptySubscribe, () => true, () => false);
@@ -63,10 +68,8 @@ export function RoleGate({
         <span className="grid size-12 place-items-center rounded-2xl border border-warning/30 bg-warning/10 text-warning">
           <ShieldAlert className="size-5" />
         </span>
-        <h2 className="font-display text-xl font-semibold tracking-tight">Page not available for your role</h2>
-        <p className="text-sm text-muted-foreground">
-          Your account ({role ?? "staff"}) cannot open this page. Go back to the desk home.
-        </p>
+        <h2 className="font-display text-xl font-semibold tracking-tight">This page is not open for you</h2>
+        <p className="text-sm text-muted-foreground">Ask the clinic owner to give you access from the Reception or Doctors page.</p>
         <Link
           href={fallbackHref}
           className="mt-1 rounded-xl bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground"

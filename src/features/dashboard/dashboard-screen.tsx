@@ -8,18 +8,34 @@ import { useClinicToday } from "@/lib/clinic-clock";
 import { doctorsQuery } from "@/api/doctors/doctors.api";
 import { ErrorText, Page } from "@/components/shell/page";
 import { isDeskRole, isOwnerRole } from "@/lib/roles";
-import { useQuery, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
+import { canUse } from "@/lib/permissions";
 import {
-} from "lucide-react";
+  useQuery,
+  useQueryClient,
+  useSuspenseQuery,
+} from "@tanstack/react-query";
+import {} from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
-import { DashboardLiveTable, type PatientRowItem } from "./dashboard-live-table";
+import {
+  DashboardLiveTable,
+  type PatientRowItem,
+} from "./dashboard-live-table";
 import { TodayCollection } from "./today-collection";
 import { DayClosePanel } from "./day-close-panel";
 import { DueAgingPanel } from "./due-aging-panel";
 import { PatientDuesPanel } from "./patient-dues-panel";
 import { dashboardOverviewQuery } from "@/api/dashboard/dashboard.api";
-import { DayProgressCard, DoctorsProgressCard, FrontDeskCard, moneyToday, PatientFlowCard, PatientsTodayCard, TipCard, TurnUpCard, VisitMixCard } from "./clinic-overview";
+import {
+  DashboardStats,
+  DoctorsProgressCard,
+  FrontDeskCard,
+  moneyToday,
+  PatientFlowCard,
+  PatientsChartCard,
+  TurnUpCard,
+  VisitMixCard,
+} from "./clinic-overview";
 
 export function DashboardScreen() {
   // Session + roster suspend into the page Suspense boundary (Next App Router).
@@ -39,6 +55,7 @@ export function DashboardScreen() {
   >("all");
 
   const role = session.data.role;
+  const canCollect = canUse(session.data, "collections");
   const ownId = role === "doctor" ? session.data.doctorId : null;
   const desk = isDeskRole(role, session.data?.soloDesk === true);
   const owner = isOwnerRole(role);
@@ -47,7 +64,10 @@ export function DashboardScreen() {
     return doctor.isActive;
   });
 
-  const lanes = useMemo(() => overview.data?.lanes ?? [], [overview.data?.lanes]);
+  const lanes = useMemo(
+    () => overview.data?.lanes ?? [],
+    [overview.data?.lanes],
+  );
   const isDoctorLogin = role === "doctor";
   const rows = roster.map((doctor) => {
     const lane = lanes.find((l) => l.doctor.id === doctor.id);
@@ -111,7 +131,8 @@ export function DashboardScreen() {
     return list;
   }, [lanes]);
 
-  const waiting = overview.data?.summary.waiting ?? rows.reduce((s, r) => s + r.waiting, 0);
+  const waiting =
+    overview.data?.summary.waiting ?? rows.reduce((s, r) => s + r.waiting, 0);
   const whatsappWaiting = overview.data?.summary.whatsappWaiting ?? 0;
   const walkinWaiting = overview.data?.summary.walkinWaiting ?? 0;
 
@@ -119,16 +140,28 @@ export function DashboardScreen() {
     overview.data?.serving.map((s) => ({
       doctor: { id: s.doctor.id, name: s.doctor.name },
       card: s.card,
-    })) ?? rows.flatMap((r) => (r.serving ? [{ doctor: { id: r.doctor.id, name: r.doctor.name }, card: r.serving }] : []));
+    })) ??
+    rows.flatMap((r) =>
+      r.serving
+        ? [
+            {
+              doctor: { id: r.doctor.id, name: r.doctor.name },
+              card: r.serving,
+            },
+          ]
+        : [],
+    );
 
   // Today's completed consultations only (status=done). Lifetime totals stay on the doctors table.
   const doneToday =
     overview.data?.summary.done ??
     allPatients.filter((p) => p.stage === "done").length;
 
-  const totalToday = overview.data?.summary.totalToday ?? (waiting + serving.length + doneToday);
+  const totalToday =
+    overview.data?.summary.totalToday ?? waiting + serving.length + doneToday;
   const completionRate =
-    overview.data?.summary.completionRate ?? (totalToday > 0 ? Math.round((doneToday / totalToday) * 100) : 0);
+    overview.data?.summary.completionRate ??
+    (totalToday > 0 ? Math.round((doneToday / totalToday) * 100) : 0);
 
   const money = useMemo(() => moneyToday(lanes), [lanes]);
   const { setDesk } = useDesk();
@@ -147,7 +180,9 @@ export function DashboardScreen() {
   }, [overview.data?.date, today, queryClient]);
 
   useEffect(() => {
-    void queryClient.invalidateQueries({ queryKey: ["dashboard-overview", today] });
+    void queryClient.invalidateQueries({
+      queryKey: ["dashboard-overview", today],
+    });
   }, [today, queryClient]);
 
   function openQueue(doctorId?: string) {
@@ -164,9 +199,10 @@ export function DashboardScreen() {
 
   function walkInHref(docId?: string) {
     const id = docId || roster[0]?.id;
-    return id ? `/app/walk-in?doctorId=${encodeURIComponent(id)}` : "/app/walk-in";
+    return id
+      ? `/app/walk-in?doctorId=${encodeURIComponent(id)}`
+      : "/app/walk-in";
   }
-
 
   return (
     <Page>
@@ -174,61 +210,77 @@ export function DashboardScreen() {
 
       <CareAlerts />
 
-      {/* One board, like a printed day sheet: the big numbers first, actions on the right. */}
-      <div className="grid grid-cols-1 items-start gap-4 sm:gap-5 xl:grid-cols-[minmax(0,1fr)_23rem]">
-        <div className="grid min-w-0 grid-cols-1 gap-4 sm:gap-5 md:grid-cols-2">
-          <div className="md:col-span-2">
-            <PatientsTodayCard
-              rows={rows}
-              total={totalToday}
-              waiting={waiting}
-              whatsappWaiting={whatsappWaiting}
-              walkinWaiting={walkinWaiting}
-              done={doneToday}
-              completionRate={completionRate}
-              money={money}
-              showMoney={!isDoctorLogin || session.data?.soloDesk === true}
-              owner={owner && mounted}
-              today={today}
-              loading={loading}
-            />
-          </div>
-          <DayProgressCard done={doneToday} total={totalToday} waiting={waiting} avgConsultMinutes={overview.data?.summary.avgConsultMinutes ?? 8} />
-          <TipCard owner={owner} />
-          <VisitMixCard lanes={lanes} />
+      {/* One even board: four numbers, then the charts, then the people. Each row lines up. */}
+      <div className="grid grid-cols-2 items-stretch gap-3 xl:grid-cols-4">
+        <div className="col-span-2 xl:col-span-4">
+          <DashboardStats
+            total={totalToday}
+            waiting={waiting}
+            whatsappWaiting={whatsappWaiting}
+            walkinWaiting={walkinWaiting}
+            done={doneToday}
+            completionRate={completionRate}
+            money={money}
+            showMoney={!isDoctorLogin || session.data?.soloDesk === true}
+            avgConsultMinutes={overview.data?.summary.avgConsultMinutes ?? 8}
+            loading={loading}
+          />
+        </div>
+        <div className="col-span-2">
+          <PatientsChartCard
+            rows={rows}
+            owner={owner && mounted}
+            today={today}
+            loading={loading}
+          />
+        </div>
+        <div className="col-span-2 sm:col-span-1">
           <TurnUpCard lanes={lanes} />
         </div>
-        <div className="grid min-w-0 grid-cols-1 gap-4 sm:gap-5 md:grid-cols-2 xl:grid-cols-1">
-          <FrontDeskCard rows={rows} desk={desk} walkInHref={walkInHref(rows[0]?.doctor.id)} onOpenQueue={openQueue} />
+        <div className="col-span-2 sm:col-span-1">
+          <VisitMixCard lanes={lanes} />
+        </div>
+        <div className="col-span-2">
+          <DoctorsProgressCard rows={rows} onOpenQueue={openQueue} />
+        </div>
+        <div className="col-span-2 sm:col-span-1">
           <PatientFlowCard lanes={lanes} onOpenQueue={openQueue} />
-          <div className="md:col-span-2 xl:col-span-1">
-            <DoctorsProgressCard rows={rows} onOpenQueue={openQueue} />
-          </div>
+        </div>
+        <div className="col-span-2 sm:col-span-1">
+          <FrontDeskCard
+            desk={desk}
+            walkInHref={walkInHref(rows[0]?.doctor.id)}
+            onOpenQueue={openQueue}
+          />
         </div>
       </div>
 
       <div className="grid grid-cols-1 items-start gap-4 sm:gap-5 xl:grid-cols-2 [&>*]:min-w-0">
-      <TodayCollection
-        lanes={lanes}
-        title={isDoctorLogin ? "Your collection today" : "Today's collection"}
-        canManageRefunds={!isDoctorLogin && (session.data.role === "owner" || session.data.role === "receptionist")}
-      />
-      {!isDoctorLogin && (session.data.role === "owner" || session.data.role === "receptionist") ? (
-        <>
-          <DueAgingPanel />
-          <PatientDuesPanel />
-          <DayClosePanel date={today} />
-        </>
-      ) : null}
+        <TodayCollection
+          lanes={lanes}
+          title={isDoctorLogin ? "Your collection today" : "Today's collection"}
+          canManageRefunds={
+            session.data.role === "owner" || (!isDoctorLogin && canCollect)
+          }
+        />
+        {/* Dues and day close: the owner, and logins the owner gave Fees and day close. */}
+        {session.data.role === "owner" || (session.data.role !== "superadmin" && canCollect) ? (
+          <>
+            <DueAgingPanel />
+            <PatientDuesPanel />
+            <DayClosePanel date={today} />
+          </>
+        ) : null}
       </div>
       <DashboardLiveTable
         patients={allPatients}
         doctors={roster}
         statusFilter={liveStatusFilter}
         onStatusFilterChange={setLiveStatusFilter}
-        onOpenDesk={(doctorId, stage) => (stage === "serving" ? openDoctor(doctorId) : openQueue(doctorId))}
+        onOpenDesk={(doctorId, stage) =>
+          stage === "serving" ? openDoctor(doctorId) : openQueue(doctorId)
+        }
       />
-
     </Page>
   );
 }

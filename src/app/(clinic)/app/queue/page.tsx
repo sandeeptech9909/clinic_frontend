@@ -13,7 +13,7 @@ export const instant = false;
 
 export default function QueuePage() {
   return (
-    <RoleGate allow={ROUTE_ROLES.queue}>
+    <RoleGate allow={ROUTE_ROLES.queue} permission="queue">
       <Suspense fallback={<QueuePageSkeleton />}>
         <QueueScreen />
       </Suspense>

@@ -11,7 +11,7 @@ export const metadata: Metadata = {
 
 export default function InboxPage() {
   return (
-    <RoleGate allow={ROUTE_ROLES.inbox}>
+    <RoleGate allow={ROUTE_ROLES.inbox} permission="messages">
       <Suspense fallback={<ListFeedSkeleton label="Loading inbox…" />}>
         <InboxScreen />
       </Suspense>

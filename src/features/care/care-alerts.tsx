@@ -1,6 +1,8 @@
 "use client";
 
+import { sessionQuery } from "@/api/auth/auth.api";
 import { careAlertsQuery } from "@/api/care/care.api";
+import { canUse } from "@/lib/permissions";
 import { PanelHead } from "@/components/ui/panel-kit";
 import { useCareTools } from "@/lib/care-tools";
 import { useQuery } from "@tanstack/react-query";
@@ -10,7 +12,9 @@ import Link from "next/link";
 /** Worrying home readings from the last week, so the doctor can call the patient. */
 export function CareAlerts() {
   const tools = useCareTools();
-  const alerts = useQuery({ ...careAlertsQuery, enabled: tools.has("readings") });
+  const session = useQuery(sessionQuery);
+  // Home readings are patient records: only for logins allowed to open patients.
+  const alerts = useQuery({ ...careAlertsQuery, enabled: tools.has("readings") && canUse(session.data, "patients") });
   const rows = alerts.data?.readings ?? [];
   if (!tools.has("readings") || rows.length === 0) return null;
   return (

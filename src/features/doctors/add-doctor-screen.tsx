@@ -120,6 +120,7 @@ export function AddDoctorScreen() {
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
   const [error, setError] = useState("");
   const [createdLogin, setCreatedLogin] = useState<{
+    id?: string;
     email: string;
     password: string;
     passwordSent: boolean;
@@ -266,6 +267,7 @@ export function AddDoctorScreen() {
       const created = result.created;
       setError("");
       setCreatedLogin({
+        id: created.id,
         email: created.loginEmail,
         password: created.temporaryPassword,
         passwordSent: created.passwordSent,
@@ -293,8 +295,8 @@ export function AddDoctorScreen() {
         detail={`${roster.length} of ${maxDoctors} seats used · ${clinicPlan} plan`}
         action={
           createdLogin ? (
-            <Button type="button" className="h-10 px-4" onClick={() => router.push("/app/doctors")}>
-              Done — open roster
+            <Button type="button" className="h-10 px-4" onClick={() => router.push(createdLogin.id ? `/app/doctors/${createdLogin.id}/setup` : "/app/doctors")}>
+              {createdLogin.id ? "Next: quick setup" : "Done — open roster"}
             </Button>
           ) : (
             <>
@@ -355,7 +357,12 @@ export function AddDoctorScreen() {
                 <p className="mt-3 text-xs font-medium text-warning">{createdLogin.scheduleWarning}</p>
               ) : null}
               <div className="mt-4 flex flex-wrap gap-2">
-                <Button type="button" className="h-9 px-3 text-xs font-semibold" onClick={() => router.push("/app/doctors")}>
+                {createdLogin.id ? (
+                  <Button type="button" className="h-9 px-3 text-xs font-semibold" onClick={() => router.push(`/app/doctors/${createdLogin.id}/setup`)}>
+                    Next: quick setup (3 steps)
+                  </Button>
+                ) : null}
+                <Button type="button" variant="outline" className="h-9 px-3 text-xs font-semibold" onClick={() => router.push("/app/doctors")}>
                   Open doctors roster
                 </Button>
                 <a
