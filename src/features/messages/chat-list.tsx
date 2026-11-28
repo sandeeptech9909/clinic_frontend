@@ -3,10 +3,10 @@
 import { SearchInput } from "@/components/ui/search-input";
 import { cn } from "@/lib/utils";
 import { AlertCircle, Check, CheckCheck } from "lucide-react";
-import { initials, isInbound, type Chat } from "./chats";
+import { TRIAGE_LABEL, initials, isInbound, type Chat } from "./chats";
 import { plainPreview } from "./whatsapp-text";
 
-export type ChatFilter = "all" | "needs" | "failed";
+export type ChatFilter = "all" | "urgent" | "needs" | "failed";
 
 export function ChatList({
   chats,
@@ -33,6 +33,8 @@ export function ChatList({
 }) {
   const pills: Array<{ key: ChatFilter; label: string }> = [
     { key: "all", label: "All" },
+    // Only when the AI add-on has marked something urgent.
+    ...(counts.urgent > 0 || filter === "urgent" ? [{ key: "urgent" as const, label: "Urgent" }] : []),
     { key: "needs", label: "Needs reply" },
     { key: "failed", label: "Not delivered" },
   ];
@@ -88,7 +90,12 @@ export function ChatList({
                     </span>
                     <span className="mt-0.5 flex items-center gap-1.5">
                       {!inbound ? <PreviewTick status={chat.last.status} /> : null}
-                      <span className="truncate text-xs text-muted-foreground">{plainPreview(chat.last.text) || "Message"}</span>
+                      {chat.label ? (
+                        <span className={cn("shrink-0 rounded px-1 py-px text-[10px] font-semibold", chat.label.urgent ? "bg-destructive/12 text-destructive" : "bg-primary/10 text-primary")}>
+                          {TRIAGE_LABEL[chat.label.category] ?? chat.label.category}
+                        </span>
+                      ) : null}
+                      <span className="truncate text-xs text-muted-foreground">{chat.label?.summary || plainPreview(chat.last.text) || "Message"}</span>
                       <span className="ml-auto flex shrink-0 items-center gap-1">
                         {chat.failed > 0 ? <AlertCircle className="size-3.5 text-destructive" aria-label={`${chat.failed} not delivered`} /> : null}
                         {chat.needsReply ? (

@@ -58,7 +58,7 @@ export function PatientBrief({ patientId, visitId, className }: { patientId: str
   if (brief.isError || !brief.data) return null;
   const data = brief.data;
 
-  if (data.visitCount === 0 && data.trends.length === 0 && data.due.length === 0) {
+  if (data.visitCount === 0 && data.trends.length === 0 && data.due.length === 0 && data.labFlags.length === 0) {
     return <p className={cn("rounded-2xl bg-muted/40 px-3.5 py-3 text-[13px] text-muted-foreground", className)}>First visit here. No earlier records.</p>;
   }
 
@@ -89,6 +89,30 @@ export function PatientBrief({ patientId, visitId, className }: { patientId: str
             <TrendTile key={trend.kind} trend={trend} />
           ))}
         </div>
+      ) : null}
+
+      {data.labFlags.length ? (
+        <div>
+          <p className="mb-1.5 text-[11.5px] font-medium text-muted-foreground">Lab values out of range (read by AI, check the report)</p>
+          <ul className="flex flex-wrap gap-1.5">
+            {data.labFlags.map((row) => (
+              <li key={row.test} className={cn("inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[12px]", row.flag === "high" ? "bg-destructive/8 text-destructive" : "bg-chart-3/10 text-chart-3")}>
+                <span className="font-medium">{row.test}</span>
+                <span className="font-semibold tabular-nums">
+                  {row.value}
+                  {row.unit ? ` ${row.unit}` : ""}
+                </span>
+                <span className="text-muted-foreground">{row.flag === "high" ? "↑" : "↓"} {shortDate(row.date)}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+
+      {data.adherence ? (
+        <p className={cn("text-[12px]", data.adherence.taken / data.adherence.total >= 0.8 ? "text-success" : "text-warning")}>
+          Medicine reminders: took {data.adherence.taken} of {data.adherence.total} doses in the last 14 days
+        </p>
       ) : null}
 
       {data.currentMeds.length ? (

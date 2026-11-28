@@ -75,6 +75,10 @@ const briefSchema = z.object({
   currentMeds: z.array(z.object({ name: z.string(), dose: z.string().nullable(), until: z.string(), since: z.string(), doctorName: z.string().nullable() })),
   trends: z.array(trendSchema),
   due: z.array(z.string()),
+  /** Answers to the medicine reminders in the last 14 days. */
+  adherence: z.object({ taken: z.number(), total: z.number() }).nullable().catch(null),
+  /** Out-of-range lab values from the last six months (AI-read reports). */
+  labFlags: z.array(z.object({ test: z.string(), value: z.string(), unit: z.string().nullable(), flag: z.enum(["high", "low"]), date: z.string() })).catch([]),
 });
 export type PatientBrief = z.infer<typeof briefSchema>;
 
@@ -118,5 +122,31 @@ export function activityQuery(filter: { from: string; to: string; staffId?: stri
     queryKey: ["activity", params] as const,
     queryFn: () => apiRequest({ url: "/activity", params }, activitySchema),
     staleTime: 15_000,
+  });
+}
+
+// --- Recall engine (owner) -------------------------------------------------------------------
+
+export const RECALL_PERIODS = [30, 60, 90] as const;
+
+const recallSchema = z.object({
+  days: z.number(),
+  from: z.string(),
+  to: z.string(),
+  sent: z.number(),
+  cameBack: z.number(),
+  value: z.number(),
+  kinds: z.array(z.object({ kind: z.string(), sent: z.number(), cameBack: z.number(), value: z.number() })),
+  adherence: z.object({ answered: z.number(), taken: z.number() }),
+  recovered: z.array(z.object({ kind: z.string(), patientId: z.string(), name: z.string(), sentAt: z.string(), visitId: z.string(), visitDate: z.string(), fee: z.number(), status: z.string() })),
+  atRisk: z.array(z.object({ patientId: z.string(), name: z.string(), phone: z.string(), score: z.number(), reasons: z.array(z.string()) })),
+});
+export type RecallReport = z.infer<typeof recallSchema>;
+
+export function recallQuery(days: number) {
+  return queryOptions({
+    queryKey: ["recall", days],
+    queryFn: () => apiRequest({ url: "/recall", params: { days } }, recallSchema),
+    staleTime: 60_000,
   });
 }

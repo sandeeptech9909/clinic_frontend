@@ -14,6 +14,21 @@ export type Chat = {
   canReply: boolean;
   /** The patient asked for a person, or sent something the bot cannot read, and nobody at the desk has answered yet. */
   needsReply: boolean;
+  /** The AI add-on's label on the patient's latest unanswered message. */
+  label: { category: string; urgent: boolean; summary: string | null } | null;
+  urgent: boolean;
+};
+
+/** What the AI label is called on screen. */
+export const TRIAGE_LABEL: Record<string, string> = {
+  urgent: "Urgent",
+  appointment: "Appointment",
+  report: "Report",
+  billing: "Billing",
+  medical: "Health question",
+  complaint: "Complaint",
+  thanks: "Thanks",
+  other: "Other",
 };
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -52,6 +67,9 @@ export function groupChats(messages: ChatMessage[], now = Date.now()): Chat[] {
       .filter(isInbound)
       .slice(-3)
       .some((message) => ASKS_FOR_PERSON.test(message.text.trim()));
+    // The label of the newest patient message nobody at the desk has answered.
+    const labelled = deskAfter ? undefined : [...sorted.slice(0, lastInboundIndex + 1)].reverse().find((message) => isInbound(message) && message.triage);
+    const label = labelled?.triage ? { category: labelled.triage.category, urgent: labelled.triage.urgent, summary: labelled.triage.summary } : null;
     chats.push({
       key,
       thread: key.startsWith("single-") ? null : key,
@@ -62,10 +80,13 @@ export function groupChats(messages: ChatMessage[], now = Date.now()): Chat[] {
       last,
       failed: sorted.filter((message) => message.status === "failed").length,
       canReply,
-      needsReply: canReply && askedForPerson && !deskAfter,
+      needsReply: canReply && !deskAfter && (askedForPerson || Boolean(label)),
+      label,
+      urgent: Boolean(label?.urgent) && !deskAfter,
     });
   }
-  return chats.sort((a, b) => b.last.createdAt.localeCompare(a.last.createdAt));
+  // Urgent chats nobody has answered come first; the rest by newest activity.
+  return chats.sort((a, b) => Number(b.urgent) - Number(a.urgent) || b.last.createdAt.localeCompare(a.last.createdAt));
 }
 
 const TEMPLATE_LABELS: Record<string, string> = {

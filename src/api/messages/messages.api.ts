@@ -17,6 +17,8 @@ const messageSchema = z.object({
   thread: z.string().nullable().catch(null),
   author: z.enum(["patient", "bot", "automatic", "desk"]).catch("bot"),
   createdAt: z.string(),
+  /** The AI add-on's label on a patient message (null without it). */
+  triage: z.object({ category: z.string(), urgent: z.boolean(), summary: z.string().nullable(), by: z.enum(["ai", "bot"]) }).nullable().optional().catch(null),
   tokenNo: z.number().nullable(),
   patientName: z.string().nullable(),
   to: z.string().nullable().optional(),

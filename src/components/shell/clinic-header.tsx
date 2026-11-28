@@ -39,6 +39,7 @@ const pages: Array<{ href: string; label: string; parent?: { href: string; label
   { href: "/app/settings", label: "Settings" },
   { href: "/app/billing", label: "Billing" },
   { href: "/app/lost-revenue", label: "Lost revenue" },
+  { href: "/app/recall", label: "Recall" },
   { href: "/app/reports", label: "Reports" },
   { href: "/app/messages", label: "Messages" },
   { href: "/app/inbox", label: "Inbox" },

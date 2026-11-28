@@ -39,7 +39,7 @@ export const toast = {
 export function Toaster() {
   return (
     <SonnerToaster
-      position="top-center"
+      position="top-right"
       closeButton
       visibleToasts={3}
       gap={8}

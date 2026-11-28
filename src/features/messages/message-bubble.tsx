@@ -4,7 +4,7 @@ import type { ChatMessage } from "@/api/messages/messages.api";
 import { cn } from "@/lib/utils";
 import { AlertCircle, Bot, Check, CheckCheck, Clock, CornerUpLeft, List, Sparkles, UserRound } from "lucide-react";
 import { useState } from "react";
-import { authorLabel, isInbound } from "./chats";
+import { TRIAGE_LABEL, authorLabel, isInbound } from "./chats";
 import { WhatsAppText } from "./whatsapp-text";
 
 /** One message, drawn like WhatsApp: patient on the left, the clinic on the right. */
@@ -24,6 +24,14 @@ export function MessageBubble({ message, time }: { message: ChatMessage; time: s
           )}
         >
           {!inbound ? <AuthorTag message={message} /> : null}
+          {inbound && message.triage ? (
+            <p className="mb-1 flex flex-wrap items-center gap-1.5 text-[11px]">
+              <span className={cn("rounded px-1 py-px font-semibold", message.triage.urgent ? "bg-destructive/12 text-destructive" : "bg-primary/10 text-primary")}>
+                {TRIAGE_LABEL[message.triage.category] ?? message.triage.category}
+              </span>
+              {message.triage.summary ? <span className="text-muted-foreground">{message.triage.summary}</span> : null}
+            </p>
+          ) : null}
           <div className="break-words whitespace-normal">
             {message.text ? <WhatsAppText text={message.text} /> : <span className="italic opacity-70">Message text not kept</span>}
           </div>

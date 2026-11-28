@@ -2,6 +2,7 @@
 
 import { PatientCareSection } from "./patient-care";
 import { AbhaCard } from "./patient-extras";
+import { LabReportsSection } from "./lab-reports";
 import { Input, inputClass } from "@/components/ui/field";
 
 import { ApiError } from "@/api/client";
@@ -460,6 +461,8 @@ export function PatientHistoryView({ patientId, currentVisitId }: { patientId: s
           </div>
         </section>
       ) : null}
+
+      <LabReportsSection patientId={patientId} />
 
       <PatientCareSection patientId={patientId} />
 

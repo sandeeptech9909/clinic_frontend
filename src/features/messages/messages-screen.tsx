@@ -53,12 +53,18 @@ export function MessagesScreen() {
 
   const chats = useMemo(() => groupChats(messages.data ?? []), [messages.data]);
   const counts = useMemo(
-    () => ({ all: chats.length, needs: chats.filter((chat) => chat.needsReply).length, failed: chats.filter((chat) => chat.failed > 0).length }),
+    () => ({
+      all: chats.length,
+      urgent: chats.filter((chat) => chat.urgent).length,
+      needs: chats.filter((chat) => chat.needsReply).length,
+      failed: chats.filter((chat) => chat.failed > 0).length,
+    }),
     [chats],
   );
   const shown = useMemo(() => {
     const q = search.trim().toLowerCase();
     return chats.filter((chat) => {
+      if (filter === "urgent" && !chat.urgent) return false;
       if (filter === "needs" && !chat.needsReply) return false;
       if (filter === "failed" && chat.failed === 0) return false;
       if (!q) return true;

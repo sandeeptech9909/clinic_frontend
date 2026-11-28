@@ -40,6 +40,7 @@ import { PasswordAccountForm } from "@/features/auth/password-account-form";
 import { SPECIALTIES } from "@/features/auth/register/register-model";
 import { AutomationCard } from "./automation-card";
 import { AccessScreen } from "./access-screen";
+import { AiCard } from "./ai-card";
 import dynamic from "next/dynamic";
 
 // Whole pages shown inside Settings: loaded only when their tab opens.
@@ -93,6 +94,7 @@ import {
   Sparkles,
   Stethoscope,
   ShieldCheck,
+  Bot,
   Boxes,
 } from "lucide-react";
 import Link from "next/link";
@@ -144,6 +146,7 @@ type SettingsTab =
   | "referrals"
   | "packages"
   | "access"
+  | "ai"
   | "account"
   | "password"
   | "branches"
@@ -624,6 +627,7 @@ export function SettingsScreen() {
     "referrals",
     "packages",
     "access",
+    "ai",
     "account",
     "password",
     "branches",
@@ -1125,6 +1129,7 @@ export function SettingsScreen() {
         { id: "booking", label: "Booking QR", icon: QrCode },
         { id: "whatsapp-credits", label: "Credits", icon: Coins },
         { id: "whatsapp-messages", label: "Messages", icon: BellRing },
+        ...(session.data?.role === "owner" && clinic?.kind !== "lab" ? [{ id: "ai" as const, label: "AI assistant", icon: Bot }] : []),
         ...(clinic?.kind === "lab" ? [] : [{ id: "care-tools" as const, label: "Care tools", icon: Sparkles }]),
       ],
     },
@@ -2306,6 +2311,15 @@ export function SettingsScreen() {
                   {activeTab === "referrals" ? <ReferralsScreen /> : null}
                   {activeTab === "packages" ? <PackagesScreen /> : null}
                 </div>
+              ) : null}
+              {activeTab === "ai" ? (
+                <SettingsSection
+                  wide
+                  title="AI assistant"
+                  detail="A separate add-on that answers patients on WhatsApp. You switch it on; it runs while the subscription lasts and credits remain."
+                >
+                  <AiCard />
+                </SettingsSection>
               ) : null}
               {activeTab === "access" ? (
                 <SettingsSection
