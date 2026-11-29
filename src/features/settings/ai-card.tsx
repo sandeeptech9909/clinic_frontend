@@ -1,6 +1,6 @@
 "use client";
 
-import { aiAddonQuery, setAiEnabled } from "@/api/ai/ai.api";
+import { aiAddonQuery, buyAiPack, setAiEnabled, type AiAddon } from "@/api/ai/ai.api";
 import { ApiError } from "@/api/client";
 import { Skeleton } from "@/components/ui/skeleton";
 import { toast } from "@/components/ui/toaster";
@@ -25,9 +25,9 @@ const OUTCOME_LABEL: Record<string, string> = {
 };
 
 const REASON: Record<string, string> = {
-  no_subscription: "The AI add-on is not active for this clinic. Ask ClinicTurn to start it.",
-  expired: "The AI add-on has ended. Renew it to switch AI back on.",
-  no_credits: "No AI credits left. Add credits to switch AI back on.",
+  no_subscription: "Not started yet. Buy a credit pack below to start the AI assistant.",
+  expired: "The AI add-on has ended. Buy a credit pack to start it again.",
+  no_credits: "No AI credits left. Buy a credit pack to switch AI back on.",
   off: "AI is switched off. Patients get the usual WhatsApp menu.",
   not_configured: "AI is not set up on the ClinicTurn server yet.",
   unavailable: "AI is paused on ClinicTurn's side for now. Patients get the usual WhatsApp menu and no credits are used.",
@@ -88,6 +88,8 @@ export function AiCard() {
         <Fig label="Used, last 30 days" value={`${data.last30Days.credits.toLocaleString("en-IN")} credits`} note={`${data.last30Days.calls} AI calls`} />
       </div>
 
+      <BuyCredits data={data} />
+
       {/* How it behaves */}
       <div className="rounded-2xl border border-border/70 p-4">
         <p className="text-[14px] font-semibold">How the WhatsApp AI answers</p>
@@ -143,7 +145,7 @@ export function AiCard() {
               ["voiceRx", "Voice prescription", false],
               ["inboxTriage", "WhatsApp inbox message labelled", true],
               ["reportRead", "Lab report read", true],
-              ["registerScan", "Paper register page imported", false],
+              ["registerScan", "Paper register page imported", true],
             ].map(([key, label, live]) => (
               <li key={String(key)} className="flex items-center justify-between py-1.5">
                 <span className="text-foreground/85">
@@ -160,6 +162,83 @@ export function AiCard() {
           </p>
         </div>
       </div>
+    </div>
+  );
+}
+
+const n = (value: number) => value.toLocaleString("en-IN");
+const LEDGER_LABEL = { purchase: "Bought online", grant: "Added by ClinicTurn", deduct: "Taken back by ClinicTurn", validity: "Validity changed" } as const;
+
+/** Credit packs the owner buys on Razorpay, and every top-up so far. */
+function BuyCredits({ data }: { data: AiAddon }) {
+  const buy = useMutation({
+    mutationFn: buyAiPack,
+    onSuccess: ({ url }) => window.location.assign(url),
+    onError: (error) => toast.error(error instanceof ApiError ? error.message : "Could not open the payment page"),
+  });
+  const low = data.credits <= 100;
+
+  return (
+    <div className="rounded-2xl border border-border/70 p-4">
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <p className="text-[14px] font-semibold">Buy AI credits</p>
+        <p className="text-[11.5px] text-muted-foreground">
+          A pack also keeps the AI assistant active for {Math.round(data.packValidDays / 30)} months. Credits are added as soon as the payment goes through.
+        </p>
+      </div>
+      {low && data.activeUntil ? (
+        <p className="mt-2 rounded-lg bg-warning/10 px-2.5 py-1.5 text-[12px] font-medium text-warning">
+          {data.credits === 0 ? "Credits are used up, so AI has stopped." : `Only ${n(data.credits)} credits left.`} Buy a pack to keep it running.
+        </p>
+      ) : null}
+      <div className="mt-3 grid gap-2.5 sm:grid-cols-3">
+        {data.packs.map((pack, index) => (
+          <button
+            key={pack.id}
+            type="button"
+            disabled={!data.canBuyOnline || buy.isPending}
+            onClick={() => buy.mutate(pack.id)}
+            className={cn(
+              "group relative flex flex-col items-start rounded-xl border p-3.5 text-left transition-colors hover:border-primary/60 hover:bg-primary/4 disabled:cursor-not-allowed disabled:opacity-60",
+              index === 1 ? "border-primary/50 bg-primary/3" : "border-border/80",
+            )}
+          >
+            {pack.bonus ? <span className="absolute top-3 right-3 rounded-md bg-success/12 px-1.5 py-0.5 text-[10px] font-bold text-success">{pack.bonus}</span> : null}
+            <span className="text-[11.5px] font-medium text-muted-foreground">{pack.label}</span>
+            <span className="mt-0.5 text-[20px] leading-tight font-semibold tabular-nums">₹{n(pack.priceInr)}</span>
+            <span className="text-[12.5px] font-medium tabular-nums">{n(pack.credits)} credits</span>
+            <span className="mt-1 text-[11px] text-muted-foreground">About {n(Math.floor(pack.credits / (data.costs.registerScan ?? 4)))} register pages or {n(pack.credits)} WhatsApp messages</span>
+            <span className="mt-2.5 inline-flex h-7 items-center rounded-lg bg-primary px-2.5 text-[11.5px] font-semibold text-primary-foreground">
+              {buy.isPending && buy.variables === pack.id ? "Opening…" : "Buy"}
+            </span>
+          </button>
+        ))}
+      </div>
+      {!data.canBuyOnline ? <p className="mt-2 text-[11.5px] text-muted-foreground">Online payment is not set up yet. Ask ClinicTurn to add credits for you.</p> : null}
+
+      {data.ledger.length ? (
+        <ul className="mt-4 divide-y divide-border/60 rounded-xl border border-border/60 text-[12px]">
+          {data.ledger.slice(0, 6).map((row) => (
+            <li key={row.id} className="flex items-center justify-between gap-3 px-3 py-2">
+              <span className="min-w-0">
+                <span className="font-medium">{LEDGER_LABEL[row.kind]}</span>
+                {row.amountInr ? <span className="text-muted-foreground"> · ₹{n(row.amountInr)}</span> : null}
+                <span className="block truncate text-[11px] text-muted-foreground">
+                  {new Date(row.createdAt).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })}
+                  {row.activeUntil ? ` · active till ${new Date(row.activeUntil).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })}` : ""}
+                  {row.note ? ` · ${row.note}` : ""}
+                </span>
+              </span>
+              {row.credits ? (
+                <span className={cn("shrink-0 font-semibold tabular-nums", row.credits > 0 ? "text-success" : "text-destructive")}>
+                  {row.credits > 0 ? "+" : ""}
+                  {n(row.credits)}
+                </span>
+              ) : null}
+            </li>
+          ))}
+        </ul>
+      ) : null}
     </div>
   );
 }
