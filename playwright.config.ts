@@ -7,8 +7,8 @@ import { defineConfig, devices } from "@playwright/test";
  *   npm run test:e2e           starts a throwaway API (fresh demo clinic) and a desk on its own ports
  */
 // Own ports and a throwaway database, so a run never touches the developer's API, desk, or data.
-const API_PORT = 3110;
-const DESK_PORT = 3102;
+const API_PORT = Number(process.env.E2E_API_PORT || 3110);
+const DESK_PORT = Number(process.env.E2E_DESK_PORT || 3102);
 const API_URL = `http://localhost:${API_PORT}`;
 const DESK_URL = `http://localhost:${DESK_PORT}`;
 
@@ -41,7 +41,7 @@ export default defineConfig({
       timeout: 120_000,
     },
     {
-      command: `npx next dev -p ${DESK_PORT}`,
+      command: `npx next dev -H 127.0.0.1 -p ${DESK_PORT}`,
       url: `${DESK_URL}/login`,
       env: { NEXT_DIST_DIR: ".next-e2e", NEXT_PUBLIC_API_URL: API_URL },
       reuseExistingServer: false,

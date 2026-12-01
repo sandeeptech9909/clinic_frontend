@@ -11,13 +11,32 @@ jobs:
     timeout-minutes: 20
     env:
       NEXT_TELEMETRY_DISABLED: "1"
+    defaults:
+      run:
+        working-directory: clinic_frontend
     steps:
       - uses: actions/checkout@v4
+        with:
+          path: clinic_frontend
+      - uses: actions/checkout@v4
+        with:
+          repository: sandeeptech9909/clinic_backend
+          ref: ${{ vars.CLINIC_BACKEND_REF || 'a6540669c8955423ec573c2d39568f0f58721553' }}
+          token: ${{ secrets.CLINIC_BACKEND_READ_TOKEN || github.token }}
+          persist-credentials: false
+          path: clinic_backend
       - uses: actions/setup-node@v4
         with:
           node-version: 24
           cache: npm
+          cache-dependency-path: "clinic_*/package-lock.json"
       - run: npm ci
       - run: npx tsc --noEmit
       - run: npm run lint
       - run: npm run build
+      - run: npm ci
+        working-directory: clinic_backend
+      - run: npx playwright install --with-deps chrome
+      - name: Install Redis test binary
+        run: command -v redis-server || (sudo apt-get update && sudo apt-get install -y redis-server)
+      - run: REDISMS_SYSTEM_BINARY="$(command -v redis-server)" npm run test:e2e

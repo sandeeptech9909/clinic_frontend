@@ -1,5 +1,7 @@
 "use client";
 
+import { LocalQr } from "@/components/local-qr";
+
 import { Modal } from "@/components/ui/modal";
 import { Button } from "@/components/ui/button";
 import type { QueueCard } from "@/api/queue/queue.api";
@@ -111,7 +113,6 @@ export function ThermalReceiptModal({
     }
   };
 
-  const qrImageUrl = `https://api.qrserver.com/v1/create-qr-code/?size=140x140&margin=0&data=${encodeURIComponent(trackUrl)}`;
 
   return (
     <Modal open={Boolean(card)} onClose={onClose} title="OPD Token Receipt Slip" scrollable={false}>
@@ -326,11 +327,10 @@ export function ThermalReceiptModal({
             {/* Live QR Tracking Code */}
             <div className="text-center py-3 border-b border-dashed border-black">
               <div className="flex justify-center mb-1">
-                <img
-                  src={qrImageUrl}
+                <LocalQr
+                  value={trackUrl}
                   alt="Track Queue Live QR"
-                  width={110}
-                  height={110}
+                  size={110}
                   className="border border-black p-1 bg-white"
                 />
               </div>

@@ -1,0 +1,21 @@
+import { expect, test } from "@playwright/test";
+import { freshPatient, issueWalkIn, signIn } from "./helpers";
+
+test.describe("desk queue", () => {
+  test("a walk-in goes from waiting to the doctor's room to done @mobile", async ({ page }) => {
+    const patient = freshPatient("Walk");
+    await signIn(page);
+    await page.goto("/app/queue");
+    const card = await issueWalkIn(page, patient);
+    await expect(card).toBeVisible();
+    await expect(card).toContainText("Booked");
+
+    await card.click();
+    await page.getByRole("button", { name: "Send to room" }).click();
+    await expect(card).toContainText("In Room");
+
+    await card.click();
+    await page.getByRole("button", { name: "Mark done" }).click();
+    await expect(card).toContainText("Done");
+  });
+});

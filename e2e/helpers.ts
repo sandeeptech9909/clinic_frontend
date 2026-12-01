@@ -1,6 +1,6 @@
 import { expect, type APIRequestContext, type Page } from "@playwright/test";
 
-export const API_URL = "http://localhost:3110";
+export const API_URL = `http://localhost:${process.env.E2E_API_PORT || 3110}`;
 
 /** Seeded demo logins (clinic_backend/src/db/database.ts, local development only). */
 export const DEMO = {
@@ -69,6 +69,7 @@ export async function issueWalkIn(page: Page, patient: ReturnType<typeof freshPa
   const slip = page.getByRole("dialog", { name: "OPD Token Receipt Slip" });
   await page.getByRole("button", { name: /Issue Token #/ }).click();
   await expect(slip).toBeVisible();
+  await expect(slip.getByRole("img", { name: "Track Queue Live QR" })).toHaveAttribute("src", /^data:image\/png;base64,/);
   await slip.getByRole("button", { name: "Close", exact: true }).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
   return page.getByRole("button", { name: new RegExp(`details for ${patient.full}$`) });

@@ -69,8 +69,3 @@ export async function upiQrDataUrl(upiPayUrl: string, size = 200): Promise<strin
     return null;
   }
 }
-
-/** @deprecated Prefer upiQrDataUrl — kept for any leftover callers. */
-export function upiQrImageUrl(upiPayUrl: string, size = 200): string {
-  return `https://api.qrserver.com/v1/create-qr-code/?size=${size}x${size}&margin=8&data=${encodeURIComponent(upiPayUrl)}`;
-}
