@@ -2,9 +2,9 @@
 
 import type { DashboardLane } from "@/api/dashboard/dashboard.api";
 import type { QueueCard } from "@/api/queue/queue.api";
-import { Panel } from "@/components/shell/page";
+import { CardTitle, Panel } from "./clinic-overview";
 import { cn } from "@/lib/utils";
-import { Banknote, CreditCard, Footprints, Globe, MessageCircle, QrCode, Wallet } from "lucide-react";
+import { Banknote, CreditCard, Globe, QrCode, Wallet } from "lucide-react";
 import { useMemo } from "react";
 
 const rupees = (amount: number) => `₹${Math.round(amount).toLocaleString("en-IN")}`;
@@ -125,16 +125,10 @@ export function TodayCollection({
   const deskTotal = all.modes.cash + all.modes.upi + all.modes.card + all.modes.other;
 
   return (
-    <Panel className="flex flex-col gap-4" aria-label={title}>
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <p className="text-[11px] font-bold uppercase tracking-wide text-muted-foreground">{title}</p>
-          <p className="mt-1 text-3xl font-bold tabular-nums tracking-tight text-foreground">{rupees(all.collected)}</p>
-          <p className="text-xs text-muted-foreground">
-            Fees marked paid today
-            {all.advance > 0 ? ` · ${rupees(all.advance)} advance on Due visits` : ""}
-          </p>
-        </div>
+    <Panel className="gap-4">
+      <CardTitle title={title} hint={`Fees marked paid today${all.advance > 0 ? ` · ${rupees(all.advance)} advance on Due visits` : ""}`} />
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="text-[30px] leading-none font-semibold tabular-nums tracking-[-0.02em] text-foreground">{rupees(all.collected)}</p>
         <div className={cn("rounded-2xl border px-4 py-2.5", all.pending.amount > 0 ? "border-warning/30 bg-warning/10" : "border-border bg-muted/30")}>
           <p className="text-[11px] font-semibold text-muted-foreground">Pending</p>
           <p className={cn("text-lg font-bold tabular-nums", all.pending.amount > 0 ? "text-warning" : "text-foreground")}>{rupees(all.pending.amount)}</p>
@@ -171,20 +165,11 @@ export function TodayCollection({
           </p>
           <p className="mt-0.5 opacity-90">
             {canManageRefunds
-              ? "Track and tick refunds in Day close below (Razorpay / cash outside ClinicTurn)."
+              ? "Track and tick refunds in Day close (Razorpay / cash outside ClinicTurn)."
               : "Ask reception to mark these refunded outside ClinicTurn in Day close."}
           </p>
         </div>
       ) : null}
-
-      <div>
-        <p className="mb-2 text-[11px] font-bold uppercase tracking-wide text-muted-foreground">How patients came today · {all.visits}</p>
-        <div className="flex flex-wrap gap-2">
-          <Source icon={Footprints} label="Walk-in" value={all.sources.walkin} />
-          <Source icon={MessageCircle} label="WhatsApp" value={all.sources.whatsapp} />
-          <Source icon={Globe} label="QR / online" value={all.sources.web} />
-        </div>
-      </div>
 
       {byDoctor.length > 1 ? (
         <div>
@@ -234,12 +219,3 @@ export function TodayCollection({
   );
 }
 
-function Source({ icon: Icon, label, value }: { icon: typeof Globe; label: string; value: number }) {
-  return (
-    <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-card px-3 py-1.5 text-xs">
-      <Icon className="size-3.5 text-primary" />
-      {label}
-      <b className="tabular-nums">{value}</b>
-    </span>
-  );
-}

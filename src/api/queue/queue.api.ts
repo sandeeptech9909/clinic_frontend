@@ -52,6 +52,8 @@ export const cardSchema = z.object({
   patientId: z.string(),
   position: z.number().catch(0),
   waitLabel: z.string().nullable().optional().catch(null),
+  arrivedAt: z.string().nullable().optional().catch(null),
+  startedAt: z.string().nullable().optional().catch(null),
   followUpDate: z.string().nullable().optional(),
   followUpNotes: z.string().nullable().optional(),
   followUpStatus: z.string().nullable().optional(),

@@ -8,7 +8,7 @@ import {
   type BillingReport,
 } from "@/api/care/care.api";
 import { Page } from "@/components/shell/page";
-import { AreaChart } from "@/components/ui/area-chart";
+import { DayBars } from "@/components/ui/day-bars";
 import { Donut } from "@/components/ui/donut";
 import { Skeleton } from "@/components/ui/skeleton";
 import { FilterBar, FilterChip, PeriodPicker } from "@/components/ui/filters";
@@ -21,6 +21,7 @@ import {
 import { useClinicToday } from "@/lib/clinic-clock";
 import { addDays } from "@/lib/dates";
 import { cn } from "@/lib/utils";
+import { useIsNarrow } from "@/lib/use-is-mobile";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import {
   BadgeIndianRupee,
@@ -48,6 +49,7 @@ const shortDate = (iso: string) =>
     month: "short",
     timeZone: "UTC",
   });
+const visitCount = (n: number) => `${n} ${n === 1 ? "visit" : "visits"}`;
 const MODE_LABEL: Record<string, string> = {
   cash: "Cash",
   upi: "UPI",
@@ -141,7 +143,7 @@ export function BillingScreen() {
         search={{
           value: query,
           onChange: setQuery,
-          placeholder: "Search patient, doctor or token",
+          placeholder: "Patient, doctor or queue no.",
         }}
         active={
           [doctorId, status, mode, source, visit, query].filter(Boolean).length
@@ -246,7 +248,7 @@ export function BillingScreen() {
           icon={ReceiptText}
           tint="bg-primary/10 text-primary"
           value={data ? rupees(data.summary.billed) : null}
-          note={data ? `${data.summary.seen} patients seen` : ""}
+          note={data ? `${data.summary.seen} seen of ${visitCount(data.summary.visits)}` : ""}
         />
         <Stat
           label="Collected"
@@ -261,29 +263,29 @@ export function BillingScreen() {
           icon={Clock3}
           tint="bg-chart-4/15 text-chart-4"
           value={data ? rupees(data.summary.pending) : null}
-          note={data ? `${data.summary.pendingVisits} visits to collect` : ""}
+          note={data ? (data.summary.pendingVisits ? `${data.summary.pendingVisits} ${data.summary.pendingVisits === 1 ? "visit" : "visits"} to collect` : "Nothing to collect") : ""}
           tone={data?.summary.pending ? "warn" : undefined}
         />
         <Stat
-          label="Avg per paid visit"
+          label="Average fee"
           icon={BadgeIndianRupee}
           tint="bg-chart-3/12 text-chart-3"
           value={data ? rupees(data.summary.averagePerPaidVisit) : null}
-          note={data ? `${data.summary.visits} visits` : ""}
+          note="Per visit that paid"
         />
         <Stat
           label="Free visits"
           icon={Gift}
           tint="bg-muted text-foreground/70"
           value={data ? String(data.summary.free) : null}
-          note="No charge"
+          note="Seen at no charge"
         />
         <Stat
           label="Refunded"
           icon={RotateCcw}
           tint="bg-destructive/10 text-destructive"
           value={data ? rupees(data.summary.refunded) : null}
-          note={data ? `${data.summary.refundedVisits} visits` : ""}
+          note={data ? (data.summary.refundedVisits ? `${data.summary.refundedVisits} ${data.summary.refundedVisits === 1 ? "visit" : "visits"}` : "None") : ""}
           tone={data?.summary.refunded ? "bad" : undefined}
         />
       </Card>
@@ -413,23 +415,16 @@ function DailyChart({ data }: { data?: BillingReport }) {
             </div>
           </div>
         ) : (
-          <AreaChart
-            height={220}
+          <DayBars
             every={every}
-            labels={days.map((day) => shortDate(day.date))}
-            series={[
-              {
-                name: "Collected",
-                values: days.map((day) => day.collected),
-                stroke: "var(--primary)",
-                fill: true,
-              },
-              {
-                name: "Pending",
-                values: days.map((day) => day.pending),
-                stroke: "var(--chart-4)",
-              },
-            ]}
+            format={rupees}
+            days={days.map((day) => ({
+              label: shortDate(day.date),
+              segments: [
+                { name: "Collected", value: day.collected, className: "bg-primary" },
+                { name: "Pending", value: day.pending, className: "bg-chart-4" },
+              ],
+            }))}
           />
         )}
       </div>
@@ -503,7 +498,7 @@ function SourceCard({ data }: { data?: BillingReport }) {
                 {SOURCE_LABEL[row.source] ?? row.source}
               </span>
               <span className="tabular-nums text-muted-foreground">
-                {row.visits} visits ·{" "}
+                {visitCount(row.visits)} ·{" "}
                 <span className="font-medium text-foreground">
                   {rupees(row.collected)}
                 </span>
@@ -539,6 +534,48 @@ function DoctorTable({
   const rows = data?.byDoctor ?? [];
   const anyShare = rows.some((row) => row.sharePercent != null);
   const most = Math.max(1, ...rows.map((row) => row.collected));
+  const mobile = useIsNarrow();
+  if (mobile) {
+    return (
+      <Panel className="p-0 sm:p-0">
+        <div className="px-4 pt-4">
+          <CardTitle title={data?.scope === "doctor" ? "Your billing" : "By doctor"} hint={anyShare ? "Shares use each doctor's payout %" : "Set a payout % on a doctor's profile to see their share"} />
+        </div>
+        <ul className="mt-3 divide-y divide-border/50 border-t border-border/60">
+          {!data
+            ? [0, 1].map((row) => (
+                <li key={row} className="px-4 py-3">
+                  <Skeleton className="h-10 w-full" />
+                </li>
+              ))
+            : rows.map((row) => (
+                <li key={row.doctorId}>
+                  <button
+                    type="button"
+                    disabled={!onPick}
+                    onClick={onPick ? () => onPick(row.doctorId) : undefined}
+                    aria-pressed={picked === row.doctorId}
+                    className={cn("flex w-full items-start justify-between gap-3 px-4 py-3 text-left", picked === row.doctorId && "bg-primary/6")}
+                  >
+                    <span className="min-w-0">
+                      <span className="block truncate text-[14px] font-semibold">{row.name}</span>
+                      <span className="block text-[12px] text-muted-foreground">
+                        {row.seen} seen · {visitCount(row.visits)}
+                        {row.doctorShare != null ? ` · gets ${rupees(row.doctorShare)}` : ""}
+                      </span>
+                    </span>
+                    <span className="shrink-0 text-right">
+                      <span className="block text-[14px] font-semibold tabular-nums">{rupees(row.collected)}</span>
+                      {row.pending ? <span className="block text-[12px] text-warning tabular-nums">{rupees(row.pending)} pending</span> : null}
+                    </span>
+                  </button>
+                </li>
+              ))}
+          {data && rows.length === 0 ? <li className="px-4 py-8 text-center text-[13px] text-muted-foreground">No visits in this period.</li> : null}
+        </ul>
+      </Panel>
+    );
+  }
   return (
     <Panel className="p-0 sm:p-0">
       <div className="px-4 pt-4 sm:px-5 sm:pt-5">
@@ -584,7 +621,7 @@ function DoctorTable({
                     <td className="px-5 py-2.5">
                       <span className="font-medium">{row.name}</span>
                       <span className="block text-[11px] text-muted-foreground">
-                        {row.visits} visits · billed {rupees(row.billed)}
+                        {visitCount(row.visits)} · billed {rupees(row.billed)}
                       </span>
                     </td>
                     <td className="px-3 py-2.5 text-right tabular-nums">
@@ -643,6 +680,55 @@ function DoctorTable({
   );
 }
 
+type BillingRow = BillingReport["rows"][number];
+
+const VISIT_WORD: Record<string, string> = {
+  done: "Seen",
+  booked: "Booked",
+  arrived: "Arrived",
+  in_consultation: "With doctor",
+  no_show: "Missed",
+  cancelled: "Cancelled",
+  rescheduled: "Moved",
+};
+const visitWord = (status: string) => VISIT_WORD[status] ?? status.replace(/_/g, " ");
+
+function PaymentPill({ row }: { row: BillingRow }) {
+  // Nothing is owed on a missed or cancelled visit, or on one with no fee set.
+  const nothingOwed = row.paymentStatus === "pending" && !row.due && (!row.fee || row.status === "no_show" || row.status === "cancelled");
+  if (!row.refunded && nothingOwed) {
+    return (
+      <span className="inline-flex px-1.5 py-0.5 text-[11.5px] font-medium whitespace-nowrap text-muted-foreground">
+        {row.status === "no_show" || row.status === "cancelled" ? "Not charged" : "No fee set"}
+      </span>
+    );
+  }
+  return (
+    <span
+      className={cn(
+        "inline-flex rounded-md px-1.5 py-0.5 text-[11.5px] font-semibold whitespace-nowrap",
+        row.refunded
+          ? "bg-destructive/10 text-destructive"
+          : row.paymentStatus === "paid"
+            ? "bg-success/10 text-success"
+            : row.paymentStatus === "free"
+              ? "bg-muted text-muted-foreground"
+              : "bg-warning/12 text-warning",
+      )}
+    >
+      {row.refunded
+        ? "Refunded"
+        : row.paymentStatus === "paid"
+          ? `Paid${row.mode ? ` · ${MODE_LABEL[row.mode]}` : ""}`
+          : row.paymentStatus === "free"
+            ? "Free"
+            : row.due
+              ? `Due ${rupees(row.due)}`
+              : "Pending"}
+    </span>
+  );
+}
+
 const PAGE = 25;
 
 function VisitsTable({
@@ -656,6 +742,7 @@ function VisitsTable({
   query: string;
 }) {
   const [page, setPage] = useState(0);
+  const mobile = useIsNarrow();
   const rows = useMemo(() => {
     const q = query.trim().toLowerCase();
     return (data?.rows ?? []).filter(
@@ -673,7 +760,7 @@ function VisitsTable({
   function exportCsv() {
     const header = [
       "Date",
-      "Token",
+      "Queue no.",
       "Patient",
       "Phone (last 4)",
       "Doctor",
@@ -700,7 +787,7 @@ function VisitsTable({
         row.phoneLast4,
         row.doctorName,
         SOURCE_LABEL[row.source] ?? row.source,
-        row.status,
+        visitWord(row.status),
         row.fee,
         row.paymentStatus,
         row.mode ? MODE_LABEL[row.mode] : "",
@@ -735,10 +822,38 @@ function VisitsTable({
             className="inline-flex h-9 items-center gap-1.5 rounded-lg px-3 text-[12.5px] font-medium ring-1 ring-border hover:bg-muted disabled:opacity-50"
           >
             <Download className="size-3.5" />
-            CSV
+            Download
           </button>
         </div>
       </div>
+      {mobile ? (
+        <ul className="mt-3 divide-y divide-border/50 border-t border-border/60">
+          {loading && !data
+            ? [0, 1, 2, 3].map((row) => (
+                <li key={row} className="px-4 py-3">
+                  <Skeleton className="h-10 w-full" />
+                </li>
+              ))
+            : shown.map((row) => (
+                <li key={row.id} className="flex items-start justify-between gap-3 px-4 py-3">
+                  <div className="min-w-0">
+                    <p className="truncate text-[14px] font-semibold">{row.patientName}</p>
+                    <p className="mt-0.5 truncate text-[12px] text-muted-foreground">
+                      {shortDate(row.date)} · #{row.token} · {row.doctorName}
+                    </p>
+                    <p className="truncate text-[12px] text-muted-foreground">
+                      {visitWord(row.status)} · {SOURCE_LABEL[row.source] ?? row.source}
+                    </p>
+                  </div>
+                  <div className="flex shrink-0 flex-col items-end gap-1">
+                    <span className="text-[14px] font-semibold tabular-nums">{row.fee ? rupees(row.fee) : "—"}</span>
+                    <PaymentPill row={row} />
+                  </div>
+                </li>
+              ))}
+          {data && shown.length === 0 ? <li className="px-4 py-10 text-center text-[13px] text-muted-foreground">No visits match.</li> : null}
+        </ul>
+      ) : (
       <div className="mt-3 overflow-x-auto">
         <table className="w-full min-w-[720px] text-[12.5px]">
           <thead>
@@ -780,35 +895,14 @@ function VisitsTable({
                     <td className="px-3 py-2.5 text-muted-foreground">
                       {SOURCE_LABEL[row.source] ?? row.source}
                     </td>
-                    <td className="px-3 py-2.5 capitalize text-muted-foreground">
-                      {row.status.replace("_", " ")}
+                    <td className="px-3 py-2.5 text-muted-foreground">
+                      {visitWord(row.status)}
                     </td>
                     <td className="px-3 py-2.5 text-right font-medium tabular-nums">
                       {row.fee ? rupees(row.fee) : "—"}
                     </td>
                     <td className="px-5 py-2.5">
-                      <span
-                        className={cn(
-                          "rounded-md px-1.5 py-0.5 text-[11px] font-semibold",
-                          row.refunded
-                            ? "bg-destructive/10 text-destructive"
-                            : row.paymentStatus === "paid"
-                              ? "bg-success/10 text-success"
-                              : row.paymentStatus === "free"
-                                ? "bg-muted text-muted-foreground"
-                                : "bg-warning/12 text-warning",
-                        )}
-                      >
-                        {row.refunded
-                          ? "Refunded"
-                          : row.paymentStatus === "paid"
-                            ? `Paid${row.mode ? ` · ${MODE_LABEL[row.mode]}` : ""}`
-                            : row.paymentStatus === "free"
-                              ? "Free"
-                              : row.due
-                                ? `Due ${rupees(row.due)}`
-                                : "Pending"}
-                      </span>
+                      <PaymentPill row={row} />
                     </td>
                   </tr>
                 ))}
@@ -825,6 +919,7 @@ function VisitsTable({
           </tbody>
         </table>
       </div>
+      )}
       {pages > 1 ? (
         <div className="flex items-center justify-between border-t border-border/60 px-5 py-2.5 text-[12px] text-muted-foreground">
           <span>

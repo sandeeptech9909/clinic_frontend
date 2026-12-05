@@ -23,7 +23,6 @@ import {
   type PatientVisit,
   setPatientRecall,
 } from "@/api/patients/patients.api";
-import { useRevealedPhone } from "@/api/patients/phone";
 import { queueQuery } from "@/api/queue/queue.api";
 import {
   GUARDIAN_REQUIRED_MESSAGE,
@@ -44,6 +43,7 @@ import {
 import { PatientPrivacyPanel } from "@/features/patients/components/patient-privacy-panel";
 import { PatientHistoryView } from "@/features/patients/components/patient-history";
 import { RegisterImportModal } from "@/features/patients/components/register-import";
+import { PatientCardRow, PatientTableRow } from "@/features/patients/components/patient-row";
 import { Page, Panel } from "@/components/shell/page";
 import { Button } from "@/components/ui/button";
 import { ListToolbar } from "@/components/ui/list-toolbar";
@@ -68,14 +68,10 @@ import {
   CreditCard,
   Download,
   Filter,
-  History,
   IndianRupee,
-  Lock,
-  MessageSquare,
   Phone,
   Search,
   Smartphone,
-  Trash2,
   UserPlus,
   Wallet,
   X,
@@ -91,7 +87,7 @@ const WalkInModal = dynamic(
 );
 
 type GenderFilter = "all" | "male" | "female" | "other";
-type SortOption = "default" | "name-asc" | "name-desc" | "age-asc" | "age-desc";
+type SortOption = "default" | "name-asc" | "name-desc" | "age-asc" | "age-desc" | "recent";
 
 export function PatientsScreen() {
   const session = useQuery(sessionQuery);
@@ -129,6 +125,7 @@ export function PatientsScreen() {
   }, [query, submitted]);
   const rows = useMemo(() => patients.data?.items ?? [], [patients.data]);
   const isOwner = session.data?.role === "owner";
+  const today = getClinicToday(session.data?.clinic?.timezone || "Asia/Kolkata");
   const isDesk =
     session.data?.role === "owner" || session.data?.role === "receptionist";
 
@@ -155,7 +152,7 @@ export function PatientsScreen() {
     mutationFn: (id: string) => deletePatient(id),
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: ["patients"] });
-      showToast("Patient record successfully removed.");
+      showToast("Patient deleted.");
       setDeleteId(null);
     },
   });
@@ -257,7 +254,7 @@ export function PatientsScreen() {
             if (!value) setSubmitted("");
           }}
           onSubmit={() => setSubmitted(query.trim())}
-          placeholder="Search by name or phone"
+          placeholder="Name or mobile"
           filterTitle="Filter patients"
           activeCount={
             (genderFilter !== "all" ? 1 : 0) +
@@ -280,7 +277,7 @@ export function PatientsScreen() {
                 }
                 aria-label="Filter by gender"
               >
-                <option value="all">All genders ({stats.total})</option>
+                <option value="all">Everyone ({stats.total})</option>
                 <option value="male">Male ({stats.male})</option>
                 <option value="female">Female ({stats.female})</option>
                 <option value="other">Other ({stats.other})</option>
@@ -292,11 +289,11 @@ export function PatientsScreen() {
                 onChange={(e) => setSortOption(e.target.value as SortOption)}
                 aria-label="Sort patients"
               >
-                <option value="default">Sort: Default</option>
-                <option value="name-asc">Name (A → Z)</option>
-                <option value="name-desc">Name (Z → A)</option>
-                <option value="age-asc">Age (Low → High)</option>
-                <option value="age-desc">Age (High → Low)</option>
+                <option value="default">Name A–Z</option>
+                <option value="name-desc">Name Z–A</option>
+                <option value="recent">Newest added</option>
+                <option value="age-asc">Youngest first</option>
+                <option value="age-desc">Oldest first</option>
               </Select>
             </>
           }
@@ -307,13 +304,11 @@ export function PatientsScreen() {
                   variant="outline"
                   size="sm"
                   onClick={() => setImportOpen(true)}
-                  className="h-9 gap-1.5 rounded-xl border-border/80 px-3 text-xs font-semibold shadow-2xs sm:h-8.5"
+                  className="h-9 gap-1.5 rounded-lg border-border/80 px-3 text-[13px] font-semibold"
+                  title="Read a photo of the paper register and add those patients (AI, beta)"
                 >
                   <BookOpen className="size-3.5 text-primary" />
                   Import from paper
-                  <span className="rounded bg-primary/10 px-1 text-[9.5px] font-bold tracking-wide text-primary uppercase">
-                    Beta
-                  </span>
                 </Button>
               ) : null}
               <Button
@@ -321,10 +316,11 @@ export function PatientsScreen() {
                 size="sm"
                 onClick={handleExportCsv}
                 disabled={totalFiltered === 0}
-                className="h-9 gap-1.5 rounded-xl border-border/80 px-3 text-xs font-semibold shadow-2xs sm:h-8.5"
+                className="h-9 gap-1.5 rounded-lg border-border/80 px-3 text-[13px] font-semibold"
+                title="Download this list as a spreadsheet (CSV)"
               >
                 <Download className="size-3.5 text-muted-foreground" />
-                Export CSV
+                Download
               </Button>
             </>
           }
@@ -334,10 +330,10 @@ export function PatientsScreen() {
                 size="sm"
                 onClick={() => setIsAddModalOpen(true)}
                 aria-label="Register patient"
-                className="size-9 shrink-0 gap-1.5 rounded-xl p-0 text-xs font-semibold shadow-brand sm:h-8.5 sm:w-auto sm:px-3.5"
+                className="size-[42px] shrink-0 gap-1.5 rounded-lg p-0 text-[13px] font-semibold shadow-brand sm:h-9 sm:w-auto sm:px-3"
               >
-                <UserPlus className="size-4 sm:size-3.5" />
-                <span className="hidden sm:inline">Register Patient</span>
+                <UserPlus className="size-4" />
+                <span className="hidden sm:inline">New patient</span>
               </Button>
             ) : undefined
           }
@@ -366,13 +362,13 @@ export function PatientsScreen() {
             <div className="grid size-11 place-items-center rounded-2xl bg-primary/10 text-primary sm:size-12">
               <Search className="size-5" />
             </div>
-            <p className="mt-3 font-display text-base font-bold text-foreground">
-              No patients found
+            <p className="mt-3 text-[15px] font-semibold text-foreground">
+              {query || genderFilter !== "all" ? "Nobody matches" : "No patients yet"}
             </p>
-            <p className="mt-1 max-w-sm text-xs text-muted-foreground">
+            <p className="mt-1 max-w-sm text-[13px] text-muted-foreground">
               {query || genderFilter !== "all"
-                ? "Nothing matches right now. Try a different search or clear the filters."
-                : "No patients registered yet. Add your first patient to get started."}
+                ? "Try the last 4 digits of the mobile, or clear the filters."
+                : "Patients from walk-ins, WhatsApp and bookings show here by themselves. You can also add one, or import your paper register."}
             </p>
             <div className="mt-4 flex flex-wrap justify-center gap-2">
               {query || genderFilter !== "all" ? (
@@ -392,45 +388,54 @@ export function PatientsScreen() {
               {isDesk ? (
                 <Button
                   size="sm"
-                  className="rounded-xl text-xs font-semibold"
+                  className="rounded-lg text-[13px] font-semibold"
                   onClick={() => setIsAddModalOpen(true)}
                 >
                   <UserPlus className="mr-1 size-3.5" />
-                  Add first patient
+                  New patient
                 </Button>
               ) : null}
             </div>
           </div>
         ) : (
-          <div className="min-h-0 flex-1 overflow-x-auto overflow-y-auto">
-            <table className="w-full min-w-0 border-collapse text-left text-xs">
-              <thead className="sticky top-0 z-10 bg-muted/60 backdrop-blur-xs">
-                <tr className="border-b border-border/60 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-                  <th className="hidden w-12 px-2 py-2 text-center font-mono sm:table-cell sm:px-3 sm:py-3">
-                    No.
-                  </th>
-                  <th className="px-2 py-2 sm:px-4 sm:py-3">Patient</th>
-                  <th className="hidden px-4 py-3 sm:table-cell">
-                    Age & gender
-                  </th>
-                  <th className="hidden px-4 py-3 md:table-cell">Contact</th>
-                  <th className="hidden px-4 py-3 sm:table-cell">History</th>
-                  <th className="px-2 py-2 text-right sm:px-4 sm:py-3">
-                    Actions
+          <div className="min-h-0 flex-1 overflow-y-auto">
+            {/* Phone: one card per patient. */}
+            <ul className="divide-y divide-border/50 sm:hidden">
+              {paginatedPatients.map((patient) => (
+                <PatientCardRow
+                  key={patient.id}
+                  patient={patient}
+                  today={today}
+                  owner={isOwner}
+                  desk={isDesk}
+                  onDelete={() => setDeleteId(patient.id)}
+                  onOpen={() => setDetailPatientId(patient.id)}
+                  onQueue={() => setTokenPatient(patient)}
+                />
+              ))}
+            </ul>
+            <table className="hidden w-full border-collapse text-left sm:table">
+              <thead className="sticky top-0 z-10 bg-card/95 backdrop-blur-xs">
+                <tr className="border-b border-border/60 text-[12px] text-muted-foreground">
+                  <th className="py-2.5 pr-3 pl-4 font-medium">Patient</th>
+                  <th className="hidden px-3 py-2.5 font-medium md:table-cell">Mobile</th>
+                  <th className="hidden px-3 py-2.5 font-medium lg:table-cell">Visits</th>
+                  <th className="py-2.5 pr-4 pl-2 font-medium">
+                    <span className="sr-only">Actions</span>
                   </th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-border/50">
-                {paginatedPatients.map((patient, i) => (
+                {paginatedPatients.map((patient) => (
                   <PatientTableRow
                     key={patient.id}
-                    index={startIndex + i + 1}
                     patient={patient}
+                    today={today}
                     owner={isOwner}
                     desk={isDesk}
                     onDelete={() => setDeleteId(patient.id)}
-                    onViewHistory={() => setDetailPatientId(patient.id)}
-                    onIssueToken={() => setTokenPatient(patient)}
+                    onOpen={() => setDetailPatientId(patient.id)}
+                    onQueue={() => setTokenPatient(patient)}
                   />
                 ))}
               </tbody>
@@ -471,10 +476,10 @@ export function PatientsScreen() {
             setWalkInFor(walkIn);
           } else if (existing) {
             showToast(
-              `"${name}" is already registered on this number. No duplicate was created.`,
+              `${name} is already on this mobile, so nothing new was added.`,
             );
           } else {
-            showToast(`Patient "${name}" registered successfully.`);
+            showToast(`${name} added.`);
           }
         }}
         doctors={doctors.data ?? []}
@@ -512,25 +517,20 @@ export function PatientsScreen() {
         onClose={() => setWalkInFor(null)}
         onCreated={(card, doctorName) => {
           queryClient.invalidateQueries({ queryKey: ["patients"] });
-          showToast(`Token #${card.tokenNo} issued for ${doctorName}.`);
+          showToast(`Added to the queue: #${card.tokenNo} with ${doctorName}.`);
         }}
       />
 
       {/* MODAL 4: Delete Patient Confirmation */}
       <Modal
         open={Boolean(deleteId)}
-        title="Delete Patient Record?"
-        description="Past consultation visits stay on record for reporting. The patient can book again in the future using the same phone number."
+        title="Delete this patient?"
+        description="Their name and details are removed. Past visits stay in your reports, and they can book again on the same mobile."
         onClose={() => setDeleteId(null)}
       >
         <div className="flex flex-col gap-4 mt-2">
           <div className="rounded-2xl border border-destructive/20 bg-destructive/10 p-3.5 text-xs text-destructive">
-            <p className="font-semibold">
-              Confirm removal from active directory
-            </p>
-            <p className="mt-1 opacity-90">
-              This action permanently unlinks personal details for this patient.
-            </p>
+            <p className="font-semibold">This cannot be undone.</p>
           </div>
 
           <div className="flex flex-col gap-2.5 sm:flex-row sm:justify-end border-t border-border/50 pt-3">
@@ -540,7 +540,7 @@ export function PatientsScreen() {
               variant="ghost"
               onClick={() => setDeleteId(null)}
             >
-              Keep Patient
+              Keep patient
             </Button>
             <Button
               className={cn(
@@ -554,221 +554,12 @@ export function PatientsScreen() {
                 remove.mutate(deleteId);
               }}
             >
-              {remove.isPending ? "Removing…" : "Delete Record"}
+              {remove.isPending ? "Deleting…" : "Yes, delete"}
             </Button>
           </div>
         </div>
       </Modal>
     </Page>
-  );
-}
-
-// ------------------------------------------------------------------------------------------------
-// Patient Table Row Component
-// ------------------------------------------------------------------------------------------------
-function PatientTableRow({
-  patient,
-  index,
-  owner,
-  desk,
-  onDelete,
-  onViewHistory,
-  onIssueToken,
-}: {
-  patient: Patient;
-  index?: number;
-  owner: boolean;
-  desk: boolean;
-  onDelete: () => void;
-  onViewHistory: () => void;
-  onIssueToken: () => void;
-}) {
-  const revealed = useRevealedPhone(patient.id);
-
-  // Avatar initial color based on gender
-  const avatarStyle = useMemo(() => {
-    if (patient.gender === "female") {
-      return "from-destructive/20 to-pink-500/10 text-destructive ring-destructive/20";
-    }
-    if (patient.gender === "male") {
-      return "from-info/20 to-info/10 text-info ring-info/20";
-    }
-    return "from-primary/20 to-primary/10 text-primary ring-primary/20";
-  }, [patient.gender]);
-
-  const initials = useMemo(() => {
-    const parts = patient.name.trim().split(" ");
-    if (parts.length >= 2) {
-      return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
-    }
-    return patient.name.slice(0, 2).toUpperCase();
-  }, [patient.name]);
-
-  return (
-    <tr className="hover:bg-muted/30 transition-colors group">
-      {/* Serial No. */}
-      {index !== undefined && (
-        <td className="hidden w-12 px-2 py-2 text-center font-mono text-xs font-bold text-muted-foreground sm:table-cell sm:px-3 sm:py-3">
-          {index}
-        </td>
-      )}
-
-      {/* Patient Name & Avatar — opens patient details */}
-      <td className="px-2 py-2 sm:px-4 sm:py-3.5 sm:px-5">
-        <button
-          type="button"
-          onClick={onViewHistory}
-          className="flex min-w-0 max-w-full items-center gap-2 rounded-xl text-left outline-none transition-colors hover:bg-muted/40 focus-visible:ring-2 focus-visible:ring-ring sm:gap-3 sm:-mx-1 sm:px-1 sm:py-0.5"
-          title={`View details for ${patient.name}`}
-          aria-label={`View details for ${patient.name}`}
-        >
-          <div
-            className={cn(
-              "grid size-8 shrink-0 place-items-center rounded-lg bg-linear-to-br font-display text-[11px] font-bold ring-1 shadow-2xs sm:size-10 sm:rounded-xl sm:text-xs",
-              avatarStyle,
-            )}
-          >
-            {initials}
-          </div>
-          <div className="min-w-0">
-            <h4 className="truncate text-sm font-semibold text-foreground underline-offset-2 transition-colors group-hover:text-primary group-hover:underline">
-              {patient.name}
-            </h4>
-            <p className="text-[11px] text-muted-foreground">
-              {patient.gender ? (
-                <span className="capitalize">{patient.gender}</span>
-              ) : (
-                "Patient"
-              )}
-              {patient.age ? ` · ${patient.age} yrs` : ""}
-              <span className="ml-1.5 text-primary/80 sm:hidden">
-                · Details
-              </span>
-            </p>
-          </div>
-        </button>
-      </td>
-
-      {/* Demographics: Age & Gender */}
-      <td className="hidden px-4 py-3.5 sm:table-cell">
-        <div className="flex items-center gap-2">
-          {/* Gender pill */}
-          {patient.gender === "male" ? (
-            <span className="inline-flex items-center gap-1 rounded-md bg-info/10 border border-info/20 px-2 py-0.5 text-[11px] font-semibold text-info">
-              👨 Male
-            </span>
-          ) : patient.gender === "female" ? (
-            <span className="inline-flex items-center gap-1 rounded-md bg-destructive/10 border border-destructive/20 px-2 py-0.5 text-[11px] font-semibold text-destructive">
-              👩 Female
-            </span>
-          ) : patient.gender === "other" ? (
-            <span className="inline-flex items-center gap-1 rounded-md bg-purple-500/10 border border-purple-500/20 px-2 py-0.5 text-[11px] font-semibold text-purple-600 dark:text-purple-400">
-              🧑 Other
-            </span>
-          ) : (
-            <span className="text-[11px] text-muted-foreground">—</span>
-          )}
-
-          {/* Age pill */}
-          <span className="text-xs text-foreground/85 font-medium">
-            {patient.age ? `${patient.age} yrs` : "Age —"}
-          </span>
-        </div>
-      </td>
-
-      {/* WhatsApp / Phone & Reveal Privacy (desk only for full number) */}
-      <td className="hidden px-4 py-3.5 md:table-cell">
-        <div className="flex min-w-0 items-center gap-2">
-          {desk && revealed.phone ? (
-            <div className="flex items-center gap-2">
-              <span className="font-mono text-xs font-semibold text-foreground flex items-center gap-1">
-                <Phone className="size-3 text-success" />
-                {revealed.phone}
-              </span>
-              <a
-                href={`https://wa.me/${revealed.phone.replace(/\D/g, "")}`}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-1 rounded-lg bg-success/15 border border-success/30 px-2 py-0.5 text-[11px] font-bold text-success hover:bg-success/25 transition-colors"
-                title="Open WhatsApp Chat"
-              >
-                <MessageSquare className="size-3" />
-                <span className="hidden sm:inline">WhatsApp</span>
-              </a>
-            </div>
-          ) : (
-            <div className="flex items-center gap-2">
-              <span className="font-mono text-xs text-muted-foreground">
-                {patient.phoneMasked}
-              </span>
-              {desk ? (
-                <button
-                  type="button"
-                  onClick={() => revealed.reveal.mutate()}
-                  disabled={revealed.reveal.isPending}
-                  className="inline-flex items-center gap-1 rounded-md border border-border/80 bg-muted/40 hover:bg-muted px-2 py-0.5 text-[11px] font-semibold text-foreground/80 transition-colors"
-                  title="Show full phone number"
-                >
-                  <Lock className="size-2.5 text-muted-foreground" />
-                  <span>
-                    {revealed.reveal.isPending ? "Loading…" : "Reveal"}
-                  </span>
-                </button>
-              ) : null}
-            </div>
-          )}
-        </div>
-      </td>
-
-      {/* History */}
-      <td className="hidden px-4 py-3.5 sm:table-cell">
-        <button
-          type="button"
-          onClick={onViewHistory}
-          className="inline-flex items-center gap-1 rounded-lg border border-border/80 bg-card hover:bg-muted/50 px-2.5 py-1 text-xs font-medium text-foreground transition-all shadow-2xs"
-        >
-          <History className="size-3.5 text-primary" />
-          <span>Visits Log</span>
-        </button>
-      </td>
-
-      {/* Quick Actions */}
-      <td className="px-2 py-2 text-right sm:px-4 sm:py-3.5">
-        <div className="inline-flex items-center justify-end gap-1 sm:gap-1.5">
-          <button
-            type="button"
-            onClick={onViewHistory}
-            className="grid size-7 place-items-center rounded-lg border border-border/80 text-primary sm:hidden"
-            title="Visits"
-          >
-            <History className="size-3.5" />
-          </button>
-          {desk ? (
-            <Button
-              size="sm"
-              onClick={onIssueToken}
-              className="h-7 gap-1 rounded-lg border border-primary/20 bg-primary/10 px-2 text-[11px] font-semibold text-primary shadow-2xs hover:bg-primary/20 sm:px-2.5"
-              title="Issue OPD Token for Today"
-            >
-              <Zap className="size-3" />
-              <span className="hidden sm:inline">Issue Token</span>
-            </Button>
-          ) : null}
-
-          {/* Delete Patient button (Owner only) */}
-          {owner ? (
-            <button
-              type="button"
-              onClick={onDelete}
-              className="size-7 grid place-items-center rounded-lg text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-colors"
-              title="Delete patient"
-            >
-              <Trash2 className="size-3.5" />
-            </button>
-          ) : null}
-        </div>
-      </td>
-    </tr>
   );
 }
 
@@ -982,8 +773,8 @@ function AddPatientModal({
   return (
     <Modal
       open={open}
-      title="Register New Patient"
-      description="Add patient to directory. Phone numbers are automatically verified and formatted for WhatsApp."
+      title="New patient"
+      description="Type the mobile first. If they are already on it, pick them instead of adding again."
       onClose={onClose}
       size="lg"
     >
@@ -1001,11 +792,46 @@ function AddPatientModal({
           </div>
         )}
 
+        {/* The mobile first: someone already on it fills in by themselves. */}
+        <div>
+          <div>
+            <label className="text-xs font-semibold text-foreground mb-1 flex items-center justify-between">
+              <span>{"WhatsApp mobile *"}</span>
+            </label>
+            <div className="relative">
+              <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[13px] font-semibold text-muted-foreground">
+                {phoneCountryCode}
+              </span>
+              <Input
+                type="tel"
+                required
+                maxLength={10}
+                className="pl-12 h-10 text-sm tabular-nums"
+                autoFocus
+                placeholder={"9876543210"}
+                inputMode="numeric"
+                aria-label="Mobile phone"
+                value={phone}
+                onChange={(e) => handlePhoneChange(e.target.value)}
+              />
+            </div>
+          </div>
+        </div>
+
+        <PhonePatientLookup
+          phone={phone}
+          phoneCountryCode={phoneCountryCode}
+          selectedPatientId={selectedPatient?.id ?? null}
+          onSelect={handleLookupSelect}
+          disabled={mutation.isPending}
+          autoSelectSingle={!firstName.trim() && !lastName.trim()}
+        />
+
         {/* First & Last Name */}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
             <label className="text-xs font-semibold text-foreground mb-1 block">
-              First Name *
+              First name *
             </label>
             <Input
               type="text"
@@ -1019,7 +845,7 @@ function AddPatientModal({
           </div>
           <div>
             <label className="text-xs font-semibold text-foreground mb-1 block">
-              Last Name
+              Last name
             </label>
             <Input
               type="text"
@@ -1046,11 +872,11 @@ function AddPatientModal({
                 className={cn(
                   "h-10 rounded-xl text-xs font-semibold border flex items-center justify-center gap-1 transition-all",
                   gender === "male"
-                    ? "bg-info/15 border-info/40 text-info shadow-2xs font-bold"
+                    ? "bg-primary/10 border-primary/40 text-primary"
                     : "border-border/80 bg-card text-muted-foreground hover:bg-muted",
                 )}
               >
-                👨 Male
+                Male
               </button>
               <button
                 type="button"
@@ -1059,11 +885,11 @@ function AddPatientModal({
                 className={cn(
                   "h-10 rounded-xl text-xs font-semibold border flex items-center justify-center gap-1 transition-all",
                   gender === "female"
-                    ? "bg-destructive/15 border-destructive/40 text-destructive shadow-2xs font-bold"
+                    ? "bg-primary/10 border-primary/40 text-primary"
                     : "border-border/80 bg-card text-muted-foreground hover:bg-muted",
                 )}
               >
-                👩 Female
+                Female
               </button>
               <button
                 type="button"
@@ -1072,18 +898,18 @@ function AddPatientModal({
                 className={cn(
                   "h-10 rounded-xl text-xs font-semibold border flex items-center justify-center gap-1 transition-all",
                   gender === "other"
-                    ? "bg-purple-500/15 border-purple-500/40 text-purple-600 dark:text-purple-400 shadow-2xs font-bold"
+                    ? "bg-primary/10 border-primary/40 text-primary"
                     : "border-border/80 bg-card text-muted-foreground hover:bg-muted",
                 )}
               >
-                🧑 Other
+                Other
               </button>
             </div>
           </div>
 
           <div>
             <label className="text-xs font-semibold text-foreground mb-1 block">
-              Age (Years)
+              Age (years)
             </label>
             <Input
               type="number"
@@ -1098,64 +924,27 @@ function AddPatientModal({
           </div>
         </div>
 
-        {/* Mobile & Guardian */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <div>
-            <label className="text-xs font-semibold text-foreground mb-1 flex items-center justify-between">
-              <span>{"WhatsApp Mobile *"}</span>
-              <span className="text-[11px] text-success font-normal">
-                Auto {phoneCountryCode}
-              </span>
-            </label>
-            <div className="relative">
-              <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-xs font-mono font-bold text-muted-foreground">
-                {phoneCountryCode}
-              </span>
-              <Input
-                type="tel"
-                required
-                maxLength={10}
-                className="pl-12 h-10 text-sm font-mono"
-                placeholder={"9876543210"}
-                inputMode="numeric"
-                aria-label="Mobile phone"
-                value={phone}
-                onChange={(e) => handlePhoneChange(e.target.value)}
-              />
-            </div>
-          </div>
-
-          <div>
-            <label className="text-xs font-semibold text-foreground mb-1 block">
-              {isMinorAge(age)
-                ? "Parent or guardian (required under 18) *"
-                : "Guardian / caregiver (optional)"}
-            </label>
-            <Input
-              type="text"
-              className="h-10 text-sm"
-              placeholder={
-                isMinorAge(age)
-                  ? "Parent or guardian name"
-                  : "If elderly or needs a caregiver"
-              }
-              aria-label="Guardian or caregiver name"
-              aria-required={isMinorAge(age)}
-              required={isMinorAge(age)}
-              value={guardianName}
-              onChange={(e) => setGuardianName(e.target.value)}
-            />
-          </div>
+        <div>
+          <label className="text-xs font-semibold text-foreground mb-1 block">
+            {isMinorAge(age)
+              ? "Parent or guardian (required under 18) *"
+              : "Guardian / caregiver (optional)"}
+          </label>
+          <Input
+            type="text"
+            className="h-10 text-sm"
+            placeholder={
+              isMinorAge(age)
+                ? "Parent or guardian name"
+                : "If elderly or needs a caregiver"
+            }
+            aria-label="Guardian or caregiver name"
+            aria-required={isMinorAge(age)}
+            required={isMinorAge(age)}
+            value={guardianName}
+            onChange={(e) => setGuardianName(e.target.value)}
+          />
         </div>
-
-        <PhonePatientLookup
-          phone={phone}
-          phoneCountryCode={phoneCountryCode}
-          selectedPatientId={selectedPatient?.id ?? null}
-          onSelect={handleLookupSelect}
-          disabled={mutation.isPending}
-          autoSelectSingle={!firstName.trim() && !lastName.trim()}
-        />
 
         {selectedPatient ? (
           <div className="flex items-start gap-2 rounded-xl border border-primary/25 bg-primary/10 p-3 text-xs text-primary">
@@ -1167,8 +956,8 @@ function AddPatientModal({
               <span className="text-primary/80">
                 No new record will be created
                 {alsoIssueToken
-                  ? "; the token goes to this patient."
-                  : ". Tick the token option to queue them today."}
+                  ? "; they go into today’s queue."
+                  : ". Tick the queue option to add them today."}
               </span>
             </p>
           </div>
@@ -1182,10 +971,9 @@ function AddPatientModal({
                 {duplicateWaiting.patientName}
               </span>{" "}
               {duplicateWaiting.status === "in_consultation"
-                ? `is with the doctor now (Token #${duplicateWaiting.tokenNo}).`
-                : `is already waiting today as Token #${duplicateWaiting.tokenNo}.`}{" "}
-              Issuing another token will be rejected — finish or cancel that
-              visit first.
+                ? `is with the doctor now (#${duplicateWaiting.tokenNo}).`
+                : `is already in today’s queue as #${duplicateWaiting.tokenNo}.`}{" "}
+              Finish or cancel that visit before adding them again.
             </span>
           </div>
         ) : null}
@@ -1201,7 +989,7 @@ function AddPatientModal({
             />
             <span className="text-xs font-bold text-foreground flex items-center gap-1.5">
               <Zap className="size-3.5 text-primary" />
-              Also issue a token for today (fee and payment next)
+              Also add to today&apos;s queue (fee and payment next)
             </span>
           </label>
         </div>
@@ -1227,11 +1015,11 @@ function AddPatientModal({
                 : "Registering…"
               : selectedPatient
                 ? alsoIssueToken
-                  ? "Use patient · continue to token"
+                  ? "Use patient · add to queue"
                   : "Use existing patient"
                 : alsoIssueToken
-                  ? "Register · continue to token"
-                  : "Register patient"}
+                  ? "Add · then queue"
+                  : "Add patient"}
           </Button>
         </div>
       </form>
@@ -1357,7 +1145,7 @@ function PatientHistoryModal({
                 className="h-9 shrink-0 gap-1.5 px-3 text-xs font-semibold"
               >
                 <Zap className="size-3.5" />
-                Issue Token for Today
+                Add to queue
               </Button>
             ) : null}
           </div>
@@ -1499,7 +1287,7 @@ function PatientHistoryModal({
               </div>
 
               <div>
-                <h4 className="mb-2 flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-muted-foreground">
+                <h4 className="mb-2 flex items-center gap-1.5 text-[13.5px] font-semibold text-foreground">
                   <Clock className="size-3.5 text-primary" />
                   Visit history ({data.visits.length})
                 </h4>
@@ -1577,7 +1365,7 @@ function SummaryStat({
 }) {
   return (
     <div className="rounded-xl border border-border/70 bg-muted/15 px-3 py-2.5">
-      <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+      <p className="text-[12px] font-medium text-muted-foreground">
         {label}
       </p>
       <p
@@ -1729,7 +1517,7 @@ function VisitHistoryCard({
 
       <div className="grid gap-2 border-t border-border/60 bg-muted/15 px-3.5 py-3 sm:grid-cols-3">
         <div className="min-w-0">
-          <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+          <p className="text-[12px] font-medium text-muted-foreground">
             Fee
           </p>
           <p className="mt-1 flex items-center gap-1 text-sm font-bold tabular-nums text-foreground">
@@ -1740,7 +1528,7 @@ function VisitHistoryCard({
           </p>
         </div>
         <div className="min-w-0">
-          <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+          <p className="text-[12px] font-medium text-muted-foreground">
             Payment
           </p>
           <span
@@ -1753,7 +1541,7 @@ function VisitHistoryCard({
           </span>
         </div>
         <div className="min-w-0">
-          <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+          <p className="text-[12px] font-medium text-muted-foreground">
             Method
           </p>
           {mode ? (

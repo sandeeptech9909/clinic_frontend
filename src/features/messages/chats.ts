@@ -73,7 +73,8 @@ export function groupChats(messages: ChatMessage[], now = Date.now()): Chat[] {
     chats.push({
       key,
       thread: key.startsWith("single-") ? null : key,
-      name: named?.patientName ?? last.to ?? "Unknown number",
+      // A number that is not a patient yet is called that; its masked digits show under the name.
+      name: named?.patientName ?? "New number",
       phone: last.to ?? null,
       tokenNo: withToken?.tokenNo ?? null,
       messages: sorted,
@@ -89,7 +90,7 @@ export function groupChats(messages: ChatMessage[], now = Date.now()): Chat[] {
   return chats.sort((a, b) => Number(b.urgent) - Number(a.urgent) || b.last.createdAt.localeCompare(a.last.createdAt));
 }
 
-const TEMPLATE_LABELS: Record<string, string> = {
+export const TEMPLATE_LABELS: Record<string, string> = {
   visit_booked: "Booking confirmation",
   turn_alert: "Turn alert",
   reminder_today: "Today's reminder",
@@ -108,6 +109,17 @@ const TEMPLATE_LABELS: Record<string, string> = {
   refill_reminder: "Medicine refill",
   chronic_recall: "Check-up reminder",
   doctor_brief: "Doctor's morning brief",
+  walkin_token: "Queue number",
+  turn_reminder: "Turn reminder",
+  queue_paused: "Queue paused",
+  booking_otp: "Booking code",
+  booking_code: "Booking code",
+  prescription_update: "Prescription update",
+  visit_summary: "Visit summary",
+  medicine_dose_reminder: "Medicine reminder",
+  chamber_handoff: "Room change",
+  delay_notice: "Doctor delay",
+  lab_report_ready: "Lab report ready",
 };
 
 /** Who sent an outgoing message, in the desk's words. */
@@ -115,7 +127,8 @@ export function authorLabel(message: ChatMessage) {
   if (message.author === "desk") return "Clinic desk";
   if (message.author === "bot") return "Booking assistant";
   const name = (message.template ?? "").replace(/_pro$/, "").replace(/_v\d+$/, "");
-  return TEMPLATE_LABELS[name] ?? name.replaceAll("_", " ");
+  const label = TEMPLATE_LABELS[name] ?? name.replaceAll("_", " ");
+  return label ? label[0]!.toUpperCase() + label.slice(1) : "Automatic message";
 }
 
 export function initials(name: string) {

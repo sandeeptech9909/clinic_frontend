@@ -218,7 +218,7 @@ export function ReportsScreen() {
           icon={TrendingUp}
           label="Turn-up rate"
           value={turnUp === null ? undefined : `${turnUp}%`}
-          hint={data ? `${data.noShow} no-shows` : undefined}
+          hint={data ? `${data.noShow} missed` : undefined}
           loading={loading}
         />
         <Stat
@@ -496,7 +496,7 @@ function DailyChart({
           <span key={day.date} className="relative h-3.5 min-w-0 flex-1">
             {index % every === 0 ? (
               <span className="absolute left-1/2 -translate-x-1/2 whitespace-nowrap tabular-nums">
-                {day.date.slice(8, 10) + "/" + day.date.slice(5, 7)}
+                {new Date(`${day.date}T00:00:00Z`).toLocaleDateString("en-IN", { day: "numeric", month: "short", timeZone: "UTC" })}
               </span>
             ) : null}
           </span>
@@ -665,11 +665,11 @@ function DoctorTable({
     <div className="mt-3 overflow-x-auto">
       <table className="w-full text-xs">
         <thead>
-          <tr className="text-left text-[10.5px] uppercase tracking-wide text-muted-foreground">
-            <th className="pb-2 font-semibold">Doctor</th>
-            <th className="pb-2 text-right font-semibold">Visits</th>
-            <th className="pb-2 text-right font-semibold">Seen</th>
-            <th className="pb-2 pl-3 font-semibold">Collected</th>
+          <tr className="text-left text-[12px] font-medium text-muted-foreground">
+            <th className="pb-2 font-medium">Doctor</th>
+            <th className="pb-2 text-right font-medium">Visits</th>
+            <th className="pb-2 text-right font-medium">Seen</th>
+            <th className="pb-2 pl-3 font-medium">Collected</th>
           </tr>
         </thead>
         <tbody className="divide-y divide-border/70">

@@ -42,7 +42,7 @@ export function ChatList({
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="shrink-0 space-y-2.5 border-b border-border px-3 pt-3 pb-2.5">
         <div className="flex items-center gap-2">
-          <SearchInput value={search} onChange={onSearch} placeholder="Search name, number or message" />
+          <SearchInput value={search} onChange={onSearch} placeholder="Name, number or message" />
           {action}
         </div>
         <div className="flex gap-1.5 overflow-x-auto">
@@ -51,8 +51,9 @@ export function ChatList({
               key={pill.key}
               type="button"
               onClick={() => onFilter(pill.key)}
+              aria-pressed={filter === pill.key}
               className={cn(
-                "shrink-0 rounded-full px-3 py-1 text-xs font-medium transition-colors",
+                "inline-flex h-8 shrink-0 items-center rounded-full px-3 text-[12.5px] font-medium transition-colors",
                 filter === pill.key ? "bg-primary/15 text-primary" : "bg-muted text-muted-foreground hover:text-foreground",
               )}
             >
@@ -65,7 +66,7 @@ export function ChatList({
       <ul className="min-h-0 flex-1 overflow-y-auto">
         {chats.length === 0 ? (
           <li className="px-6 py-16 text-center text-sm text-muted-foreground">
-            {search || filter !== "all" ? "No chats match." : "No WhatsApp messages yet. Bookings, reminders, and patient replies show up here."}
+            {search || filter !== "all" ? "No chats match." : "No WhatsApp messages yet. Bookings, reminders and patient replies show here."}
           </li>
         ) : (
           chats.map((chat) => {
@@ -83,7 +84,7 @@ export function ChatList({
                   <Avatar name={chat.name} />
                   <span className="min-w-0 flex-1">
                     <span className="flex items-baseline justify-between gap-2">
-                      <span className="truncate text-sm font-semibold">{chat.name}</span>
+                      <span className="truncate text-[14.5px] font-semibold">{chat.name}</span>
                       <span className={cn("shrink-0 text-[11px] tabular-nums", chat.needsReply ? "font-semibold text-primary" : "text-muted-foreground")}>
                         {when(chat.last.createdAt)}
                       </span>
@@ -95,9 +96,9 @@ export function ChatList({
                           {TRIAGE_LABEL[chat.label.category] ?? chat.label.category}
                         </span>
                       ) : null}
-                      <span className="truncate text-xs text-muted-foreground">{chat.label?.summary || plainPreview(chat.last.text) || "Message"}</span>
+                      <span className="truncate text-[12.5px] text-muted-foreground">{chat.label?.summary || plainPreview(chat.last.text) || "Message"}</span>
                       <span className="ml-auto flex shrink-0 items-center gap-1">
-                        {chat.failed > 0 ? <AlertCircle className="size-3.5 text-destructive" aria-label={`${chat.failed} not delivered`} /> : null}
+                        {chat.failed > 0 && chat.last.status !== "failed" ? <AlertCircle className="size-3.5 text-destructive" aria-label={`${chat.failed} not delivered`} /> : null}
                         {chat.needsReply ? (
                           <span className="rounded-full bg-primary px-1.5 py-px text-[10px] font-bold text-primary-foreground">Reply</span>
                         ) : null}

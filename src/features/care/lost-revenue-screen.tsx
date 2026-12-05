@@ -393,20 +393,20 @@ export function LostRevenueScreen() {
                 <li
                   key={key}
                   className={cn(
-                    "flex items-center gap-3 px-4 py-3",
+                    "flex items-start gap-3 px-4 py-3 sm:items-center",
                     picked.has(key) && "bg-primary/[0.04]",
                   )}
                 >
                   <input
                     type="checkbox"
                     aria-label={`Select ${item.patientName}`}
-                    className="size-4 shrink-0 accent-[var(--primary)] disabled:opacity-30"
+                    className="mt-0.5 size-4 shrink-0 accent-[var(--primary)] disabled:opacity-30 sm:mt-0"
                     disabled={!can}
                     checked={picked.has(key)}
                     onChange={() => toggle(item)}
                   />
                   <div className="min-w-0 flex-1">
-                    <p className="flex items-center gap-2 text-[13px] font-medium">
+                    <p className="flex items-center gap-2 text-[14px] font-semibold">
                       <span className="truncate">{item.patientName}</span>
                       <span
                         className={cn(
@@ -417,7 +417,7 @@ export function LostRevenueScreen() {
                         {meta.short}
                       </span>
                     </p>
-                    <p className="truncate text-[11.5px] text-muted-foreground">
+                    <p className="line-clamp-2 text-[12px] text-muted-foreground sm:truncate">
                       {item.detail}
                       {item.doctorName ? ` · ${item.doctorName}` : ""}
                     </p>
@@ -430,11 +430,35 @@ export function LostRevenueScreen() {
                         {item.blocked}
                       </p>
                     ) : null}
+                    <div className="mt-2 flex gap-1.5 sm:hidden">
+                      {item.phone ? (
+                        <a
+                          href={`tel:${item.phone}`}
+                          className="inline-flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-[12.5px] font-medium ring-1 ring-border"
+                        >
+                          <Phone className="size-3.5" />
+                          Call
+                        </a>
+                      ) : null}
+                      {can ? (
+                        <button
+                          type="button"
+                          onClick={() => setConfirm([item])}
+                          className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-primary/8 px-2.5 text-[12.5px] font-semibold text-primary ring-1 ring-primary/25"
+                        >
+                          <Send className="size-3.5" />
+                          Ask back
+                        </button>
+                      ) : null}
+                    </div>
                   </div>
-                  <p className="shrink-0 text-right text-[13px] font-semibold tabular-nums">
-                    {rupees(item.value)}
+                  <p
+                    className={cn("shrink-0 self-start text-right text-[13.5px] font-semibold tabular-nums sm:self-center", !item.value && "font-normal text-muted-foreground")}
+                    title={item.value ? undefined : "No fee set for this visit"}
+                  >
+                    {item.value ? rupees(item.value) : "—"}
                   </p>
-                  <div className="flex shrink-0 items-center gap-1">
+                  <div className="hidden shrink-0 items-center gap-1 sm:flex">
                     {item.phone ? (
                       <a
                         href={`tel:${item.phone}`}
@@ -449,14 +473,9 @@ export function LostRevenueScreen() {
                       type="button"
                       size="sm"
                       variant="outline"
-                      className="hidden h-9 gap-1.5 rounded-lg px-2.5 text-[12.5px] sm:inline-flex"
+                      className="h-9 gap-1.5 rounded-lg px-2.5 text-[12.5px]"
                       disabled={!can || send.isPending}
-                      loading={
-                        send.isPending &&
-                        send.variables?.length === 1 &&
-                        keyOf(send.variables[0]!) === key
-                      }
-                      onClick={() => send.mutate([item])}
+                      onClick={() => setConfirm([item])}
                     >
                       <Send className="size-3.5" />
                       Ask back

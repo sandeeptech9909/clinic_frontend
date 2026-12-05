@@ -292,7 +292,7 @@ export function AddDoctorScreen() {
     <Page>
       <PageHeader
         title="Add doctor"
-        detail={`${roster.length} of ${maxDoctors} seats used · ${clinicPlan} plan`}
+        detail={`${roster.length} of ${maxDoctors} seats used · ${clinicPlan.charAt(0).toUpperCase() + clinicPlan.slice(1)} plan`}
         action={
           createdLogin ? (
             <Button type="button" className="h-10 px-4" onClick={() => router.push(createdLogin.id ? `/app/doctors/${createdLogin.id}/setup` : "/app/doctors")}>
@@ -335,7 +335,7 @@ export function AddDoctorScreen() {
               </p>
               <div className="mt-4 grid gap-2 sm:grid-cols-2">
                 <div className="rounded-xl border border-border/70 bg-card px-3 py-2.5">
-                  <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Email</p>
+                  <p className="text-[11.5px] font-medium text-muted-foreground">Email</p>
                   <div className="mt-1 flex items-center gap-2">
                     <p className="min-w-0 flex-1 truncate font-mono text-sm font-semibold text-foreground">{createdLogin.email}</p>
                     <button type="button" className="shrink-0 rounded-lg border border-border px-2 py-1 text-xs font-semibold hover:bg-muted" onClick={() => copyLogin("email")}>
@@ -344,7 +344,7 @@ export function AddDoctorScreen() {
                   </div>
                 </div>
                 <div className="rounded-xl border border-border/70 bg-card px-3 py-2.5">
-                  <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Temporary password</p>
+                  <p className="text-[11.5px] font-medium text-muted-foreground">Temporary password</p>
                   <div className="mt-1 flex items-center gap-2">
                     <p className="min-w-0 flex-1 truncate font-mono text-sm font-semibold text-foreground">{createdLogin.password}</p>
                     <button type="button" className="shrink-0 rounded-lg border border-border px-2 py-1 text-xs font-semibold hover:bg-muted" onClick={() => copyLogin("password")}>

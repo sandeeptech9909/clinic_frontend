@@ -13,7 +13,7 @@ export function MessageBubble({ message, time }: { message: ChatMessage; time: s
   const failed = message.status === "failed";
   return (
     <div className={cn("flex w-full", inbound ? "justify-start" : "justify-end")}>
-      <div className={cn("flex max-w-[85%] flex-col sm:max-w-[70%]", inbound ? "items-start" : "items-end")}>
+      <div className={cn("flex max-w-[88%] flex-col sm:max-w-[72%] lg:max-w-[520px]", inbound ? "items-start" : "items-end")}>
         <div
           className={cn(
             "relative rounded-2xl px-3 pt-2 pb-1.5 text-[13.5px] leading-relaxed shadow-[0_1px_0.5px_rgb(0_0_0/0.13)]",

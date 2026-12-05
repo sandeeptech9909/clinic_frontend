@@ -7,14 +7,13 @@ import { useDesk } from "@/api/desk/desk";
 import { useClinicToday } from "@/lib/clinic-clock";
 import { doctorsQuery } from "@/api/doctors/doctors.api";
 import { ErrorText, Page } from "@/components/shell/page";
-import { isDeskRole, isOwnerRole } from "@/lib/roles";
+import { isDeskRole } from "@/lib/roles";
 import { canUse } from "@/lib/permissions";
 import {
   useQuery,
   useQueryClient,
   useSuspenseQuery,
 } from "@tanstack/react-query";
-import {} from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import {
@@ -27,15 +26,17 @@ import { DueAgingPanel } from "./due-aging-panel";
 import { PatientDuesPanel } from "./patient-dues-panel";
 import { dashboardOverviewQuery } from "@/api/dashboard/dashboard.api";
 import {
+  BookingsTodayCard,
+  CardTitle,
   DashboardStats,
   DoctorsProgressCard,
   FrontDeskCard,
   moneyToday,
-  PatientFlowCard,
-  PatientsChartCard,
-  TurnUpCard,
-  VisitMixCard,
+  Panel,
 } from "./clinic-overview";
+import { Button } from "@/components/ui/button";
+import { Modal } from "@/components/ui/modal";
+import { CalendarCheck } from "lucide-react";
 
 export function DashboardScreen() {
   // Session + roster suspend into the page Suspense boundary (Next App Router).
@@ -58,7 +59,6 @@ export function DashboardScreen() {
   const canCollect = canUse(session.data, "collections");
   const ownId = role === "doctor" ? session.data.doctorId : null;
   const desk = isDeskRole(role, session.data?.soloDesk === true);
-  const owner = isOwnerRole(role);
   const roster = doctors.data.filter((doctor) => {
     if (ownId) return doctor.id === ownId;
     return doctor.isActive;
@@ -204,74 +204,57 @@ export function DashboardScreen() {
       : "/app/walk-in";
   }
 
+  const closesDay = session.data.role === "owner" || (session.data.role !== "superadmin" && canCollect);
+
   return (
     <Page>
       {failed ? <ErrorText>{messageOf(failed)}</ErrorText> : null}
 
       <CareAlerts />
 
-      {/* One even board: four numbers, then the charts, then the people. Each row lines up. */}
-      <div className="grid grid-cols-2 items-stretch gap-3 xl:grid-cols-4">
-        <div className="col-span-2 xl:col-span-4">
-          <DashboardStats
-            total={totalToday}
-            waiting={waiting}
-            whatsappWaiting={whatsappWaiting}
-            walkinWaiting={walkinWaiting}
-            done={doneToday}
-            completionRate={completionRate}
-            money={money}
-            showMoney={!isDoctorLogin || session.data?.soloDesk === true}
-            avgConsultMinutes={overview.data?.summary.avgConsultMinutes ?? 8}
-            loading={loading}
-          />
-        </div>
-        <div className="col-span-2">
-          <PatientsChartCard
-            rows={rows}
-            owner={owner && mounted}
-            today={today}
-            loading={loading}
-          />
-        </div>
-        <div className="col-span-2 sm:col-span-1">
-          <TurnUpCard lanes={lanes} />
-        </div>
-        <div className="col-span-2 sm:col-span-1">
-          <VisitMixCard lanes={lanes} />
-        </div>
-        <div className="col-span-2">
+      {/* Four numbers; then the doctors and the bookings; then the money and the desk; then everyone. */}
+      <DashboardStats
+        total={totalToday}
+        waiting={waiting}
+        whatsappWaiting={whatsappWaiting}
+        walkinWaiting={walkinWaiting}
+        done={doneToday}
+        completionRate={completionRate}
+        money={money}
+        showMoney={!isDoctorLogin || session.data?.soloDesk === true}
+        avgConsultMinutes={overview.data?.summary.avgConsultMinutes ?? 8}
+        loading={loading}
+      />
+
+      <div className="grid grid-cols-1 items-stretch gap-3 lg:grid-cols-3 [&>*]:min-w-0">
+        <div className="lg:col-span-2">
           <DoctorsProgressCard rows={rows} onOpenQueue={openQueue} />
         </div>
-        <div className="col-span-2 sm:col-span-1">
-          <PatientFlowCard lanes={lanes} onOpenQueue={openQueue} />
-        </div>
-        <div className="col-span-2 sm:col-span-1">
-          <FrontDeskCard
-            desk={desk}
-            walkInHref={walkInHref(rows[0]?.doctor.id)}
-            onOpenQueue={openQueue}
+        <BookingsTodayCard lanes={lanes} />
+      </div>
+
+      <div className="grid grid-cols-1 items-start gap-3 lg:grid-cols-3 [&>*]:min-w-0">
+        <div className="lg:col-span-2">
+          <TodayCollection
+            lanes={lanes}
+            title={isDoctorLogin ? "Your collection today" : "Today's collection"}
+            canManageRefunds={session.data.role === "owner" || (!isDoctorLogin && canCollect)}
           />
+        </div>
+        <div className="flex flex-col gap-3">
+          <FrontDeskCard desk={desk} walkInHref={walkInHref(rows[0]?.doctor.id)} onOpenQueue={openQueue} />
+          {closesDay ? <DayCloseCard date={today} /> : null}
         </div>
       </div>
 
-      <div className="grid grid-cols-1 items-start gap-4 sm:gap-5 xl:grid-cols-2 [&>*]:min-w-0">
-        <TodayCollection
-          lanes={lanes}
-          title={isDoctorLogin ? "Your collection today" : "Today's collection"}
-          canManageRefunds={
-            session.data.role === "owner" || (!isDoctorLogin && canCollect)
-          }
-        />
-        {/* Dues and day close: the owner, and logins the owner gave Fees and day close. */}
-        {session.data.role === "owner" || (session.data.role !== "superadmin" && canCollect) ? (
-          <>
-            <DueAgingPanel />
-            <PatientDuesPanel />
-            <DayClosePanel date={today} />
-          </>
-        ) : null}
-      </div>
+      {/* Dues: the owner, and logins the owner gave Fees and day close. Each hides itself when empty. */}
+      {closesDay ? (
+        <div className="grid grid-cols-1 items-start gap-3 lg:grid-cols-2 [&>*]:min-w-0">
+          <DueAgingPanel />
+          <PatientDuesPanel />
+        </div>
+      ) : null}
+
       <DashboardLiveTable
         patients={allPatients}
         doctors={roster}
@@ -288,4 +271,21 @@ function messageOf(error: unknown) {
   if (error instanceof ApiError) return error.message;
   if (error instanceof Error) return error.message;
   return "The desk could not load.";
+}
+
+/** Day close is an evening job: one button here, the full tally in a window. */
+function DayCloseCard({ date }: { date: string }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <Panel>
+      <CardTitle title="Day close" hint="Count the cash drawer and close today" />
+      <Button type="button" variant="outline" className="mt-3 h-10 gap-1.5 rounded-xl font-semibold" onClick={() => setOpen(true)}>
+        <CalendarCheck className="size-4 text-primary" />
+        Close the day
+      </Button>
+      <Modal open={open} onClose={() => setOpen(false)} title="Day close" size="lg">
+        <DayClosePanel date={date} />
+      </Modal>
+    </Panel>
+  );
 }

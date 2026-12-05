@@ -54,7 +54,7 @@ export function DoctorPayoutPanel({ from, to, enabled }: { from: string; to: str
     <Panel className="flex flex-col gap-3" aria-label={title}>
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
-          <p className="text-[11px] font-bold uppercase tracking-wide text-muted-foreground">{title}</p>
+          <p className="text-[12px] font-medium text-muted-foreground">{title}</p>
           <p className="mt-1 text-sm text-muted-foreground">
             Gross {rupees(totals.grossInr)} · Share {rupees(totals.doctorShareInr)} · Still due{" "}
             {rupees(totals.balanceInr)}

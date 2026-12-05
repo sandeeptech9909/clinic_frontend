@@ -58,7 +58,7 @@ function RoleCard({ row, people }: { row: RoleAccessRow; people: number }) {
       <div className="flex-1 space-y-3 px-4 py-3.5">
         {PERMISSION_GROUPS.map((group) => (
           <div key={group.title}>
-            <p className="mb-1 text-[10.5px] font-semibold tracking-[0.08em] text-muted-foreground uppercase">{group.title}</p>
+            <p className="mb-1 text-[12px] font-semibold tracking-[0.08em] text-muted-foreground">{group.title}</p>
             <div className="divide-y divide-border/60">
               {group.keys.map((key) => {
                 const on = picked.has(key);

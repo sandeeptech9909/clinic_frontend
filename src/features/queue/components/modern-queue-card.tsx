@@ -4,7 +4,7 @@ import { bookingSourceLabel } from "@/lib/booking-source";
 import { type QueueCard } from "@/api/queue/queue.api";
 import { formatClinicLiveTime } from "@/lib/dates";
 import { cn } from "@/lib/utils";
-import { Activity, BellRing, Calendar, CheckCircle2, Clock, GripVertical, MessageCircle, Pause, Pill, Printer, Wallet } from "lucide-react";
+import { Activity, Banknote, BellRing, Calendar, Clock, DoorOpen, GripVertical, MessageCircle, Pause, Pill, UserCheck, Wallet } from "lucide-react";
 import { canRemind, turnStatus } from "@/lib/turn-status";
 import { useRef } from "react";
 import { DragState } from "../queue-helpers";
@@ -45,13 +45,31 @@ export function ModernQueueCard({
   isDragging,
   onDragStart,
   onOpen,
-  onPrint,
   onRemind,
   reminding,
   onPayRemind,
   payReminding,
   timeZone = "Asia/Kolkata",
+  onArrive,
+  onCallIn,
+  doctorLabel,
+  onQuickPay,
+  onTakeFee,
+  large,
 }: {
+  /** Desk: the fee came in now, in cash or by UPI. */
+  onQuickPay?: (card: QueueCard, mode: "cash" | "upi") => void;
+  allowUpi?: boolean;
+  /** Desk: no fee set yet, or an advance to settle: open the fee window. */
+  onTakeFee?: (card: QueueCard) => void;
+  /** Bigger numbers and names, readable from across the desk. */
+  large?: boolean;
+  /** Booked, now at the desk. */
+  onArrive?: (card: QueueCard) => void;
+  /** Into the doctor's room (only offered while the room is free). */
+  onCallIn?: (card: QueueCard) => void;
+  /** All-doctors view: whose patient this is. */
+  doctorLabel?: string;
   card: QueueCard;
   isServing?: boolean;
   isDragging?: boolean;
@@ -71,6 +89,34 @@ export function ModernQueueCard({
   const pointerDownPos = useRef<{ x: number; y: number } | null>(null);
   const dragTriggered = useRef(false);
   const currencySymbol = "₹";
+  const waitingNow = !isServing && (card.status === "booked" || card.status === "arrived");
+  const showCallIn = Boolean(onCallIn) && waitingNow && !card.isHold;
+  const showArrive = Boolean(onArrive) && !isServing && card.status === "booked";
+  const showRemind = Boolean(onRemind) && !isServing && canRemind(card);
+  const remaining = Math.max(0, (card.consultationFee ?? 0) - (card.advancePaidInr ?? 0));
+  const showPay =
+    Boolean(onPayRemind) &&
+    card.paymentStatus === "pending" &&
+    (card.consultationFee ?? 0) > 0 &&
+    remaining > 0 &&
+    // Asking on WhatsApp is for a patient who already left without paying; at the desk, Cash/UPI.
+    card.status === "done" &&
+    card.hasWhatsApp !== false;
+  const feeOpen = card.paymentStatus === "pending" && card.status !== "cancelled" && card.status !== "no_show";
+  const simpleFee = feeOpen && (card.consultationFee ?? 0) > 0 && !(card.advancePaidInr ?? 0);
+  const showQuickPay = Boolean(onQuickPay) && simpleFee;
+  const showTakeFee = Boolean(onTakeFee) && feeOpen && !simpleFee;
+  const hasVitals = Boolean(card.vitals && (card.vitals.bpSystolic || card.vitals.pulse));
+  // At most two buttons on a card, the most useful first; everything else is in the visit window.
+  const actions: Array<{ key: string; label: string; title: string; icon: typeof Wallet; className: string; busy?: boolean; run: () => void }> = [];
+  if (showCallIn) actions.push({ key: "call", label: "Call in", title: `Call ${card.patientName} into the room`, icon: DoorOpen, className: "bg-primary text-primary-foreground ring-primary hover:bg-primary/90", run: () => onCallIn?.(card) });
+  if (showArrive) actions.push({ key: "arrive", label: "Arrived", title: `${card.patientName} is at the clinic`, icon: UserCheck, className: "text-foreground hover:bg-muted", run: () => onArrive?.(card) });
+  if (showQuickPay) actions.push({ key: "cash", label: `Cash ${currencySymbol}${card.consultationFee}`, title: `${currencySymbol}${card.consultationFee} received in cash (UPI and more in the visit window)`, icon: Banknote, className: "text-success hover:bg-success/10", run: () => onQuickPay?.(card, "cash") });
+  if (showTakeFee) actions.push({ key: "fee", label: "Take fee", title: "Set the fee and take payment", icon: Wallet, className: "text-success hover:bg-success/10", run: () => onTakeFee?.(card) });
+  if (showPay) actions.push({ key: "payask", label: "Pay reminder", title: `Ask ${card.patientName} on WhatsApp to pay the remaining fee`, icon: Wallet, className: "text-warning hover:bg-warning/10", busy: payReminding, run: () => onPayRemind?.(card) });
+  if (showRemind) actions.push({ key: "remind", label: reminding ? "Sending…" : "Remind", title: `Ask ${card.patientName} on WhatsApp to come in now`, icon: BellRing, className: "text-primary hover:bg-primary/8", busy: reminding, run: () => onRemind?.(card) });
+  const rxCount = card.digitalRx?.medicines.length ?? 0;
+  const fee = feeLabel(card, currencySymbol);
 
   return (
     <article
@@ -113,272 +159,186 @@ export function ModernQueueCard({
         dragTriggered.current = false;
       }}
       className={cn(
-        "group relative flex items-center justify-between gap-3 rounded-xl border p-3 transition-all duration-200 cursor-grab active:cursor-grabbing select-none touch-pan-y md:touch-none",
+        "group relative flex cursor-grab items-start gap-3 rounded-xl border p-3 transition-[border-color,box-shadow,opacity,transform] duration-200 select-none touch-pan-y active:cursor-grabbing md:touch-none",
         isDragging
-          ? "opacity-35 scale-95 border-dashed border-primary bg-primary/5"
+          ? "scale-95 border-dashed border-primary bg-primary/5 opacity-35"
           : card.priority === "emergency"
-          ? "border-destructive/60 bg-destructive/5 ring-1 ring-destructive/30"
-          : card.isHold
-          ? "border-warning/60 bg-warning/5 ring-1 ring-warning/30"
-          : isServing
-          ? "border-primary/50 bg-linear-to-r from-card via-card to-primary/10 ring-1 ring-primary/30 shadow-xs hover:shadow-sm"
-          : "border-border/70 bg-card hover:border-primary/40 hover:shadow-2xs",
+            ? "border-destructive/50 bg-destructive/5"
+            : card.isHold
+              ? "border-warning/50 bg-warning/5"
+              : isServing
+                ? "border-primary/40 bg-primary/5 shadow-2xs"
+                : "border-border/70 bg-card hover:border-primary/40 hover:shadow-2xs",
       )}
     >
-      {/* Left: Token Badge & Patient Info */}
-      <div className="flex items-center gap-3 min-w-0">
-        {/* Token Badge */}
-        <div
-          className={cn(
-            "grid size-11 shrink-0 place-items-center rounded-xl font-display font-black leading-none tabular-nums shadow-2xs",
-            card.priority === "emergency"
-              ? "bg-destructive text-white ring-2 ring-destructive/50 text-base animate-pulse font-black"
-              : card.priority === "high"
-              ? "bg-purple-600 text-white ring-2 ring-purple-500/40 text-base font-black"
-              : card.isHold
-              ? "bg-warning/20 text-warning border border-warning/40 text-base"
+      {/* Queue number */}
+      <span
+        className={cn(
+          "grid shrink-0 place-items-center rounded-xl font-semibold tabular-nums",
+          large ? "size-14 text-[24px]" : "size-10 text-[15px]",
+          card.priority === "emergency"
+            ? "bg-destructive text-white"
+            : card.priority === "high"
+              ? "bg-purple-600 text-white"
               : isServing
-              ? "bg-primary text-white ring-2 ring-primary/30 text-lg"
-              : card.status === "arrived"
-              ? "bg-primary/15 text-primary text-base"
-              : card.status === "done"
-              ? "bg-muted text-muted-foreground text-sm"
-              : "bg-warning/10 text-warning border border-warning/20 text-base",
-          )}
-        >
-          <span>#{card.tokenNo}</span>
-        </div>
+                ? "bg-primary text-primary-foreground"
+                : card.status === "arrived"
+                  ? "bg-primary/12 text-primary"
+                  : card.status === "done"
+                    ? "bg-muted text-muted-foreground"
+                    : "bg-warning/12 text-warning",
+        )}
+      >
+        {card.tokenNo}
+      </span>
 
-        {/* Patient Details */}
-        <div className="min-w-0">
-          <div className="flex items-center gap-1.5 flex-wrap">
-            <p className="truncate font-semibold text-foreground text-xs sm:text-sm group-hover:text-primary transition-colors">
-              {card.patientName}
-            </p>
-            {card.priority === "emergency" && (
-              <span className="inline-flex items-center gap-0.5 rounded-md bg-destructive/20 text-destructive font-black px-1.5 py-0.5 text-[9px] uppercase tracking-wide">
-                ⚡ Emergency
-              </span>
-            )}
-            {card.priority === "high" && (
-              <span className="inline-flex items-center gap-0.5 rounded-md bg-purple-500/20 text-purple-700 dark:text-purple-300 font-bold px-1.5 py-0.5 text-[9px] uppercase tracking-wide">
-                VIP
-              </span>
-            )}
-            {card.patientReply ? (
-              <PatientReplyBadge reply={card.patientReply} at={card.patientReplyAt ?? null} timeZone={timeZone} />
+      <div className="min-w-0 flex-1">
+        {/* Name and its flags */}
+        <div className="flex items-start justify-between gap-2">
+          <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+            <p className={cn("truncate font-semibold text-foreground", large ? "text-[19px]" : "text-[14px]")}>{card.patientName}</p>
+            {card.priority === "emergency" ? <Flag className="bg-destructive/15 text-destructive">Emergency</Flag> : null}
+            {card.priority === "high" ? <Flag className="bg-purple-500/15 text-purple-700 dark:text-purple-300">VIP</Flag> : null}
+            {card.isHold ? (
+              <Flag className="bg-warning/15 text-warning">
+                <Pause className="size-2.5" />
+                {card.holdReason || "Hold"}
+              </Flag>
             ) : null}
-            {card.isHold && (
-              <span className="inline-flex items-center gap-0.5 rounded-md bg-warning/20 text-warning font-bold px-1.5 py-0.5 text-[9px]">
-                <Pause className="size-2" />
-                <span>{card.holdReason || "Hold"}</span>
-              </span>
-            )}
             {card.referredBy?.name ? (
-              <span
-                className="inline-flex max-w-[9rem] items-center truncate rounded-md bg-sky-500/15 px-1.5 py-0.5 text-[9px] font-bold text-sky-800 dark:text-sky-200"
-                title={`Referred by ${card.referredBy.name}`}
-              >
-                Ref: {card.referredBy.name}
-              </span>
+              <Flag className="max-w-[9rem] truncate bg-sky-500/12 text-sky-800 dark:text-sky-200">Ref: {card.referredBy.name}</Flag>
             ) : null}
           </div>
-
-          {told ? <p className={cn("mt-0.5 text-[10px] font-semibold leading-tight", told.tone)}>{told.text}</p> : null}
-          <div className="mt-1 flex flex-wrap gap-1">
-          {onRemind && !isServing && canRemind(card) ? (
-            <button
-              type="button"
-              disabled={reminding}
-              onClick={(e) => {
-                e.stopPropagation();
-                onRemind(card);
-              }}
-              className="inline-flex items-center gap-1 rounded-md bg-primary/10 px-1.5 py-0.5 text-[10px] font-semibold text-primary transition-colors hover:bg-primary/20 disabled:opacity-50"
-              title={`Ask ${card.patientName} on WhatsApp to come in now`}
-              aria-label={`Remind ${card.patientName} to come in`}
-            >
-              <BellRing className="size-3" />
-              Remind
-            </button>
-          ) : null}
-          {onPayRemind &&
-          card.paymentStatus === "pending" &&
-          (card.consultationFee ?? 0) > 0 &&
-          Math.max(0, (card.consultationFee ?? 0) - (card.advancePaidInr ?? 0)) > 0 &&
-          card.status !== "cancelled" &&
-          card.status !== "no_show" &&
-          card.hasWhatsApp !== false ? (
-            <button
-              type="button"
-              disabled={payReminding}
-              onClick={(e) => {
-                e.stopPropagation();
-                onPayRemind(card);
-              }}
-              className="inline-flex items-center gap-1 rounded-md bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-amber-900 transition-colors hover:bg-amber-500/25 disabled:opacity-50 dark:text-amber-100"
-              title={`Ask ${card.patientName} on WhatsApp to pay the remaining fee`}
-              aria-label={`Send pay reminder to ${card.patientName}`}
-            >
-              <Wallet className="size-3" />
-              Pay
-            </button>
-          ) : null}
-          </div>
-          <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
-            {card.gender ? (
-              <span className="font-semibold text-foreground/80">
-                {card.gender === "male" ? "M" : card.gender === "female" ? "F" : "O"}
-              </span>
-            ) : null}
-            {card.gender ? <span>·</span> : null}
-            {card.age ? <span>{card.age}y</span> : null}
-            {card.age ? <span>·</span> : null}
-
-            {card.source === "whatsapp" ? (
-              <span className="inline-flex items-center gap-0.5 text-success font-semibold">
-                <MessageCircle className="size-2.5" />
-                <span>WA</span>
-              </span>
-            ) : (
-              <span className="text-muted-foreground font-medium">{bookingSourceLabel(card.source, card.online)}</span>
-            )}
-            {card.online && card.phoneVerified === false ? (
-              <span className="rounded bg-warning/15 px-1 font-semibold text-warning" title="Booked online without a code check">
-                Not verified
-              </span>
-            ) : null}
-
-            <span>·</span>
-            <span className="flex items-center gap-1 font-mono">
-              <Clock className="size-2.5 opacity-70" />
-              <span>{card.waitLabel}</span>
-            </span>
-
-            {card.consultationFee !== undefined && card.consultationFee !== null ? (
-              <>
-                <span>·</span>
-                {(() => {
-                  const fee = card.consultationFee ?? 0;
-                  const adv = card.advancePaidInr ?? 0;
-                  const remaining = Math.max(0, Math.round((fee - adv) * 100) / 100);
-                  const dueLabel =
-                    card.paymentStatus === "pending" && adv > 0
-                      ? `${currencySymbol}${remaining} Due`
-                      : `${currencySymbol}${fee} ${
-                          card.paymentStatus === "paid"
-                            ? card.paidOnline
-                              ? "Paid online"
-                              : "Paid"
-                            : card.paymentStatus === "free"
-                              ? "Free"
-                              : "Due"
-                        }`;
-                  return (
-                    <>
-                      <span
-                        className={cn(
-                          "inline-flex items-center gap-0.5 rounded-md px-1.5 py-0.5 text-[10px] font-semibold",
-                          card.paymentStatus === "paid"
-                            ? "bg-success/15 text-success border border-success/30"
-                            : card.paymentStatus === "free"
-                              ? "bg-purple-500/15 text-purple-700 dark:text-purple-300"
-                              : "bg-warning/15 text-warning border border-warning/30",
-                        )}
-                      >
-                        <span>{dueLabel}</span>
-                      </span>
-                      {card.paymentStatus === "pending" && adv > 0 ? (
-                        <span
-                          className="inline-flex items-center rounded-md bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-800 dark:text-emerald-200"
-                          title={`Online advance ${currencySymbol}${adv}; bill ${currencySymbol}${fee}`}
-                        >
-                          Adv {currencySymbol}{adv}
-                        </span>
-                      ) : null}
-                    </>
-                  );
-                })()}
-              </>
-            ) : null}
-
-            {card.vitals && (card.vitals.bpSystolic || card.vitals.pulse) ? (
-              <>
-                <span>·</span>
-                <span className="inline-flex items-center gap-0.5 rounded-md bg-info/15 text-info font-medium px-1.5 py-0.5 text-[10px]">
-                  <Activity className="size-2.5" />
-                  <span>{card.vitals.bpSystolic ? `${card.vitals.bpSystolic}/${card.vitals.bpDiastolic || ""}` : `${card.vitals.pulse}bpm`}</span>
-                </span>
-              </>
-            ) : null}
-
-            {card.digitalRx && card.digitalRx.medicines.length > 0 ? (
-              <>
-                <span>·</span>
-                <span className="inline-flex items-center gap-0.5 rounded-md bg-success/15 text-success font-bold px-1.5 py-0.5 text-[10px]">
-                  <Pill className="size-2.5" />
-                  <span>{card.digitalRx.medicines.length} Meds</span>
-                </span>
-              </>
-            ) : null}
-
-            {card.followUpDate ? (
-              <>
-                <span>·</span>
-                <span className="inline-flex items-center gap-1 rounded-md bg-success/15 border border-success/30 px-1.5 py-0.5 text-[10px] font-bold text-success">
-                  <Calendar className="size-2.5" />
-                  <span>{card.followUpDate}</span>
-                </span>
-              </>
-            ) : null}
-          </div>
+          <StatusPill card={card} isServing={isServing} />
         </div>
-      </div>
 
-      {/* Right: Actions, Status Pill & Drag Grip Indicator */}
-      <div className="flex items-center gap-1.5 shrink-0">
-        {onPrint && (
-          <button
-            type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              onPrint(card);
-            }}
-            className="grid min-h-10 min-w-10 place-items-center rounded-md text-muted-foreground/70 hover:text-success hover:bg-success/10 transition-colors cursor-pointer"
-            title="Print OPD Token Slip"
-          >
-            <Printer className="size-3.5" />
-          </button>
-        )}
-
-        {isServing ? (
-          <span className="inline-flex items-center gap-1.5 rounded-lg bg-primary/15 border border-primary/30 px-2.5 py-1 text-xs font-bold text-primary shadow-2xs">
-            <span className="relative flex size-2">
-              <span className="animate-pulse-ring absolute inline-flex h-full w-full rounded-full bg-primary" />
-              <span className="relative inline-flex size-2 rounded-full bg-primary" />
+        {/* Who, how they booked, how long */}
+        <p className={cn("mt-0.5 flex flex-wrap items-center gap-x-1.5 text-muted-foreground", large ? "text-[14px]" : "text-[12px]")}>
+          {doctorLabel ? (
+            <>
+              <span className="font-medium text-foreground/80">{doctorLabel}</span>
+              <span aria-hidden>·</span>
+            </>
+          ) : null}
+          {[card.gender ? (card.gender === "male" ? "M" : card.gender === "female" ? "F" : "O") : null, card.age ? `${card.age}y` : null]
+            .filter(Boolean)
+            .join(" · ")}
+          {card.gender || card.age ? <span aria-hidden>·</span> : null}
+          {card.source === "whatsapp" ? (
+            <span className="inline-flex items-center gap-0.5 font-medium text-success">
+              <MessageCircle className="size-3" />
+              WhatsApp
             </span>
-            <span>In Room</span>
-          </span>
-        ) : card.status === "done" ? (
-          <span className="inline-flex items-center gap-1 rounded-lg bg-success/15 border border-success/30 px-2.5 py-1 text-xs font-bold text-success">
-            <CheckCircle2 className="size-3.5" />
-            <span>Done</span>
-          </span>
-        ) : card.status === "no_show" ? (
-          <span className="inline-flex items-center rounded-lg bg-warning/15 border border-warning/30 px-2.5 py-1 text-xs font-bold text-warning">
-            No-show
-          </span>
-        ) : card.status === "cancelled" ? (
-          <span className="inline-flex items-center rounded-lg bg-muted border border-border px-2.5 py-1 text-xs font-semibold text-muted-foreground line-through decoration-muted-foreground/60">
-            Cancelled
-          </span>
-        ) : (
-          <span className="inline-flex items-center gap-1 rounded-lg bg-muted/80 border border-border/80 px-2 py-1 text-xs font-medium text-muted-foreground group-hover:border-primary/40 group-hover:text-foreground transition-colors">
-            <GripVertical className="size-3 text-muted-foreground/60" />
-            <span>{card.status === "booked" ? "Booked" : "Arrived"}</span>
-          </span>
-        )}
+          ) : (
+            <span>{bookingSourceLabel(card.source, card.online)}</span>
+          )}
+          {card.online && card.phoneVerified === false ? <span className="font-medium text-warning">· Not verified</span> : null}
+          {card.status !== "done" && !isServing ? (
+            <>
+              <span aria-hidden>·</span>
+              <span className="inline-flex items-center gap-1">
+                <Clock className="size-3 opacity-70" />
+                {card.waitLabel}
+              </span>
+            </>
+          ) : null}
+        </p>
+
+        {/* What happened so far: WhatsApp reply or alert, fee, vitals, prescription, follow-up */}
+        {card.patientReply || told || fee || hasVitals || rxCount || card.followUpDate ? (
+          <div className="mt-2 flex flex-wrap items-center gap-1.5">
+            {card.patientReply ? <PatientReplyBadge reply={card.patientReply} at={card.patientReplyAt ?? null} timeZone={timeZone} /> : null}
+            {told ? <span className={cn("text-[11px] font-medium", told.tone)}>{told.text}</span> : null}
+            {fee ? <Flag className={fee.className}>{fee.label}</Flag> : null}
+            {fee?.advance ? <Flag className="bg-emerald-500/12 text-emerald-800 dark:text-emerald-200">Adv {currencySymbol}{fee.advance}</Flag> : null}
+            {hasVitals ? (
+              <Flag className="bg-info/12 text-info">
+                <Activity className="size-2.5" />
+                {card.vitals?.bpSystolic ? `${card.vitals.bpSystolic}/${card.vitals.bpDiastolic || ""}` : `${card.vitals?.pulse} bpm`}
+              </Flag>
+            ) : null}
+            {rxCount ? (
+              <Flag className="bg-success/12 text-success">
+                <Pill className="size-2.5" />
+                {rxCount} {rxCount === 1 ? "medicine" : "medicines"}
+              </Flag>
+            ) : null}
+            {card.followUpDate ? (
+              <Flag className="bg-success/12 text-success">
+                <Calendar className="size-2.5" />
+                Follow-up {card.followUpDate}
+              </Flag>
+            ) : null}
+          </div>
+        ) : null}
+
+        {/* Quick actions; the whole card opens the rest */}
+        {actions.length ? (
+          <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
+            {actions.slice(0, 2).map((action) => (
+              <ActionButton key={action.key} onClick={action.run} disabled={action.busy} title={action.title} className={action.className}>
+                <action.icon className="size-3.5" />
+                {action.label}
+              </ActionButton>
+            ))}
+            <GripVertical className="ml-auto hidden size-4 text-muted-foreground/40 md:block md:opacity-0 md:group-hover:opacity-100" aria-hidden />
+          </div>
+        ) : null}
       </div>
     </article>
   );
+}
+
+/** A small flag on a card: a priority, a fee, a medicine count. */
+function Flag({ className, children }: { className?: string; children: React.ReactNode }) {
+  return <span className={cn("inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[10.5px] font-semibold", className)}>{children}</span>;
+}
+
+function ActionButton({ className, children, onClick, disabled, title }: { className?: string; children: React.ReactNode; onClick: () => void; disabled?: boolean; title: string }) {
+  return (
+    <button
+      type="button"
+      disabled={disabled}
+      title={title}
+      onClick={(event) => {
+        event.stopPropagation();
+        onClick();
+      }}
+      className={cn("inline-flex h-7 items-center gap-1 rounded-lg px-2 text-[12px] font-semibold ring-1 ring-border/70 transition-colors disabled:opacity-50", className)}
+    >
+      {children}
+    </button>
+  );
+}
+
+/** Where the visit is, in one word. */
+function StatusPill({ card, isServing }: { card: QueueCard; isServing?: boolean }) {
+  if (isServing) {
+    return (
+      <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-primary/12 px-2 py-0.5 text-[11px] font-semibold text-primary">
+        <span className="size-1.5 animate-pulse rounded-full bg-primary" />
+        In room
+      </span>
+    );
+  }
+  const map: Record<string, [string, string]> = {
+    done: ["Done", "bg-success/12 text-success"],
+    no_show: ["No-show", "bg-warning/12 text-warning"],
+    cancelled: ["Cancelled", "bg-muted text-muted-foreground line-through"],
+    arrived: ["Arrived", "bg-primary/10 text-primary"],
+    booked: ["Booked", "bg-muted text-muted-foreground"],
+  };
+  const [label, className] = map[card.status] ?? map.booked!;
+  return <span className={cn("shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold", className)}>{label}</span>;
+}
+
+/** The fee as the desk reads it: amount and paid / due / free. */
+function feeLabel(card: QueueCard, currencySymbol: string) {
+  if (card.consultationFee === undefined || card.consultationFee === null) return null;
+  const fee = card.consultationFee ?? 0;
+  const advance = card.advancePaidInr ?? 0;
+  const remaining = Math.max(0, Math.round((fee - advance) * 100) / 100);
+  if (card.paymentStatus === "paid") return { label: `${currencySymbol}${fee} ${card.paidOnline ? "paid online" : "paid"}`, className: "bg-success/12 text-success", advance: 0 };
+  if (card.paymentStatus === "free") return { label: "Free", className: "bg-purple-500/12 text-purple-700 dark:text-purple-300", advance: 0 };
+  return { label: `${currencySymbol}${advance > 0 ? remaining : fee} due`, className: "bg-warning/12 text-warning", advance: card.paymentStatus === "pending" && advance > 0 ? advance : 0 };
 }

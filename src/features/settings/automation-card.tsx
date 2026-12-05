@@ -209,7 +209,7 @@ export function AutomationCard() {
       {groups.map((group) => (
         <div key={group.title} className="flex flex-col gap-1.5">
           <div className="flex items-baseline justify-between gap-2 px-0.5">
-            <p className="text-[11px] font-semibold uppercase tracking-[0.1em] text-muted-foreground">{group.title}</p>
+            <p className="text-[12px] font-semibold tracking-[0.1em] text-muted-foreground">{group.title}</p>
             {group.note ? <p className="text-[10.5px] text-muted-foreground">{group.note}</p> : null}
           </div>
           <div className="divide-y divide-border/70 overflow-hidden rounded-xl border border-border/80">

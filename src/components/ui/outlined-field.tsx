@@ -173,4 +173,4 @@ export function IndiaPrefix() {
 
 /** The primary action on the sign-in pages: full width, brand gradient. */
 export const authButtonClass =
-  "flex h-[54px] w-full items-center justify-center gap-2 rounded-xl bg-primary px-5 text-[15px] font-semibold text-primary-foreground shadow-brand transition-[transform,opacity,background-color] hover:bg-primary/92 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-55";
+  "flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-primary px-5 text-[15px] font-semibold text-primary-foreground transition-[transform,opacity,background-color,box-shadow] hover:shadow-brand hover:bg-primary/92 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-55";

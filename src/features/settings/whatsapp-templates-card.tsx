@@ -14,6 +14,7 @@ import { cn } from "@/lib/utils";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronDown, MessageCircle, RefreshCw, Send } from "lucide-react";
 import { useState } from "react";
+import { TEMPLATE_LABELS } from "@/features/messages/chats";
 import { TEMPLATE_TONE_PILL, templateStatusInfo } from "./whatsapp-template-status";
 
 export function WhatsAppTemplatesCard({
@@ -26,6 +27,8 @@ export function WhatsAppTemplatesCard({
   const manageable = dedicated && hasWaba;
   const queryClient = useQueryClient();
   const [openName, setOpenName] = useState<string | null>(null);
+  // On the shared number there is nothing to do here, so the list stays folded until asked for.
+  const [showList, setShowList] = useState(dedicated);
 
   const templates = useQuery(clinicWhatsAppTemplatesQuery);
   const list = templates.data;
@@ -70,10 +73,17 @@ export function WhatsAppTemplatesCard({
               ? "Made in your own Meta account. Send the missing ones to Meta; each shows Registered once approved."
               : dedicated
                 ? "Save your WhatsApp Business Account ID above to make the templates in your own account. Showing the ClinicTurn templates for now."
-                : "On the ClinicTurn number, ClinicTurn makes and keeps these approved. Nothing to do. Tap one to see the message."}
+                : "On the ClinicTurn number these are approved for you. Nothing to do here."}
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
+          {!dedicated ? (
+            <Button type="button" size="sm" variant="outline" aria-expanded={showList} onClick={() => setShowList((value) => !value)}>
+              <ChevronDown className={cn("size-3.5 transition-transform", showList && "rotate-180")} />
+              {showList ? "Hide the list" : "See what patients receive"}
+            </Button>
+          ) : null}
+          {dedicated ? (
           <Button
             type="button"
             size="sm"
@@ -84,6 +94,7 @@ export function WhatsAppTemplatesCard({
             <RefreshCw className={cn("size-3.5", templates.isFetching && "animate-spin")} />
             Refresh
           </Button>
+          ) : null}
           {manageable ? (
             <Button
               type="button"
@@ -98,7 +109,7 @@ export function WhatsAppTemplatesCard({
         </div>
       </div>
 
-      {list ? <Summary list={list} /> : null}
+      {list && dedicated ? <Summary list={list} /> : null}
       {templates.isError ? (
         <p className="text-xs text-destructive">
           {templates.error instanceof ApiError ? templates.error.message : "Could not load templates"}
@@ -106,7 +117,7 @@ export function WhatsAppTemplatesCard({
       ) : null}
       {templates.isLoading ? <p className="text-xs text-muted-foreground">Loading template status…</p> : null}
 
-      {list ? (
+      {list && showList ? (
         <ul className="max-h-96 divide-y divide-border/60 overflow-auto rounded-lg border border-border/70 bg-background">
           {list.templates.map((row) => (
             <TemplateRow
@@ -115,6 +126,7 @@ export function WhatsAppTemplatesCard({
               open={openName === row.name}
               onToggle={() => setOpenName((current) => (current === row.name ? null : row.name))}
               manageable={manageable}
+              plain={!dedicated}
               disabled={working || !list.connected}
               pending={submitOne.isPending && submitOne.variables === row.name}
               onSubmit={() => submitOne.mutate(row.name)}
@@ -149,6 +161,7 @@ function TemplateRow({
   open,
   onToggle,
   manageable,
+  plain,
   disabled,
   pending,
   onSubmit,
@@ -157,6 +170,8 @@ function TemplateRow({
   open: boolean;
   onToggle: () => void;
   manageable: boolean;
+  /** The shared number: say what each message is for, not its Meta name or status. */
+  plain: boolean;
   disabled: boolean;
   pending: boolean;
   onSubmit: () => void;
@@ -180,23 +195,18 @@ function TemplateRow({
         >
           <span className="flex min-w-0 items-center gap-1.5">
             <ChevronDown className={cn("size-3 shrink-0 text-muted-foreground transition-transform", !open && "-rotate-90")} />
-            <span className="truncate font-mono font-semibold">{row.name}</span>
-            {row.mustHave ? (
-              <span className="shrink-0 rounded-full bg-primary/10 px-1.5 py-px text-[9px] font-bold uppercase text-primary">
+            {plain ? <span className="truncate font-semibold">{TEMPLATE_LABELS[row.name] ?? row.name.replace(/_/g, " ")}</span> : <span className="truncate font-mono font-semibold">{row.name}</span>}
+            {row.mustHave && !plain ? (
+              <span className="shrink-0 rounded-full bg-primary/10 px-1.5 py-px text-[11px] font-semibold text-primary">
                 Must-have
               </span>
             ) : null}
           </span>
           <span className="truncate pl-[18px] text-[10px] text-muted-foreground sm:pl-0">{row.usedIn || row.trigger}</span>
         </button>
-        <span
-          className={cn(
-            "whitespace-nowrap rounded-full px-2 py-0.5 text-[10px] font-bold",
-            TEMPLATE_TONE_PILL[info.tone],
-          )}
-        >
-          {info.label}
-        </span>
+        {plain ? null : (
+          <span className={cn("whitespace-nowrap rounded-full px-2 py-0.5 text-[10px] font-bold", TEMPLATE_TONE_PILL[info.tone])}>{info.label}</span>
+        )}
         {manageable && action ? (
           <Button type="button" size="sm" variant="outline" disabled={disabled} onClick={onSubmit}>
             {pending ? "Sending…" : action}

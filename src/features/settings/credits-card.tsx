@@ -161,7 +161,7 @@ function CreditBody({
       ) : null}
 
       <div>
-        <p className="mb-2 text-[11px] font-semibold uppercase tracking-[0.1em] text-muted-foreground">Buy a pack</p>
+        <p className="mb-2 text-[12px] font-semibold tracking-[0.1em] text-muted-foreground">Buy a pack</p>
         <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
           {data.packs.map((pack) => (
             <div key={pack.id} className="flex flex-col gap-2 rounded-xl border border-border/80 p-3">
@@ -181,7 +181,7 @@ function CreditBody({
       </div>
 
       <div className="rounded-xl border border-border/80 bg-muted/20 p-3.5">
-        <p className="text-[11px] font-semibold uppercase tracking-[0.1em] text-muted-foreground">Manual top-up</p>
+        <p className="text-[12px] font-semibold tracking-[0.1em] text-muted-foreground">Manual top-up</p>
         <p className="mt-1 text-xs text-muted-foreground">
           Enter any amount ({n(MANUAL_MIN)}–{n(MANUAL_MAX)}, steps of {MANUAL_STEP}). Manual rate ₹{rate.toFixed(2)} per
           credit — a bit higher than bulk packs.

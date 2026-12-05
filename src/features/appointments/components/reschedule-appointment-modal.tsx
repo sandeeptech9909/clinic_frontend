@@ -9,6 +9,7 @@ import { Modal } from "@/components/ui/modal";
 import { getClinicToday } from "@/lib/dates";
 import { deskPaidOnVisit, onlineMoneyOnVisit } from "@/lib/visit-money-warning";
 import { useMutation, useQuery } from "@tanstack/react-query";
+import { statusMeta } from "./appointment-table-row";
 import { AlertCircle, CheckCircle2 } from "lucide-react";
 import { useMemo, useState } from "react";
 import { SlotPicker, longDay } from "./slot-picker";
@@ -112,11 +113,11 @@ export function RescheduleAppointmentModal({
   return (
     <Modal
       open={true}
-      title={isNextVisit ? "Book Next Appointment" : "Reschedule Appointment"}
+      title={isNextVisit ? "Book the next visit" : appointment.status === "no_show" ? "New date for a missed visit" : "Move this visit"}
       description={
         isNextVisit
-          ? `Schedule the next visit for "${appointment.patientName}" with ${appointment.doctorName}. The completed visit stays on record.`
-          : `Move appointment for "${appointment.patientName}" with ${appointment.doctorName}.`
+          ? `${appointment.patientName} with ${appointment.doctorName}. This visit stays on record.`
+          : `${appointment.patientName} with ${appointment.doctorName}. They get the new day and time on WhatsApp.`
       }
       onClose={onClose}
       size="lg"
@@ -139,8 +140,7 @@ export function RescheduleAppointmentModal({
           <div className="min-w-0">
             <p className="font-bold text-foreground text-sm">{appointment.patientName}</p>
             <p className="text-muted-foreground mt-0.5">
-              Token #{appointment.tokenNo} · {longDay(appointment.visitDate)} ·{" "}
-              <span className="capitalize">{appointment.status.replaceAll("_", " ")}</span>
+              #{appointment.tokenNo} · {longDay(appointment.visitDate)} · {statusMeta(appointment.status).label}
               {appointment.timeSlot ? ` · ${appointment.timeSlot}` : ""}
             </p>
           </div>
@@ -151,14 +151,13 @@ export function RescheduleAppointmentModal({
 
         {appointment.status === "no_show" ? (
           <p className="rounded-xl border border-warning/30 bg-warning/10 px-3 py-2 text-xs text-warning">
-            This visit was marked no-show. Confirming moves the patient to a new date with a fresh token.
+            They missed this visit. Pick a new day; they get a new queue number for it.
           </p>
         ) : null}
 
         {isNextVisit ? (
           <p className="rounded-xl border border-success/30 bg-success/10 px-3 py-2 text-xs text-success">
-            This visit is already done. Booking a next appointment keeps the completed visit on the patient history
-            and issues a new token for the selected date.
+            This visit is done and stays in their history. Pick the day for the next one.
           </p>
         ) : null}
 
@@ -177,7 +176,7 @@ export function RescheduleAppointmentModal({
                       : `Paid at desk on this visit: ₹${appointment.consultationFee ?? 0}`}
                   </p>
                   <p className="mt-1 opacity-90">
-                    Moving the visit cancels this token. Money stays with the clinic — refund or carry forward outside ClinicTurn if needed.
+                    The money stays with this visit. Refund it, or count it for the new day, at the desk.
                   </p>
                 </div>
               );

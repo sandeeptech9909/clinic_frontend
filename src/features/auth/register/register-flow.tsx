@@ -21,7 +21,8 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { authButtonClass } from "@/components/ui/outlined-field";
 import { ArrowLeft, ArrowRight } from "lucide-react";
-import { AuthAlert, AuthFrame, AuthHeading } from "../auth-frame";
+import { AuthAlert } from "../auth-frame";
+import { RegisterFrame } from "./register-frame";
 import { DevCredentialsHelper } from "../dev-credentials";
 import { ClinicStep } from "./clinic-step";
 import { OwnerStep } from "./owner-step";
@@ -38,7 +39,6 @@ import {
   type OwnerDetails,
   type RegisterStep,
 } from "./register-model";
-import { RegisterStepper } from "./register-stepper";
 import { useAvailability } from "./use-availability";
 import { VerifyStep } from "./verify-step";
 
@@ -142,7 +142,9 @@ export function RegisterFlow() {
     const problem = clinicProblem(clinic);
     if (problem) return setError({ message: problem });
     if (checks.phone.state === "taken") {
-      return setError({ message: "This mobile number already has a ClinicTurn clinic. Sign in with that account.", action: "signin" });
+      // The field already says so, with a Sign in link: point at it instead of a second red box.
+      document.getElementById("reg-phone")?.focus();
+      return;
     }
     setStep("owner");
   }
@@ -361,11 +363,8 @@ export function RegisterFlow() {
   const canGoBack = step === "owner";
 
   return (
-    <AuthFrame mode="register">
-      <AuthHeading title={heading.title} lead={heading.lead} />
-      <RegisterStepper step={step} withMobile={withMobile} />
-
-      <form onSubmit={onSubmit} noValidate className="mt-8 flex flex-col gap-5">
+    <RegisterFrame step={step} withMobile={withMobile} title={heading.title} lead={heading.lead}>
+      <form onSubmit={onSubmit} noValidate className="flex flex-col gap-5">
         {step === "clinic" ? (
           <ClinicStep
             value={clinic}
@@ -450,10 +449,10 @@ export function RegisterFlow() {
           </AuthAlert>
         ) : null}
 
-        <div className="flex items-center gap-3 pt-1">
+        <div className="flex items-center gap-3 pt-2">
           {canGoBack ? (
             <button
-              className="flex h-[54px] shrink-0 items-center gap-1.5 rounded-xl border border-border bg-card px-4 text-sm font-semibold text-muted-foreground transition-colors hover:text-foreground disabled:opacity-50"
+              className="flex h-12 shrink-0 items-center gap-1.5 rounded-xl border border-border bg-card px-4 text-sm font-semibold text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:opacity-50"
               type="button"
               disabled={busy}
               onClick={() => {
@@ -472,12 +471,6 @@ export function RegisterFlow() {
         </div>
       </form>
 
-      <p className="mt-6 text-center text-sm text-muted-foreground">
-        Already have a clinic?{" "}
-        <Link href="/login" className="font-semibold text-primary hover:underline">
-          Sign in
-        </Link>
-      </p>
       {step === "clinic" ? (
         <DevCredentialsHelper
           mode="register"
@@ -489,11 +482,13 @@ export function RegisterFlow() {
               slugTouched: true,
               phone: normalizeIndianMobile(demo.phone),
             });
-            const [firstName = "", ...rest] = demo.ownerName.split(" ");
+            // "Dr. Arvind Sharma, MD" → first "Arvind", last "Sharma": titles are not part of the name.
+            const plain = demo.ownerName.replace(/^(dr|mr|mrs|ms)\.?\s+/i, "").replace(/,.*$/, "").trim();
+            const [firstName = "", ...rest] = plain.split(" ");
             setOwner({ firstName, lastName: rest.join(" "), ownerEmail: demo.ownerEmail });
           }}
         />
       ) : null}
-    </AuthFrame>
+    </RegisterFrame>
   );
 }

@@ -8,7 +8,7 @@ test("the owner can download a patient's data and see who opened the record", as
   await issueWalkIn(page, patient);
 
   await page.goto("/app/patients");
-  await page.getByPlaceholder("Search by name or phone").fill(patient.full);
+  await page.getByPlaceholder("Name or mobile").fill(patient.full);
   await page.getByRole("button", { name: `View details for ${patient.full}` }).click();
   const profile = page.getByRole("dialog");
   await expect(profile.getByText("Privacy & consent")).toBeVisible();

@@ -22,7 +22,7 @@ import { addDays, getClinicToday } from "@/lib/dates";
 import { deskPaidOnVisit, onlineMoneyOnVisit } from "@/lib/visit-money-warning";
 import { cn } from "@/lib/utils";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Activity, AlertTriangle, Calendar, CheckCircle2, Lock, MessageCircle, Pause, Phone, Pill, Play, Printer, UserX, Workflow, X, DoorOpen, UserCheck } from "lucide-react";
+import { Activity, AlertTriangle, Calendar, CalendarPlus, CheckCircle2, Lock, MessageCircle, Pause, Phone, Pill, Play, Printer, UserX, Wallet, Workflow, X, DoorOpen, UserCheck } from "lucide-react";
 import { useEffect, useState } from "react";
 import { labelStatus, messageOf, playCallingChime, restoreQueue, snapshotQueue, writeVisit } from "../queue-helpers";
 
@@ -173,11 +173,51 @@ export function CardModal({
     setVisitDate(addDays(getClinicToday(clinicTz), daysAhead));
   }
 
+  /** The one move the desk makes most, kept in view at the bottom. */
+  function nextStep() {
+    if (!card) return null;
+    const busy = status.isPending || sendToRoom.isPending;
+    if (card.status === "booked" || card.status === "arrived") {
+      return (
+        <div className="flex w-full flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+          {card.status === "booked" ? (
+            <Button type="button" variant="outline" className="h-11 gap-1.5 rounded-xl font-semibold" disabled={busy} onClick={() => status.mutate("arrived")}>
+              <UserCheck className="size-4" />
+              Mark arrived
+            </Button>
+          ) : null}
+          <Button type="button" className="h-11 gap-1.5 rounded-xl font-semibold" loading={sendToRoom.isPending} disabled={busy} onClick={() => sendToRoom.mutate()}>
+            <DoorOpen className="size-4" />
+            Send to room
+          </Button>
+        </div>
+      );
+    }
+    if (isServing) {
+      return (
+        <div className="flex w-full flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+          <Button type="button" variant="outline" className="h-11 gap-1.5 rounded-xl font-semibold" loading={status.isPending} disabled={busy} onClick={() => status.mutate("done")}>
+            <CheckCircle2 className="size-4" />
+            Mark done
+          </Button>
+          {onOpenFinish ? (
+            <Button type="button" className="h-11 gap-1.5 rounded-xl font-semibold" onClick={() => onOpenFinish(card)}>
+              <CalendarPlus className="size-4" />
+              Done & set follow-up
+            </Button>
+          ) : null}
+        </div>
+      );
+    }
+    return null;
+  }
+
   return (
     <Modal
       open={open}
-      title={card ? `Token #${card.tokenNo}` : "Token Details"}
-      description={card ? `${card.patientName} · Appointment Details` : undefined}
+      title={card ? card.patientName : "Visit"}
+      description={card ? `Queue number ${card.tokenNo} · ${labelStatus(card).replace(/^./, (letter) => letter.toUpperCase())}` : undefined}
+      footer={card && !confirm ? nextStep() : undefined}
       onClose={() => {
         setConfirm(null);
         setError("");
@@ -237,412 +277,231 @@ export function CardModal({
         </div>
       ) : card ? (
         <div className="flex flex-col gap-4">
-          {/* Patient Card Box */}
-          <div className="rounded-2xl border border-border/80 bg-muted/20 p-4">
-            <div className="flex items-center justify-between">
-              <span className="font-display text-2xl font-bold text-foreground">#{card.tokenNo}</span>
-              <span className="rounded-full border border-border/80 bg-card px-2.5 py-0.5 text-xs font-semibold capitalize text-foreground">
-                {labelStatus(card)}
-              </span>
-            </div>
-
-            <p className="mt-1.5 font-display text-lg font-bold text-foreground">{card.patientName}</p>
-
-            <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-              {card.gender ? (
-                <>
-                  <span className="capitalize font-semibold text-foreground">
-                    {card.gender}
-                  </span>
-                  <span>·</span>
-                </>
-              ) : null}
-              <span>{card.age ? `Age ${card.age}` : "Age not specified"}</span>
-              <span>·</span>
-              <span>Source: {card.source}</span>
-              <span>·</span>
-              <span>Status: {card.waitLabel}</span>
-            </div>
-
-            {/* Phone Info with Privacy Reveal */}
-            <div className="mt-3 flex items-center justify-between rounded-xl border border-border/70 bg-card px-3 py-2 text-xs">
-              <div className="flex items-center gap-2">
-                <Phone className="size-3.5 text-muted-foreground" />
-                <span className="font-mono font-medium text-foreground">
+          {/* Who: number, details, phone */}
+          <div className="flex items-start gap-3">
+            <span className={cn("grid size-12 shrink-0 place-items-center rounded-2xl text-[18px] font-semibold tabular-nums", isServing ? "bg-primary text-primary-foreground" : "bg-primary/10 text-primary")}>
+              {card.tokenNo}
+            </span>
+            <div className="min-w-0 flex-1">
+              <p className="text-[13px] text-muted-foreground">
+                {[
+                  card.gender ? card.gender[0]!.toUpperCase() + card.gender.slice(1) : null,
+                  card.age ? `${card.age} yrs` : null,
+                  card.source === "whatsapp" ? "Booked on WhatsApp" : card.source === "walkin" ? "Walk-in" : "Booked online",
+                  card.status === "booked" || card.status === "arrived" ? `waiting ${card.waitLabel}` : null,
+                ]
+                  .filter(Boolean)
+                  .join(" · ")}
+              </p>
+              <div className="mt-2 flex flex-wrap items-center gap-2">
+                <span className="inline-flex items-center gap-1.5 rounded-lg bg-muted/60 px-2.5 py-1 font-mono text-[12.5px] font-medium">
+                  <Phone className="size-3.5 text-muted-foreground" />
                   {revealed.phone || card.phoneMasked}
                 </span>
+                {revealed.phone ? (
+                  <>
+                    <a
+                      href={`https://wa.me/${revealed.phone.replace(/\D/g, "")}?text=${encodeURIComponent(`Hello ${card.patientName}, this is regarding your visit (queue number ${card.tokenNo}): `)}`}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex h-7 items-center gap-1 rounded-lg bg-success px-2.5 text-[12px] font-semibold text-white"
+                    >
+                      <MessageCircle className="size-3.5" />
+                      WhatsApp
+                    </a>
+                    <a href={`tel:${revealed.phone}`} className="inline-flex h-7 items-center gap-1 rounded-lg px-2.5 text-[12px] font-semibold ring-1 ring-border hover:bg-muted">
+                      <Phone className="size-3.5" />
+                      Call
+                    </a>
+                  </>
+                ) : (
+                  <button
+                    type="button"
+                    className="inline-flex h-7 items-center gap-1 rounded-lg px-2 text-[12px] font-semibold text-primary hover:bg-primary/8"
+                    onClick={() => revealed.reveal.mutate()}
+                    disabled={revealed.reveal.isPending}
+                  >
+                    <Lock className="size-3.5" />
+                    {revealed.reveal.isPending ? "Showing…" : "Show number"}
+                  </button>
+                )}
               </div>
-              {revealed.phone ? (
-                <div className="flex items-center gap-1.5">
-                  <a
-                    href={`https://wa.me/${revealed.phone.replace(/\D/g, "")}?text=${encodeURIComponent(
-                      `Hello ${card.patientName}, this is regarding your visit (Token #${card.tokenNo}): `,
-                    )}`}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="flex items-center gap-1 rounded-lg bg-success hover:bg-success text-white px-2.5 py-1 text-[11px] font-bold shadow-2xs transition-all cursor-pointer"
-                  >
-                    <MessageCircle className="size-3" />
-                    <span>WhatsApp</span>
-                  </a>
-                  <a
-                    href={`tel:${revealed.phone}`}
-                    className="flex items-center gap-1 rounded-lg border border-border bg-muted/60 hover:bg-muted text-foreground px-2 py-1 text-[11px] font-semibold transition-all"
-                  >
-                    <Phone className="size-3" />
-                    <span>Call</span>
-                  </a>
-                </div>
-              ) : (
-                <button
-                  type="button"
-                  className="flex items-center gap-1 font-semibold text-primary hover:underline cursor-pointer"
-                  onClick={() => revealed.reveal.mutate()}
-                  disabled={revealed.reveal.isPending}
-                >
-                  <Lock className="size-3" />
-                  {revealed.reveal.isPending ? "Decrypting…" : "Reveal & WhatsApp"}
-                </button>
-              )}
             </div>
           </div>
 
-          {isClinic ? (
-            <div className="rounded-xl border border-border/80 bg-card p-3">
-              <p className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">Referred by (external doctor)</p>
-              <div className="mt-2 grid gap-2 sm:grid-cols-[1fr_110px_auto]">
-                <Input
-                  className="text-xs"
-                  placeholder="Dr. Mehta"
-                  value={referralName}
-                  onChange={(e) => setReferralName(e.target.value)}
-                  maxLength={80}
-                />
-                <Input
-                  className="text-xs font-mono"
-                  placeholder="Phone"
-                  inputMode="numeric"
-                  value={referralPhone}
-                  onChange={(e) => setReferralPhone(e.target.value.replace(/\D/g, "").slice(0, 10))}
-                />
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  disabled={referralMutation.isPending}
-                  onClick={() => referralMutation.mutate()}
-                >
-                  {referralMutation.isPending ? "…" : "Save"}
-                </Button>
-              </div>
-            </div>
-          ) : null}
-
-          {/* Follow-Up Card if already assigned */}
           {card.followUpDate ? (
-            <div className="rounded-xl border border-success/30 bg-success/5 p-3 text-xs">
-              <div className="flex items-center justify-between">
-                <span className="font-semibold text-success flex items-center gap-1.5">
-                  <Calendar className="size-3.5" />
-                  Follow-Up Scheduled: {card.followUpDate}
-                </span>
-                <span className="rounded-md bg-success/20 px-2 py-0.5 text-[10px] font-bold text-success uppercase">
-                  {card.followUpStatus || "Scheduled"}
-                </span>
-              </div>
-              {card.followUpNotes ? (
-                <p className="mt-1.5 text-muted-foreground font-mono text-[11px] bg-background/60 p-2 rounded-lg border border-border/50">
-                  {card.followUpNotes}
-                </p>
-              ) : null}
+            <div className="flex items-center justify-between gap-2 rounded-xl bg-success/8 px-3 py-2 text-[12.5px]">
+              <span className="flex items-center gap-1.5 font-medium text-success">
+                <Calendar className="size-3.5" />
+                Follow-up {card.followUpDate}
+              </span>
+              <span className="text-[11.5px] font-semibold text-success capitalize">{card.followUpStatus || "scheduled"}</span>
             </div>
           ) : null}
 
-          {/* OPD Clinical & Queue Control Toolbar */}
-          <div className="rounded-2xl border border-border/80 bg-muted/10 p-3 space-y-2.5">
-            <span className="text-[11px] font-bold text-muted-foreground uppercase tracking-wider block">
-              OPD Controls & Clinical Actions
-            </span>
-
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-              {/* Priority Button */}
-              <button
-                type="button"
-                disabled={priorityMutation.isPending}
-                onClick={() => {
-                  const nextPriority: ApptPriority =
-                    card.priority === "emergency" ? "normal" : card.priority === "normal" ? "high" : "emergency";
-                  priorityMutation.mutate(nextPriority);
-                }}
-                className={cn(
-                  "p-2.5 rounded-xl border text-center transition-all cursor-pointer flex flex-col items-center justify-center gap-1",
-                  card.priority === "emergency"
-                    ? "border-destructive bg-destructive/15 text-destructive font-bold"
-                    : card.priority === "high"
-                    ? "border-purple-500 bg-purple-500/15 text-purple-700 dark:text-purple-300 font-bold"
-                    : "border-border/80 bg-card text-foreground hover:bg-muted"
-                )}
-              >
-                <AlertTriangle className={cn("size-4", card.priority === "emergency" ? "text-destructive animate-pulse" : "text-warning")} />
-                <span className="text-[11px] font-bold">
-                  {card.priority === "emergency" ? "⚡ Emergency" : card.priority === "high" ? "VIP Priority" : "Priority: Normal"}
-                </span>
-              </button>
-
-              {/* Hold / Park Button */}
-              <button
-                type="button"
-                disabled={holdMutation.isPending}
-                onClick={() => holdMutation.mutate(!card.isHold)}
-                className={cn(
-                  "p-2.5 rounded-xl border text-center transition-all cursor-pointer flex flex-col items-center justify-center gap-1",
-                  card.isHold
-                    ? "border-warning bg-warning/15 text-warning font-bold"
-                    : "border-border/80 bg-card text-foreground hover:bg-muted"
-                )}
-              >
-                {card.isHold ? <Play className="size-4 text-success" /> : <Pause className="size-4 text-warning" />}
-                <span className="text-[11px] font-bold">
-                  {card.isHold ? "▶️ Resume Call" : "⏸️ Hold / Park"}
-                </span>
-              </button>
-
-              {/* Vitals Button */}
-              <button
-                type="button"
-                onClick={() => onOpenVitals?.(card)}
-                className="p-2.5 rounded-xl border border-border/80 bg-card text-foreground hover:bg-info/10 hover:border-info/40 text-center transition-all cursor-pointer flex flex-col items-center justify-center gap-1"
-              >
-                <Activity className="size-4 text-info" />
-                <span className="text-[11px] font-bold">
-                  {card.vitals ? "🩺 Edit Vitals" : "🩺 Log Vitals"}
-                </span>
-              </button>
-
-              {/* Payment Button */}
-              <button
-                type="button"
-                onClick={() => onOpenPayment?.(card)}
-                className="p-2.5 rounded-xl border border-border/80 bg-card text-foreground hover:bg-success/10 hover:border-success/40 text-center transition-all cursor-pointer flex flex-col items-center justify-center gap-1"
-              >
-                <span className="font-bold text-sm text-success">{currencySymbol}</span>
-                <span className="text-[11px] font-bold">
-                  {card.paymentStatus === "paid" ? `${currencySymbol}${card.consultationFee || 0} Paid` : `${currencySymbol} OPD Billing`}
-                </span>
-              </button>
-            </div>
-
-            {/* Rx and Thermal Print Actions */}
-            <div className={cn("grid gap-2 pt-0.5", allowDigitalRx && onOpenPrescription ? "grid-cols-2" : "grid-cols-1")}>
-              {allowDigitalRx && onOpenPrescription ? (
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => onOpenPrescription(card)}
-                className="h-9 text-xs font-semibold border-success/40 text-success hover:bg-success/10 gap-1.5"
-              >
-                <Pill className="size-3.5 text-success" />
-                <span>{card.digitalRx ? "Digital Rx Prescription" : "+ 1-Min Digital Rx"}</span>
-              </Button>
-              ) : null}
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => onOpenPrint?.(card)}
-                className="h-9 text-xs font-semibold border-border/80 hover:bg-muted gap-1.5"
-              >
-                <Printer className="size-3.5 text-muted-foreground" />
-                <span>Print Token Slip</span>
-              </Button>
-            </div>
+          {/* Everyday tools */}
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+            <Tool
+              icon={AlertTriangle}
+              label={card.priority === "emergency" ? "Emergency" : card.priority === "high" ? "VIP" : "Priority: normal"}
+              hint="Tap to change"
+              tone={card.priority === "emergency" ? "danger" : card.priority === "high" ? "vip" : undefined}
+              disabled={priorityMutation.isPending}
+              onClick={() => priorityMutation.mutate(card.priority === "emergency" ? "normal" : card.priority === "normal" ? "high" : "emergency")}
+            />
+            <Tool
+              icon={card.isHold ? Play : Pause}
+              label={card.isHold ? "Resume" : "Put on hold"}
+              hint={card.isHold ? "Back in the line" : "Stepped out"}
+              tone={card.isHold ? "warn" : undefined}
+              disabled={holdMutation.isPending}
+              onClick={() => holdMutation.mutate(!card.isHold)}
+            />
+            <Tool icon={Activity} label={card.vitals ? "Edit vitals" : "Add vitals"} hint="BP, pulse, weight" onClick={() => onOpenVitals?.(card)} />
+            <Tool
+              icon={Wallet}
+              label={card.paymentStatus === "paid" ? `${currencySymbol}${card.consultationFee || 0} paid` : card.paymentStatus === "free" ? "Free visit" : "Take fee"}
+              hint="Bill and payment"
+              tone={card.paymentStatus === "paid" ? "good" : undefined}
+              onClick={() => onOpenPayment?.(card)}
+            />
+            {allowDigitalRx && onOpenPrescription ? (
+              <Tool icon={Pill} label={card.digitalRx ? "Prescription" : "Write prescription"} hint={card.digitalRx ? `${card.digitalRx.medicines.length} medicines` : "Digital Rx"} tone={card.digitalRx ? "good" : undefined} onClick={() => onOpenPrescription(card)} />
+            ) : null}
+            <Tool icon={Printer} label="Print slip" hint="Queue number slip" onClick={() => onOpenPrint?.(card)} />
           </div>
 
-          {/* Next step: the one move the desk makes most, without dragging the card. */}
-          {card.status === "booked" || card.status === "arrived" || isServing ? (
-            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-              {card.status === "booked" ? (
-                <Button
-                  type="button"
-                  variant="outline"
-                  className="h-10 gap-1.5 text-xs font-semibold"
-                  disabled={status.isPending || sendToRoom.isPending}
-                  onClick={() => status.mutate("arrived")}
-                >
-                  <UserCheck className="size-3.5" />
-                  <span>Mark arrived</span>
-                </Button>
-              ) : null}
-              {card.status === "booked" || card.status === "arrived" ? (
-                <Button
-                  type="button"
-                  className="h-10 gap-1.5 text-xs font-semibold"
-                  loading={sendToRoom.isPending}
-                  disabled={status.isPending || sendToRoom.isPending}
-                  onClick={() => sendToRoom.mutate()}
-                >
-                  <DoorOpen className="size-3.5" />
-                  <span>Send to room</span>
-                </Button>
-              ) : null}
-              {isServing ? (
-                <Button
-                  type="button"
-                  variant="outline"
-                  className="h-10 gap-1.5 text-xs font-semibold sm:col-span-2"
-                  loading={status.isPending}
-                  disabled={status.isPending}
-                  onClick={() => status.mutate("done")}
-                >
-                  <CheckCircle2 className="size-3.5" />
-                  <span>Mark done</span>
-                </Button>
-              ) : null}
-            </div>
-          ) : null}
+          {/* Less common: another doctor, another day, an outside doctor's referral */}
+          <div className="divide-y divide-border/60 rounded-xl ring-1 ring-border/60">
+            {canHandoff && onOpenHandoff ? (
+              <button type="button" onClick={() => onOpenHandoff(card)} className="flex w-full items-center gap-3 px-3.5 py-3 text-left hover:bg-muted/40">
+                <Workflow className="size-4 shrink-0 text-primary" />
+                <span className="min-w-0 flex-1">
+                  <span className="block text-[13px] font-semibold">Send to another doctor</span>
+                  <span className="block text-[11.5px] text-muted-foreground">They join that doctor&apos;s line at the front</span>
+                </span>
+              </button>
+            ) : null}
 
-          {/* Active Consultation Fast Actions */}
-          {isServing ? (
-            <div className="flex flex-col gap-2 rounded-2xl border border-primary/30 bg-primary/5 p-3.5">
-              <span className="text-xs font-bold text-primary">
-                Doctor Consultation Actions
-              </span>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 mt-0.5">
-                {onOpenFinish ? (
-                  <Button
-                    type="button"
-                    className="font-semibold bg-success hover:bg-success text-white shadow-2xs text-xs h-9 gap-1.5"
-                    onClick={() => onOpenFinish(card)}
-                  >
-                    <CheckCircle2 className="size-3.5" />
-                    <span>Complete & Recall</span>
-                  </Button>
-                ) : null}
-                {onOpenHandoff ? (
-                  <Button
-                    type="button"
-                    variant="outline"
-                    className="font-semibold border-primary/40 text-primary hover:bg-primary/10 text-xs h-9 gap-1.5"
-                    onClick={() => onOpenHandoff(card)}
-                  >
-                    <Workflow className="size-3.5" />
-                    <span>Refer to Chamber</span>
-                  </Button>
-                ) : null}
-              </div>
-            </div>
-          ) : null}
-
-          {/* Reschedule & Referral */}
-          {canRescheduleVisit || canHandoff ? (
-            <div className="flex flex-col gap-3">
-              {canHandoff && onOpenHandoff ? (
-                <div className="flex items-center justify-between rounded-xl border border-border/70 bg-card p-3 text-xs">
-                  <div>
-                    <p className="font-semibold text-foreground">Cross-Chamber Referral</p>
-                    <p className="text-muted-foreground text-[11px]">Transfer patient with a high priority token to another doctor.</p>
-                  </div>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    className="h-8 text-xs gap-1 font-medium border-border/80 hover:bg-muted shrink-0"
-                    onClick={() => onOpenHandoff(card)}
-                  >
-                    <Workflow className="size-3 text-primary" />
-                    <span>Refer</span>
-                  </Button>
-                </div>
-              ) : null}
-
-              {canReschedule && canRescheduleVisit ? (
-                <div className="rounded-2xl border border-border/80 bg-card p-4">
-                  <p className="text-xs font-semibold tracking-wider text-muted-foreground uppercase">
-                    Reschedule to Another Day
-                  </p>
+            {canReschedule && canRescheduleVisit ? (
+              <details className="group">
+                <summary className="flex cursor-pointer list-none items-center gap-3 px-3.5 py-3 hover:bg-muted/40">
+                  <Calendar className="size-4 shrink-0 text-primary" />
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-[13px] font-semibold">Move to another day</span>
+                    <span className="block text-[11.5px] text-muted-foreground">This queue number is cancelled and a new one is made</span>
+                  </span>
+                </summary>
+                <div className="space-y-2.5 px-3.5 pb-3.5">
                   {onlineMoneyOnVisit(card) || deskPaidOnVisit(card) ? (
-                    <p className="mt-2 rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1.5 text-[11px] text-amber-950">
-                      This visit already has money received. Moving it cancels this token — refund or carry forward outside ClinicTurn if needed.
-                    </p>
+                    <p className="rounded-lg bg-warning/10 px-2.5 py-1.5 text-[11.5px] text-warning">Money was already received for this visit. Refund or carry it forward outside ClinicTurn if needed.</p>
                   ) : null}
-                  <div className="mt-2 flex flex-wrap gap-1.5">
-                    <button
-                      type="button"
-                      onClick={() => setQuickDate(1)}
-                      className="rounded-lg border border-border/70 bg-muted/40 px-2.5 py-1 text-xs font-medium hover:bg-muted"
-                    >
-                      Tomorrow
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setQuickDate(2)}
-                      className="rounded-lg border border-border/70 bg-muted/40 px-2.5 py-1 text-xs font-medium hover:bg-muted"
-                    >
-                      In 2 days
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setQuickDate(7)}
-                      className="rounded-lg border border-border/70 bg-muted/40 px-2.5 py-1 text-xs font-medium hover:bg-muted"
-                    >
-                      In 1 week
-                    </button>
+                  <div className="flex flex-wrap gap-1.5">
+                    {[
+                      [1, "Tomorrow"],
+                      [2, "In 2 days"],
+                      [7, "In 1 week"],
+                    ].map(([days, label]) => (
+                      <button key={label} type="button" onClick={() => setQuickDate(Number(days))} className="rounded-lg px-2.5 py-1 text-[12px] font-medium ring-1 ring-border hover:bg-muted">
+                        {label}
+                      </button>
+                    ))}
                   </div>
-
                   <form
-                    className="mt-3 flex flex-col gap-2 sm:flex-row sm:items-center"
+                    className="flex flex-col gap-2 sm:flex-row sm:items-center"
                     onSubmit={(event) => {
                       event.preventDefault();
                       setError("");
                       reschedule.mutate();
                     }}
                   >
-                    <Input
-                      className="flex-1"
-                      type="date"
-                      aria-label="New visit date" value={visitDate}
-                      onChange={(event) => setVisitDate(event.target.value)}
-                      required
-                    />
-                    <Button
-                      className={cn(actionClass, "w-full sm:w-fit font-semibold")}
-                      type="submit"
-                      variant="outline"
-                      disabled={reschedule.isPending || !visitDate}
-                    >
-                      {reschedule.isPending ? "Rescheduling…" : "Move Date"}
+                    <Input className="flex-1" type="date" aria-label="New visit date" value={visitDate} onChange={(event) => setVisitDate(event.target.value)} required />
+                    <Button className="h-10 rounded-xl font-semibold" type="submit" variant="outline" disabled={reschedule.isPending || !visitDate}>
+                      {reschedule.isPending ? "Moving…" : "Move visit"}
                     </Button>
                   </form>
                 </div>
-              ) : null}
-            </div>
-          ) : null}
+              </details>
+            ) : null}
+
+            {isClinic ? (
+              <details className="group" open={Boolean(card.referredBy?.name) || undefined}>
+                <summary className="flex cursor-pointer list-none items-center gap-3 px-3.5 py-3 hover:bg-muted/40">
+                  <UserCheck className="size-4 shrink-0 text-primary" />
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-[13px] font-semibold">Referred by an outside doctor</span>
+                    <span className="block text-[11.5px] text-muted-foreground">{card.referredBy?.name ? card.referredBy.name : "For your referral report"}</span>
+                  </span>
+                </summary>
+                <div className="grid gap-2 px-3.5 pb-3.5 sm:grid-cols-[1fr_120px_auto]">
+                  <Input className="text-[13px]" placeholder="Doctor's name" aria-label="Referring doctor's name" value={referralName} onChange={(e) => setReferralName(e.target.value)} maxLength={80} />
+                  <Input className="font-mono text-[13px]" placeholder="Mobile" aria-label="Referring doctor's mobile" inputMode="numeric" value={referralPhone} onChange={(e) => setReferralPhone(e.target.value.replace(/\D/g, "").slice(0, 10))} />
+                  <Button type="button" variant="outline" className="h-10 rounded-xl" disabled={referralMutation.isPending || !referralName.trim()} onClick={() => referralMutation.mutate()}>
+                    {referralMutation.isPending ? "Saving…" : "Save"}
+                  </Button>
+                </div>
+              </details>
+            ) : null}
+          </div>
 
           {error ? <ErrorText>{error}</ErrorText> : null}
 
-          {/* Danger Actions: No-Show or Cancel */}
           {canMarkTerminal ? (
-            <div className="flex flex-col gap-2 border-t border-border/60 pt-3 sm:flex-row sm:justify-end">
-              <Button
-                className="h-9 px-3 text-xs text-warning hover:bg-warning/10"
-                type="button"
-                variant="ghost"
-                onClick={() => setConfirm("no_show")}
-              >
-                <UserX className="size-3.5 mr-1" />
-                Mark as No-Show
+            <div className="flex flex-wrap justify-end gap-1">
+              <Button className="h-8 px-2.5 text-[12px] text-warning hover:bg-warning/10" type="button" variant="ghost" onClick={() => setConfirm("no_show")}>
+                <UserX className="mr-1 size-3.5" />
+                Did not come
               </Button>
-              <Button
-                className="h-9 px-3 text-xs text-destructive hover:bg-destructive/10"
-                type="button"
-                variant="ghost"
-                onClick={() => setConfirm("cancelled")}
-              >
-                <X className="size-3.5 mr-1" />
-                Cancel Appointment
+              <Button className="h-8 px-2.5 text-[12px] text-destructive hover:bg-destructive/10" type="button" variant="ghost" onClick={() => setConfirm("cancelled")}>
+                <X className="mr-1 size-3.5" />
+                Cancel visit
               </Button>
             </div>
           ) : null}
         </div>
       ) : null}
     </Modal>
+  );
+}
+
+const TOOL_TONE = {
+  danger: "border-destructive/40 bg-destructive/8 text-destructive",
+  vip: "border-purple-500/40 bg-purple-500/8 text-purple-700 dark:text-purple-300",
+  warn: "border-warning/40 bg-warning/10 text-warning",
+  good: "border-success/40 bg-success/8 text-success",
+} as const;
+
+/** A square tool button in the visit window. */
+function Tool({
+  icon: Icon,
+  label,
+  hint,
+  tone,
+  disabled,
+  onClick,
+}: {
+  icon: typeof Activity;
+  label: string;
+  hint: string;
+  tone?: keyof typeof TOOL_TONE;
+  disabled?: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      disabled={disabled}
+      onClick={onClick}
+      className={cn(
+        "flex min-h-[64px] flex-col items-start justify-center gap-0.5 rounded-xl border px-3 py-2.5 text-left transition-colors disabled:opacity-50",
+        tone ? TOOL_TONE[tone] : "border-border/80 bg-card hover:border-primary/40 hover:bg-muted/40",
+      )}
+    >
+      <span className="flex items-center gap-1.5 text-[13px] font-semibold">
+        <Icon className={cn("size-4", tone ? "" : "text-primary")} />
+        {label}
+      </span>
+      <span className={cn("text-[11px]", tone ? "opacity-80" : "text-muted-foreground")}>{hint}</span>
+    </button>
   );
 }

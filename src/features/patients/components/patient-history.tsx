@@ -301,7 +301,7 @@ function TrendCard({ label, unit, points, pick, format }: { label: string; unit:
   const delta = prev ? (pick(last) ?? 0) - (pick(prev) ?? 0) : 0;
   return (
     <div className="rounded-xl border border-border/70 bg-card p-3">
-      <p className="text-[10px] font-bold uppercase tracking-wide text-muted-foreground">{label}</p>
+      <p className="text-[12px] font-medium text-muted-foreground">{label}</p>
       <div className="mt-1 flex flex-wrap items-baseline gap-x-1.5">
         <span className="text-lg font-bold tabular-nums text-foreground">{format ? format(last) : pick(last)}</span>
         <span className="text-[11px] text-muted-foreground">{unit}</span>
@@ -432,15 +432,15 @@ export function PatientHistoryView({ patientId, currentVisitId }: { patientId: s
 
       <div className="grid grid-cols-3 gap-2">
         <div className="rounded-xl border border-border/70 bg-card p-3">
-          <p className="text-[10px] font-bold uppercase tracking-wide text-muted-foreground">Visits</p>
+          <p className="text-[12px] font-medium text-muted-foreground">Visits</p>
           <p className="mt-1 text-lg font-bold tabular-nums">{summary.visitCount}</p>
         </div>
         <div className="rounded-xl border border-border/70 bg-card p-3">
-          <p className="text-[10px] font-bold uppercase tracking-wide text-muted-foreground">Patient since</p>
+          <p className="text-[12px] font-medium text-muted-foreground">Patient since</p>
           <p className="mt-1 text-sm font-bold">{summary.firstVisit ? formatClinicDate(summary.firstVisit, "DD/MM/YYYY", { monthName: true }) : "—"}</p>
         </div>
         <div className="rounded-xl border border-border/70 bg-card p-3">
-          <p className="text-[10px] font-bold uppercase tracking-wide text-muted-foreground">Last diagnosis</p>
+          <p className="text-[12px] font-medium text-muted-foreground">Last diagnosis</p>
           <p className="mt-1 truncate text-sm font-bold" title={summary.lastDiagnosis ?? undefined}>
             {summary.lastDiagnosis ?? "—"}
           </p>
@@ -449,7 +449,7 @@ export function PatientHistoryView({ patientId, currentVisitId }: { patientId: s
 
       {vitalsTrend.length ? (
         <section>
-          <h3 className="mb-2 flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-muted-foreground">
+          <h3 className="mb-2 flex items-center gap-1.5 text-[13.5px] font-semibold text-foreground">
             <Activity className="size-3.5 text-destructive" />
             Vitals over time
           </h3>
@@ -467,7 +467,7 @@ export function PatientHistoryView({ patientId, currentVisitId }: { patientId: s
       <PatientCareSection patientId={patientId} />
 
       <section>
-        <h3 className="mb-3 flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-muted-foreground">
+        <h3 className="mb-3 flex items-center gap-1.5 text-[13.5px] font-semibold text-foreground">
           <ClipboardList className="size-3.5 text-primary" />
           Visits
         </h3>

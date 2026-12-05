@@ -120,7 +120,9 @@ test.describe("clinic registration", () => {
     await page.getByLabel("Clinic mobile number, India +91").fill("7900000000");
     await expect(page.getByText("This number already has a ClinicTurn clinic.")).toBeVisible();
     await page.getByRole("button", { name: "Continue" }).click();
-    await expect(page.locator("form").getByRole("alert")).toContainText("already has a ClinicTurn clinic");
+    // Said once, under the field (with a Sign in link); Continue puts the cursor back on it.
+    await expect(page.getByText("This number already has a ClinicTurn clinic.")).toHaveCount(1);
+    await expect(page.getByLabel("Clinic mobile number, India +91")).toBeFocused();
     await expect(page.getByRole("heading", { name: "Set up your clinic." })).toBeVisible();
 
     await page.getByLabel("Clinic mobile number, India +91").fill(clinic.phone);

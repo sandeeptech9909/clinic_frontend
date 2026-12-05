@@ -372,7 +372,7 @@ export function ClinicHolidaysEditor({
             {WEEKDAYS.map((day) => (
               <div
                 key={day}
-                className="pb-2 text-center text-[10px] font-bold uppercase tracking-[0.08em] text-muted-foreground"
+                className="pb-2 text-center text-[12px] font-semibold tracking-[0.08em] text-muted-foreground"
               >
                 {day}
               </div>
@@ -457,7 +457,7 @@ export function ClinicHolidaysEditor({
                 )}
               >
                 <div>
-                  <p className="text-[10px] font-bold uppercase tracking-wide opacity-80">
+                  <p className="text-[12px] font-semibold opacity-80">
                     {badge.weekday}
                   </p>
                   <p className="text-lg font-bold leading-none tracking-tight">{badge.day}</p>
@@ -525,7 +525,7 @@ export function ClinicHolidaysEditor({
               ) : (
                 <>
                   <label className="block">
-                    <span className="mb-1.5 block text-[11px] font-bold uppercase tracking-wide text-muted-foreground">
+                    <span className="mb-1.5 block text-[12px] font-semibold text-muted-foreground">
                       Label
                     </span>
                     <Input
@@ -538,7 +538,7 @@ export function ClinicHolidaysEditor({
                   </label>
 
                   <div>
-                    <span className="mb-1.5 block text-[11px] font-bold uppercase tracking-wide text-muted-foreground">
+                    <span className="mb-1.5 block text-[12px] font-semibold text-muted-foreground">
                       Day type
                     </span>
                     <div className="grid grid-cols-2 gap-2">
@@ -609,7 +609,7 @@ export function ClinicHolidaysEditor({
                     </div>
                   ) : (
                     <div>
-                      <span className="mb-1.5 block text-[11px] font-bold uppercase tracking-wide text-muted-foreground">
+                      <span className="mb-1.5 block text-[12px] font-semibold text-muted-foreground">
                         Open times
                       </span>
                       <HolidaySlotsEditor row={selected} onChange={upsert} />

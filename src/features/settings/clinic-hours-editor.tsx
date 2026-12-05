@@ -332,7 +332,7 @@ export function ClinicHoursEditor({
           {summarizeClinicHours(value)}
         </p>
         <p className="mt-1 text-[12px] text-muted-foreground">
-          {openCount} open · {7 - openCount} closed · AM/PM
+          {openCount} days open · {7 - openCount} closed
         </p>
       </div>
 
@@ -379,7 +379,7 @@ export function ClinicHoursEditor({
                     <p className="text-sm font-semibold text-foreground">{day.label}</p>
                     <span
                       className={cn(
-                        "rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide",
+                        "rounded-full px-2 py-0.5 text-[12px] font-semibold",
                         mode === "closed" && "bg-muted text-muted-foreground",
                         mode === "hours" && "bg-primary/10 text-primary",
                         mode === "24h" && "bg-emerald-500/12 text-emerald-700",

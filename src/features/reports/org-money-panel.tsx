@@ -35,7 +35,7 @@ export function OrgMoneyPanel({ from, to, enabled }: { from: string; to: string;
   return (
     <Panel className="flex flex-col gap-3" aria-label="Org money">
       <div>
-        <p className="text-[11px] font-bold uppercase tracking-wide text-muted-foreground">All branches</p>
+        <p className="text-[12px] font-medium text-muted-foreground">All branches</p>
         <p className="mt-1 text-sm text-muted-foreground">
           {money.data.branchCount} location{money.data.branchCount === 1 ? "" : "s"} · {totals.visits} visits ·{" "}
           {rupees(totals.collected)} collected · {rupees(totals.pendingAmount)} due

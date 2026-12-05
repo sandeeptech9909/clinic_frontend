@@ -16,7 +16,7 @@ import {
 } from "@/lib/medicines";
 import { cn } from "@/lib/utils";
 import { AlertTriangle, Check, Pill, Plus, Search, Sparkles } from "lucide-react";
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 export type Draft = { name: string; qty: string; pattern: string; timing: RxTiming | null; days: number | null; note: string };
 
@@ -77,14 +77,26 @@ export function MedicineComposer({
   editing,
   onSave,
   onCancelEdit,
+  onPending,
+  autoFocus,
 }: {
   frequent: PrescriptionItem[];
   allergies: string[];
   editing: Draft | null;
   onSave: (item: PrescriptionItem) => void;
   onCancelEdit: () => void;
+  /** The medicine picked or typed here but not added yet, so saving the prescription can include it. */
+  onPending?: (item: PrescriptionItem | null) => void;
+  /** Put the cursor in the medicine search when it opens. */
+  autoFocus?: boolean;
 }) {
   const [draft, setDraft] = useState<Draft>(editing ?? EMPTY_DRAFT);
+  useEffect(() => {
+    onPending?.(draft.name.trim() ? draftToItem(draft) : null);
+  }, [draft, onPending]);
+  useEffect(() => {
+    if (autoFocus) setTimeout(() => nameRef.current?.focus(), 60);
+  }, [autoFocus]);
   const [open, setOpen] = useState(false);
   const [customDays, setCustomDays] = useState(false);
   const nameRef = useRef<HTMLInputElement>(null);

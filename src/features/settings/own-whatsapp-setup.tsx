@@ -226,17 +226,17 @@ export function OwnWhatsAppSetup({
           {result?.verifiedName ? (
             <div className="grid grid-cols-1 gap-2 rounded-xl border border-border/80 bg-card p-3 text-xs sm:grid-cols-3">
               <p>
-                <span className="block text-[10px] uppercase tracking-wide text-muted-foreground">Name on chats</span>
+                <span className="block text-[12px] text-muted-foreground">Name on chats</span>
                 <span className="inline-flex items-center gap-1 font-semibold">
                   {result.verifiedName} <BadgeCheck className="size-3.5 text-success" />
                 </span>
               </p>
               <p>
-                <span className="block text-[10px] uppercase tracking-wide text-muted-foreground">Number</span>
+                <span className="block text-[12px] text-muted-foreground">Number</span>
                 <span className="font-mono font-semibold">{result.displayPhone ?? "—"}</span>
               </p>
               <p>
-                <span className="block text-[10px] uppercase tracking-wide text-muted-foreground">Quality</span>
+                <span className="block text-[12px] text-muted-foreground">Quality</span>
                 <span className={cn("font-semibold", QUALITY_TONE[result.qualityRating ?? ""] ?? "text-foreground")}>{result.qualityRating ?? "—"}</span>
               </p>
             </div>

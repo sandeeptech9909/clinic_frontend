@@ -68,7 +68,7 @@ const mobileOk = (value: string) => /^[6-9]\d{9}$/.test(value.replace(/\D/g, "")
 function Group({ title, hint, children }: { title: string; hint?: string; children: ReactNode }) {
   return (
     <fieldset className="space-y-3 rounded-2xl border border-border/70 p-4">
-      <legend className="px-1 text-[12px] font-semibold tracking-[0.06em] text-muted-foreground uppercase">{title}</legend>
+      <legend className="px-1 text-[13px] font-semibold text-foreground/80">{title}</legend>
       {hint ? <p className="-mt-1 text-[12px] text-muted-foreground">{hint}</p> : null}
       {children}
     </fieldset>

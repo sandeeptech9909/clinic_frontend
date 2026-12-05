@@ -79,7 +79,7 @@ export function AccessForm({ login, onDone }: { login: AccessLogin; onDone?: () 
       </div>
       {PERMISSION_GROUPS.map((group) => (
         <div key={group.title}>
-          <p className="mb-1.5 px-0.5 text-[11px] font-semibold tracking-[0.08em] text-muted-foreground uppercase">{group.title}</p>
+          <p className="mb-1.5 px-0.5 text-[12.5px] font-semibold text-muted-foreground">{group.title}</p>
           <div className="divide-y divide-border/70 overflow-hidden rounded-xl border border-border/80">
             {group.keys.map((key) => {
               const info = PERMISSION_INFO[key];

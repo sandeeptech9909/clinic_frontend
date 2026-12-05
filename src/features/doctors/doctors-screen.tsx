@@ -1,23 +1,20 @@
 "use client";
 
 import { emptyClass } from "@/components/ui/panel-kit";
-import { Input, actionClass, labelClass } from "@/components/ui/field";
-import { Select } from "@/components/ui/select";
+import { actionClass } from "@/components/ui/field";
 import { sessionQuery } from "@/api/auth/auth.api";
 import { ApiError } from "@/api/client";
 import { invalidateDoctorRosterQueries } from "@/api/desk/invalidate";
 import {
-  createDoctor,
   deleteDoctor,
   deleteLeave,
   doctorsQuery,
-  updateDoctor,
-  uploadDoctorPhoto,
   type Doctor,
 } from "@/api/doctors/doctors.api";
 import { getClinicToday } from "@/lib/dates";
 import { ErrorText, Page, Panel } from "@/components/shell/page";
 import { Button } from "@/components/ui/button";
+import { toast } from "@/components/ui/toaster";
 import { Modal } from "@/components/ui/modal";
 import { Skeleton } from "@/components/ui/skeleton";
 import { PanelHead, PersonRow, Segmented } from "@/components/ui/panel-kit";
@@ -31,11 +28,9 @@ import {
   Copy,
   Edit,
   ExternalLink,
-  Loader2,
   MessageCircle,
   Stethoscope,
   Trash2,
-  Upload,
   UserPlus,
   X,
   Zap,
@@ -49,47 +44,12 @@ import { WeeklyScheduleEditor } from "./weekly-schedule-editor";
 import { setupGaps } from "./doctor-setup-screen";
 
 const weekdays = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
-const specialties = [
-  "General Physician / Internal Medicine",
-  "Cardiologist (Heart Specialist)",
-  "Dermatologist & Cosmetologist (Skin & Hair)",
-  "Pediatrician & Child Specialist",
-  "Orthopedic Surgeon (Bones & Joints)",
-  "Gynecologist & Obstetrician (OB-GYN)",
-  "ENT Specialist (Ear, Nose & Throat)",
-  "Ophthalmologist (Eye Surgeon)",
-  "Dentist / Dental Surgeon",
-  "Neurologist / Neurosurgeon",
-  "Psychiatrist & Mental Health",
-  "Pulmonologist / Chest Specialist",
-  "Gastroenterologist (Liver & Digestion)",
-  "Endocrinologist / Diabetologist",
-  "Nephrologist & Urologist (Kidney)",
-  "Oncologist (Cancer Specialist)",
-  "General & Laparoscopic Surgeon",
-  "Ayurvedic Physician (BAMS)",
-  "Homeopathic Physician (BHMS)",
-  "Physiotherapist & Rehab",
-  "Clinical Nutritionist & Dietitian",
-];
 
-const qualifications = [
-  "MBBS",
-  "MBBS, MD (General Medicine)",
-  "MBBS, MS (General Surgery)",
-  "MBBS, MS (Orthopedics)",
-  "MBBS, MD (Pediatrics)",
-  "MBBS, MS (OB-GYN) / DGO",
-  "MBBS, MD, DM (Cardiology)",
-  "MBBS, MD, DM (Neurology)",
-  "MBBS, MD (Dermatology)",
-  "MBBS, MS (Ophthalmology)",
-  "MBBS, MS (ENT)",
-  "BDS / MDS (Dental Surgery)",
-  "BAMS / MD (Ayurveda)",
-  "BHMS (Homeopathy)",
-  "BPT / MPT (Physiotherapy)",
-];
+/** "09:00" → "9 am", "13:30" → "1:30 pm". */
+function clock12(hhmm: string) {
+  const [h, m] = hhmm.split(":").map(Number) as [number, number];
+  return `${((h + 11) % 12) + 1}${m ? `:${String(m).padStart(2, "0")}` : ""} ${h < 12 ? "am" : "pm"}`;
+}
 
 export function DoctorsScreen() {
   const session = useQuery(sessionQuery);
@@ -103,44 +63,8 @@ export function DoctorsScreen() {
   const isOwner = session.data?.role === "owner";
 
   // Modal states
-  const [openAdd, setOpenAdd] = useState(false);
-  const [editingDoctor, setEditingDoctor] = useState<Doctor | null>(null);
   const [deleteDoctorTarget, setDeleteDoctorTarget] = useState<Doctor | null>(null);
   const [deleteError, setDeleteError] = useState("");
-
-  // Add doctor form state
-  const [name, setName] = useState("");
-  const [doctorEmail, setDoctorEmail] = useState("");
-  const [specialty, setSpecialty] = useState("General Physician / Internal Medicine");
-  const [avgMinutes, setAvgMinutes] = useState(8);
-  const [whatsappPhone, setWhatsappPhone] = useState("");
-  const [qualification, setQualification] = useState("");
-  const [experienceYears, setExperienceYears] = useState("");
-  const [registrationNumber, setRegistrationNumber] = useState("");
-  const [consultationFee, setConsultationFee] = useState("");
-  const [followUpFee, setFollowUpFee] = useState("");
-  const [roomNumber, setRoomNumber] = useState("");
-  const [bio, setBio] = useState("");
-  const [photoUrl, setPhotoUrl] = useState("");
-  const [uploadingPhoto, setUploadingPhoto] = useState(false);
-  const [error, setError] = useState("");
-  const [loginNote, setLoginNote] = useState("");
-
-  // Edit doctor form state
-  const [editName, setEditName] = useState("");
-  const [editSpecialty, setEditSpecialty] = useState("");
-  const [editAvgMinutes, setEditAvgMinutes] = useState(8);
-  const [editWhatsapp, setEditWhatsapp] = useState("");
-  const [editQualification, setEditQualification] = useState("");
-  const [editExperienceYears, setEditExperienceYears] = useState("");
-  const [editRegistrationNumber, setEditRegistrationNumber] = useState("");
-  const [editConsultationFee, setEditConsultationFee] = useState("");
-  const [editFollowUpFee, setEditFollowUpFee] = useState("");
-  const [editRoomNumber, setEditRoomNumber] = useState("");
-  const [editBio, setEditBio] = useState("");
-  const [editPhotoUrl, setEditPhotoUrl] = useState("");
-  const [editIsActive, setEditIsActive] = useState(true);
-  const [editError, setEditError] = useState("");
 
   // Feedback states
   const [copiedLinkDoctorId, setCopiedLinkDoctorId] = useState<string | null>(null);
@@ -167,87 +91,6 @@ export function DoctorsScreen() {
   const isLimitReached = roster.length >= maxDoctors;
   const isDowngradedExceeded = clinic?.isDowngradedExceeded ?? (activeCount > maxDoctors);
 
-  const create = useMutation({
-    mutationFn: async () => {
-      if (!doctorEmail.trim().includes("@")) throw new Error("Enter the doctor's own email.");
-      const created = await createDoctor({
-        name,
-        email: doctorEmail.trim().toLowerCase(),
-        specialty: specialty || null,
-        avgConsultMinutes: avgMinutes,
-        whatsappPhone: allowDedicatedWhatsApp ? whatsappPhone.trim() || null : null,
-        qualification: qualification.trim() || null,
-        experienceYears: experienceYears ? Number(experienceYears) : null,
-        registrationNumber: registrationNumber.trim() || null,
-        consultationFee: consultationFee ? Number(consultationFee) : null,
-        followUpFee: followUpFee ? Number(followUpFee) : null,
-        roomNumber: roomNumber.trim() || null,
-        bio: bio.trim() || null,
-        // A freshly chosen photo is a data URL. It is uploaded after the doctor exists.
-        photoUrl: photoUrl.startsWith("data:") ? null : photoUrl.trim() || null,
-      });
-      if (created?.id && photoUrl.startsWith("data:")) {
-        try {
-          await uploadDoctorPhoto(created.id, photoUrl);
-        } catch {
-          // The doctor is saved; the photo can be added again from the edit screen.
-        }
-      }
-      return created;
-    },
-    onSuccess: async (created) => {
-      setName("");
-      setDoctorEmail("");
-      setSpecialty("General Physician");
-      setAvgMinutes(8);
-      setWhatsappPhone("");
-      setQualification("");
-      setExperienceYears("");
-      setRegistrationNumber("");
-      setConsultationFee("");
-      setFollowUpFee("");
-      setRoomNumber("");
-      setBio("");
-      setPhotoUrl("");
-      setError("");
-      setOpenAdd(false);
-      setLoginNote(
-        created?.passwordSent
-          ? `Doctor login created. Password emailed to ${created.loginEmail}. Also save: ${created.temporaryPassword}`
-          : `Doctor login created. Share now — ${created.loginEmail} / ${created.temporaryPassword}`,
-      );
-      await refresh();
-    },
-    onError: (reason) => setError(reason instanceof ApiError ? reason.message : "Could not add the doctor"),
-  });
-
-  const update = useMutation({
-    mutationFn: () => {
-      if (!editingDoctor) throw new Error("No doctor selected");
-      return updateDoctor(editingDoctor.id, {
-        name: editName,
-        specialty: editSpecialty || null,
-        avgConsultMinutes: editAvgMinutes,
-        isActive: editIsActive,
-        whatsappPhone: allowDedicatedWhatsApp ? editWhatsapp.trim() || null : null,
-        qualification: editQualification.trim() || null,
-        experienceYears: editExperienceYears ? Number(editExperienceYears) : null,
-        registrationNumber: editRegistrationNumber.trim() || null,
-        consultationFee: editConsultationFee ? Number(editConsultationFee) : null,
-        followUpFee: editFollowUpFee ? Number(editFollowUpFee) : null,
-        roomNumber: editRoomNumber.trim() || null,
-        bio: editBio.trim() || null,
-        photoUrl: editPhotoUrl.startsWith("data:") ? undefined : editPhotoUrl.trim() || null,
-      });
-    },
-    onSuccess: async () => {
-      setEditingDoctor(null);
-      setEditError("");
-      await refresh();
-    },
-    onError: (reason) => setEditError(reason instanceof ApiError ? reason.message : "Could not update the doctor"),
-  });
-
   const removeLeaveMutation = useMutation({
     mutationFn: ({ doctorId, leaveDate }: { doctorId: string; leaveDate: string }) =>
       deleteLeave(doctorId, leaveDate),
@@ -259,7 +102,7 @@ export function DoctorsScreen() {
     onSuccess: async () => {
       setDeleteDoctorTarget(null);
       setDeleteError("");
-      setLoginNote("Doctor removed from roster.");
+      toast.success("Doctor removed from the roster.");
       await refresh();
       await queryClient.invalidateQueries({ queryKey: ["dashboard-overview"] });
       await queryClient.invalidateQueries({ queryKey: ["queue"] });
@@ -267,30 +110,6 @@ export function DoctorsScreen() {
     onError: (reason) =>
       setDeleteError(reason instanceof ApiError ? reason.message : "Could not delete the doctor"),
   });
-
-  function _startEditing(doctor: Doctor) {
-    setEditingDoctor(doctor);
-    setEditName(doctor.name);
-    setEditSpecialty(doctor.specialty ?? "");
-    setEditAvgMinutes(doctor.avgConsultMinutes);
-    setEditWhatsapp(doctor.whatsappPhone ?? "");
-    setEditQualification(doctor.qualification ?? "");
-    setEditExperienceYears(
-      doctor.experienceYears !== undefined && doctor.experienceYears !== null ? String(doctor.experienceYears) : ""
-    );
-    setEditRegistrationNumber(doctor.registrationNumber ?? "");
-    setEditConsultationFee(
-      doctor.consultationFee !== undefined && doctor.consultationFee !== null ? String(doctor.consultationFee) : ""
-    );
-    setEditFollowUpFee(
-      doctor.followUpFee !== undefined && doctor.followUpFee !== null ? String(doctor.followUpFee) : ""
-    );
-    setEditRoomNumber(doctor.roomNumber ?? "");
-    setEditBio(doctor.bio ?? "");
-    setEditPhotoUrl(doctor.photoUrl ?? "");
-    setEditIsActive(doctor.isActive);
-    setEditError("");
-  }
 
   function copyDoctorBookingLink(_doctor: Doctor) {
     // Shared (and dedicated) booking always uses clinic.bookingLink — never clinic.phone or doctor WA.
@@ -350,9 +169,9 @@ export function DoctorsScreen() {
           <p className="text-[11px] text-muted-foreground">Taking bookings</p>
         </div>
         <div className="min-w-0 px-4 py-3">
-          <p className="text-[11.5px] text-muted-foreground">Daily slots</p>
+          <p className="text-[11.5px] text-muted-foreground">Slots a week</p>
           <p className="text-[20px] leading-tight font-semibold tabular-nums">{totalSlots}</p>
-          <p className="text-[11px] text-muted-foreground">Across the week&apos;s hours</p>
+          <p className="text-[11px] text-muted-foreground">Bookings all doctors can take</p>
         </div>
         <div className="flex min-w-0 items-center justify-end gap-2 px-4 py-3">
           {clinic?.kind === "lab" ? (
@@ -371,569 +190,6 @@ export function DoctorsScreen() {
         </div>
       </section>
 
-      {loginNote ? <p className="rounded-xl border border-primary/20 bg-primary/5 px-3 py-2 text-sm">{loginNote}</p> : null}
-
-      {/* Add Doctor Modal */}
-      <Modal
-        open={openAdd}
-        title="Add New Doctor"
-        description="The doctor gets their own login. The password is emailed to them."
-        onClose={() => setOpenAdd(false)}
-      >
-      <form
-          className="flex flex-col gap-4 mt-2"
-        onSubmit={(event) => {
-          event.preventDefault();
-          create.mutate();
-        }}
-      >
-          {/* Doctor Photo Upload Section */}
-          <div className="flex items-center gap-4 rounded-2xl border border-primary/20 bg-primary/5 p-3.5">
-            <div className="relative shrink-0">
-              {photoUrl ? (
-                <img
-                  src={photoUrl}
-                  alt={name || "Doctor"}
-                  className="size-16 rounded-2xl object-cover ring-2 ring-primary/30 shadow-md"
-                />
-              ) : (
-                <div className="grid size-16 place-items-center rounded-2xl border-2 border-dashed border-primary/30 bg-background/80 text-muted-foreground">
-                  <Stethoscope className="size-7 text-primary/60" />
-                </div>
-              )}
-              {uploadingPhoto && (
-                <div className="absolute inset-0 flex items-center justify-center rounded-2xl bg-black/50 text-white backdrop-blur-2xs">
-                  <Loader2 className="size-5 animate-spin" />
-                </div>
-              )}
-            </div>
-            <div className="flex-1 space-y-1">
-              <div className="flex items-center gap-1.5">
-                <span className="text-xs font-bold text-foreground">Doctor Photo / Avatar</span>
-              </div>
-              <p className="text-[11px] text-muted-foreground">
-                Shown on the Smart TV screen, live queue pass, and patient cards.
-              </p>
-              <div className="flex items-center gap-2 pt-0.5">
-                <label className="inline-flex items-center gap-1.5 cursor-pointer rounded-xl bg-primary hover:bg-primary/90 text-primary-foreground text-xs font-semibold px-2.5 py-1 shadow-xs transition-colors">
-                  <Upload className="size-3" />
-                  <span>{photoUrl ? "Change Photo" : "Upload Photo"}</span>
-                  <input
-                    type="file"
-                    accept="image/*"
-                    className="sr-only"
-                    disabled={uploadingPhoto}
-                    onChange={(e) => {
-                      const file = e.target.files?.[0];
-                      if (!file) return;
-                      setUploadingPhoto(true);
-                      const reader = new FileReader();
-                      reader.onload = (ev) => {
-                        const data = ev.target?.result as string;
-                        setPhotoUrl(data);
-                        setUploadingPhoto(false);
-                      };
-                      reader.readAsDataURL(file);
-                    }}
-                  />
-                </label>
-                {photoUrl && (
-                  <button
-                    type="button"
-                    onClick={() => setPhotoUrl("")}
-                    className="text-[11px] text-destructive hover:underline cursor-pointer"
-                  >
-                    Remove
-                  </button>
-                )}
-              </div>
-            </div>
-          </div>
-
-          <label className={labelClass}>
-            Doctor Full Name *
-            <Input
-              
-              placeholder="e.g. Dr. Priya Sharma"
-              value={name}
-              onChange={(event) => setName(event.target.value)}
-              aria-label="Doctor name"
-              required
-            />
-          </label>
-
-          <label className={labelClass}>
-            Doctor email *
-            <Input
-              
-              type="email"
-              placeholder="doctor@clinic.com"
-              value={doctorEmail}
-              onChange={(event) => setDoctorEmail(event.target.value)}
-              aria-label="Doctor email"
-              required
-            />
-          </label>
-
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <label className={labelClass}>
-              Medical Specialty
-              <Select
-                value={specialty}
-                onChange={(event) => setSpecialty(event.target.value)}
-              >
-                {specialties.map((item) => (
-                  <option key={item} value={item}>
-                    {item}
-                  </option>
-                ))}
-              </Select>
-            </label>
-
-            <label className={labelClass}>
-              Appointment slot (minutes)
-              <Input
-                
-                type="number"
-                min={3}
-                max={60}
-                value={avgMinutes}
-                onChange={(event) => setAvgMinutes(Number(event.target.value))}
-                required
-              />
-            </label>
-          </div>
-
-          {/* Doctor Clinical & Fee Profile */}
-          <div className="rounded-2xl border border-primary/20 bg-primary/5 p-3.5 space-y-3">
-            <div className="flex items-center gap-1.5 text-xs font-bold text-primary">
-              <Stethoscope className="size-4" />
-              <span>Doctor Clinical Profile & Fee Structure (Powers 24/7 AI Bot)</span>
-            </div>
-
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <label className={labelClass}>
-                Qualifications / Degrees
-                <Input
-                  
-                  list="clinicQualList"
-                  placeholder="e.g. MBBS, MD, DNB"
-                  value={qualification}
-                  onChange={(e) => setQualification(e.target.value)}
-                />
-                <datalist id="clinicQualList">
-                  {qualifications.map((q) => (
-                    <option key={q} value={q} />
-                  ))}
-                </datalist>
-              </label>
-
-              <label className={labelClass}>
-                Experience (Years)
-                <Input
-                  
-                  type="number"
-                  min={0}
-                  placeholder="e.g. 10"
-                  value={experienceYears}
-                  onChange={(e) => setExperienceYears(e.target.value)}
-                />
-              </label>
-            </div>
-
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <label className={labelClass}>
-                Consultation Fee ({currencySymbol})
-                <Input
-                  className="font-semibold text-success"
-                  type="number"
-                  min={0}
-                  placeholder={"e.g. 500"}
-                  value={consultationFee}
-                  onChange={(e) => setConsultationFee(e.target.value)}
-                />
-              </label>
-
-              <label className={labelClass}>
-                Follow-up Fee ({currencySymbol})
-                <Input
-                  
-                  type="number"
-                  min={0}
-                  placeholder={"e.g. 300"}
-                  value={followUpFee}
-                  onChange={(e) => setFollowUpFee(e.target.value)}
-                />
-              </label>
-            </div>
-
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <label className={labelClass}>
-                OPD Room / Chamber No.
-                <Input
-                  
-                  placeholder="e.g. Room 102, 1st Floor"
-                  value={roomNumber}
-                  onChange={(e) => setRoomNumber(e.target.value)}
-                />
-              </label>
-
-              <label className={labelClass}>
-                Medical Council Reg No.
-                <Input
-                  className="font-mono text-xs"
-                  placeholder="e.g. MCI/12345"
-                  value={registrationNumber}
-                  onChange={(e) => setRegistrationNumber(e.target.value)}
-                />
-              </label>
-            </div>
-
-            <label className={labelClass}>
-              Short Bio / Clinical Focus
-              <Input
-                className="text-xs"
-                placeholder="Specialist in preventive health, diabetes, and hypertension."
-                value={bio}
-                onChange={(e) => setBio(e.target.value)}
-              />
-            </label>
-          </div>
-
-          {/* Doctor WhatsApp — Pro / Enterprise */}
-          {allowDedicatedWhatsApp ? (
-            <div className="rounded-2xl border border-success/20 bg-success/5 p-3.5 space-y-2">
-              <div className="flex items-center gap-1.5 text-xs font-bold text-success">
-                <MessageCircle className="size-4 text-success" />
-                <span>Doctor WhatsApp Number (Clinic-Wise Routing)</span>
-              </div>
-
-              <p className="text-[11px] text-muted-foreground leading-relaxed">
-                Enter the doctor’s direct WhatsApp phone with country code (e.g.{" "}
-                <strong className="text-foreground">+91 98765 43210</strong>). Leave blank to route via the clinic line.
-              </p>
-
-              <label className={cn(labelClass, "mt-1")}>
-                WhatsApp Phone Number (E.164 format)
-                <Input
-                  className="font-mono"
-                  placeholder="+91 98765 43210"
-                  value={whatsappPhone}
-                  onChange={(event) => setWhatsappPhone(event.target.value)}
-                />
-              </label>
-            </div>
-          ) : (
-            <div className="rounded-2xl border border-border/80 bg-muted/20 p-3.5 space-y-1.5">
-              <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-1.5 text-xs font-bold text-foreground">
-                  <MessageCircle className="size-4 text-muted-foreground" />
-                  <span>Doctor WhatsApp line</span>
-                </div>
-                <span className="rounded-full bg-muted px-2 py-0.5 text-[10px] font-bold text-muted-foreground">
-                  Pro / Enterprise
-                </span>
-              </div>
-              <p className="text-[11px] text-muted-foreground leading-relaxed">
-                Starter routes all doctors through the shared platform WhatsApp number. Upgrade to set a per-doctor line.
-              </p>
-            </div>
-          )}
-
-          {error ? <ErrorText>{error}</ErrorText> : null}
-
-          <div className="flex flex-col gap-2.5 sm:flex-row sm:justify-end border-t border-border/50 pt-3">
-            <Button className={cn(actionClass, "w-full sm:w-fit")} type="button" variant="ghost" onClick={() => setOpenAdd(false)}>
-              Cancel
-            </Button>
-            <Button
-              className={cn(actionClass, "w-full sm:w-fit font-semibold bg-primary hover:bg-primary/90 text-primary-foreground shadow-sm")}
-              type="submit"
-              disabled={create.isPending || !name.trim()}
-            >
-              {create.isPending ? "Creating…" : "Save Doctor & Line"}
-            </Button>
-          </div>
-        </form>
-      </Modal>
-
-      {/* Edit Doctor Modal */}
-      {editingDoctor && (
-        <Modal
-          open={!!editingDoctor}
-          title={`Edit ${editingDoctor.name}`}
-          description="Update doctor qualifications, fees, room number, and WhatsApp consultation line."
-          onClose={() => setEditingDoctor(null)}
-        >
-          <form
-            className="flex flex-col gap-4 mt-2"
-            onSubmit={(event) => {
-              event.preventDefault();
-              update.mutate();
-            }}
-          >
-            {/* Doctor Photo Edit Upload Section */}
-            <div className="flex items-center gap-4 rounded-2xl border border-primary/20 bg-primary/5 p-3.5">
-              <div className="relative shrink-0">
-                {editPhotoUrl ? (
-                  <img
-                    src={editPhotoUrl}
-                    alt={editName || "Doctor"}
-                    className="size-16 rounded-2xl object-cover ring-2 ring-primary/30 shadow-md"
-                  />
-                ) : (
-                  <div className="grid size-16 place-items-center rounded-2xl border-2 border-dashed border-primary/30 bg-background/80 text-muted-foreground">
-                    <Stethoscope className="size-7 text-primary/60" />
-                  </div>
-                )}
-                {uploadingPhoto && (
-                  <div className="absolute inset-0 flex items-center justify-center rounded-2xl bg-black/50 text-white backdrop-blur-2xs">
-                    <Loader2 className="size-5 animate-spin" />
-                  </div>
-                )}
-              </div>
-              <div className="flex-1 space-y-1">
-                <div className="flex items-center gap-1.5">
-                  <span className="text-xs font-bold text-foreground">Doctor Photo / Avatar</span>
-                </div>
-                <p className="text-[11px] text-muted-foreground">
-                  Shown on the waiting-room TV and patient queue pass.
-                </p>
-                <div className="flex items-center gap-2 pt-0.5">
-                  <label className="inline-flex items-center gap-1.5 cursor-pointer rounded-xl bg-primary hover:bg-primary/90 text-primary-foreground text-xs font-semibold px-2.5 py-1 shadow-xs transition-colors">
-                    <Upload className="size-3" />
-                    <span>{editPhotoUrl ? "Change Photo" : "Upload Photo"}</span>
-                    <input
-                      type="file"
-                      accept="image/*"
-                      className="sr-only"
-                      disabled={uploadingPhoto}
-                      onChange={(e) => {
-                        const file = e.target.files?.[0];
-                        if (!file) return;
-                        setUploadingPhoto(true);
-                        const reader = new FileReader();
-                        reader.onload = async (ev) => {
-                          const data = ev.target?.result as string;
-                          try {
-                            if (editingDoctor) {
-                              const res = await uploadDoctorPhoto(editingDoctor.id, data, file.type);
-                              setEditPhotoUrl(res.url);
-                              await refresh();
-                            } else {
-                              setEditPhotoUrl(data);
-                            }
-                          } catch (_err) {
-                            setEditError("Could not upload the photo. Please try again.");
-                          } finally {
-                            setUploadingPhoto(false);
-                          }
-                        };
-                        reader.readAsDataURL(file);
-                      }}
-                    />
-                  </label>
-                  {editPhotoUrl && (
-                    <button
-                      type="button"
-                      onClick={() => setEditPhotoUrl("")}
-                      className="text-[11px] text-destructive hover:underline cursor-pointer"
-                    >
-                      Remove
-                    </button>
-                  )}
-                </div>
-              </div>
-            </div>
-
-            <label className={labelClass}>
-              Full Name *
-              <Input
-                
-                value={editName}
-                onChange={(event) => setEditName(event.target.value)}
-                required
-              />
-            </label>
-
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <label className={labelClass}>
-                Medical Specialty
-                <Input
-                  
-                  placeholder="e.g. Cardiologist"
-                  value={editSpecialty}
-                  onChange={(event) => setEditSpecialty(event.target.value)}
-                />
-              </label>
-
-              <label className={labelClass}>
-                Avg Consult Time (Minutes)
-                <Input
-                  
-                  type="number"
-                  min={3}
-                  max={60}
-                  value={editAvgMinutes}
-                  onChange={(event) => setEditAvgMinutes(Number(event.target.value))}
-                  required
-                />
-              </label>
-            </div>
-
-            {/* Doctor Clinical & Fee Profile */}
-            <div className="rounded-2xl border border-primary/20 bg-primary/5 p-3.5 space-y-3">
-              <div className="flex items-center gap-1.5 text-xs font-bold text-primary">
-                <Stethoscope className="size-4" />
-                <span>Doctor Clinical Profile & Fee Structure (Powers 24/7 AI Bot)</span>
-              </div>
-
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <label className={labelClass}>
-                  Qualifications / Degrees
-                  <Input
-                    
-                    list="clinicQualList"
-                    placeholder="e.g. MBBS, MD, DNB"
-                    value={editQualification}
-                    onChange={(e) => setEditQualification(e.target.value)}
-                  />
-                </label>
-
-                <label className={labelClass}>
-                  Experience (Years)
-                  <Input
-                    
-                    type="number"
-                    min={0}
-                    placeholder="e.g. 10"
-                    value={editExperienceYears}
-                    onChange={(e) => setEditExperienceYears(e.target.value)}
-                  />
-                </label>
-              </div>
-
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <label className={labelClass}>
-                  Consultation Fee ({currencySymbol})
-                  <Input
-                    className="font-semibold text-success"
-                    type="number"
-                    min={0}
-                    placeholder={"e.g. 500"}
-                    value={editConsultationFee}
-                    onChange={(e) => setEditConsultationFee(e.target.value)}
-                  />
-                </label>
-
-                <label className={labelClass}>
-                  Follow-up Fee ({currencySymbol})
-                  <Input
-                    
-                    type="number"
-                    min={0}
-                    placeholder={"e.g. 300"}
-                    value={editFollowUpFee}
-                    onChange={(e) => setEditFollowUpFee(e.target.value)}
-                  />
-                </label>
-              </div>
-
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <label className={labelClass}>
-                  OPD Room / Chamber No.
-                  <Input
-                    
-                    placeholder="e.g. Room 102, 1st Floor"
-                    value={editRoomNumber}
-                    onChange={(e) => setEditRoomNumber(e.target.value)}
-                  />
-                </label>
-
-                <label className={labelClass}>
-                  Medical Council Reg No.
-                  <Input
-                    className="font-mono text-xs"
-                    placeholder="e.g. MCI/12345"
-                    value={editRegistrationNumber}
-                    onChange={(e) => setEditRegistrationNumber(e.target.value)}
-                  />
-                </label>
-              </div>
-
-              <label className={labelClass}>
-                Short Bio / Clinical Focus
-                <Input
-                  className="text-xs"
-                  placeholder="Specialist in preventive health, diabetes, and hypertension."
-                  value={editBio}
-                  onChange={(e) => setEditBio(e.target.value)}
-                />
-              </label>
-            </div>
-
-            {allowDedicatedWhatsApp ? (
-              <div className="rounded-2xl border border-success/20 bg-success/5 p-3.5 space-y-2">
-                <div className="flex items-center gap-1.5 text-xs font-bold text-success">
-                  <MessageCircle className="size-4 text-success" />
-                  <span>Doctor WhatsApp Number</span>
-                </div>
-                <p className="text-[11px] text-muted-foreground leading-relaxed">
-                  Include country code (e.g. <strong>+91 98765 43210</strong>).
-                </p>
-                <Input
-                  className="font-mono"
-                  placeholder="+91 98765 43210"
-                  value={editWhatsapp}
-                  onChange={(event) => setEditWhatsapp(event.target.value)}
-                />
-              </div>
-            ) : (
-              <div className="rounded-2xl border border-border/80 bg-muted/20 p-3.5 space-y-1.5">
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-1.5 text-xs font-bold text-foreground">
-                    <MessageCircle className="size-4 text-muted-foreground" />
-                    <span>Doctor WhatsApp line</span>
-                  </div>
-                  <span className="rounded-full bg-muted px-2 py-0.5 text-[10px] font-bold text-muted-foreground">
-                    Pro / Enterprise
-                  </span>
-                </div>
-                <p className="text-[11px] text-muted-foreground">
-                  Per-doctor WhatsApp routing unlocks on Pro and Enterprise.
-                </p>
-              </div>
-            )}
-
-            <label className="flex items-center gap-2 cursor-pointer mt-1">
-              <input
-                type="checkbox"
-                className="size-4 rounded border-border text-primary focus:ring-primary"
-                checked={editIsActive}
-                onChange={(event) => setEditIsActive(event.target.checked)}
-              />
-              <span className="text-xs font-semibold text-foreground">
-                Active for patient bookings & queue queueing
-              </span>
-            </label>
-
-            {editError ? <ErrorText>{editError}</ErrorText> : null}
-
-            <div className="flex flex-col gap-2.5 sm:flex-row sm:justify-end border-t border-border/50 pt-3">
-              <Button className={cn(actionClass, "w-full sm:w-fit")} type="button" variant="ghost" onClick={() => setEditingDoctor(null)}>
-                Cancel
-              </Button>
-              <Button
-                className={cn(actionClass, "w-full sm:w-fit font-semibold bg-primary hover:bg-primary/90 text-primary-foreground shadow-sm")}
-                type="submit"
-                disabled={update.isPending || !editName.trim()}
-              >
-                {update.isPending ? "Updating…" : "Save Changes"}
-        </Button>
-            </div>
-      </form>
-        </Modal>
-      )}
 
       <Modal
         open={Boolean(deleteDoctorTarget)}
@@ -948,10 +204,10 @@ export function DoctorsScreen() {
         <div className="mt-2 flex flex-col gap-4">
           <div className="rounded-2xl border border-destructive/20 bg-destructive/10 p-3.5 text-xs text-destructive">
             <p className="font-semibold">
-              Remove {deleteDoctorTarget?.name ?? "this doctor"} from roster
+              Remove {deleteDoctorTarget?.name ?? "this doctor"} from the roster
             </p>
             <p className="mt-1 opacity-90">
-              Finish or cancel any open visits for this doctor first. Duplicate entries can be cleaned up this way.
+              Finish or cancel their open visits first. Patients can no longer book this doctor.
             </p>
           </div>
           {deleteError ? <ErrorText>{deleteError}</ErrorText> : null}
@@ -1129,7 +385,7 @@ export function DoctorsScreen() {
                       </div>
                     </div>
                   </div>
-                  <div className="grid grid-cols-2 items-center gap-2 sm:flex sm:flex-wrap 2xl:justify-end [&>*]:w-full sm:[&>*]:w-auto">
+                  <div className="flex flex-wrap items-center gap-2 2xl:justify-end">
                     {doctor.isActive ? <DutySwitch doctorId={doctor.id} onDuty={doctor.onDuty} /> : null}
                     {isOwner && doctor.staffId ? <ResetLoginButton staffId={doctor.staffId} name={doctor.name} className="h-9 rounded-xl text-[12.5px]" /> : null}
                     <Link href={`/app/doctors/${doctor.id}/edit`} className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-primary px-3.5 text-[13px] font-semibold text-primary-foreground hover:bg-primary/90">
@@ -1145,10 +401,9 @@ export function DoctorsScreen() {
                           setDeleteError("");
                           setDeleteDoctorTarget(doctor);
                         }}
-                        className="inline-flex h-9 min-w-9 items-center justify-center gap-1.5 rounded-xl px-2 text-[12.5px] font-medium text-destructive ring-1 ring-border hover:bg-destructive/8"
+                        className="ml-auto grid size-9 place-items-center rounded-xl text-destructive ring-1 ring-border hover:bg-destructive/8 2xl:ml-0"
                       >
                         <Trash2 className="size-4" />
-                        <span className="sm:hidden">Delete</span>
                       </button>
                     ) : null}
                   </div>
@@ -1202,14 +457,14 @@ export function DoctorsScreen() {
                             <span className="flex flex-1 flex-wrap gap-1.5">
                               {day.rows.map((row) => (
                                 <span key={row.id} className="rounded-md bg-primary/8 px-2 py-0.5 font-medium text-primary tabular-nums">
-                                  {row.startTime}–{row.endTime}
+                                  {clock12(row.startTime)}–{clock12(row.endTime)}
                                 </span>
                               ))}
                             </span>
                           ) : (
                             <span className="flex-1 text-muted-foreground">Off</span>
                           )}
-                          {day.rows.length ? <span className="shrink-0 text-[11px] text-muted-foreground tabular-nums">up to {day.rows.reduce((sum, row) => sum + row.maxTokens, 0)}</span> : null}
+                          {day.rows.length ? <span className="shrink-0 text-[11px] text-muted-foreground tabular-nums">up to {day.rows.reduce((sum, row) => sum + row.maxTokens, 0)} patients</span> : null}
                         </li>
                       ))}
                     </ul>
@@ -1347,7 +602,7 @@ export function DoctorsScreen() {
                 clinicWeeklyHours={clinic?.clinicWeeklyHours}
                 clinicHolidays={clinic?.clinicHolidays}
                 onChanged={refresh}
-                onNotified={(message) => setLoginNote(message)}
+                onNotified={(message) => toast.success(message)}
               />
             ) : null}
           </Modal>

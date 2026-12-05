@@ -39,3 +39,8 @@ export function markInboxRead(itemId: string) {
 export function markInboxReadAll() {
   return apiRequest({ method: "POST", url: "/inbox/read-all" }, readAllSchema);
 }
+
+/** Older alerts were written with "token"; the desk now says "queue number". */
+export function inboxWords(text: string) {
+  return text.replace(/^New token$/, "New booking").replace(/\bToken (\d+)/g, "Queue no. $1");
+}

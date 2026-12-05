@@ -132,7 +132,7 @@ export function DoctorSetupScreen({ doctorId }: { doctorId: string }) {
           </Link>
           <div className="min-w-0 flex-1">
             <p className="text-[11.5px] font-medium text-muted-foreground">Quick setup · 3 steps</p>
-            <h1 className="truncate text-[18px] font-semibold tracking-[-0.02em]">Get {doctor.name} ready for bookings</h1>
+            <h1 className="line-clamp-2 text-[18px] leading-snug font-semibold tracking-[-0.02em]">Get {doctor.name} ready for bookings</h1>
           </div>
           {gaps.length === 0 ? (
             <span className="hidden items-center gap-1.5 rounded-full bg-success/10 px-2.5 py-1 text-[12px] font-semibold text-success sm:inline-flex">

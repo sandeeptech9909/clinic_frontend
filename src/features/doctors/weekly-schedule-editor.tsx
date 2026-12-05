@@ -522,7 +522,7 @@ export function WeeklyScheduleEditor({
                 : `${workingDays} OPD day${workingDays === 1 ? "" : "s"}`}
             </p>
             <p className="mt-1 text-[12px] text-muted-foreground">
-              Half day = shorter shift inside clinic hours. Clinic open but doctor Off = no OPD that weekday. One-off absence = Leave.
+              Set a shorter time for a half day. Turn a day Off if this doctor never sees patients that weekday. For a single day away, add Leave instead.
             </p>
           </div>
           {monday.length > 0 ? (
@@ -594,7 +594,7 @@ export function WeeklyScheduleEditor({
                     <p className="text-sm font-semibold text-foreground">{day.label}</p>
                     <span
                       className={cn(
-                        "rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide",
+                        "rounded-full px-2 py-0.5 text-[11px] font-semibold",
                         clinicClosed && "bg-muted text-muted-foreground",
                         !clinicClosed && on && "bg-primary/10 text-primary",
                         !clinicClosed && !on && "bg-muted text-muted-foreground",

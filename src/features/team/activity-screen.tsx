@@ -36,6 +36,17 @@ const dayHeading = (iso: string, today: string) => {
 };
 const roleWord = (role: string | null) => (role === "receptionist" ? "Reception" : role === "doctor" ? "Doctor" : role === "owner" ? "Owner" : role === "collector" ? "Collector" : "");
 
+const niceDay = (iso: string) => new Date(`${iso}T00:00:00Z`).toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" });
+
+/** Older entries were saved with raw words ("In", "2026-12-04 · absent"); read them as a person would say them. */
+function tidy(label: string, detail: string | null) {
+  if (label === "Punched in or out" && (detail === "In" || detail === "Out")) return { label: detail === "In" ? "Marked in" : "Marked out", detail: null };
+  const readable = detail
+    ?.replace(/\b(\d{4}-\d{2}-\d{2})\b/g, (date) => niceDay(date))
+    .replace(/ · (present|absent|leave|half)$/, (_, mark: string) => ` as ${mark === "half" ? "half day" : mark}`);
+  return { label, detail: readable ?? null };
+}
+
 function rangeFor(preset: Preset, today: string, custom: { from: string; to: string }) {
   if (preset === "today") return { from: today, to: today };
   if (preset === "7d") return { from: addDays(today, -6), to: today };
@@ -183,6 +194,7 @@ export function ActivityScreen() {
                 <ul>
                   {section.items.map((item) => {
                     const meta = GROUP[item.group as ActivityGroup] ?? GROUP.settings;
+                    const words = tidy(item.label, item.detail ?? null);
                     return (
                       <li key={item.id} className="flex items-start gap-3 px-4 py-2.5 sm:px-5">
                         <span className={cn("mt-0.5 grid size-8 shrink-0 place-items-center rounded-lg", meta.tint)}>
@@ -193,7 +205,7 @@ export function ActivityScreen() {
                             <button type="button" className="font-semibold hover:text-primary" onClick={() => item.actor && (setStaffId(item.actor.id), setPage(0))}>
                               {item.actor?.name ?? "WhatsApp / system"}
                             </button>{" "}
-                            <span className="text-foreground/80">{item.label.charAt(0).toLowerCase() + item.label.slice(1)}</span>
+                            <span className="text-foreground/80">{words.label.charAt(0).toLowerCase() + words.label.slice(1)}</span>
                           </p>
                           <p className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-[12px] text-muted-foreground">
                             {item.about ? (
@@ -212,7 +224,7 @@ export function ActivityScreen() {
                                 <span className="font-medium text-foreground/80">{item.about.label}</span>
                               )
                             ) : null}
-                            {item.detail ? <span>{item.about ? "· " : ""}{item.detail}</span> : null}
+                            {words.detail ? <span>{item.about ? "· " : ""}{words.detail}</span> : null}
                             {item.actor?.role ? <span className="rounded bg-muted px-1 text-[10.5px]">{roleWord(item.actor.role)}</span> : null}
                           </p>
                         </div>

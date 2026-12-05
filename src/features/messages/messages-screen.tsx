@@ -102,10 +102,10 @@ export function MessagesScreen() {
           <span className="mb-3 grid size-12 place-items-center rounded-2xl bg-[#25D366]/12 text-[#25D366]">
             <WhatsAppIcon className="size-6" />
           </span>
-          <h2 className="font-display text-lg font-semibold tracking-tight">Message log is on Pro and Enterprise</h2>
+          <h2 className="font-display text-lg font-semibold tracking-tight">WhatsApp chats are on Pro and Enterprise</h2>
           <p className="mt-1.5 max-w-md text-sm text-muted-foreground">
-            Track WhatsApp delivery, retries, and failed sends from the desk. Starter still sends booking and turn
-            alerts on the shared platform number.
+            See every message the clinic sent, what patients replied, and which ones did not reach them. Starter
+            still sends booking and turn alerts from the shared number.
           </p>
           {canUpgrade ? (
             <Link
@@ -193,7 +193,7 @@ export function MessagesScreen() {
       <Modal
         open={open}
         title="Test WhatsApp bot"
-        description="Local only. Commands: BOOK, STATUS, CANCEL, HELP. Phone and reply stay on this screen."
+        description="Only on this computer. Sends a pretend patient message to the bot and shows its answer."
         onClose={() => setOpen(false)}
       >
         <form
@@ -237,7 +237,7 @@ export function MessagesScreen() {
           </div>
           <Button type="submit" disabled={simulate.isPending}>
             <Send className="size-4" />
-            {simulate.isPending ? "Sending…" : "Send test"}
+            {simulate.isPending ? "Sending…" : "Send to bot"}
           </Button>
           {reply ? (
             <pre className="whitespace-pre-wrap rounded-lg border border-border bg-muted/50 p-3 text-xs">{reply}</pre>

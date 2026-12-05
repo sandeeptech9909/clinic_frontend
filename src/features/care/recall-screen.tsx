@@ -6,6 +6,7 @@ import { FilterBar, PeriodPicker } from "@/components/ui/filters";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Card, CardTitle, Panel } from "@/features/dashboard/clinic-overview";
 import { cn } from "@/lib/utils";
+import { useIsMobile } from "@/lib/use-is-mobile";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { HeartPulse, IndianRupee, Phone, Pill, Send, UserCheck } from "lucide-react";
 import Link from "next/link";
@@ -50,6 +51,9 @@ export function RecallScreen() {
   const report = useQuery({ ...recallQuery(days), placeholderData: keepPreviousData });
   const data = report.data;
   const most = Math.max(1, ...(data?.kinds ?? []).map((row) => row.sent));
+  const mobile = useIsMobile();
+  // Nothing went out: one plain note in place of two empty reports.
+  const quiet = data ? data.sent === 0 && data.recovered.length === 0 : false;
 
   return (
     <Page>
@@ -69,19 +73,32 @@ export function RecallScreen() {
       </FilterBar>
 
       <Card className="grid shrink-0 grid-cols-2 gap-px overflow-hidden bg-border/60 p-0 sm:p-0 lg:grid-cols-4 [&>*]:bg-card">
-        <Stat label="Asked back" value={data ? String(data.sent) : "—"} note="Reminders that asked them to come" icon={Send} tint="bg-primary/10 text-primary" />
-        <Stat label="Came back" value={data ? String(data.cameBack) : "—"} note={data ? `${percent(data.cameBack, data.sent)}% within 3 weeks` : ""} icon={UserCheck} tint="bg-success/10 text-success" />
+        <Stat label="Asked back" value={data ? String(data.sent) : "—"} note="Reminders sent" icon={Send} tint="bg-primary/10 text-primary" />
+        <Stat label="Came back" value={data ? String(data.cameBack) : "—"} note={data?.sent ? `${percent(data.cameBack, data.sent)}% within 3 weeks` : "Within 3 weeks of a reminder"} icon={UserCheck} tint="bg-success/10 text-success" />
         <Stat label="Brought in" value={data ? rupees(data.value) : "—"} note="Fees of those visits" icon={IndianRupee} tint="bg-chart-3/12 text-chart-3" />
         <Stat
           label="Medicines taken"
           value={data ? (data.adherence.answered ? `${percent(data.adherence.taken, data.adherence.answered)}%` : "—") : "—"}
-          note={data ? `${data.adherence.taken} of ${data.adherence.answered} answered doses` : ""}
+          note={data?.adherence.answered ? `${data.adherence.taken} of ${data.adherence.answered} answered doses` : "No answers yet"}
           icon={Pill}
           tint="bg-chart-4/15 text-chart-4"
         />
       </Card>
 
       <div className="grid grid-cols-1 items-stretch gap-3 lg:grid-cols-2">
+        {quiet ? (
+          <Panel>
+            <CardTitle title="No reminders in this period" hint={`Last ${days} days`} />
+            <p className="mt-3 text-[13px] leading-relaxed text-muted-foreground">
+              ClinicTurn asks patients back on WhatsApp when a follow-up is due, a visit was missed, medicines are running
+              out or a check-up is due. Once those go out, this page shows who came back and what it brought in.
+            </p>
+            <Link href="/app/lost-revenue" className="mt-4 inline-flex h-9 w-fit items-center gap-1.5 rounded-lg px-3 text-[12.5px] font-semibold text-primary ring-1 ring-primary/30 hover:bg-primary/8">
+              <Send className="size-3.5" />
+              See who to ask back
+            </Link>
+          </Panel>
+        ) : (
         <Panel>
           <CardTitle title="What brought them back" hint="By the reason for the reminder" />
           <ul className="mt-3 space-y-3">
@@ -103,6 +120,7 @@ export function RecallScreen() {
             ))}
           </ul>
         </Panel>
+        )}
 
         <Panel className="p-0 sm:p-0">
           <div className="px-4 pt-4 sm:px-5 sm:pt-5">
@@ -118,15 +136,13 @@ export function RecallScreen() {
             ) : null}
             {(data?.atRisk ?? []).map((row) => (
               <li key={row.patientId} className="flex items-center gap-3 px-4 py-2.5 sm:px-5">
-                <div className="min-w-0 flex-1">
-                  <p className="truncate text-[13px] font-semibold">{row.name}</p>
-                  <p className="truncate text-[11.5px] text-warning">{row.reasons.join(" · ")}</p>
-                </div>
-                <Link href={`/app/patients?patient=${row.patientId}`} className="hidden h-8 items-center rounded-lg px-2.5 text-[12px] font-medium text-primary hover:bg-primary/8 sm:inline-flex">
-                  Open
+                <Link href={`/app/patients?patient=${row.patientId}`} className="min-w-0 flex-1 rounded-lg hover:text-primary">
+                  <span className="block truncate text-[14px] font-semibold">{row.name}</span>
+                  <span className="block text-[12px] text-warning sm:truncate">{row.reasons.join(" · ")}</span>
                 </Link>
-                <a href={`tel:${row.phone}`} aria-label={`Call ${row.name}`} className="grid size-8 shrink-0 place-items-center rounded-lg ring-1 ring-border hover:bg-muted">
+                <a href={`tel:${row.phone}`} aria-label={`Call ${row.name}`} className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg px-3 text-[12.5px] font-medium ring-1 ring-border hover:bg-muted">
                   <Phone className="size-3.5" />
+                  Call
                 </a>
               </li>
             ))}
@@ -134,10 +150,30 @@ export function RecallScreen() {
         </Panel>
       </div>
 
+      {quiet ? null : (
       <Panel className="p-0 sm:p-0">
         <div className="px-4 pt-4 sm:px-5 sm:pt-5">
           <CardTitle title="Came back" hint="The visit that followed each reminder" />
         </div>
+        {mobile ? (
+          <ul className="mt-3 divide-y divide-border/50 border-t border-border/60">
+            {data && data.recovered.length === 0 ? (
+              <li className="px-4 py-8 text-center text-[13px] text-muted-foreground">Nobody has come back from a reminder in this period yet.</li>
+            ) : null}
+            {(data?.recovered ?? []).map((row) => (
+              <li key={row.visitId} className="flex items-start justify-between gap-3 px-4 py-3">
+                <div className="min-w-0">
+                  <p className="truncate text-[14px] font-semibold">{row.name}</p>
+                  <p className="text-[12px] text-muted-foreground">{KIND_LABEL[row.kind] ?? row.kind}</p>
+                  <p className="text-[12px] text-muted-foreground tabular-nums">
+                    Asked {shortDate(row.sentAt)} · came {shortDate(row.visitDate)}
+                  </p>
+                </div>
+                <span className="shrink-0 text-[14px] font-semibold tabular-nums">{row.fee ? rupees(row.fee) : "—"}</span>
+              </li>
+            ))}
+          </ul>
+        ) : (
         <div className="mt-3 overflow-x-auto">
           <table className="w-full min-w-[560px] text-[12.5px]">
             <thead>
@@ -169,7 +205,9 @@ export function RecallScreen() {
             </tbody>
           </table>
         </div>
+        )}
       </Panel>
+      )}
     </Page>
   );
 }

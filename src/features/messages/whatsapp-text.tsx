@@ -30,9 +30,10 @@ function formatLine(line: string): ReactNode[] {
           href={part}
           target="_blank"
           rel="noreferrer noopener"
-          className="break-all text-sky-700 underline underline-offset-2 dark:text-sky-300"
+          title={part}
+          className="font-medium whitespace-nowrap text-sky-700 underline underline-offset-2 dark:text-sky-300"
         >
-          {part}
+          {linkLabel(part)}
         </a>
       );
     }
@@ -55,4 +56,17 @@ function formatLine(line: string): ReactNode[] {
 export function plainPreview(text: string) {
   const line = text.split("\n").find((row) => row.trim()) ?? "";
   return line.replace(/[*_~`]/g, "").trim();
+}
+
+/** A long link reads as what it opens: the live queue, or the site and a short path. */
+function linkLabel(url: string) {
+  try {
+    const parsed = new URL(url);
+    if (/^\/q\//.test(parsed.pathname)) return "Open live queue";
+    const path = parsed.pathname === "/" ? "" : parsed.pathname;
+    const short = parsed.host.replace(/^www\./, "") + path;
+    return short.length > 40 ? `${short.slice(0, 38)}…` : short;
+  } catch {
+    return url;
+  }
 }

@@ -64,8 +64,8 @@ export function ChatThread({
         </button>
         <Avatar name={chat.name} size="sm" />
         <div className="min-w-0 flex-1">
-          <p className="truncate text-sm font-semibold">{chat.name}</p>
-          <p className="truncate text-[11px] text-muted-foreground">
+          <p className="truncate text-[14.5px] font-semibold">{chat.name}</p>
+          <p className="truncate text-[12px] text-muted-foreground">
             <span className={cn("tabular-nums", shownPhone && "font-semibold text-foreground")}>{formatPhone(shownPhone ?? chat.phone)}</span>
             {chat.tokenNo != null ? ` · Queue no. ${chat.tokenNo}` : ""}
           </p>
@@ -100,11 +100,12 @@ export function ChatThread({
               type="button"
               onClick={() => reveal.mutate()}
               disabled={reveal.isPending}
-              className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full border border-border px-3 text-xs font-medium text-muted-foreground hover:border-primary/40 hover:text-foreground"
+              className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full border border-border px-2.5 text-xs font-medium text-muted-foreground hover:border-primary/40 hover:text-foreground sm:px-3"
               title="Shows the full number. Each view is recorded in the audit log."
+              aria-label="Show number"
             >
               <Eye className="size-3.5" />
-              Show number
+              <span className="hidden sm:inline">Show number</span>
             </button>
           )
         ) : null}
@@ -174,8 +175,10 @@ export function ChatThread({
         ) : (
           <p className="flex items-start gap-2 rounded-xl bg-muted/70 px-3 py-2 text-xs text-muted-foreground">
             <Lock className="mt-0.5 size-3.5 shrink-0" />
-            WhatsApp allows a typed reply only within 24 hours of the patient&apos;s last message. Please call the patient, or
-            wait for them to write.
+            <span>
+              <span className="font-semibold text-foreground">Reply is closed.</span> WhatsApp allows typing only within 24
+              hours of the patient&apos;s last message. Call them instead.
+            </span>
           </p>
         )}
         {error ? (

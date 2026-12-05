@@ -435,6 +435,72 @@ export function VisitMixCard({ lanes }: { lanes: Lane[] }) {
   );
 }
 
+// --- Bookings today: turn-up and where they came from, in one card ----------------------------------------------
+
+export function BookingsTodayCard({ lanes }: { lanes: Lane[] }) {
+  let booked = 0;
+  let missed = 0;
+  let seen = 0;
+  const from = { whatsapp: 0, walkin: 0, web: 0 };
+  for (const lane of lanes) {
+    for (const card of [lane.nowServing, ...lane.waiting, ...lane.done]) {
+      if (!card || card.status === "cancelled") continue;
+      booked += 1;
+      from[card.source] += 1;
+      if (card.status === "no_show") missed += 1;
+      if (card.status === "done") seen += 1;
+    }
+  }
+  const came = booked - missed;
+  const percent = booked ? Math.round((came / booked) * 100) : 0;
+  const sources = [
+    { key: "whatsapp", label: "WhatsApp", value: from.whatsapp, bar: "bg-success" },
+    { key: "walkin", label: "Walk-in", value: from.walkin, bar: "bg-chart-4" },
+    { key: "web", label: "QR / online", value: from.web, bar: "bg-chart-3" },
+  ];
+  return (
+    <Panel>
+      <CardTitle title="Bookings today" hint="Who came, and how they booked" />
+      <div className="mt-4 flex items-center gap-4">
+        <div className="relative grid shrink-0 place-items-center">
+          <Ring percent={percent} size={92} stroke={9} className={percent >= 80 || !booked ? "stroke-primary" : "stroke-chart-4"} />
+          <div className="absolute text-center">
+            <p className="text-[19px] leading-none font-semibold tabular-nums">{booked ? `${percent}%` : "—"}</p>
+            <p className="mt-0.5 text-[10.5px] text-muted-foreground">came</p>
+          </div>
+        </div>
+        <dl className="grid flex-1 grid-cols-3 gap-2 text-center">
+          {[
+            ["Booked", booked],
+            ["Seen", seen],
+            ["Missed", missed],
+          ].map(([label, value]) => (
+            <div key={label} className="rounded-xl bg-muted/50 py-2">
+              <dt className="text-[11px] text-muted-foreground">{label}</dt>
+              <dd className={cn("text-[16px] font-semibold tabular-nums", label === "Missed" && Number(value) > 0 && "text-destructive")}>{value}</dd>
+            </div>
+          ))}
+        </dl>
+      </div>
+      <ul className="mt-auto space-y-2.5 pt-5">
+        {sources.map((source) => (
+          <li key={source.key}>
+            <div className="flex items-baseline justify-between text-[12.5px]">
+              <span className="text-foreground/85">{source.label}</span>
+              <span className="tabular-nums text-muted-foreground">
+                <span className="font-semibold text-foreground">{source.value}</span> · {booked ? Math.round((source.value / booked) * 100) : 0}%
+              </span>
+            </div>
+            <span className="mt-1 block h-1.5 rounded-full bg-muted">
+              <span className={cn("block h-full rounded-full", source.bar)} style={{ width: `${booked ? (source.value / booked) * 100 : 0}%` }} />
+            </span>
+          </li>
+        ))}
+      </ul>
+    </Panel>
+  );
+}
+
 // --- Doctors --------------------------------------------------------------------------------------------------
 
 export function DoctorsProgressCard({ rows, onOpenQueue }: { rows: DoctorRow[]; onOpenQueue: (doctorId?: string) => void }) {

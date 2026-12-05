@@ -169,7 +169,8 @@ export function WalkInForm({
     allowDeskCard: false,
   }).filter((mode): mode is "cash" | "upi" => mode === "cash" || mode === "upi");
   const defaultPaymentStatus: PaymentStatus = clinic?.defaultWalkInPaymentStatus ?? "paid";
-  const defaultPaymentMode: PaymentMode = deskModes.includes("upi") ? "upi" : "cash";
+  // UPI first only when the clinic has a UPI ID to show; otherwise the desk takes cash.
+  const defaultPaymentMode: PaymentMode = deskModes.includes("upi") && clinic?.deskUpiVpa?.trim() ? "upi" : "cash";
   const today = getClinicToday(timezone);
 
   // Walk-in list: active + has today's hours + not on leave (onDuty not required).
@@ -556,7 +557,7 @@ export function WalkInForm({
           vpa: upiVpa,
           payeeName: clinic?.name || "Clinic",
           amount: feeAmount,
-          // Do not put a token number here — appointment is created only after Issue Token.
+          // Do not put a token number here — appointment is created only after Add to queue.
           note: `${clinic?.name || "Clinic"} OPD`,
         })
       : null;
@@ -608,7 +609,7 @@ export function WalkInForm({
     }
     if (duplicateWaiting) {
       setError(
-        `${duplicateWaiting.patientName} already has Token #${duplicateWaiting.tokenNo} today — finish that visit first.`,
+        `${duplicateWaiting.patientName} already has queue number #${duplicateWaiting.tokenNo} today — finish that visit first.`,
       );
       return false;
     }
@@ -703,10 +704,10 @@ export function WalkInForm({
   const issueLabel = collectingNow
     ? `${paymentMode === "upi" ? "UPI" : "Cash"} ${currencySymbol}${feeAmount} received · Issue #${nextTokenNo}`
     : paymentStatus === "pending"
-      ? `Issue Token #${nextTokenNo} · Pay later`
+      ? `Add to queue · #${nextTokenNo} · Pay later`
       : paymentStatus === "free"
-        ? `Issue Token #${nextTokenNo} · Free`
-        : `Issue Token #${nextTokenNo}`;
+        ? `Add to queue · #${nextTokenNo} · Free`
+        : `Add to queue · #${nextTokenNo}`;
 
   const footerNode = footer?.({
     issueLabel,
@@ -799,7 +800,7 @@ export function WalkInForm({
         {bookableDoctors.length > 0 ? (
           <div className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-2.5 py-1 text-primary-foreground">
             <span className="text-[9px] font-semibold uppercase tracking-wider opacity-80">Next</span>
-            <span className="font-mono text-sm font-black leading-none">#{nextTokenNo}</span>
+            <span className="text-sm font-bold leading-none tabular-nums">#{nextTokenNo}</span>
           </div>
         ) : null}
       </div>
@@ -869,14 +870,14 @@ export function WalkInForm({
                 <Users className="size-3" />
                 Waiting
               </p>
-              <p className="mt-0.5 font-mono text-[11px] font-semibold text-foreground">{waitingPatients.length}</p>
+              <p className="mt-0.5 text-[13px] font-semibold tabular-nums text-foreground">{waitingPatients.length}</p>
             </div>
             <div className="rounded-xl border border-border/60 bg-muted/30 px-2.5 py-2 text-center">
               <p className="inline-flex items-center justify-center gap-1 text-[10px] font-medium text-muted-foreground">
                 <Clock className="size-3" />
                 Wait
               </p>
-              <p className="mt-0.5 font-mono text-[11px] font-semibold text-foreground">~{estWait}m</p>
+              <p className="mt-0.5 text-[13px] font-semibold tabular-nums text-foreground">~{estWait} min</p>
             </div>
           </div>
 
@@ -926,8 +927,8 @@ export function WalkInForm({
           <span>
             <b>{duplicateWaiting.patientName}</b>{" "}
             {duplicateWaiting.status === "in_consultation"
-              ? `is with the doctor now (Token #${duplicateWaiting.tokenNo}).`
-              : `already has Token #${duplicateWaiting.tokenNo} today.`}
+              ? `is with the doctor now (queue number #${duplicateWaiting.tokenNo}).`
+              : `already has queue number #${duplicateWaiting.tokenNo} today.`}
           </span>
         </p>
       ) : null}
@@ -1001,11 +1002,11 @@ export function WalkInForm({
         <div className="relative">
           <span className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-lg font-bold text-muted-foreground">{currencySymbol}</span>
           <input
-            className="h-12 w-full rounded-xl border border-border bg-card pr-3 pl-9 font-mono text-xl font-bold tabular-nums text-foreground outline-none focus:border-primary focus:ring-2 focus:ring-primary/20"
+            className="h-12 w-full rounded-xl border border-border bg-card pr-3 pl-9 text-[17px] font-semibold tabular-nums text-foreground outline-none focus:border-primary focus:ring-2 focus:ring-primary/20"
             type="number"
             min={0}
             inputMode="numeric"
-            placeholder="Fee"
+            placeholder="Fee amount"
             aria-label={feeKind === "follow_up" ? "Follow-up fee" : "Consultation fee"}
             value={consultationFee}
             onChange={(event) => setConsultationFee(event.target.value)}
@@ -1050,7 +1051,7 @@ export function WalkInForm({
                 <UpiQrCode upiPayUrl={upiPayUrl} size={120} emptyHint="Enter the fee to show the QR" />
                 <div className="min-w-0 flex-1">
                   <p className="text-xs font-semibold text-foreground">Patient scans and pays</p>
-                  <p className="font-mono text-lg font-bold tabular-nums">
+                  <p className="text-lg font-bold tabular-nums">
                     {currencySymbol}
                     {Number.isFinite(feeAmount) ? feeAmount : 0}
                   </p>
@@ -1088,8 +1089,8 @@ export function WalkInForm({
       />
       <Toggle
         icon={<MessageCircle className={cn("size-4", consent ? "text-success" : "text-muted-foreground")} />}
-        title="Send WhatsApp ticket"
-        detail="Token number and live queue link"
+        title="Send queue number on WhatsApp"
+        detail="With a live link to follow the line"
         checked={consent}
         onChange={setConsent}
       />
@@ -1110,22 +1111,22 @@ export function WalkInForm({
             <label className={labelClass}>
               BP
               <div className="flex items-center gap-1">
-                <Input className="h-9 text-center font-mono text-xs" placeholder="120" type="number" aria-label="Systolic blood pressure" value={bpSystolic} onChange={(e) => setBpSystolic(e.target.value)} />
+                <Input className="h-9 text-center text-xs tabular-nums" placeholder="120" type="number" aria-label="Systolic blood pressure" value={bpSystolic} onChange={(e) => setBpSystolic(e.target.value)} />
                 <span className="text-muted-foreground">/</span>
-                <Input className="h-9 text-center font-mono text-xs" placeholder="80" type="number" aria-label="Diastolic blood pressure" value={bpDiastolic} onChange={(e) => setBpDiastolic(e.target.value)} />
+                <Input className="h-9 text-center text-xs tabular-nums" placeholder="80" type="number" aria-label="Diastolic blood pressure" value={bpDiastolic} onChange={(e) => setBpDiastolic(e.target.value)} />
               </div>
             </label>
             <label className={labelClass}>
               Pulse
-              <Input className="h-9 text-center font-mono text-xs" placeholder="72" type="number" aria-label="Pulse" value={pulse} onChange={(e) => setPulse(e.target.value)} />
+              <Input className="h-9 text-center text-xs tabular-nums" placeholder="72" type="number" aria-label="Pulse" value={pulse} onChange={(e) => setPulse(e.target.value)} />
             </label>
             <label className={labelClass}>
               Weight kg
-              <Input className="h-9 text-center font-mono text-xs" placeholder="65" type="number" step="0.1" aria-label="Weight in kilograms" value={weightKg} onChange={(e) => setWeightKg(e.target.value)} />
+              <Input className="h-9 text-center text-xs tabular-nums" placeholder="65" type="number" step="0.1" aria-label="Weight in kilograms" value={weightKg} onChange={(e) => setWeightKg(e.target.value)} />
             </label>
             <label className={labelClass}>
               Temp °F
-              <Input className="h-9 text-center font-mono text-xs" placeholder="98.6" type="number" step="0.1" aria-label="Temperature in Fahrenheit" value={tempF} onChange={(e) => setTempF(e.target.value)} />
+              <Input className="h-9 text-center text-xs tabular-nums" placeholder="98.6" type="number" step="0.1" aria-label="Temperature in Fahrenheit" value={tempF} onChange={(e) => setTempF(e.target.value)} />
             </label>
           </div>
         ) : null}
@@ -1143,7 +1144,7 @@ export function WalkInForm({
       <p className="text-[11px] text-muted-foreground">
         {collectingNow
           ? "Issuing the token records the payment as received."
-          : `Token #${nextTokenNo} · about ${estWait} min wait`}
+          : `Queue number #${nextTokenNo} · about ${estWait} min wait`}
       </p>
       <div className={cn("flex w-full items-center justify-end gap-2", wide && "sm:w-auto")}>
         {onCancel ? (
@@ -1167,12 +1168,12 @@ export function WalkInForm({
 
   const phoneField = (
     <div className="relative">
-      <span className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 font-mono text-xs font-semibold text-muted-foreground sm:text-sm">
+      <span className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-xs font-semibold text-muted-foreground sm:text-sm">
         {phoneCountryCode}
       </span>
       <input
         id="walk-in-phone"
-        className="h-11 w-full rounded-xl border border-border bg-background pr-3 pl-12 font-mono text-sm font-semibold tracking-wide text-foreground outline-none focus:border-primary focus:ring-2 focus:ring-primary/20 sm:h-12 sm:pl-14 sm:text-base"
+        className="h-11 w-full rounded-xl border border-border bg-background pr-3 pl-12 text-sm font-semibold tracking-wide tabular-nums text-foreground outline-none focus:border-primary focus:ring-2 focus:ring-primary/20 sm:h-12 sm:pl-14 sm:text-base"
         placeholder="98765 43210"
         maxLength={10}
         value={phone}
@@ -1200,8 +1201,8 @@ export function WalkInForm({
           {/* Left — patient information */}
           <section className="flex flex-col gap-4 lg:min-h-0 border-b border-border/60 p-4 sm:p-5 lg:overflow-y-auto lg:border-r lg:border-b-0">
             <div>
-              <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Patient</p>
-              <p className="mt-0.5 text-sm font-semibold text-foreground">Registration details</p>
+              <h2 className="text-[15px] font-semibold text-foreground">New walk-in</h2>
+              <p className="mt-0.5 text-[12.5px] text-muted-foreground">Type the mobile first: a returning patient fills in by themselves.</p>
             </div>
 
             <div className="flex flex-col gap-2">

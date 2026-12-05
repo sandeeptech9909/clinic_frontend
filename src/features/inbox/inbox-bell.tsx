@@ -1,7 +1,7 @@
 "use client";
 
 import { sessionQuery } from "@/api/auth/auth.api";
-import { inboxQuery, markInboxRead } from "@/api/inbox/inbox.api";
+import { inboxQuery, inboxWords, markInboxRead } from "@/api/inbox/inbox.api";
 import { cn } from "@/lib/utils";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Bell } from "lucide-react";
@@ -105,8 +105,8 @@ export function InboxBell() {
                         !item.readAt && "bg-primary/5",
                       )}
                     >
-                      <span className="truncate text-xs font-semibold">{item.title}</span>
-                      <span className="truncate text-[11px] text-muted-foreground">{item.body}</span>
+                      <span className="truncate text-xs font-semibold">{inboxWords(item.title)}</span>
+                      <span className="truncate text-[11px] text-muted-foreground">{inboxWords(item.body)}</span>
                     </button>
                   </li>
                 ))}
@@ -161,8 +161,8 @@ export function InboxBell() {
                       !item.readAt && "bg-primary/5",
                     )}
                   >
-                    <span className="truncate text-xs font-semibold">{item.title}</span>
-                    <span className="truncate text-[11px] text-muted-foreground">{item.body}</span>
+                    <span className="truncate text-xs font-semibold">{inboxWords(item.title)}</span>
+                    <span className="truncate text-[11px] text-muted-foreground">{inboxWords(item.body)}</span>
                   </button>
                 </li>
               ))}

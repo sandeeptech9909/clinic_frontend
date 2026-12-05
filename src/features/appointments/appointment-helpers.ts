@@ -1,7 +1,7 @@
 import { bookingSourceLabel } from "@/lib/booking-source";
 import { type PatientVisit } from "@/api/patients/patients.api";
 
-export type StatusFilter = "all" | "booked" | "arrived" | "in_consultation" | "done" | "cancelled";
+export type StatusFilter = "all" | "booked" | "arrived" | "in_consultation" | "done" | "no_show" | "cancelled";
 
 export const monthNames = [
   "January",

@@ -36,7 +36,7 @@ export function ClinicStep({
         {(
           [
             ["clinic", "A clinic", "Doctors see patients", Building2],
-            ["lab", "A lab", "Tests and home collection", FlaskConical],
+            ["lab", "A lab", "Tests & home visits", FlaskConical],
           ] as const
         ).map(([kind, title, hint, Icon]) => {
           const on = value.kind === kind;
@@ -57,7 +57,7 @@ export function ClinicStep({
               </span>
               <span className="min-w-0">
                 <span className="block text-sm font-semibold text-foreground">{title}</span>
-                <span className="block truncate text-[11px] text-muted-foreground">{hint}</span>
+                <span className="block text-[11px] leading-snug text-muted-foreground">{hint}</span>
               </span>
             </button>
           );

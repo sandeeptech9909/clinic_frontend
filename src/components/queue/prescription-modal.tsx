@@ -14,25 +14,30 @@ import { cn } from "@/lib/utils";
 import { MedicineComposer, itemToDraft } from "./medicine-composer";
 import { sessionQuery } from "@/api/auth/auth.api";
 import { createRxTemplate, deleteRxTemplate, markRxTemplateUsed, rxHelpQuery, rxTemplatesQuery, type RxTemplate } from "@/api/rx/rx.api";
-import { useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { ApiError } from "@/api/client";
+import { toast } from "@/components/ui/toaster";
 import { invalidateDeskQueries } from "@/api/desk/invalidate";
 
 type PrescriptionModalProps = {
   card: QueueCard | null;
   onClose: () => void;
+  /** Opened from "+ Add medicine": the cursor starts in the medicine search. */
+  focusMedicine?: boolean;
 };
 
 /**
  * Opens fresh for each visit: the editor's state is built from the card when it opens, so
  * "Edit" shows the saved diagnosis and medicines (a kept-mounted editor started empty).
  */
-export function PrescriptionModal({ card, onClose }: PrescriptionModalProps) {
+export function PrescriptionModal({ card, onClose, focusMedicine }: PrescriptionModalProps) {
   if (!card) return null;
-  return <PrescriptionEditor key={card.id} card={card} onClose={onClose} />;
+  return <PrescriptionEditor key={card.id} card={card} onClose={onClose} focusMedicine={focusMedicine} />;
 }
 
-function PrescriptionEditor({ card, onClose }: { card: QueueCard; onClose: () => void }) {
+function PrescriptionEditor({ card, onClose, focusMedicine }: { card: QueueCard; onClose: () => void; focusMedicine?: boolean }) {
+  // Changing a prescription that was already saved (a medicine remembered late).
+  const editingSaved = Boolean(card.digitalRx);
   const queryClient = useQueryClient();
   const [diagnosis, setDiagnosis] = useState(card?.digitalRx?.diagnosis || "");
   const [advice, setAdvice] = useState(card?.digitalRx?.advice || "");
@@ -76,6 +81,19 @@ function PrescriptionEditor({ card, onClose }: { card: QueueCard; onClose: () =>
   const doseAddOn = session.data?.clinic?.automation?.doseReminders === true;
   const [doseOn, setDoseOn] = useState(card?.digitalRx?.doseReminders === true);
   const dose = dosePlan(medicines);
+
+  // A medicine picked in the box above the list but not added with "Add": saving includes it,
+  // so a doctor who picks a medicine and taps Save does not lose it.
+  const pending = useRef<PrescriptionItem | null>(null);
+  const onPending = useCallback((item: PrescriptionItem | null) => {
+    pending.current = item;
+  }, []);
+  const withPending = () => {
+    const item = pending.current;
+    if (!item) return medicines;
+    if (editingIndex !== null && medicines[editingIndex]) return medicines.map((row, index) => (index === editingIndex ? item : row));
+    return [...medicines, item];
+  };
 
   const addMedicine = (item: PrescriptionItem) => {
     setMedicines((prev) => [...prev, item]);
@@ -142,17 +160,22 @@ function PrescriptionEditor({ card, onClose }: { card: QueueCard; onClose: () =>
   const saveMutation = useMutation({
     mutationFn: async () => {
       if (!card) return;
+      const finalMedicines = withPending();
+      if (finalMedicines.length === 0 && !diagnosis.trim() && !advice.trim()) {
+        throw new ApiError("Add at least one medicine, a diagnosis or advice before saving.", 400);
+      }
       return saveAppointmentPrescription(card.id, {
         diagnosis: diagnosis.trim() || undefined,
         advice: advice.trim() || undefined,
         followUpDays: followUpDays && followUpDays > 0 ? followUpDays : undefined,
-        medicines,
+        medicines: finalMedicines,
         language: rxLanguage,
-        doseReminders: doseAddOn && doseOn && dose.rows.length > 0,
+        doseReminders: doseAddOn && doseOn && dosePlan(finalMedicines).rows.length > 0,
       });
     },
     onSuccess: async () => {
       await invalidateDeskQueries(queryClient);
+      toast.success(editingSaved ? "Prescription updated." : "Prescription saved.");
       onClose();
     },
     onError: (err) => {
@@ -319,6 +342,8 @@ function PrescriptionEditor({ card, onClose }: { card: QueueCard; onClose: () =>
           editing={editingIndex !== null && medicines[editingIndex] ? itemToDraft(medicines[editingIndex]) : null}
           onSave={saveLine}
           onCancelEdit={() => setEditingIndex(null)}
+          onPending={onPending}
+          autoFocus={focusMedicine}
         />
 
         {/* Current Prescription List */}
@@ -534,7 +559,7 @@ function PrescriptionEditor({ card, onClose }: { card: QueueCard; onClose: () =>
         <div className="flex items-center justify-between pt-3 border-t border-slate-200 dark:border-slate-800">
           <div className="flex items-center gap-1.5 text-[11px] text-success">
             <Send className="w-3 h-3" />
-            <span>Auto-sends Rx summary to patient on WhatsApp</span>
+            <span>{editingSaved ? "The patient gets the updated prescription on WhatsApp" : "Auto-sends Rx summary to patient on WhatsApp"}</span>
           </div>
           <div className="flex items-center gap-2">
             <Button type="button" variant="ghost" onClick={onClose} disabled={saveMutation.isPending}>
@@ -547,7 +572,7 @@ function PrescriptionEditor({ card, onClose }: { card: QueueCard; onClose: () =>
               className="gap-2 bg-success hover:bg-success text-white font-semibold shadow-md"
             >
               <Check className="w-4 h-4" />
-              {saveMutation.isPending ? "Saving..." : "Save & Send Rx"}
+              {saveMutation.isPending ? "Saving..." : editingSaved ? "Save changes" : "Save & Send Rx"}
             </Button>
           </div>
         </div>

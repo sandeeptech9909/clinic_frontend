@@ -1,5 +1,6 @@
 "use client";
 
+import { formatDateLabel } from "@/lib/dates";
 import { actionClass } from "@/components/ui/field";
 import { cn } from "@/lib/utils";
 import { cancelAppointment, type AppointmentItem } from "@/api/appointments/appointments.api";
@@ -36,17 +37,15 @@ export function CancelAppointmentModal({
   return (
     <Modal
       open={true}
-      title="Cancel Appointment?"
-      description={`Are you sure you want to cancel the booking for "${appointment.patientName}"?`}
+      title="Cancel this booking?"
+      description={`${appointment.patientName} · #${appointment.tokenNo} with ${appointment.doctorName}, ${formatDateLabel(appointment.visitDate)}`}
       onClose={onClose}
       size="md"
     >
       <div className="flex flex-col gap-4 mt-2">
         <div className="rounded-2xl border border-destructive/20 bg-destructive/10 p-3.5 text-xs text-destructive">
-          <p className="font-semibold">Patient will be notified via WhatsApp</p>
-          <p className="mt-1 opacity-90">
-            Token #{appointment.tokenNo} for {appointment.doctorName} on {appointment.visitDate} will be cancelled.
-          </p>
+          <p className="font-semibold">The patient gets a WhatsApp that it is cancelled.</p>
+          <p className="mt-1 opacity-90">Patients behind them move up one place.</p>
         </div>
 
         {online || deskPaid ? (
@@ -74,7 +73,7 @@ export function CancelAppointmentModal({
 
         <div className="flex flex-col gap-2.5 sm:flex-row sm:justify-end border-t border-border/50 pt-3">
           <Button className={cn(actionClass, "w-full sm:w-fit")} type="button" variant="ghost" onClick={onClose}>
-            Keep Appointment
+            Keep booking
           </Button>
           <Button
             className={cn(actionClass, "w-full sm:w-fit font-semibold bg-destructive hover:bg-destructive/90 text-destructive-foreground shadow-sm")}
@@ -83,7 +82,7 @@ export function CancelAppointmentModal({
             loadingText="Cancelling…"
             onClick={() => mutation.mutate()}
           >
-            Confirm Cancellation
+            Yes, cancel it
           </Button>
         </div>
       </div>

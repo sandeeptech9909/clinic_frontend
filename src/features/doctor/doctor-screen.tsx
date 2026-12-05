@@ -35,6 +35,7 @@ import {
   Pencil,
   Pill,
   Play,
+  Plus,
   Printer,
   Timer,
   Users,
@@ -80,13 +81,7 @@ function WaitingRow({
   reminding: boolean;
 }) {
   const status = turnStatus(card);
-  const meta = [
-    card.gender === "male" ? "M" : card.gender === "female" ? "F" : card.gender === "other" ? "O" : null,
-    card.age != null ? `${card.age}y` : null,
-    card.waitLabel ? `waited ${card.waitLabel}` : null,
-  ]
-    .filter(Boolean)
-    .join(" · ");
+  const meta = [genderWord(card.gender), card.age != null ? `${card.age} y` : null].filter(Boolean).join(" · ");
   return (
     <li className={cn("flex items-center gap-2.5 rounded-xl px-2 py-2 transition-colors", isNext ? "bg-primary/[0.07] ring-1 ring-primary/20" : "hover:bg-muted/50")}>
       <span className={cn("grid size-9 shrink-0 place-items-center rounded-lg text-[12px] font-semibold tabular-nums", isNext ? "bg-primary text-primary-foreground" : "bg-muted text-foreground/75")}>
@@ -100,7 +95,7 @@ function WaitingRow({
         </p>
         <p className="truncate text-[11.5px] text-muted-foreground">
           {meta || sourceLabel(card.source, card.online)}
-          {status ? <span className={cn("ml-1 font-medium", status.tone)}>· {status.text}</span> : null}
+          {status ? <span className={cn("ml-1 font-medium", status.tone)}>· {status.text}</span> : card.status === "booked" ? <span className="ml-1">· not here yet</span> : null}
           {card.paymentStatus === "pending" ? <span className="ml-1 font-medium text-warning">· ₹ due</span> : null}
         </p>
       </div>
@@ -115,7 +110,7 @@ function WaitingRow({
           title={`Ask ${card.patientName} on WhatsApp to come in now`}
         >
           <BellRing className="size-3" />
-          {isNext ? "Call in" : "Remind"}
+          {isNext ? "Ask in" : "Remind"}
         </Button>
       ) : (
         <span className={cn("shrink-0 rounded-md px-1.5 py-0.5 text-[10.5px] font-medium", sourceTone(card.source))}>{sourceLabel(card.source, card.online)}</span>
@@ -165,6 +160,8 @@ export function DoctorScreen() {
   const [error, setError] = useState("");
   const [vitalsOpen, setVitalsOpen] = useState(false);
   const [prescriptionOpen, setPrescriptionOpen] = useState(false);
+  const [confirmNoRx, setConfirmNoRx] = useState(false);
+  const [rxFocusMedicine, setRxFocusMedicine] = useState(false);
   const [printOpen, setPrintOpen] = useState(false);
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
   const [historyOpen, setHistoryOpen] = useState(false);
@@ -173,14 +170,19 @@ export function DoctorScreen() {
   const serving = queue.data?.nowServing ?? null;
   const servingId = serving?.id;
 
+  // Time in the room counts from when the doctor called them in, not from when this page opened.
+  const servingStartedAt = serving?.startedAt ?? null;
   useEffect(() => {
     if (!servingId) {
       setElapsedSeconds(0);
       return;
     }
-    const interval = setInterval(() => setElapsedSeconds((prev) => prev + 1), 1000);
+    const since = servingStartedAt ? new Date(servingStartedAt).getTime() : Date.now();
+    const tick = () => setElapsedSeconds(Math.max(0, Math.floor((Date.now() - since) / 1000)));
+    tick();
+    const interval = setInterval(tick, 1000);
     return () => clearInterval(interval);
-  }, [servingId]);
+  }, [servingId, servingStartedAt]);
 
   const next = useMutation({
     mutationFn: () => callNext(doctorId),
@@ -342,11 +344,11 @@ export function DoctorScreen() {
         </div>
 
         {/* Today in four numbers: one strip, hairlines between. */}
-        <div className="order-3 grid w-full min-w-0 grid-cols-2 gap-px overflow-hidden rounded-xl bg-border/60 ring-1 ring-border/60 sm:grid-cols-4 lg:order-2 lg:w-auto lg:flex-1 [&>*]:bg-card">
+        <div className="order-3 grid w-full min-w-0 grid-cols-4 gap-px overflow-hidden rounded-xl bg-border/60 ring-1 ring-border/60 lg:order-2 lg:w-auto lg:flex-1 [&>*]:bg-card">
           <Fig icon={Hourglass} tint="bg-chart-4/15 text-chart-4" label="Waiting" value={String(totalWaiting)} note={totalWaiting ? `~${estWait} min to clear` : "Lobby clear"} tone={totalWaiting ? "warn" : "good"} />
           <Fig icon={CheckCircle2} tint="bg-success/10 text-success" label="Seen today" value={String(doneToday)} note={delayMinutes ? `${delayMinutes} min behind` : "On time"} tone={delayMinutes ? "warn" : "good"} />
           <Fig icon={Wallet} tint="bg-primary/10 text-primary" label="Collected" value={`₹${money.collected.toLocaleString("en-IN")}`} note="Paid today" tone="good" />
-          <Fig icon={Clock3} tint="bg-chart-3/12 text-chart-3" label="Fee due" value={`₹${money.pending.toLocaleString("en-IN")}`} note={money.pending ? "From patients seen" : "Nothing due"} tone={money.pending ? "warn" : undefined} />
+          <Fig icon={Clock3} tint="bg-chart-3/12 text-chart-3" label="Fee due" value={`₹${money.pending.toLocaleString("en-IN")}`} note={money.pending ? "From patients here" : "Nothing due"} tone={money.pending ? "warn" : undefined} />
         </div>
 
         <div className="order-2 flex shrink-0 items-center gap-1.5 lg:order-3">
@@ -411,17 +413,19 @@ export function DoctorScreen() {
                       </span>
                     ) : null}
                   </p>
-                  <p className="mt-0.5 truncate text-[12px] text-muted-foreground">
-                    {[serving.gender, serving.age != null ? `${serving.age} yrs` : null, sourceLabel(serving.source, serving.online), serving.waitLabel ? `waited ${serving.waitLabel}` : null].filter(Boolean).join(" · ")}
+                  <p className="mt-0.5 truncate text-[12.5px] text-muted-foreground">
+                    {[genderWord(serving.gender), serving.age != null ? `${serving.age} y` : null, sourceLabel(serving.source, serving.online), waitedFor(serving)].filter(Boolean).join(" · ")}
                   </p>
                 </div>
-                <span className={cn("inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg px-2.5 font-mono text-[12.5px] font-semibold tabular-nums", isOvertime ? "bg-warning/12 text-warning" : "bg-muted text-foreground")}>
+                <span
+                  className={cn("inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg px-2.5 text-[12.5px] font-semibold tabular-nums", isOvertime ? "bg-warning/12 text-warning" : "bg-muted text-foreground")}
+                  title={`In the room for ${formattedTimer}. Your usual visit is ${avgMinutes} min.`}
+                >
                   <Timer className="size-3.5" />
                   {formattedTimer}
                 </span>
                 <div className="flex w-full gap-1.5 overflow-x-auto [scrollbar-width:none] lg:w-auto">
                   <ToolButton icon={Activity} label="Vitals" done={vitalChips.length > 0} onClick={() => setVitalsOpen(true)} />
-                  {allowDigitalRx ? <ToolButton icon={Pill} label={serving.digitalRx ? "Edit Rx" : "Prescribe"} done={Boolean(serving.digitalRx?.medicines?.length)} onClick={() => setPrescriptionOpen(true)} /> : null}
                   <ToolButton icon={History} label="History" onClick={() => setHistoryOpen(true)} />
                   <ToolButton icon={Printer} label="Print" onClick={() => setPrintOpen(true)} />
                 </div>
@@ -429,42 +433,24 @@ export function DoctorScreen() {
 
               <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-4 py-3">
                 <MedicalAlert key={serving.patientId} patientId={serving.patientId} compact onOpenHistory={() => setHistoryOpen(true)} />
-                <div className="grid gap-2 sm:grid-cols-2">
-                  <div className="rounded-xl bg-muted/50 px-3 py-2.5">
-                    <p className="text-[11.5px] font-medium text-muted-foreground">Today&apos;s vitals</p>
-                    {vitalChips.length ? (
-                      <p className="mt-0.5 text-[13px] font-medium text-foreground">{vitalChips.join(" · ")}</p>
-                    ) : (
-                      <button type="button" onClick={() => setVitalsOpen(true)} className="mt-0.5 text-[12.5px] font-medium text-primary hover:underline">
-                        Add BP, pulse, weight
-                      </button>
-                    )}
-                  </div>
-                  <div className="rounded-xl bg-muted/50 px-3 py-2.5">
-                    <p className="text-[11.5px] font-medium text-muted-foreground">{allowDigitalRx ? "Prescription" : "Slip"}</p>
-                    {allowDigitalRx && serving.digitalRx?.medicines?.length ? (
-                      <div className="mt-0.5 flex items-start justify-between gap-2">
-                        <p className="line-clamp-2 text-[13px] font-medium text-foreground">
-                          {serving.digitalRx.diagnosis ? `${serving.digitalRx.diagnosis} · ` : ""}
-                          {serving.digitalRx.medicines.map((m) => m.medicineName).join(", ")}
-                        </p>
-                        <button
-                          type="button"
-                          onClick={() => openPrescriptionPdf(serving.id).catch(() => toast.error("Could not open the prescription PDF."))}
-                          className="inline-flex shrink-0 items-center gap-1 text-[12px] font-semibold text-primary hover:underline"
-                        >
-                          <Download className="size-3.5" />
-                          PDF
-                        </button>
-                      </div>
-                    ) : allowDigitalRx ? (
-                      <button type="button" onClick={() => setPrescriptionOpen(true)} className="mt-0.5 text-[12.5px] font-medium text-primary hover:underline">
-                        Write the prescription
-                      </button>
-                    ) : (
-                      <p className="mt-0.5 text-[12.5px] text-muted-foreground">Print the token slip if needed</p>
-                    )}
-                  </div>
+                {allowDigitalRx ? (
+                  <RxBlock
+                    card={serving}
+                    onEdit={() => setPrescriptionOpen(true)}
+                    onAddMedicine={() => {
+                      setRxFocusMedicine(true);
+                      setPrescriptionOpen(true);
+                    }}
+                  />
+                ) : null}
+                <div className="flex items-center justify-between gap-3 rounded-xl bg-muted/50 px-3 py-2.5">
+                  <p className="min-w-0 text-[13px]">
+                    <span className="text-muted-foreground">Vitals · </span>
+                    {vitalChips.length ? <span className="font-medium text-foreground">{vitalChips.join(" · ")}</span> : <span className="text-muted-foreground">not taken today</span>}
+                  </p>
+                  <button type="button" onClick={() => setVitalsOpen(true)} className="shrink-0 text-[12.5px] font-semibold text-primary hover:underline">
+                    {vitalChips.length ? "Change" : "Add"}
+                  </button>
                 </div>
                 <PatientBrief key={`brief-${serving.id}`} patientId={serving.patientId} visitId={serving.id} />
                 {serving.paymentStatus === "pending" ? (
@@ -496,14 +482,14 @@ export function DoctorScreen() {
                     <CheckCircle2 className="size-6" />
                   </span>
                   <p className="mt-3 text-[15px] font-semibold">Room is free</p>
-                  <p className="mt-1 max-w-sm text-[12.5px] text-muted-foreground">Nobody is waiting. New walk-ins and bookings appear on the right.</p>
+                  <p className="mt-1 max-w-sm text-[12.5px] text-muted-foreground">Nobody is waiting. New walk-ins and bookings show in the waiting list.</p>
                 </div>
               )}
             </div>
           )}
 
           {paused ? (
-            <div className="flex shrink-0 flex-col gap-2 border-t border-warning/25 bg-warning/8 px-4 py-3 sm:flex-row sm:items-center" role="status">
+            <div className="sticky bottom-0 z-20 flex shrink-0 flex-col gap-2 rounded-b-[20px] border-t border-warning/25 bg-[color-mix(in_oklab,var(--warning)_8%,var(--card))] px-4 py-3 sm:flex-row sm:items-center xl:static" role="status">
               <div className="flex min-w-0 flex-1 items-start gap-2">
                 <Pause className="mt-0.5 size-4 shrink-0 text-warning" />
                 <div className="min-w-0">
@@ -522,8 +508,17 @@ export function DoctorScreen() {
               </div>
             </div>
           ) : (
-            <div className="flex shrink-0 flex-col gap-2 border-t border-border/60 px-4 py-3 sm:flex-row sm:items-center">
-              <Button className="h-10 flex-1 gap-2 rounded-xl text-[14px] font-semibold" type="button" disabled={!doctorId || next.isPending || (totalWaiting === 0 && !serving)} onClick={() => next.mutate()}>
+            <div className="sticky bottom-0 z-20 flex shrink-0 flex-col gap-2 rounded-b-[20px] border-t border-border/60 bg-card px-4 py-3 sm:flex-row sm:items-center xl:static">
+              <Button
+                className="h-11 w-full shrink-0 gap-2 rounded-xl text-[14px] font-semibold sm:h-10 sm:w-auto sm:flex-1"
+                type="button"
+                disabled={!doctorId || next.isPending || (totalWaiting === 0 && !serving)}
+                onClick={() => {
+                  // Finishing a visit with no prescription is usually a slip: ask once before moving on.
+                  if (serving && allowDigitalRx && !serving.digitalRx) setConfirmNoRx(true);
+                  else next.mutate();
+                }}
+              >
                 {next.isPending ? (
                   "Calling…"
                 ) : (
@@ -546,7 +541,7 @@ export function DoctorScreen() {
               </div>
               {delayMinutes > 0 ? (
                 <Button type="button" variant="ghost" className="h-10 rounded-xl text-[13px] font-medium" disabled={clearDelay.isPending} onClick={() => clearDelay.mutate()}>
-                  Clear delay ({delayMinutes}m)
+                  Back on time ({delayMinutes} min)
                 </Button>
               ) : null}
             </div>
@@ -635,17 +630,20 @@ export function DoctorScreen() {
               </Button>
             ))}
           </div>
-          <p className="text-[11px] text-muted-foreground">
-            {waitingList.filter((card) => card.status === "booked" && card.hasWhatsApp !== false).length} waiting {""}
-            patients away from the clinic will be told. When you resume, the next few are asked to come in.
+          <p className="text-[12px] text-muted-foreground">
+            {(() => {
+              const away = waitingList.filter((card) => card.status === "booked" && card.hasWhatsApp !== false).length;
+              return away === 0 ? "Nobody is away from the clinic, so no WhatsApp goes out." : `${away} ${away === 1 ? "patient" : "patients"} not at the clinic yet will be told.`;
+            })()}{" "}
+            When you resume, the next few are asked to come in.
           </p>
         </div>
       </Modal>
 
       <Modal
         open={delayOpen}
-        title="Broadcast delay"
-        description="Notify waiting patients on WhatsApp so they know the room is running behind."
+        title="Running late"
+        description="Waiting patients who are not at the clinic yet get a WhatsApp, so they come later."
         onClose={() => setDelayOpen(false)}
       >
         <form
@@ -656,7 +654,7 @@ export function DoctorScreen() {
           }}
         >
           <div>
-            <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Minutes</p>
+            <p className="text-[13px] font-semibold text-foreground">About how late?</p>
             <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">
               {[10, 15, 30, 45].map((preset) => (
                 <button
@@ -670,13 +668,13 @@ export function DoctorScreen() {
                       : "border-border bg-card text-foreground hover:bg-muted",
                   )}
                 >
-                  +{preset}m
+                  {preset} min
                 </button>
               ))}
             </div>
           </div>
           <label className={labelClass}>
-            Custom minutes
+            Other (minutes)
             <Input
               
               type="number"
@@ -702,7 +700,7 @@ export function DoctorScreen() {
               Cancel
             </Button>
             <Button type="submit" disabled={delay.isPending} className="bg-warning font-semibold text-white hover:bg-warning">
-              {delay.isPending ? "Sending…" : `Broadcast ${minutes} min delay`}
+              {delay.isPending ? "Sending…" : `Tell them: ${minutes} min late`}
             </Button>
           </div>
         </form>
@@ -718,8 +716,45 @@ export function DoctorScreen() {
       />
       <PrescriptionModal
         card={allowDigitalRx && prescriptionOpen ? serving : null}
-        onClose={() => setPrescriptionOpen(false)}
+        focusMedicine={rxFocusMedicine}
+        onClose={() => {
+          setPrescriptionOpen(false);
+          setRxFocusMedicine(false);
+        }}
       />
+      <Modal
+        open={confirmNoRx && Boolean(serving)}
+        onClose={() => setConfirmNoRx(false)}
+        title="No prescription yet"
+        description={serving ? `${serving.patientName} (#${serving.tokenNo}) has no prescription, so none goes to the patient on WhatsApp.` : undefined}
+        footer={
+          <div className="flex w-full flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+            <Button
+              type="button"
+              variant="outline"
+              className="rounded-xl"
+              onClick={() => {
+                setConfirmNoRx(false);
+                next.mutate();
+              }}
+            >
+              Finish without
+            </Button>
+            <Button
+              type="button"
+              className="rounded-xl"
+              onClick={() => {
+                setConfirmNoRx(false);
+                setPrescriptionOpen(true);
+              }}
+            >
+              Write prescription
+            </Button>
+          </div>
+        }
+      >
+        <p className="text-[13px] text-muted-foreground">Write it now, or finish this visit and call the next patient.</p>
+      </Modal>
       <ThermalReceiptModal
         card={printOpen ? serving : null}
         doctorName={doctorName}
@@ -753,15 +788,104 @@ function Fig({
   tone?: "good" | "warn";
 }) {
   return (
-    <div className="flex min-w-0 items-center gap-2.5 px-3 py-2">
+    <div className="flex min-w-0 items-center gap-2.5 px-2.5 py-2 sm:px-3">
       <span className={cn("hidden size-8 shrink-0 place-items-center rounded-lg sm:grid", tint)}>
         <Icon className="size-4" />
       </span>
       <div className="min-w-0">
         <p className="truncate text-[11px] text-muted-foreground">{label}</p>
-        <p className="truncate text-[17px] leading-tight font-semibold tracking-[-0.01em] tabular-nums">{value}</p>
-        <p className={cn("truncate text-[10.5px]", tone === "good" ? "text-success" : tone === "warn" ? "text-warning" : "text-muted-foreground")}>{note}</p>
+        <p className="truncate text-[15px] leading-tight font-semibold tracking-[-0.01em] tabular-nums sm:text-[17px]">{value}</p>
+        <p className={cn("hidden truncate text-[10.5px] sm:block", tone === "good" ? "text-success" : tone === "warn" ? "text-warning" : "text-muted-foreground")}>{note}</p>
       </div>
+    </div>
+  );
+}
+
+function genderWord(gender?: string | null) {
+  return gender ? gender[0]!.toUpperCase() + gender.slice(1) : null;
+}
+
+/** How long they sat outside before coming in, from the times on the visit. */
+function waitedFor(card: QueueCard) {
+  if (!card.arrivedAt || !card.startedAt) return null;
+  const minutes = Math.round((new Date(card.startedAt).getTime() - new Date(card.arrivedAt).getTime()) / 60_000);
+  return minutes >= 1 ? `waited ${minutes} min` : null;
+}
+
+const TIMING_WORD: Record<string, string> = {
+  after_food: "after food",
+  before_food: "before food",
+  empty_stomach: "empty stomach",
+  bedtime: "at bedtime",
+  with_food: "with food",
+};
+
+/** The prescription, the main thing written in a visit: the medicines as a list, or one clear button. */
+function RxBlock({ card, onEdit, onAddMedicine }: { card: QueueCard; onEdit: () => void; onAddMedicine: () => void }) {
+  const rx = card.digitalRx;
+  if (!rx) {
+    return (
+      <button
+        type="button"
+        onClick={onEdit}
+        className="flex w-full items-center gap-3 rounded-2xl border border-dashed border-primary/40 bg-primary/[0.04] px-4 py-4 text-left transition-colors hover:bg-primary/[0.08]"
+      >
+        <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-primary text-primary-foreground">
+          <Pill className="size-5" />
+        </span>
+        <span className="min-w-0">
+          <span className="block text-[15px] font-semibold text-foreground">Write the prescription</span>
+          <span className="block text-[12.5px] text-muted-foreground">Goes to the patient on WhatsApp with the bill when you finish.</span>
+        </span>
+      </button>
+    );
+  }
+  const medicines = rx.medicines.filter((m) => m.medicineName.trim());
+  return (
+    <div className="rounded-2xl ring-1 ring-border/70">
+      <div className="flex items-center justify-between gap-2 border-b border-border/60 px-3.5 py-2.5">
+        <p className="flex min-w-0 items-center gap-2 text-[13.5px] font-semibold text-foreground">
+          <Pill className="size-4 shrink-0 text-primary" />
+          <span className="truncate">Prescription{rx.diagnosis ? ` · ${rx.diagnosis}` : ""}</span>
+        </p>
+        <div className="flex shrink-0 items-center gap-1">
+          <button type="button" onClick={onEdit} className="inline-flex h-7 items-center gap-1 rounded-lg px-2 text-[12.5px] font-semibold text-primary hover:bg-primary/8">
+            <Pencil className="size-3.5" />
+            Edit
+          </button>
+          <button
+            type="button"
+            onClick={() => openPrescriptionPdf(card.id).catch(() => toast.error("Could not open the prescription PDF."))}
+            className="inline-flex h-7 items-center gap-1 rounded-lg px-2 text-[12.5px] font-semibold text-primary hover:bg-primary/8"
+          >
+            <Download className="size-3.5" />
+            PDF
+          </button>
+        </div>
+      </div>
+      {medicines.length ? (
+        <ol className="divide-y divide-border/50">
+          {medicines.map((m, index) => (
+            <li key={`${m.medicineName}-${index}`} className="flex items-baseline gap-2.5 px-3.5 py-2">
+              <span className="w-4 shrink-0 text-[12px] text-muted-foreground tabular-nums">{index + 1}</span>
+              <span className="min-w-0">
+                <span className="text-[13.5px] font-medium text-foreground">{m.medicineName}</span>
+                <span className="text-[12.5px] text-muted-foreground">
+                  {[m.dosage, m.pattern, m.timing ? TIMING_WORD[m.timing] : null, m.duration || (m.days ? `${m.days} days` : null)].filter(Boolean).length
+                    ? ` · ${[m.dosage, m.pattern, m.timing ? TIMING_WORD[m.timing] : null, m.duration || (m.days ? `${m.days} days` : null)].filter(Boolean).join(" · ")}`
+                    : ""}
+                </span>
+              </span>
+            </li>
+          ))}
+        </ol>
+      ) : (
+        <p className="px-3.5 py-2.5 text-[13px] text-muted-foreground">{rx.advice || "No medicines added."}</p>
+      )}
+      <button type="button" onClick={onAddMedicine} className="flex w-full items-center gap-1.5 border-t border-border/60 px-3.5 py-2 text-[12.5px] font-semibold text-primary hover:bg-primary/[0.04]">
+        <Plus className="size-3.5" />
+        Add medicine
+      </button>
     </div>
   );
 }

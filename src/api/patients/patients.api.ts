@@ -93,7 +93,13 @@ export type PatientsPageInput = {
 };
 
 const patientsPageSchema = z.object({
-  items: z.array(patientSchema),
+  items: z.array(
+    patientSchema.extend({
+      visits: z.number().catch(0).default(0),
+      lastVisit: z.string().nullable().catch(null).default(null),
+      nextVisit: z.string().nullable().catch(null).default(null),
+    }),
+  ),
   total: z.number(),
   page: z.number(),
   pageSize: z.number(),

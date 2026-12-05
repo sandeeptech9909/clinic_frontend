@@ -5,253 +5,357 @@ import { type AppointmentItem } from "@/api/appointments/appointments.api";
 import { useRevealedPhone } from "@/api/patients/phone";
 import { formatTimeFromMinutes } from "@/lib/dates";
 import { cn } from "@/lib/utils";
-import { CalendarPlus, Clock, History, Lock, MessageSquare, RefreshCw, Stethoscope, X, type LucideIcon } from "lucide-react";
-import { useMemo } from "react";
-import { canBookNextAppointment, canRescheduleAppointment } from "../appointment-helpers";
+import {
+  CalendarPlus,
+  Eye,
+  History,
+  MessageCircle,
+  RefreshCw,
+  X,
+  type LucideIcon,
+} from "lucide-react";
+import {
+  canBookNextAppointment,
+  canRescheduleAppointment,
+} from "../appointment-helpers";
 
-// ------------------------------------------------------------------------------------------------
-// Appointment Row
-// ------------------------------------------------------------------------------------------------
-export function AppointmentTableRow({
-  appointment,
-  index,
-  onReschedule,
-  onBookNext,
-  onHistory,
-  onCancel,
-  onSuccessAction: _onSuccessAction,
-}: {
+/** How the desk says each status, and its colour. */
+export const STATUS_META: Record<string, { label: string; className: string }> =
+  {
+    booked: { label: "Booked", className: "bg-muted text-foreground/80" },
+    arrived: { label: "Arrived", className: "bg-warning/12 text-warning" },
+    in_consultation: {
+      label: "With doctor",
+      className: "bg-info/12 text-info",
+    },
+    done: { label: "Done", className: "bg-success/12 text-success" },
+    no_show: {
+      label: "Missed",
+      className: "bg-destructive/8 text-destructive/90",
+    },
+    cancelled: {
+      label: "Cancelled",
+      className:
+        "bg-destructive/8 text-destructive/90 line-through decoration-1",
+    },
+    rescheduled: { label: "Moved", className: "bg-primary/10 text-primary" },
+  };
+
+export function statusMeta(status: string) {
+  return (
+    STATUS_META[status] ?? {
+      label: status.replace(/_/g, " "),
+      className: "bg-muted text-muted-foreground",
+    }
+  );
+}
+
+/**
+ * When to expect the patient: the slot they booked, or, for a queue visit still to come, the
+ * doctor's start that day plus the wait in front of them. Finished visits show no time.
+ */
+export function visitTime(
+  appointment: AppointmentItem,
+  shiftStartMin?: number | null,
+) {
+  if (appointment.timeSlot)
+    return appointment.timeSlot.split(" - ")[0]?.toLowerCase() ?? null;
+  const upcoming =
+    appointment.status === "booked" || appointment.status === "arrived";
+  if (!upcoming || shiftStartMin == null) return null;
+  return `~${formatTimeFromMinutes(shiftStartMin + appointment.estWaitMinutes).toLowerCase()}`;
+}
+
+type RowProps = {
   appointment: AppointmentItem;
-  index?: number;
+  /** The doctor's first start that day, in minutes after midnight. */
+  shiftStartMin?: number | null;
+  showDoctor?: boolean;
   onReschedule: () => void;
   /** Books a further visit for this patient; this one stays as it is. */
   onBookNext?: () => void;
   onHistory: () => void;
   onCancel: () => void;
-  onSuccessAction: (msg: string) => void;
-}) {
-  const showNextAppointment = canBookNextAppointment(appointment.status);
-  const showReschedule = canRescheduleAppointment(appointment.status);
+};
+
+function useRowActions({
+  appointment,
+  onReschedule,
+  onBookNext,
+  onCancel,
+}: RowProps) {
+  const actions: Array<{
+    key: string;
+    icon: LucideIcon;
+    label: string;
+    title: string;
+    onClick: () => void;
+    tone?: "primary" | "danger";
+  }> = [];
+  if (canBookNextAppointment(appointment.status)) {
+    actions.push({
+      key: "next",
+      icon: CalendarPlus,
+      label: "Next visit",
+      title: "Book this patient's next visit; this one stays on record",
+      tone: "primary",
+      onClick:
+        appointment.status === "done"
+          ? onReschedule
+          : (onBookNext ?? onReschedule),
+    });
+  }
+  if (canRescheduleAppointment(appointment.status)) {
+    actions.push({
+      key: "move",
+      icon: RefreshCw,
+      label: appointment.status === "no_show" ? "New date" : "Move",
+      title:
+        appointment.status === "no_show"
+          ? "Give this missed visit a new date"
+          : "Move to another day or time",
+      onClick: onReschedule,
+    });
+  }
+  // A missed visit gets a new date; it is not cancelled.
+  if (
+    canRescheduleAppointment(appointment.status) &&
+    appointment.status !== "no_show"
+  ) {
+    actions.push({
+      key: "cancel",
+      icon: X,
+      label: "Cancel",
+      title: "Cancel this booking",
+      tone: "danger",
+      onClick: onCancel,
+    });
+  }
+  // A visit still to come: moving it is the usual job, so that one leads.
+  if (appointment.status === "booked")
+    actions.sort((a, b) => (a.key === "move" ? -1 : b.key === "move" ? 1 : 0));
+  return actions;
+}
+
+function QueueNumber({ tokenNo }: { tokenNo: number }) {
+  return (
+    <span
+      className="inline-grid h-7 min-w-9 place-items-center rounded-lg bg-primary/10 px-2 text-[13px] font-semibold tabular-nums text-primary"
+      title={`Queue number ${tokenNo}`}
+    >
+      #{tokenNo}
+    </span>
+  );
+}
+
+export function StatusPill({ status }: { status: string }) {
+  const meta = statusMeta(status);
+  return (
+    <span
+      className={cn(
+        "inline-flex whitespace-nowrap rounded-full px-2.5 py-0.5 text-[12px] font-semibold",
+        meta.className,
+      )}
+    >
+      {meta.label}
+    </span>
+  );
+}
+
+function ageLine(appointment: AppointmentItem) {
+  const gender = appointment.patientGender
+    ? appointment.patientGender[0]!.toUpperCase() +
+      appointment.patientGender.slice(1)
+    : null;
+  const age =
+    appointment.patientAge != null ? `${appointment.patientAge} y` : null;
+  return [gender, age].filter(Boolean).join(" · ");
+}
+
+/** One visit as a table row, for a computer or tablet. */
+export function AppointmentTableRow(props: RowProps) {
+  const { appointment, shiftStartMin, showDoctor = true, onHistory } = props;
   const revealed = useRevealedPhone(appointment.patientId);
-
-  const estTimeFormatted = useMemo(() => {
-    // Starting clinic standard 09:00 AM (540 mins) + estWaitMinutes
-    const startMinutes = 9 * 60;
-    const estMinutes = startMinutes + appointment.estWaitMinutes;
-    return formatTimeFromMinutes(estMinutes);
-  }, [appointment.estWaitMinutes]);
-
-  const initials = useMemo(() => {
-    const parts = appointment.patientName.trim().split(" ");
-    if (parts.length >= 2) return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
-    return appointment.patientName.slice(0, 2).toUpperCase();
-  }, [appointment.patientName]);
+  const actions = useRowActions(props);
+  const time = visitTime(appointment, shiftStartMin);
+  const faded =
+    appointment.status === "cancelled" || appointment.status === "no_show";
 
   return (
-    <tr className="hover:bg-muted/30 transition-colors">
-      {/* Serial No. */}
-      {index !== undefined && (
-        <td className="hidden w-12 px-2 py-2 text-center font-mono text-xs font-bold text-muted-foreground sm:table-cell sm:px-3 sm:py-3.5">
-          {index}
-        </td>
+    <tr
+      className={cn(
+        "group transition-colors hover:bg-muted/30",
+        faded && "text-muted-foreground",
       )}
-
-      {/* Token & EST */}
-      <td className="px-2 py-2 sm:px-4 sm:py-3.5 sm:px-5">
-        <div className="flex min-w-0 items-center gap-1.5 sm:gap-2">
-          <span className="rounded-lg border border-primary/20 bg-primary/10 px-1.5 py-0.5 font-mono text-xs font-bold text-primary sm:rounded-xl sm:px-2.5 sm:py-1 sm:text-sm">
-            #{appointment.tokenNo}
+    >
+      <td className="py-3 pr-2 pl-4">
+        <div className="flex items-center gap-2.5">
+          <QueueNumber tokenNo={appointment.tokenNo} />
+          <span className="text-[12.5px] whitespace-nowrap text-muted-foreground tabular-nums">
+            {time ?? ""}
           </span>
-          <div>
-            {appointment.timeSlot ? (
-              <>
-                <p className="hidden whitespace-nowrap font-semibold text-xs text-foreground sm:flex sm:items-center sm:gap-1">
-                  <Clock className="size-3 text-muted-foreground" />
-                  <span title={appointment.timeSlot}>{appointment.timeSlot.split(" - ")[0]}</span>
-                </p>
-                <p className="hidden whitespace-nowrap text-[10px] text-muted-foreground sm:block">Booked time</p>
-              </>
-            ) : (
-              <>
-                <p className="hidden whitespace-nowrap font-semibold text-xs text-foreground sm:flex sm:items-center sm:gap-1">
-                  <Clock className="size-3 text-muted-foreground" />
-                  <span title="Estimated time">≈ {estTimeFormatted}</span>
-                </p>
-                <p className="hidden whitespace-nowrap text-[10px] text-muted-foreground sm:block">
-                  {appointment.estWaitMinutes > 0 ? `+${appointment.estWaitMinutes}m queue time` : "First in queue"}
-                </p>
-              </>
-            )}
-          </div>
         </div>
       </td>
-
-      {/* Patient */}
-      <td className="px-2 py-2 sm:px-4 sm:py-3.5">
-        <div className="flex min-w-0 items-center gap-2 sm:gap-2.5">
-          <div
-            className={cn(
-              "hidden size-9 shrink-0 place-items-center rounded-xl font-display text-xs font-bold ring-1 sm:grid",
-              appointment.patientGender === "female"
-                ? "bg-destructive/10 text-destructive ring-destructive/20"
-                : appointment.patientGender === "male"
-                ? "bg-info/10 text-info ring-info/20"
-                : "bg-primary/10 text-primary ring-primary/20",
-            )}
-          >
-            {initials}
-          </div>
-          <div className="min-w-0">
-            <button
-              type="button"
-              onClick={onHistory}
-              className="max-w-[120px] truncate text-left font-semibold text-xs text-foreground hover:text-primary hover:underline sm:max-w-[140px]"
-              title="Open patient visits"
-            >
-              {appointment.patientName}
-            </button>
-            <div className="flex items-center gap-1 whitespace-nowrap text-[11px] text-muted-foreground">
-              {appointment.patientGender && <span className="capitalize">{appointment.patientGender} · </span>}
-              <span>{appointment.patientAge ? `${appointment.patientAge}y` : "Age —"}</span>
-              <span className="sm:hidden">· {appointment.timeSlot ? appointment.timeSlot.split(" - ")[0] : `≈ ${estTimeFormatted}`}</span>
-            </div>
-          </div>
-        </div>
-      </td>
-
-      {/* Doctor */}
-      <td className="hidden px-4 py-3.5 sm:table-cell">
-        <div className="flex items-center gap-1.5">
-          <Stethoscope className="size-3.5 text-primary shrink-0" />
-          <span className="font-medium text-xs text-foreground truncate">{appointment.doctorName}</span>
-        </div>
-      </td>
-
-      {/* Contact */}
-      <td className="hidden px-4 py-3.5 md:table-cell">
-        <div className="flex items-center gap-1.5">
-          {revealed.phone ? (
-            <>
-              <span className="font-mono text-xs font-medium text-foreground">{revealed.phone}</span>
-              <a
-                href={`https://wa.me/${revealed.phone.replace(/\D/g, "")}`}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="size-6 grid place-items-center rounded-md bg-success/10 text-success hover:bg-success/20 transition-colors"
-                title="Chat on WhatsApp"
-              >
-                <MessageSquare className="size-3" />
-              </a>
-            </>
-          ) : (
-            <>
-              <span className="font-mono text-xs text-muted-foreground">{appointment.patientPhoneMasked}</span>
-              <button
-                type="button"
-                onClick={() => revealed.reveal.mutate()}
-                className="size-6 grid place-items-center rounded-md text-muted-foreground hover:bg-muted"
-                title="Reveal phone"
-              >
-                <Lock className="size-3" />
-              </button>
-            </>
-          )}
-        </div>
-      </td>
-
-      {/* Source */}
-      <td className="hidden px-4 py-3.5 md:table-cell">
-        <span
-          className={cn(
-            "inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider",
-            appointment.source === "walkin"
-              ? "bg-warning/10 text-warning border border-warning/20"
-              : appointment.source === "whatsapp"
-              ? "bg-success/10 text-success border border-success/20"
-              : "bg-info/10 text-info border border-info/20",
-          )}
+      <td className="px-3 py-3">
+        <button
+          type="button"
+          onClick={onHistory}
+          className="block max-w-[220px] truncate text-left text-[14px] font-semibold text-foreground hover:text-primary hover:underline"
+          title="See this patient's visits"
         >
+          {appointment.patientName}
+        </button>
+        <p className="text-[12px] text-muted-foreground">
+          {ageLine(appointment) || "—"}
+        </p>
+      </td>
+      <td className="hidden px-3 py-3 lg:table-cell">
+        {revealed.phone ? (
+          <span className="inline-flex items-center gap-1.5">
+            <span className="text-[13px] tabular-nums text-foreground">
+              {revealed.phone}
+            </span>
+            <a
+              href={`https://wa.me/${revealed.phone.replace(/\D/g, "")}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="grid size-7 place-items-center rounded-lg text-success hover:bg-success/10"
+              title="Chat on WhatsApp"
+              aria-label="Chat on WhatsApp"
+            >
+              <MessageCircle className="size-3.5" />
+            </a>
+          </span>
+        ) : appointment.patientPhoneMasked ? (
+          <button
+            type="button"
+            onClick={() => revealed.reveal.mutate()}
+            className="inline-flex items-center gap-1.5 rounded-lg px-1.5 py-1 -ml-1.5 text-[13px] tabular-nums text-muted-foreground hover:bg-muted hover:text-foreground"
+            title="Show the full number"
+          >
+            {appointment.patientPhoneMasked.replace(/[•*]+/g, "•••• ")}
+            <Eye className="size-3.5" />
+          </button>
+        ) : (
+          <span className="text-[13px] text-muted-foreground">—</span>
+        )}
+      </td>
+      {showDoctor ? (
+        <td className="hidden px-3 py-3 text-[13px] text-foreground md:table-cell">
+          {appointment.doctorName}
+        </td>
+      ) : null}
+      <td className="hidden px-3 py-3 xl:table-cell">
+        <span className="text-[13px] text-muted-foreground">
           {bookingSourceLabel(appointment.source, appointment.online)}
         </span>
         {appointment.online && appointment.phoneVerified === false ? (
-          <span className="mt-1 block text-[10px] font-semibold text-warning" title="Booked online without a code check">
-            Not verified
+          <span
+            className="block text-[11.5px] font-semibold text-warning"
+            title="Booked online without a code check"
+          >
+            Number not checked
           </span>
         ) : null}
       </td>
-
-      {/* Status */}
-      <td className="px-2 py-2 sm:px-4 sm:py-3.5">
-        <span
-          className={cn(
-            "inline-block rounded-md px-2 py-0.5 text-[11px] font-semibold capitalize",
-            appointment.status === "done"
-              ? "bg-success/10 text-success"
-              : appointment.status === "in_consultation"
-              ? "bg-info/10 text-info"
-              : appointment.status === "arrived"
-              ? "bg-warning/10 text-warning"
-              :             appointment.status === "cancelled"
-              ? "bg-destructive/10 text-destructive"
-              : appointment.status === "rescheduled"
-              ? "bg-primary/10 text-primary"
-              : "bg-muted text-muted-foreground",
-          )}
-        >
-          {appointment.status.replace("_", " ")}
-        </span>
+      <td className="px-3 py-3">
+        <StatusPill status={appointment.status} />
       </td>
-
-      {/* Actions: labelled buttons on wide screens, icon buttons on a phone so the row stays one line. */}
-      <td className="px-2 py-2 text-right sm:px-4 sm:py-3.5">
+      <td className="py-3 pr-4 pl-2 text-right">
         <div className="inline-flex items-center justify-end gap-1">
-          <RowAction icon={History} label="History" title="Appointment history for this number" onClick={onHistory} />
-          {showNextAppointment ? (
-            <RowAction
-              icon={CalendarPlus}
-              label="Next visit"
-              title="Book the patient's next visit — completed visit stays on record"
-              tone="primary"
-              onClick={appointment.status === "done" ? onReschedule : (onBookNext ?? onReschedule)}
-            />
-          ) : null}
-          {showReschedule ? (
-            <RowAction
-              icon={RefreshCw}
-              label="Reschedule"
-              title={appointment.status === "no_show" ? "Move this missed visit to a new date" : "Reschedule appointment"}
-              onClick={onReschedule}
-            />
-          ) : null}
-          {showReschedule && appointment.status !== "no_show" ? (
-            <button
-              type="button"
-              onClick={onCancel}
-              aria-label="Cancel booking"
-              title="Cancel booking"
-              className="grid size-9 shrink-0 place-items-center rounded-xl text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive"
-            >
-              <X className="size-4" />
-            </button>
-          ) : null}
+          <IconAction
+            icon={History}
+            label="Visits"
+            title="This patient's visits"
+            onClick={onHistory}
+          />
+          {actions.map((action, index) => (
+            <IconAction {...action} key={action.key} labelled={index === 0} />
+          ))}
         </div>
       </td>
     </tr>
   );
 }
 
-function RowAction({
+/** One visit as a card, for a phone. */
+export function AppointmentCardRow(props: RowProps) {
+  const { appointment, shiftStartMin, showDoctor = true, onHistory } = props;
+  const actions = useRowActions(props);
+  const time = visitTime(appointment, shiftStartMin);
+  const meta = [
+    time,
+    showDoctor ? appointment.doctorName : null,
+    bookingSourceLabel(appointment.source, appointment.online),
+  ]
+    .filter(Boolean)
+    .join(" · ");
+
+  return (
+    <li className="flex items-start gap-3 px-4 py-3">
+      <QueueNumber tokenNo={appointment.tokenNo} />
+      <div className="min-w-0 flex-1">
+        <div className="flex items-start justify-between gap-2">
+          <button
+            type="button"
+            onClick={onHistory}
+            className="min-w-0 truncate text-left text-[14.5px] font-semibold text-foreground"
+          >
+            {appointment.patientName}
+          </button>
+          <StatusPill status={appointment.status} />
+        </div>
+        <p className="mt-0.5 truncate text-[12.5px] text-muted-foreground">
+          {[ageLine(appointment), meta].filter(Boolean).join(" · ")}
+        </p>
+        <div className="mt-2 flex flex-wrap gap-1.5">
+          {actions.map((action) => (
+            <button
+              key={action.key}
+              type="button"
+              onClick={action.onClick}
+              title={action.title}
+              className={cn(
+                "inline-flex h-8 items-center gap-1.5 rounded-lg border px-2.5 text-[12.5px] font-semibold",
+                action.tone === "primary" &&
+                  "border-primary/30 bg-primary/5 text-primary",
+                action.tone === "danger" &&
+                  "border-border/80 text-muted-foreground",
+                !action.tone && "border-border/80 text-foreground",
+              )}
+            >
+              <action.icon className="size-3.5" />
+              {action.label}
+            </button>
+          ))}
+          <button
+            type="button"
+            onClick={onHistory}
+            className="inline-flex h-8 items-center gap-1.5 rounded-lg px-2 text-[12.5px] font-semibold text-muted-foreground"
+          >
+            <History className="size-3.5" />
+            Visits
+          </button>
+        </div>
+      </div>
+    </li>
+  );
+}
+
+function IconAction({
   icon: Icon,
   label,
   title,
   onClick,
-  tone = "plain",
+  tone,
+  labelled = false,
 }: {
   icon: LucideIcon;
   label: string;
   title: string;
   onClick: () => void;
-  tone?: "plain" | "primary";
+  tone?: "primary" | "danger";
+  labelled?: boolean;
 }) {
   return (
     <button
@@ -260,14 +364,20 @@ function RowAction({
       title={title}
       aria-label={label}
       className={cn(
-        "inline-flex size-9 shrink-0 items-center justify-center gap-1.5 rounded-xl border text-xs font-semibold transition-colors xl:w-auto xl:px-3",
-        tone === "primary"
-          ? "border-primary/30 bg-primary/5 text-primary hover:bg-primary/10"
-          : "border-border/80 bg-card text-foreground hover:bg-muted",
+        "inline-flex h-8 shrink-0 items-center justify-center gap-1.5 rounded-lg text-[12.5px] font-semibold transition-colors",
+        labelled ? "border px-2.5" : "w-8",
+        tone === "primary" &&
+          "border-primary/30 bg-primary/5 text-primary hover:bg-primary/10",
+        tone === "danger" &&
+          "text-muted-foreground hover:bg-destructive/10 hover:text-destructive",
+        !tone &&
+          (labelled
+            ? "border-border/80 text-foreground hover:bg-muted"
+            : "text-muted-foreground hover:bg-muted hover:text-foreground"),
       )}
     >
-      <Icon className={cn("size-4", tone === "plain" && "text-muted-foreground")} />
-      <span className="hidden xl:inline">{label}</span>
+      <Icon className="size-4" />
+      {labelled ? <span className="hidden xl:inline">{label}</span> : null}
     </button>
   );
 }

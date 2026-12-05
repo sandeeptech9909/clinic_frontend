@@ -45,11 +45,11 @@ export function PendingPayment({
   });
   const valid = Number.isFinite(Number(amount)) && Number(amount) > 0;
   return (
-    <div className="mt-4 rounded-2xl border border-warning/40 bg-warning/10 p-3.5">
+    <div className="rounded-2xl border border-warning/30 bg-warning/[0.06] p-3.5">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="flex items-center gap-1.5 text-sm font-bold text-warning">
+        <p className="flex items-center gap-1.5 text-[13.5px] font-semibold text-warning">
           <IndianRupee className="size-4" />
-          Payment pending
+          Fee not paid yet
           {remaining != null && remaining > 0
             ? ` · ${currencySymbol}${remaining}${advance > 0 ? ` left` : ""}`
             : fee != null && fee > 0
@@ -59,7 +59,7 @@ export function PendingPayment({
         <p className="text-[11px] text-muted-foreground">
           {advance > 0
             ? `Online advance ${currencySymbol}${advance} received. Take the rest, then mark paid.`
-            : "Issued as pay later. Take the fee now, then mark it."}
+            : "They chose pay later. Take it now and mark how they paid."}
         </p>
       </div>
       <div className="mt-2.5 flex flex-wrap items-center gap-2">
@@ -67,7 +67,7 @@ export function PendingPayment({
           <span className="sr-only">Fee collected</span>
           <span className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-xs text-muted-foreground">{currencySymbol}</span>
           <Input
-            className="h-9 w-28 pl-6 font-mono text-xs font-semibold"
+            className="h-9 w-28 pl-6 text-[13px] font-semibold tabular-nums"
             inputMode="numeric"
             value={amount}
             onChange={(event) => setAmount(event.target.value.replace(/[^\d.]/g, ""))}
@@ -78,7 +78,7 @@ export function PendingPayment({
           type="button"
           disabled={!valid || pay.isPending}
           onClick={() => pay.mutate("cash")}
-          className="h-9 rounded-lg bg-success px-3 text-xs font-semibold text-white disabled:opacity-50"
+          className="h-9 rounded-lg bg-success px-3 text-[13px] font-semibold text-white disabled:opacity-50"
         >
           Cash received
         </button>
@@ -86,7 +86,7 @@ export function PendingPayment({
           type="button"
           disabled={!valid || pay.isPending}
           onClick={() => pay.mutate("upi")}
-          className="h-9 rounded-lg border border-success/50 bg-card px-3 text-xs font-semibold text-success disabled:opacity-50"
+          className="h-9 rounded-lg border border-success/50 bg-card px-3 text-[13px] font-semibold text-success disabled:opacity-50"
         >
           UPI received
         </button>

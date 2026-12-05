@@ -127,7 +127,7 @@ function PersonCard({ person, today, onEdit, onDelete }: { person: Receptionist;
       )}
 
       <div className={cn("grid gap-2", person.role === "receptionist" ? "grid-cols-2" : "grid-cols-1")}>
-        {person.role === "receptionist" ? <AccessButton staffId={person.id} name={person.name} className="w-full rounded-xl text-[13px]" /> : null}
+        {person.role === "receptionist" ? <AccessButton staffId={person.id} name={person.name} className="h-9 w-full rounded-xl text-[13px]" /> : null}
         <ResetLoginButton staffId={person.id} name={person.name} className="h-9 w-full rounded-xl text-[13px]" />
       </div>
     </li>

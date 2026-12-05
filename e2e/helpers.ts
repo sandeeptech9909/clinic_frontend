@@ -67,7 +67,7 @@ export async function issueWalkIn(page: Page, patient: ReturnType<typeof freshPa
   await page.getByPlaceholder("28").fill(age);
   await page.getByRole("radio", { name: /Pay later/ }).click();
   const slip = page.getByRole("dialog", { name: "OPD Token Receipt Slip" });
-  await page.getByRole("button", { name: /Issue Token #/ }).click();
+  await page.getByRole("button", { name: /Add to queue · #/ }).click();
   await expect(slip).toBeVisible();
   await expect(slip.getByRole("img", { name: "Track Queue Live QR" })).toHaveAttribute("src", /^data:image\/png;base64,/);
   await slip.getByRole("button", { name: "Close", exact: true }).click();

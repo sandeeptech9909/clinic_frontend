@@ -18,3 +18,20 @@ export function useIsMobile() {
     () => false,
   );
 }
+
+const NARROW = "(max-width: 1023px)";
+
+function subscribeNarrow(callback: () => void) {
+  const media = window.matchMedia(NARROW);
+  media.addEventListener("change", callback);
+  return () => media.removeEventListener("change", callback);
+}
+
+/** True below the `lg` breakpoint (phones and tablets), where wide tables become cards. */
+export function useIsNarrow() {
+  return useSyncExternalStore(
+    subscribeNarrow,
+    () => window.matchMedia(NARROW).matches,
+    () => false,
+  );
+}
