@@ -85,8 +85,8 @@ export function DoctorSetupScreen({ doctorId }: { doctorId: string }) {
   if (doctors.isPending) {
     return (
       <Page>
-        <Skeleton className="h-24 rounded-[20px]" />
-        <Skeleton className="h-96 rounded-[20px]" />
+        <Skeleton className="h-24 rounded-xl" />
+        <Skeleton className="h-96 rounded-xl" />
       </Page>
     );
   }

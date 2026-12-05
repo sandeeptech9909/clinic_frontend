@@ -46,6 +46,10 @@ export function createRxTemplate(input: RxTemplateInput) {
   return apiRequest({ method: "POST", url: "/rx-templates", data: input }, templateSchema);
 }
 
+export function updateRxTemplate(id: string, input: RxTemplateInput) {
+  return apiRequest({ method: "PUT", url: `/rx-templates/${id}`, data: input }, templateSchema);
+}
+
 export function deleteRxTemplate(id: string) {
   return apiRequest({ method: "DELETE", url: `/rx-templates/${id}` }, z.object({ ok: z.literal(true) }));
 }
@@ -77,6 +81,49 @@ export const rxHelpQuery = (appointmentId: string) =>
             })
             .nullable(),
           frequent: z.array(itemSchema),
+          // What this doctor usually writes per diagnosis; empty against an older server.
+          patterns: z
+            .array(z.object({ diagnosis: z.string(), count: z.number(), medicines: z.array(itemSchema), advice: z.string().nullable(), followUpDays: z.number().nullable() }))
+            .catch([]),
+          usualFollowUpDays: z.number().nullable().catch(null),
+          // Medicines from earlier visits with days left today.
+          running: z.array(z.object({ item: itemSchema, since: z.string(), until: z.string(), doctorName: z.string().nullable() })).catch([]),
         }),
       ),
   });
+
+const libraryEntrySchema = z.object({
+  id: z.string(),
+  doctorId: z.string().nullable(),
+  kind: z.enum(["medicine", "diagnosis"]),
+  name: z.string(),
+  item: itemSchema.nullable(),
+  updatedAt: z.string(),
+});
+export type RxLibraryEntry = z.infer<typeof libraryEntrySchema>;
+export type RxItem = z.infer<typeof itemSchema>;
+type Owner = { shared?: boolean; doctorId?: string | null };
+
+/** The doctor's saved medicines and diagnoses (own and shared), A to Z. The owner passes the doctor. */
+export const rxLibraryQuery = (doctorId?: string) =>
+  queryOptions({
+    queryKey: ["rx-library", doctorId ?? "mine"],
+    queryFn: () =>
+      apiRequest(
+        { url: `/rx-library${doctorId ? `?doctorId=${encodeURIComponent(doctorId)}` : ""}` },
+        z.object({ medicines: z.array(libraryEntrySchema), diagnoses: z.array(libraryEntrySchema) }),
+      ),
+    staleTime: 60_000,
+  });
+
+export function saveRxMedicine(id: string | null, input: RxItem & Owner) {
+  return apiRequest({ method: id ? "PUT" : "POST", url: id ? `/rx-library/medicines/${id}` : "/rx-library/medicines", data: input }, libraryEntrySchema);
+}
+
+export function saveRxDiagnosis(id: string | null, input: { name: string } & Owner) {
+  return apiRequest({ method: id ? "PUT" : "POST", url: id ? `/rx-library/diagnoses/${id}` : "/rx-library/diagnoses", data: input }, libraryEntrySchema);
+}
+
+export function deleteRxLibraryEntry(id: string) {
+  return apiRequest({ method: "DELETE", url: `/rx-library/${id}` }, z.object({ ok: z.literal(true) }));
+}

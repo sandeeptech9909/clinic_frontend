@@ -133,7 +133,8 @@ function ReportCard({ report, patientId, aiReady, canDelete }: { report: LabRepo
  * Lab reports on the patient's file: add a PDF or photo; with the AI add-on it is read into values,
  * out-of-range ones first. The values are the AI's reading of the file, so the file stays one tap away.
  */
-export function LabReportsSection({ patientId }: { patientId: string }) {
+/** `readOnly`: only the reports, to open (the history view); adding stays on the patient page. */
+export function LabReportsSection({ patientId, readOnly = false }: { patientId: string; readOnly?: boolean }) {
   const queryClient = useQueryClient();
   const session = useQuery(sessionQuery);
   const reports = useQuery(labReportsQuery(patientId));
@@ -171,12 +172,14 @@ export function LabReportsSection({ patientId }: { patientId: string }) {
             upload.mutate(file);
           }}
         />
-        <Button type="button" size="sm" variant="outline" className="h-8 gap-1.5 rounded-lg text-[12px]" loading={upload.isPending} onClick={() => input.current?.click()}>
-          <Upload className="size-3.5" />
-          {upload.isPending ? (aiReady ? "Reading…" : "Adding…") : "Add report"}
-        </Button>
+        {readOnly ? null : (
+          <Button type="button" size="sm" variant="outline" className="h-8 gap-1.5 rounded-lg text-[12px]" loading={upload.isPending} onClick={() => input.current?.click()}>
+            <Upload className="size-3.5" />
+            {upload.isPending ? (aiReady ? "Reading…" : "Adding…") : "Add report"}
+          </Button>
+        )}
       </div>
-      {!aiReady && reports.data ? (
+      {!readOnly && !aiReady && reports.data ? (
         <p className="mb-2 flex items-center gap-1.5 rounded-lg bg-muted/50 px-2.5 py-1.5 text-[11.5px] text-muted-foreground">
           <Sparkles className="size-3.5 shrink-0" />
           {role === "owner" ? (
@@ -197,7 +200,7 @@ export function LabReportsSection({ patientId }: { patientId: string }) {
       ) : reports.data?.reports.length ? (
         <ul className="space-y-2">
           {reports.data.reports.map((report) => (
-            <ReportCard key={report.id} report={report} patientId={patientId} aiReady={aiReady} canDelete={role === "owner" || role === "receptionist"} />
+            <ReportCard key={report.id} report={report} patientId={patientId} aiReady={aiReady} canDelete={!readOnly && (role === "owner" || role === "receptionist")} />
           ))}
         </ul>
       ) : (

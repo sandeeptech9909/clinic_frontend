@@ -20,10 +20,11 @@ test("a doctor sees only their own queue and calls patients in turn", async ({ p
 
   // A doctor login cannot switch to another doctor's queue.
   await expect(doctor.getByLabel("Select doctor")).toHaveCount(0);
-  const call = doctor.getByRole("button", { name: /Call next patient|Finish & call next/i });
+  // The main button names who comes in next: "Call in #4 Asha", "Finish & call #5 Ravi" or "Finish visit".
+  const call = doctor.getByRole("button", { name: /Call next patient|Call in #|Finish & call|Finish visit/i });
   await expect(call).toBeVisible();
   await call.click();
-  await expect(doctor.getByRole("button", { name: "Finish & call next" })).toBeVisible();
+  await expect(doctor.getByRole("button", { name: /Finish & call|Finish visit/ })).toBeVisible();
 
   // Pages that are not for doctors send them back.
   await doctor.goto("/app/settings");

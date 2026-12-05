@@ -34,6 +34,7 @@ export const patientVisitSchema = z.object({
 
 export const patientDetailSchema = patientSchema.extend({
   guardianName: z.string().nullable().optional(),
+  birthDate: z.string().nullable().optional().catch(null),
   recallEveryMonths: z.number().nullable().optional(),
   nextRecallDate: z.string().nullable().optional(),
   visits: z.array(patientVisitSchema),
@@ -58,6 +59,7 @@ export const patientDetailSchema = patientSchema.extend({
 
 export const patientByPhoneSchema = patientSchema.extend({
   guardianName: z.string().nullable().optional(),
+  birthDate: z.string().nullable().optional().catch(null),
   visitCount: z.number().catch(0),
   lastVisit: patientVisitSchema.nullable().optional().catch(null),
 });
@@ -149,6 +151,7 @@ export function createPatient(data: {
   forceNewPatient?: boolean;
   age?: number | null;
   guardianName?: string | null;
+  birthDate?: string | null;
 }) {
   return apiRequest(
     { method: "POST", url: "/patients", data },

@@ -53,7 +53,7 @@ const minutesText = (minutes: number) => (minutes >= 60 ? `${Math.floor(minutes 
 
 /** The card every page uses. */
 export function Card({ className, children }: { className?: string; children: ReactNode }) {
-  return <section className={cn("min-w-0 rounded-[20px] bg-card p-5 ring-1 ring-border/60 sm:p-6", className)}>{children}</section>;
+  return <section className={cn("min-w-0 rounded-xl bg-card p-5 ring-1 ring-border/60 sm:p-6", className)}>{children}</section>;
 }
 
 /** A dashboard card: tighter padding, and it fills its grid cell so a row lines up. */

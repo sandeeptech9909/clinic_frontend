@@ -17,6 +17,7 @@ import {
   Boxes,
   CalendarDays,
   ClipboardCheck,
+  BookMarked,
   FlaskConical,
   Inbox,
   LayoutDashboard,
@@ -156,6 +157,15 @@ const links: NavLink[] = [
     label: "Doctor Desk",
     icon: Stethoscope,
     roles: ["owner", "receptionist", "doctor"],
+    kind: "clinic",
+    permission: "doctorDesk",
+  },
+  {
+    section: "today",
+    href: "/app/rx-library",
+    label: "Medicines & diagnoses",
+    icon: BookMarked,
+    roles: ["owner", "doctor"],
     kind: "clinic",
     permission: "doctorDesk",
   },
@@ -687,17 +697,11 @@ export function ClinicNav({
             >
               <span
                 className={cn(
-                  "inline-flex min-w-0 flex-1 items-center gap-1.5 text-[12px] font-semibold",
+                  "inline-flex min-w-0 flex-1 items-center text-[12px] font-semibold",
                   onDuty ? "text-success" : "text-destructive",
                   collapsed && "md:flex-none",
                 )}
               >
-                <span
-                  className={cn(
-                    "size-2 shrink-0 rounded-full",
-                    onDuty ? "animate-pulse bg-success" : "bg-destructive",
-                  )}
-                />
                 <span className={cn("truncate", collapsed && "md:hidden")}>
                   {onDuty ? "On duty" : "Off duty"}
                 </span>

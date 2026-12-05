@@ -56,7 +56,8 @@ export function Modal({
     function onKey(event: KeyboardEvent) {
       const dialogs = document.querySelectorAll<HTMLElement>('[role="dialog"][aria-modal="true"]');
       if (dialogs[dialogs.length - 1] !== panelRef.current) return;
-      if (event.key === "Escape" && dismissible) {
+      // A field inside that used Escape itself (closing its suggestion list) keeps the dialog open.
+      if (event.key === "Escape" && dismissible && !event.defaultPrevented) {
         event.preventDefault();
         closeRef.current();
       }
@@ -116,8 +117,11 @@ export function Modal({
         aria-describedby={description ? descriptionId : undefined}
         tabIndex={-1}
         className={cn(
-          "animate-rise relative z-10 flex max-h-[94dvh] w-full flex-col overflow-hidden rounded-t-[22px] border border-border bg-card font-sans shadow-2xl outline-none sm:max-h-[min(90dvh,52rem)] sm:rounded-[22px] [&_button:focus-visible]:outline-2 [&_button:focus-visible]:outline-ring",
-          placement === "right" ? "h-dvh max-h-dvh w-[min(92vw,400px)] rounded-none rounded-l-2xl sm:max-h-dvh sm:rounded-none sm:rounded-l-2xl" : sizeClass[size],
+          "animate-rise relative z-10 flex max-h-[94dvh] w-full flex-col overflow-hidden rounded-t-xl border border-border bg-card font-sans shadow-2xl outline-none sm:max-h-[min(90dvh,52rem)] sm:rounded-xl [&_button:focus-visible]:outline-2 [&_button:focus-visible]:outline-ring",
+          // A side sheet sits flush on the screen edge: square corners. "xl" and up open wide for reading (history).
+          placement === "right"
+            ? cn("h-dvh max-h-dvh rounded-none border-y-0 border-r-0 sm:max-h-dvh sm:rounded-none", size === "xl" || size === "2xl" ? "w-[min(100vw,64rem)]" : "w-[min(92vw,400px)]")
+            : sizeClass[size],
         )}
       >
         <div className="flex shrink-0 items-start justify-between gap-3 border-b border-border/70 p-[18px] sm:px-6">

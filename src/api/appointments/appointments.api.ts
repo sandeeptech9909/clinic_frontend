@@ -86,6 +86,7 @@ export function bookAppointment(data: {
   phone: string;
   age?: number | null;
   guardianName?: string | null;
+  birthDate?: string | null;
   source?: "whatsapp" | "walkin" | "web";
   consent?: boolean;
   timeSlot?: string | null;

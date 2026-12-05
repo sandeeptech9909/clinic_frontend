@@ -7,6 +7,7 @@ import { updateAppointmentPayment } from "@/api/queue/queue.api";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { IndianRupee } from "lucide-react";
 import { useState } from "react";
+import { ConsultSection } from "./consult-section";
 
 /**
  * A visit issued with "Pay later": the doctor sees it and can take the fee during the visit,
@@ -45,24 +46,13 @@ export function PendingPayment({
   });
   const valid = Number.isFinite(Number(amount)) && Number(amount) > 0;
   return (
-    <div className="rounded-2xl border border-warning/30 bg-warning/[0.06] p-3.5">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="flex items-center gap-1.5 text-[13.5px] font-semibold text-warning">
-          <IndianRupee className="size-4" />
-          Fee not paid yet
-          {remaining != null && remaining > 0
-            ? ` · ${currencySymbol}${remaining}${advance > 0 ? ` left` : ""}`
-            : fee != null && fee > 0
-              ? ` · ${currencySymbol}${fee}`
-              : ""}
-        </p>
-        <p className="text-[11px] text-muted-foreground">
-          {advance > 0
-            ? `Online advance ${currencySymbol}${advance} received. Take the rest, then mark paid.`
-            : "They chose pay later. Take it now and mark how they paid."}
-        </p>
-      </div>
-      <div className="mt-2.5 flex flex-wrap items-center gap-2">
+    <ConsultSection
+      icon={IndianRupee}
+      title={`Fee due${remaining != null && remaining > 0 ? ` · ${currencySymbol}${remaining}` : fee != null && fee > 0 ? ` · ${currencySymbol}${fee}` : ""}`}
+      hint={advance > 0 ? `${currencySymbol}${advance} paid online. Take the rest.` : "Not paid yet. Take it here if you like."}
+      tone="warning"
+    >
+      <div className="flex flex-wrap items-center gap-2">
         <label className="relative">
           <span className="sr-only">Fee collected</span>
           <span className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-xs text-muted-foreground">{currencySymbol}</span>
@@ -92,6 +82,6 @@ export function PendingPayment({
         </button>
       </div>
       {error ? <p className="mt-1.5 text-xs text-destructive">{error}</p> : null}
-    </div>
+    </ConsultSection>
   );
 }

@@ -1,6 +1,7 @@
 "use client";
 
 import { Input, labelClass } from "@/components/ui/field";
+import { BirthDateField, ageFromBirthDate } from "@/features/patients/birth-date-field";
 import { sessionQuery } from "@/api/auth/auth.api";
 import { useDesk } from "@/api/desk/desk";
 import { invalidateDeskQueries } from "@/api/desk/invalidate";
@@ -45,7 +46,8 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 function doctorMetaLine(doctor: Doctor | undefined) {
   if (!doctor) return "";
-  return [doctor.specialty, doctor.roomNumber ? `Room ${doctor.roomNumber}` : null].filter(Boolean).join(" · ");
+  // Off duty closes online booking only; the desk can still add walk-ins, so say it here.
+  return [doctor.onDuty === false ? "Off duty" : null, doctor.specialty, doctor.roomNumber ? `Room ${doctor.roomNumber}` : null].filter(Boolean).join(" · ");
 }
 
 /** Every problem shows as a toast at the top, never as a line lost inside the form. */
@@ -200,6 +202,8 @@ export function WalkInForm({
   const [gender, setGender] = useState<"male" | "female" | "other">("male");
   const [phone, setPhone] = useState("");
   const [age, setAge] = useState("");
+  // Optional: picking the birth date fills the age (and keeps it right for a baby under a year).
+  const [birthDate, setBirthDate] = useState("");
   const [guardianName, setGuardianName] = useState("");
   const [selectedPatient, setSelectedPatient] = useState<PatientByPhone | null>(null);
   const selectedPatientId = selectedPatient?.id ?? null;
@@ -235,6 +239,7 @@ export function WalkInForm({
     setGender("male");
     setPhone((initialPhone ?? "").replace(/\D/g, "").slice(-10));
     setAge("");
+    setBirthDate("");
     setGuardianName("");
     setSelectedPatient(null);
     setForceNewPatient(false);
@@ -454,6 +459,7 @@ export function WalkInForm({
         phone: clean,
         age: parseAgeYears(age),
         guardianName: guardianName.trim() || null,
+        birthDate: birthDate && ageFromBirthDate(birthDate) ? birthDate : null,
         consent,
         priority,
         consultationFee: collectFee ? fee : undefined,
@@ -514,6 +520,7 @@ export function WalkInForm({
       setGender("male");
       setPhone("");
       setAge("");
+    setBirthDate("");
       setGuardianName("");
       setSelectedPatient(null);
       setForceNewPatient(false);
@@ -593,7 +600,8 @@ export function WalkInForm({
       setError(walkInBlockedError);
       return false;
     }
-    if (!parseAgeYears(age)) {
+    // 0 is a real age: a baby under a year.
+    if (parseAgeYears(age) === null) {
       setError("Enter a valid age");
       return false;
     }
@@ -625,6 +633,7 @@ export function WalkInForm({
       setSelectedPatient(null);
       setForceNewPatient(false);
       setAge("");
+    setBirthDate("");
       setGuardianName("");
       setGender("male");
     }
@@ -640,6 +649,7 @@ export function WalkInForm({
       setSelectedPatient(null);
       setForceNewPatient(false);
       setAge("");
+    setBirthDate("");
       setGuardianName("");
       setGender("male");
     }
@@ -654,6 +664,7 @@ export function WalkInForm({
         setLastName("");
         setGender("male");
         setAge("");
+    setBirthDate("");
         setGuardianName("");
       }
       setForceNewPatient(opts?.clearForm !== false);
@@ -667,6 +678,7 @@ export function WalkInForm({
     setLastName(fields.lastName);
     setGender(fields.gender);
     setAge(fields.age);
+    setBirthDate(fields.birthDate);
     setGuardianName(fields.guardianName);
   }
 
@@ -755,6 +767,10 @@ export function WalkInForm({
           ))}
         </div>
       </div>
+      <BirthDateField value={birthDate} onChange={(next, years) => {
+        setBirthDate(next);
+        if (years !== null) setAge(String(years));
+      }} className="h-10" />
       <label className={labelClass}>
         Age *
         <Input
@@ -765,7 +781,10 @@ export function WalkInForm({
           max={120}
           inputMode="numeric"
           value={age}
-          onChange={(event) => setAge(event.target.value)}
+          onChange={(event) => {
+            setAge(event.target.value);
+            setBirthDate("");
+          }}
           required
         />
       </label>
@@ -857,6 +876,12 @@ export function WalkInForm({
               photoUrl: doctor.photoUrl,
             }))}
           />
+
+          {currentDoctor?.onDuty === false ? (
+            <p className="rounded-lg bg-warning/10 px-3 py-2 text-[12px] text-warning">
+              <span className="font-semibold">{currentDoctor.name} is off duty.</span> Online booking is closed. A walk-in joins the queue and is called in once they go on duty.
+            </p>
+          ) : null}
 
           <div className="grid grid-cols-3 gap-2">
             <div className="rounded-xl border border-border/60 bg-muted/30 px-2.5 py-2 text-center">
@@ -1262,6 +1287,10 @@ export function WalkInForm({
                   ))}
                 </div>
               </div>
+              <BirthDateField value={birthDate} onChange={(next, years) => {
+                setBirthDate(next);
+                if (years !== null) setAge(String(years));
+              }} className="h-11" />
               <label className={labelClass}>
                 Age *
                 <Input
@@ -1272,7 +1301,10 @@ export function WalkInForm({
                   max={120}
                   inputMode="numeric"
                   value={age}
-                  onChange={(event) => setAge(event.target.value)}
+                  onChange={(event) => {
+            setAge(event.target.value);
+            setBirthDate("");
+          }}
                   required
                 />
               </label>

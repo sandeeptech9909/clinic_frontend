@@ -1,3 +1,5 @@
+import { MEDICINE_BRANDS } from "./medicine-brands";
+
 /**
  * Common Indian OPD medicines with a sensible starting dose, so a doctor picks one and adjusts
  * instead of typing. `also` holds brand and short names people search by. The doctor's own
@@ -162,18 +164,53 @@ export function qtyChoices(name: string) {
 }
 
 /** Search by name or a brand/short name; every typed word must start a word ("pan d", "amox clav"). */
-export function searchMedicines(query: string, limit = 8) {
+/** How two lines are compared: the medicine itself, so "Dolo 650 (Tab. Paracetamol 650mg)" and the plain name are the same. */
+export function medKey(name: string) {
+  return splitBrand(name).name.toLowerCase();
+}
+
+/** Brand names for a built-in medicine (empty when none are listed). */
+export function brandsFor(name: string) {
+  return MEDICINE_BRANDS[name] ?? [];
+}
+
+/**
+ * A line with a brand reads "Dolo 650 (Tab. Paracetamol 650mg)": brand first, the medicine itself
+ * in brackets. Without a brand it is just the medicine.
+ */
+export function withBrand(name: string, brand: string | null | undefined) {
+  const clean = brand?.trim();
+  return clean ? `${clean} (${name.trim()})` : name.trim();
+}
+
+/** Splits a saved line back into the medicine and its brand, when the medicine is a built-in one. */
+export function splitBrand(full: string): { name: string; brand: string | null } {
+  const match = /^(.+?) \((.+)\)$/.exec(full.trim());
+  if (match && MEDICINES.some((row) => row.name === match[2])) return { name: match[2]!, brand: match[1]! };
+  return { name: full.trim(), brand: null };
+}
+
+/** Search by medicine, short name or brand. A brand search says which brand matched, so it can be picked. */
+export function searchMedicines(query: string, limit = 8): Array<MedicineDefault & { brand?: string }> {
   const tokens = query.toLowerCase().split(/[\s+\-/.]+/).filter(Boolean);
   if (!tokens.length || query.trim().length < 2) return [];
   const scored = MEDICINES.map((row) => {
     const nameWords = row.name.toLowerCase().split(/[\s+\-/.()]+/).filter(Boolean);
-    const words = [...nameWords, ...(row.also ?? "").split(" ").filter(Boolean)];
-    if (!tokens.every((token) => words.some((word) => word.startsWith(token)))) return { row, score: 0 };
+    const brands = brandsFor(row.name);
+    const brandWords = brands.join(" ").toLowerCase().split(/[\s+\-/.()]+/).filter(Boolean);
+    const words = [...nameWords, ...(row.also ?? "").split(" ").filter(Boolean), ...brandWords];
+    if (!tokens.every((token) => words.some((word) => word.startsWith(token)))) return { row, score: 0, brand: undefined };
     // Matches on the medicine's own name rank above brand-name matches.
     const onName = tokens.filter((token) => nameWords.some((word) => word.startsWith(token))).length;
-    return { row, score: 1 + onName };
+    const brand = onName === tokens.length
+      ? undefined
+      : brands.find((name) => {
+          const words = name.toLowerCase().split(/[\s+\-/.()]+/).filter(Boolean);
+          return tokens.some((token) => !nameWords.some((word) => word.startsWith(token)) && words.some((word) => word.startsWith(token)));
+        });
+    return { row, score: 1 + onName, brand };
   })
     .filter((item) => item.score > 0)
     .sort((a, b) => b.score - a.score);
-  return scored.slice(0, limit).map((item) => item.row);
+  return scored.slice(0, limit).map((item) => (item.brand ? { ...item.row, brand: item.brand } : item.row));
 }

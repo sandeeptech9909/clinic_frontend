@@ -1,6 +1,7 @@
 "use client";
 
 import { Input, labelClass } from "@/components/ui/field";
+import { BirthDateField, ageFromBirthDate } from "@/features/patients/birth-date-field";
 import { Select } from "@/components/ui/select";
 import { sessionQuery } from "@/api/auth/auth.api";
 import {
@@ -78,6 +79,7 @@ export function BookAppointmentModal({
   const [lastName, setLastName] = useState("");
   const [gender, setGender] = useState<"male" | "female" | "other">("male");
   const [age, setAge] = useState("");
+  const [birthDate, setBirthDate] = useState("");
   const [phone, setPhone] = useState("");
   const [guardianName, setGuardianName] = useState("");
   const [selectedPatient, setSelectedPatient] = useState<PatientByPhone | null>(null);
@@ -112,6 +114,7 @@ export function BookAppointmentModal({
     setLastName("");
     setGender("male");
     setAge("");
+    setBirthDate("");
     setPhone("");
     setGuardianName("");
     setSelectedPatient(null);
@@ -241,6 +244,7 @@ export function BookAppointmentModal({
         age: parseAgeYears(age),
         phone: cleanPhone,
         guardianName: guardianName.trim() || null,
+        birthDate: birthDate && ageFromBirthDate(birthDate) ? birthDate : null,
         source: "web",
         consent,
       });
@@ -262,6 +266,7 @@ export function BookAppointmentModal({
     if (selectedPatient && next !== phone) {
       setSelectedPatient(null);
       setAge("");
+      setBirthDate("");
       setGuardianName("");
       setGender("male");
     }
@@ -276,6 +281,7 @@ export function BookAppointmentModal({
     if (selectedPatient && !typedNameMatchesPatient(nextFirst, nextLast, selectedPatient)) {
       setSelectedPatient(null);
       setAge("");
+      setBirthDate("");
       setGuardianName("");
       setGender("male");
     }
@@ -289,6 +295,7 @@ export function BookAppointmentModal({
         setLastName("");
         setGender("male");
         setAge("");
+        setBirthDate("");
         setGuardianName("");
       }
       setSelectedPatient(null);
@@ -300,6 +307,7 @@ export function BookAppointmentModal({
     setLastName(fields.lastName);
     setGender(fields.gender);
     setAge(fields.age);
+    setBirthDate(fields.birthDate);
     setGuardianName(fields.guardianName);
   }
 
@@ -429,7 +437,7 @@ export function BookAppointmentModal({
             />
           </label>
 
-          <div>
+          <div className="sm:col-span-2">
             <span className={cn(labelClass, "mb-1.5 block")}>Gender *</span>
             <div className="grid grid-cols-3 gap-1.5">
               {(["male", "female", "other"] as const).map((g) => {
@@ -454,6 +462,15 @@ export function BookAppointmentModal({
             </div>
           </div>
 
+          <BirthDateField
+            value={birthDate}
+            onChange={(next, years) => {
+              setBirthDate(next);
+              if (years !== null) setAge(String(years));
+            }}
+            className="h-10"
+          />
+
           <label className={labelClass}>
             Age (years) *
             <Input
@@ -464,7 +481,10 @@ export function BookAppointmentModal({
               className="h-10 text-xs"
               placeholder="e.g. 35"
               value={age}
-              onChange={(e) => setAge(e.target.value)}
+              onChange={(e) => {
+                setAge(e.target.value);
+                setBirthDate("");
+              }}
             />
           </label>
 

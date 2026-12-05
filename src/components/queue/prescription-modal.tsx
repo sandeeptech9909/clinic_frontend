@@ -6,15 +6,18 @@ import { Button } from "@/components/ui/button";
 import type { PrescriptionItem, QueueCard } from "@/api/queue/queue.api";
 import { saveAppointmentPrescription } from "@/api/queue/queue.api";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Trash2, Send, Check, Stethoscope, Sparkles, BookmarkPlus, History, FileText, X, AlertTriangle, BellRing } from "lucide-react";
+import { Trash2, Send, Check, BookmarkPlus, History, X, AlertTriangle, BellRing, Sparkles, Pill, Plus, Star } from "lucide-react";
+import { inputClass } from "@/components/ui/field";
 import { DOSE_TIMES, dosePlan } from "@/lib/dose-schedule";
 import { patientHistoryQuery } from "@/api/patients/patients.api";
 import { allergyClashes } from "@/lib/allergy";
+import { COMMON_DIAGNOSES } from "@/lib/diagnoses";
+import { medKey } from "@/lib/medicines";
 import { cn } from "@/lib/utils";
 import { MedicineComposer, itemToDraft } from "./medicine-composer";
 import { sessionQuery } from "@/api/auth/auth.api";
-import { createRxTemplate, deleteRxTemplate, markRxTemplateUsed, rxHelpQuery, rxTemplatesQuery, type RxTemplate } from "@/api/rx/rx.api";
-import { useCallback, useRef, useState } from "react";
+import { rxHelpQuery, rxLibraryQuery, saveRxDiagnosis, saveRxMedicine } from "@/api/rx/rx.api";
+import { useCallback, useRef, useState, type ReactNode } from "react";
 import { ApiError } from "@/api/client";
 import { toast } from "@/components/ui/toaster";
 import { invalidateDeskQueries } from "@/api/desk/invalidate";
@@ -41,9 +44,13 @@ function PrescriptionEditor({ card, onClose, focusMedicine }: { card: QueueCard;
   const queryClient = useQueryClient();
   const [diagnosis, setDiagnosis] = useState(card?.digitalRx?.diagnosis || "");
   const [advice, setAdvice] = useState(card?.digitalRx?.advice || "");
-  const [followUpDays, setFollowUpDays] = useState<number | undefined>(
-    card?.digitalRx?.followUpDays ?? (card?.followUpDate ? 5 : undefined)
+  // undefined: not chosen yet, so the doctor's usual follow-up is offered; null: "no follow-up".
+  const [followUpChoice, setFollowUpChoice] = useState<number | null | undefined>(
+    card?.digitalRx ? (card.digitalRx.followUpDays ?? null) : card?.followUpDate ? 5 : undefined,
   );
+  const setFollowUpDays = (days: number | undefined) => setFollowUpChoice(days ?? null);
+  const [diagnosisOpen, setDiagnosisOpen] = useState(false);
+  const [dismissedHabit, setDismissedHabit] = useState("");
 
   const [medicines, setMedicines] = useState<PrescriptionItem[]>(
     card?.digitalRx?.medicines && card.digitalRx.medicines.length > 0
@@ -66,21 +73,28 @@ function PrescriptionEditor({ card, onClose, focusMedicine }: { card: QueueCard;
   const rxLanguage = language ?? (patientHistory.data?.patient.language === "hi" ? "hi" : "en");
   const [clashOk, setClashOk] = useState(false);
 
-  // Templates (the doctor's own and the clinic's shared ones) and "repeat last Rx".
+  // The doctor's saved medicines and diagnoses (Medicines & diagnoses page), and "repeat last Rx".
   const session = useQuery(sessionQuery);
   const isOwner = session.data?.role === "owner";
-  const myDoctorId = session.data?.doctorId ?? null;
-  const templates = useQuery({ ...rxTemplatesQuery(card?.doctorId), enabled: Boolean(card) });
+  const library = useQuery({ ...rxLibraryQuery(isOwner ? (card?.doctorId ?? undefined) : undefined), enabled: Boolean(card) });
+  const savedMedicines = (library.data?.medicines ?? []).flatMap((row) => (row.item ? [row.item] : []));
+  const savedDiagnoses = (library.data?.diagnoses ?? []).map((row) => row.name);
   const help = useQuery({ ...rxHelpQuery(card?.id ?? ""), enabled: Boolean(card?.id) });
   const quickDrugs = help.data?.frequent ?? [];
-  const [managing, setManaging] = useState(false);
-  const [savingTemplate, setSavingTemplate] = useState(false);
-  const [templateName, setTemplateName] = useState("");
-  const [shareTemplate, setShareTemplate] = useState(false);
   // Medicine-time reminders on WhatsApp: only when the clinic has the add-on on.
   const doseAddOn = session.data?.clinic?.automation?.doseReminders === true;
-  const [doseOn, setDoseOn] = useState(card?.digitalRx?.doseReminders === true);
+  // Not chosen: on by itself for a course of a week or more, where missed doses matter most.
+  const [doseChoice, setDoseOn] = useState<boolean | undefined>(card?.digitalRx ? card.digitalRx.doseReminders === true : undefined);
   const dose = dosePlan(medicines);
+  const doseOn = doseChoice ?? dose.rows.some((row) => row.days >= 7);
+
+  // The doctor's habits: what they write for this diagnosis, their usual follow-up, and courses still running.
+  const patterns = help.data?.patterns ?? [];
+  const habit = diagnosisKey(diagnosis) ? patterns.find((row) => diagnosisKey(row.diagnosis) === diagnosisKey(diagnosis)) : undefined;
+  const autoFollowUp = habit?.followUpDays ?? help.data?.usualFollowUpDays ?? undefined;
+  const followUpDays = followUpChoice === undefined ? autoFollowUp : (followUpChoice ?? undefined);
+  const followUpIsAuto = followUpChoice === undefined && Boolean(autoFollowUp);
+  const running = help.data?.running ?? [];
 
   // A medicine picked in the box above the list but not added with "Add": saving includes it,
   // so a doctor who picks a medicine and taps Save does not lose it.
@@ -92,11 +106,20 @@ function PrescriptionEditor({ card, onClose, focusMedicine }: { card: QueueCard;
     const item = pending.current;
     if (!item) return medicines;
     if (editingIndex !== null && medicines[editingIndex]) return medicines.map((row, index) => (index === editingIndex ? item : row));
+    // Left in the box but already listed: saving does not add it twice.
+    if (medicines.some((row) => medKey(row.medicineName) === medKey(item.medicineName))) return medicines;
     return [...medicines, item];
   };
 
+  const sameName = (a: string, b: string) => medKey(a) === medKey(b);
+  /** Adds a medicine once: the same medicine twice is almost always a slip (a brand and its generic). */
   const addMedicine = (item: PrescriptionItem) => {
+    if (medicines.some((row) => sameName(row.medicineName, item.medicineName))) {
+      toast.error(`${item.medicineName} is already on the prescription. Tap it to change the dose.`);
+      return false;
+    }
     setMedicines((prev) => [...prev, item]);
+    return true;
   };
 
   /** Fills the prescription: the diagnosis, advice and follow-up it has, and its medicines not already listed. */
@@ -105,44 +128,40 @@ function PrescriptionEditor({ card, onClose, focusMedicine }: { card: QueueCard;
     if (rx.advice) setAdvice(rx.advice);
     if (rx.followUpDays) setFollowUpDays(rx.followUpDays);
     setMedicines((prev) => {
-      const have = new Set(prev.map((item) => item.medicineName.trim().toLowerCase()));
-      return [...prev, ...rx.medicines.filter((item) => !have.has(item.medicineName.trim().toLowerCase()))];
+      const have = new Set(prev.map((item) => medKey(item.medicineName)));
+      return [...prev, ...rx.medicines.filter((item) => !have.has(medKey(item.medicineName)))];
     });
     setNotice(`${label} added. Check doses before saving.`);
   };
 
-  const applyTemplate = (template: RxTemplate) => {
-    applyRx(template, `"${template.name}"`);
-    void markRxTemplateUsed(template.id).catch(() => undefined);
+  // "Add to my list": this prescription's diagnosis and medicines not saved yet go to the doctor's list.
+  const toSave = () => {
+    const haveMed = new Set(savedMedicines.map((item) => item.medicineName.trim().toLowerCase()));
+    const haveDx = new Set(savedDiagnoses.map((name) => diagnosisKey(name)));
+    const meds = medicines.filter((item) => item.medicineName.trim() && !haveMed.has(item.medicineName.trim().toLowerCase()));
+    const dxs = diagnosis
+      .split(",")
+      .map((part) => part.trim())
+      .filter((part, index, all) => part.length >= 2 && !haveDx.has(diagnosisKey(part)) && all.findIndex((other) => diagnosisKey(other) === diagnosisKey(part)) === index);
+    return { meds, dxs };
   };
-
-  const saveTemplate = useMutation({
-    mutationFn: () =>
-      createRxTemplate({
-        name: templateName.trim(),
-        diagnosis: diagnosis.trim() || null,
-        advice: advice.trim() || null,
-        followUpDays: followUpDays && followUpDays > 0 ? followUpDays : null,
-        medicines,
-        ...(isOwner ? (shareTemplate ? { shared: true } : { doctorId: card?.doctorId ?? null }) : {}),
-      }),
-    onSuccess: async (made) => {
-      setSavingTemplate(false);
-      setTemplateName("");
-      setNotice(`Saved as template "${made.name}".`);
-      await queryClient.invalidateQueries({ queryKey: ["rx-templates"] });
+  const owner = isOwner ? { doctorId: card?.doctorId ?? null } : {};
+  const saveToList = useMutation({
+    mutationFn: async () => {
+      const { meds, dxs } = toSave();
+      for (const name of dxs) await saveRxDiagnosis(null, { name, ...owner });
+      for (const item of meds) await saveRxMedicine(null, { ...item, ...owner });
+      return meds.length + dxs.length;
     },
-    onError: (err) => setError(err instanceof ApiError ? err.message : "Could not save the template"),
-  });
-
-  const removeTemplate = useMutation({
-    mutationFn: (id: string) => deleteRxTemplate(id),
-    onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: ["rx-templates"] });
+    onSuccess: async (count) => {
+      toast.success(`${count} saved to your list. Next time, type a few letters to find them.`);
+      await queryClient.invalidateQueries({ queryKey: ["rx-library"] });
     },
-    onError: (err) => setError(err instanceof ApiError ? err.message : "Could not delete the template"),
+    onError: async (err) => {
+      setError(err instanceof ApiError ? err.message : "Could not save to your list");
+      await queryClient.invalidateQueries({ queryKey: ["rx-library"] });
+    },
   });
-  const canChange = (template: RxTemplate) => isOwner || (template.doctorId !== null && template.doctorId === myDoctorId);
 
   const removeMedicine = (index: number) => {
     setMedicines((prev) => prev.filter((_, i) => i !== index));
@@ -150,11 +169,15 @@ function PrescriptionEditor({ card, onClose, focusMedicine }: { card: QueueCard;
 
   const saveLine = (item: PrescriptionItem) => {
     if (editingIndex !== null) {
+      if (medicines.some((row, index) => index !== editingIndex && sameName(row.medicineName, item.medicineName))) {
+        toast.error(`${item.medicineName} is already on the prescription.`);
+        return false;
+      }
       setMedicines((prev) => prev.map((row, index) => (index === editingIndex ? item : row)));
       setEditingIndex(null);
-    } else {
-      addMedicine(item);
+      return true;
     }
+    return addMedicine(item);
   };
 
   const saveMutation = useMutation({
@@ -185,398 +208,546 @@ function PrescriptionEditor({ card, onClose, focusMedicine }: { card: QueueCard;
 
   if (!card) return null;
 
+  const who = [card.gender ? card.gender[0]!.toUpperCase() + card.gender.slice(1) : null, card.age != null ? `${card.age} y` : null, `#${card.tokenNo}`]
+    .filter(Boolean)
+    .join(" · ");
+  const followUpOn = followUpDays && followUpDays > 0 ? new Intl.DateTimeFormat("en-IN", { weekday: "short", day: "numeric", month: "short" }).format(new Date(Date.now() + followUpDays * 86_400_000)) : null;
+
+  const filled = medicines.filter((med) => med.medicineName.trim());
+  const today = new Intl.DateTimeFormat("en-IN", { day: "numeric", month: "short", year: "numeric" }).format(new Date());
+  const lastRx = help.data?.last;
+  const listed = new Set(filled.map((med) => medKey(med.medicineName)));
+  const habitMissing = habit ? habit.medicines.filter((med) => !listed.has(medKey(med.medicineName))) : [];
+  const showHabit = Boolean(habit && dismissedHabit !== diagnosisKey(habit.diagnosis) && (habitMissing.length > 0 || (habit.advice && !advice.trim())));
+  const applyHabit = () => {
+    if (!habit) return;
+    if (habitMissing.length) setMedicines((prev) => [...prev, ...habitMissing]);
+    if (habit.advice && !advice.trim()) setAdvice(habit.advice);
+    setDismissedHabit(diagnosisKey(habit.diagnosis));
+    toast.success(habitMissing.length ? `${habitMissing.length} ${habitMissing.length === 1 ? "medicine" : "medicines"} added. Check the doses.` : "Advice added.");
+  };
+  // Search the part after the last comma, so "Fever, cou" finds Cough and keeps Fever.
+  const dxParts = diagnosis.split(",");
+  const typed = diagnosisKey(dxParts[dxParts.length - 1]);
+  const words = typed.split(" ").filter(Boolean);
+  const matches = (name: string) => words.every((word) => diagnosisKey(name).includes(word)) && diagnosisKey(name) !== typed;
+  const chosen = new Set(dxParts.slice(0, -1).map((part) => diagnosisKey(part)));
+  // The doctor's saved diagnoses first, then what they have written before (most written first).
+  const myDiagnosisOptions = savedDiagnoses.filter((name) => !chosen.has(diagnosisKey(name)) && matches(name)).slice(0, typed ? 8 : 6);
+  const myKeys = new Set(savedDiagnoses.map((name) => diagnosisKey(name)));
+  const diagnosisOptions = patterns.filter((row) => !myKeys.has(diagnosisKey(row.diagnosis)) && !chosen.has(diagnosisKey(row.diagnosis)) && matches(row.diagnosis)).slice(0, typed ? 6 : 4);
+  // Built-in common diagnoses, so the doctor does not have to add the usual ones.
+  const shownKeys = new Set([...myKeys, ...diagnosisOptions.map((row) => diagnosisKey(row.diagnosis))]);
+  const commonOptions = COMMON_DIAGNOSES.filter((name) => !shownKeys.has(diagnosisKey(name)) && !chosen.has(diagnosisKey(name)) && matches(name)).slice(
+    0,
+    typed ? 8 : Math.max(0, 8 - myDiagnosisOptions.length - diagnosisOptions.length),
+  );
+  const pickDiagnosis = (name: string) => {
+    const before = dxParts.slice(0, -1).map((part) => part.trim()).filter(Boolean);
+    setDiagnosis([...before, name].join(", "));
+    setDiagnosisOpen(false);
+  };
+  const listGap = toSave();
+
   return (
-    <Modal open={Boolean(card)} onClose={onClose} title="Prescription" size="lg">
-      <div className="space-y-4 max-h-[80vh] overflow-y-auto pr-1">
-        {/* Patient banner */}
-        <div className="flex items-center justify-between p-3 rounded-xl bg-slate-100 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/60">
-          <div>
-            <div className="text-sm font-bold text-slate-900 dark:text-white">
-              {card.patientName}
-            </div>
-            <div className="text-xs text-slate-500">
-              Token #{card.tokenNo} · {card.age ? `${card.age} yrs` : "Age -"} · {card.gender || "Sex -"}
-            </div>
-          </div>
-          <span className="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-success/15 text-success text-xs font-semibold">
-            <Stethoscope className="w-3.5 h-3.5" />
-            Digital Rx
-          </span>
-        </div>
-
-        {allergies.length ? (
-          <div className="flex items-start gap-2 rounded-xl border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs font-semibold text-destructive">
-            <AlertTriangle className="mt-0.5 size-4 shrink-0" />
-            <span>Allergic to: {allergies.join(", ")}</span>
-          </div>
-        ) : null}
-
-        {error && (
-          <div className="p-3 text-xs text-destructive bg-destructive/10 border border-destructive/30 rounded-xl">
-            {error}
-          </div>
-        )}
-
-        {notice && (
-          <div className="flex items-center justify-between gap-2 rounded-xl border border-success/30 bg-success/10 p-2.5 text-xs text-success">
-            <span>{notice}</span>
-            <button type="button" aria-label="Hide message" onClick={() => setNotice("")} className="rounded p-0.5 hover:bg-success/15">
-              <X className="h-3.5 w-3.5" />
-            </button>
-          </div>
-        )}
-
-        {/* Repeat the patient's last prescription */}
-        {help.data?.last ? (
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-info/30 bg-info/5 p-3">
-            <div className="min-w-0">
-              <p className="flex items-center gap-1.5 text-xs font-semibold text-slate-800 dark:text-slate-100">
-                <History className="h-3.5 w-3.5 text-info" />
-                Last prescription · {help.data.last.visitDate.split("-").reverse().join("/")}
-                {help.data.last.doctorName ? ` · ${help.data.last.doctorName}` : ""}
-              </p>
-              <p className="mt-0.5 truncate text-[11px] text-slate-500">
-                {help.data.last.rx.diagnosis ? `${help.data.last.rx.diagnosis} · ` : ""}
-                {help.data.last.rx.medicines.map((item) => item.medicineName).join(", ")}
-              </p>
-            </div>
-            <Button type="button" size="sm" variant="outline" className="h-8 shrink-0 text-xs" onClick={() => applyRx(help.data!.last!.rx, "Last prescription")}>
-              Repeat last Rx
-            </Button>
-          </div>
-        ) : null}
-
-        {/* Templates */}
-        <div className="space-y-1.5">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-1 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
-              <FileText className="h-3.5 w-3.5 text-info" />
-              Templates
-            </div>
-            {templates.data?.templates.some(canChange) ? (
-              <button type="button" onClick={() => setManaging((value) => !value)} className="text-[11px] font-semibold text-info hover:underline">
-                {managing ? "Done" : "Edit"}
-              </button>
-            ) : null}
-          </div>
-          {templates.data && templates.data.templates.length > 0 ? (
-            <div className="flex flex-wrap gap-1.5">
-              {templates.data.templates.map((template) => (
-                <span key={template.id} className="inline-flex items-center overflow-hidden rounded-lg border border-info/30 bg-info/5">
-                  <button
-                    type="button"
-                    disabled={managing}
-                    onClick={() => applyTemplate(template)}
-                    title={template.medicines.map((item) => item.medicineName).join(", ")}
-                    className="px-2.5 py-1 text-xs font-semibold text-info hover:bg-info/10 disabled:opacity-60"
-                  >
-                    {template.name}
-                    {template.doctorId === null ? <span className="ml-1 text-[10px] font-normal text-slate-500">(clinic)</span> : null}
-                  </button>
-                  {managing && canChange(template) ? (
-                    <button
-                      type="button"
-                      aria-label={`Delete template ${template.name}`}
-                      disabled={removeTemplate.isPending}
-                      onClick={() => removeTemplate.mutate(template.id)}
-                      className="border-l border-info/30 px-1.5 py-1 text-destructive hover:bg-destructive/10"
-                    >
-                      <Trash2 className="h-3 w-3" />
-                    </button>
-                  ) : null}
-                </span>
-              ))}
-            </div>
-          ) : (
-            <p className="text-[11px] text-slate-500">
-              No templates yet. Write a prescription you give often, then tap <b>Save as template</b> below.
-            </p>
-          )}
-        </div>
-
-        {/* Diagnosis */}
-        <div className="space-y-1.5">
-          <label className="text-xs font-semibold text-slate-600 dark:text-slate-400">
-            Diagnosis / Clinical Impression
-          </label>
-          <input
-            type="text"
-            placeholder="e.g. Acute Viral Bronchitis / URI, Hypertension Stage 1"
-            aria-label="Diagnosis or clinical impression" value={diagnosis}
-            onChange={(e) => setDiagnosis(e.target.value)}
-            className="w-full px-3.5 py-2 text-sm rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 focus:outline-hidden focus:ring-2 focus:ring-success"
-          />
-        </div>
-
-        {quickDrugs.length ? (
-          <div className="space-y-1.5">
-            <div className="flex items-center gap-1 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
-              <Sparkles className="h-3.5 w-3.5 text-warning" />
-              Your usual medicines (one tap adds the same dose)
-            </div>
-            <div className="flex flex-wrap gap-1.5">
-              {quickDrugs.map((drug) => (
-                <button
-                  key={drug.medicineName}
-                  type="button"
-                  onClick={() => addMedicine(drug)}
-                  title={allergyClashes(drug.medicineName, allergies).length ? `May clash with: ${allergyClashes(drug.medicineName, allergies).join(", ")}` : [drug.dosage, drug.instruction, drug.duration].filter(Boolean).join(" · ")}
-                  className={cn(
-                    "rounded-lg border px-2.5 py-1 text-xs font-medium transition-colors",
-                    allergyClashes(drug.medicineName, allergies).length
-                      ? "border-destructive/40 bg-destructive/10 text-destructive"
-                      : "border-slate-200 bg-slate-100 text-slate-700 hover:bg-success/15 hover:text-success dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300",
-                  )}
-                >
-                  + {drug.medicineName}
-                </button>
-              ))}
-            </div>
-          </div>
-        ) : null}
-
-        <MedicineComposer
-          key={editingIndex ?? "new"}
-          frequent={quickDrugs}
-          allergies={allergies}
-          editing={editingIndex !== null && medicines[editingIndex] ? itemToDraft(medicines[editingIndex]) : null}
-          onSave={saveLine}
-          onCancelEdit={() => setEditingIndex(null)}
-          onPending={onPending}
-          autoFocus={focusMedicine}
-        />
-
-        {/* Current Prescription List */}
-        <div className="space-y-2">
-          <label className="text-xs font-semibold text-slate-600 dark:text-slate-400">
-            Prescribed Items ({medicines.length})
-          </label>
-          {medicines.length === 0 ? (
-            <div className="p-4 text-center text-xs text-slate-400 bg-slate-50 dark:bg-slate-900/30 rounded-xl border border-dashed border-slate-200 dark:border-slate-800">
-              No medicines yet. Search one above, or tap one of your usual medicines.
-            </div>
-          ) : (
-            <div className="space-y-1.5">
-              {medicines.map((med, idx) => (
-                <div
-                  key={idx}
-                  className={cn(
-                    "flex items-center justify-between p-2.5 rounded-lg border text-xs",
-                    clashes[idx]?.length
-                      ? "border-destructive/50 bg-destructive/5"
-                      : "border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900",
-                  )}
-                >
-                  <button type="button" onClick={() => setEditingIndex(idx)} className="min-w-0 flex-1 space-y-0.5 text-left" title="Change this medicine">
-                    <div className="flex items-center gap-1.5 font-bold text-slate-900 dark:text-white">
-                      {idx + 1}. {med.medicineName}
-                      {editingIndex === idx ? <span className="rounded-full bg-primary/15 px-1.5 text-[10px] font-semibold text-primary">Changing</span> : null}
-                    </div>
-                    <div className="text-[11px] text-slate-500">
-                      {med.dosage} · {med.duration} · {med.instruction}
-                    </div>
-                    {clashes[idx]?.length ? (
-                      <div className="flex items-center gap-1 text-[11px] font-semibold text-destructive">
-                        <AlertTriangle className="size-3" />
-                        May clash with allergy: {clashes[idx].join(", ")}
-                      </div>
-                    ) : null}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      if (editingIndex === idx) setEditingIndex(null);
-                      removeMedicine(idx);
-                    }}
-                    aria-label={`Remove ${med.medicineName}`}
-                    className="p-1 rounded-md text-destructive hover:bg-destructive/10"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                  </button>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-
-        {/* Advice / Instructions */}
-        <div className="space-y-1.5">
-          <div className="flex items-center justify-between gap-2">
-            <label className="text-xs font-semibold text-slate-600 dark:text-slate-400">
-              General Advice & Lab Instructions
-            </label>
-            <DictateButton onText={(spoken) => setAdvice((current) => (current ? `${current.replace(/\s+$/, "")} ${spoken}` : spoken))} />
-          </div>
-          <textarea
-            rows={2}
-            placeholder="e.g. Plenty of oral fluids, steam inhalation 2x daily. Avoid cold beverages."
-            aria-label="General advice and lab instructions" value={advice}
-            onChange={(e) => setAdvice(e.target.value)}
-            className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 focus:outline-hidden focus:ring-2 focus:ring-success"
-          />
-        </div>
-
-        {/* Follow-up Days selector */}
-        <div className="space-y-1.5">
-          <label className="text-xs font-semibold text-slate-600 dark:text-slate-400">
-            Follow-Up Visit In
-          </label>
-          <div className="flex gap-2">
-            {[3, 5, 7, 14].map((d) => (
-              <button
-                key={d}
-                type="button"
-                aria-pressed={followUpDays === d}
-                onClick={() => setFollowUpDays(followUpDays === d ? undefined : d)}
-                className={`px-3 py-1.5 text-xs rounded-lg font-semibold transition-all border ${
-                  followUpDays === d
-                    ? "bg-info border-info text-white shadow-xs"
-                    : "border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100"
-                }`}
-              >
-                {d} Days
-              </button>
-            ))}
-          </div>
-        </div>
-
-        {doseAddOn && medicines.length > 0 ? (
-          <div className={cn("rounded-xl border p-3 text-xs", doseOn && dose.rows.length ? "border-success/40 bg-success/5" : "border-border/70 bg-muted/20")}>
-            <label className="flex items-start gap-2.5">
-              <input
-                type="checkbox"
-                className="mt-0.5 size-4 accent-[var(--success)]"
-                checked={doseOn && dose.rows.length > 0}
-                disabled={dose.rows.length === 0}
-                onChange={(event) => setDoseOn(event.target.checked)}
-              />
-              <span className="min-w-0">
-                <span className="flex items-center gap-1.5 font-semibold text-foreground">
-                  <BellRing className="size-3.5 text-success" />
-                  Remind the patient at each medicine time on WhatsApp
-                </span>
-                {dose.rows.length ? (
-                  <span className="mt-1 block text-muted-foreground">
-                    {dose.times.map((slot) => `${slot.charAt(0).toUpperCase()}${slot.slice(1)} ${DOSE_TIMES[slot]}`).join(" · ")} for {dose.days} {dose.days === 1 ? "day" : "days"}. About {dose.messages} messages from
-                    the clinic&apos;s credits. The patient can reply STOP.
-                  </span>
-                ) : (
-                  <span className="mt-1 block text-muted-foreground">Add a dose pattern (like 1-0-1) and the number of days to a medicine to use this.</span>
-                )}
-                {dose.rows.length && dose.skipped.length ? (
-                  <span className="mt-0.5 block text-warning">No reminder for {dose.skipped.join(", ")}: no clear dose times or days.</span>
-                ) : null}
-              </span>
-            </label>
-          </div>
-        ) : null}
-
-        {/* Save the current prescription as a template */}
-        {savingTemplate ? (
-          <div className="space-y-2 rounded-xl border border-info/30 bg-info/5 p-3">
-            <div className="flex flex-wrap gap-2">
-              <input
-                autoFocus
-                type="text"
-                placeholder="Template name, e.g. Viral fever"
-                aria-label="Template name"
-                value={templateName}
-                maxLength={60}
-                onChange={(e) => setTemplateName(e.target.value)}
-                className="min-w-0 flex-1 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-800"
-              />
-              <Button
-                type="button"
-                size="sm"
-                className="h-8 text-xs"
-                disabled={templateName.trim().length < 2 || saveTemplate.isPending}
-                onClick={() => saveTemplate.mutate()}
-              >
-                {saveTemplate.isPending ? "Saving…" : "Save template"}
-              </Button>
-              <Button type="button" size="sm" variant="ghost" className="h-8 text-xs" onClick={() => setSavingTemplate(false)}>
-                Cancel
-              </Button>
-            </div>
-            {isOwner ? (
-              <label className="flex items-center gap-2 text-[11px] text-slate-600 dark:text-slate-300">
-                <input type="checkbox" checked={shareTemplate} onChange={(e) => setShareTemplate(e.target.checked)} />
-                Share with every doctor of the clinic
-              </label>
-            ) : null}
-            <p className="text-[11px] text-slate-500">Saves the diagnosis, medicines, advice and follow-up as they are now. No patient details are saved.</p>
-          </div>
-        ) : (
-          <button
-            type="button"
-            disabled={medicines.length === 0 && !diagnosis.trim() && !advice.trim()}
-            onClick={() => {
-              setTemplateName(diagnosis.trim().slice(0, 60));
-              setSavingTemplate(true);
-            }}
-            className="flex items-center gap-1.5 text-xs font-semibold text-info hover:underline disabled:opacity-40 disabled:no-underline"
-          >
-            <BookmarkPlus className="h-3.5 w-3.5" />
-            Save as template
-          </button>
-        )}
-
-        {clashCount > 0 ? (
-          <label className="flex items-start gap-2 rounded-xl border border-destructive/40 bg-destructive/10 p-3 text-xs font-semibold text-destructive">
-            <input type="checkbox" checked={clashOk} onChange={(e) => setClashOk(e.target.checked)} className="mt-0.5 size-4 accent-[var(--destructive)]" />
-            <span>
-              {clashCount === 1 ? "1 medicine matches" : `${clashCount} medicines match`} the patient&apos;s allergies. I have checked and want to
-              prescribe anyway.
-            </span>
-          </label>
-        ) : null}
-
-        <div className="flex flex-wrap items-center gap-2 rounded-xl border border-border/70 bg-muted/20 px-3 py-2.5">
-          <span className="text-xs font-semibold text-foreground">Dose lines for the patient also in</span>
-          {(
-            [
-              ["en", "English only"],
-              ["hi", "हिंदी"],
-              ["gu", "ગુજરાતી"],
-            ] as const
-          ).map(([value, label]) => (
-            <button
-              key={value}
-              type="button"
-              onClick={() => setLanguage(value)}
-              aria-pressed={rxLanguage === value}
-              className={cn(
-                "rounded-lg border px-2.5 py-1 text-xs font-semibold",
-                rxLanguage === value ? "border-primary bg-primary text-primary-foreground" : "border-border bg-background hover:border-primary/40",
-              )}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
-
-        {/* Footer actions */}
-        <div className="flex items-center justify-between pt-3 border-t border-slate-200 dark:border-slate-800">
-          <div className="flex items-center gap-1.5 text-[11px] text-success">
-            <Send className="w-3 h-3" />
-            <span>{editingSaved ? "The patient gets the updated prescription on WhatsApp" : "Auto-sends Rx summary to patient on WhatsApp"}</span>
-          </div>
-          <div className="flex items-center gap-2">
-            <Button type="button" variant="ghost" onClick={onClose} disabled={saveMutation.isPending}>
+    <Modal
+      open
+      onClose={onClose}
+      title={editingSaved ? "Change prescription" : "Write prescription"}
+      description={`${card.patientName} · ${who}`}
+      size="xl"
+      footer={
+        <div className="flex w-full flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+          <p className="flex items-center gap-1.5 text-[12.5px] text-muted-foreground">
+            <Send className="size-3.5 shrink-0 text-primary" />
+            {editingSaved ? "The patient gets the changed prescription on WhatsApp." : "The patient gets it on WhatsApp as a PDF."}
+          </p>
+          <div className="flex flex-col-reverse gap-2 sm:flex-row">
+            <Button type="button" variant="outline" className="rounded-xl" onClick={onClose} disabled={saveMutation.isPending}>
               Cancel
             </Button>
             <Button
               type="button"
+              className="gap-1.5 rounded-xl px-5 font-semibold"
               onClick={() => saveMutation.mutate()}
-              disabled={saveMutation.isPending || (clashCount > 0 && !clashOk)}
-              className="gap-2 bg-success hover:bg-success text-white font-semibold shadow-md"
+              loading={saveMutation.isPending}
+              disabled={clashCount > 0 && !clashOk}
             >
-              <Check className="w-4 h-4" />
-              {saveMutation.isPending ? "Saving..." : editingSaved ? "Save changes" : "Save & Send Rx"}
+              <Check className="size-4" />
+              {editingSaved ? "Save changes" : "Save & send"}
             </Button>
           </div>
+        </div>
+      }
+    >
+      <div className="space-y-4 pb-4">
+        {/* Things to see before writing */}
+        {allergies.length ? (
+          <div className="flex items-start gap-2 rounded-xl bg-destructive/10 px-3.5 py-2.5 text-[13px] font-semibold text-destructive ring-1 ring-destructive/30">
+            <AlertTriangle className="mt-0.5 size-4 shrink-0" />
+            <span>Allergic to {allergies.join(", ")}. Matching medicines are marked in red.</span>
+          </div>
+        ) : null}
+        {error ? <p role="alert" className="rounded-xl bg-destructive/10 px-3.5 py-2.5 text-[13px] font-medium text-destructive">{error}</p> : null}
+        {notice ? (
+          <div className="flex items-center justify-between gap-2 rounded-xl bg-success/10 px-3.5 py-2 text-[13px] font-medium text-success">
+            <span>{notice}</span>
+            <button type="button" aria-label="Hide message" onClick={() => setNotice("")} className="grid size-6 place-items-center rounded-md hover:bg-success/15">
+              <X className="size-3.5" />
+            </button>
+          </div>
+        ) : null}
+
+        {/* Quick start: the last prescription fills everything in one tap */}
+        {lastRx ? (
+          <div className="flex flex-wrap items-center gap-1.5 rounded-xl bg-muted/50 px-3 py-2.5">
+            <span className="mr-1 text-[12.5px] font-semibold text-foreground">Quick start</span>
+            {(
+              <button
+                type="button"
+                onClick={() => applyRx(lastRx.rx, "Last prescription")}
+                title={[lastRx.rx.diagnosis, lastRx.rx.medicines.map((item) => item.medicineName).join(", ")].filter(Boolean).join(" · ")}
+                className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-card px-2.5 text-[12.5px] font-semibold text-foreground ring-1 ring-border hover:text-primary hover:ring-primary/40"
+              >
+                <History className="size-3.5 text-primary" />
+                Repeat last ({lastRx.visitDate.split("-").reverse().slice(0, 2).join("/")})
+              </button>
+            )}
+          </div>
+        ) : null}
+
+        {/* Writing on the left; on a big screen the prescription as the patient gets it stays in view on the right */}
+        <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_21rem] lg:grid-rows-[auto_auto_auto_1fr]">
+          <Step n={1} title="Diagnosis" done={Boolean(diagnosis.trim())}>
+            <div className="relative">
+              <input
+                type="text"
+                placeholder="Type to search diagnoses, e.g. Viral fever"
+                aria-label="Diagnosis or clinical impression"
+                autoComplete="off"
+                value={diagnosis}
+                onChange={(e) => {
+                  setDiagnosis(e.target.value);
+                  setDiagnosisOpen(true);
+                }}
+                onFocus={() => setDiagnosisOpen(true)}
+                onBlur={() => setTimeout(() => setDiagnosisOpen(false), 150)}
+                onKeyDown={(event) => {
+                  const first = myDiagnosisOptions[0] ?? diagnosisOptions[0]?.diagnosis ?? commonOptions[0];
+                  if (event.key === "Enter" && diagnosisOpen && typed && first) {
+                    event.preventDefault();
+                    pickDiagnosis(first);
+                  }
+                  if (event.key === "Escape" && diagnosisOpen && (myDiagnosisOptions.length || diagnosisOptions.length || commonOptions.length)) {
+                    event.preventDefault();
+                    setDiagnosisOpen(false);
+                  }
+                }}
+                className={cn(inputClass, "h-11 w-full text-[14px]")}
+              />
+              {diagnosisOpen && (myDiagnosisOptions.length || diagnosisOptions.length || commonOptions.length) ? (
+                <div className="absolute right-0 left-0 z-30 mt-1 max-h-72 overflow-y-auto rounded-xl border border-border bg-card p-1 shadow-pop">
+                  {myDiagnosisOptions.length ? <p className="px-2.5 pt-1.5 pb-1 text-[11.5px] font-semibold text-muted-foreground">My diagnoses</p> : null}
+                  {myDiagnosisOptions.map((name) => (
+                    <button
+                      key={`my-${name}`}
+                      type="button"
+                      onMouseDown={(event) => event.preventDefault()}
+                      onClick={() => pickDiagnosis(name)}
+                      className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left hover:bg-muted"
+                    >
+                      <Star className="size-3.5 shrink-0 fill-primary text-primary" />
+                      <span className="min-w-0 flex-1 truncate text-[13.5px] font-semibold text-foreground">{name}</span>
+                    </button>
+                  ))}
+                  {diagnosisOptions.length ? <p className="px-2.5 pt-1.5 pb-1 text-[11.5px] font-semibold text-muted-foreground">{typed ? "You have written" : "Your common diagnoses"}</p> : null}
+                  {diagnosisOptions.map((row) => (
+                    <button
+                      key={row.diagnosis}
+                      type="button"
+                      onMouseDown={(event) => event.preventDefault()}
+                      onClick={() => pickDiagnosis(row.diagnosis)}
+                      className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left hover:bg-muted"
+                    >
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-[13.5px] font-semibold text-foreground">{row.diagnosis}</span>
+                        {row.medicines.length ? <span className="block truncate text-[12px] text-muted-foreground">{row.medicines.map((med) => med.medicineName).join(", ")}</span> : null}
+                      </span>
+                      <span className="shrink-0 text-[11.5px] text-muted-foreground">{row.count}×</span>
+                    </button>
+                  ))}
+                  {commonOptions.length ? <p className="px-2.5 pt-1.5 pb-1 text-[11.5px] font-semibold text-muted-foreground">Common diagnoses</p> : null}
+                  {commonOptions.map((name) => (
+                    <button
+                      key={`common-${name}`}
+                      type="button"
+                      onMouseDown={(event) => event.preventDefault()}
+                      onClick={() => pickDiagnosis(name)}
+                      className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left hover:bg-muted"
+                    >
+                      <span className="min-w-0 flex-1 truncate text-[13.5px] font-medium text-foreground">{name}</span>
+                    </button>
+                  ))}
+                </div>
+              ) : null}
+            </div>
+
+            {showHabit && habit ? (
+              <div className="space-y-2 rounded-xl bg-primary/[0.05] p-3 ring-1 ring-primary/25">
+                <div className="flex items-start gap-2">
+                  <Sparkles className="mt-0.5 size-4 shrink-0 text-primary" />
+                  <p className="min-w-0 flex-1 text-[13px] text-foreground">
+                    For <span className="font-semibold">{habit.diagnosis}</span> you usually write this
+                    <span className="text-muted-foreground"> · {habit.count} {habit.count === 1 ? "time" : "times"}</span>
+                  </p>
+                  <button
+                    type="button"
+                    aria-label="Hide suggestion"
+                    onClick={() => setDismissedHabit(diagnosisKey(habit.diagnosis))}
+                    className="grid size-6 shrink-0 place-items-center rounded-md text-muted-foreground hover:bg-muted"
+                  >
+                    <X className="size-3.5" />
+                  </button>
+                </div>
+                {habitMissing.length ? (
+                  <ul className="space-y-1 pl-6">
+                    {habitMissing.map((med) => (
+                      <li key={med.medicineName} className="text-[12.5px]">
+                        <span className="font-semibold text-foreground">{med.medicineName}</span>
+                        <span className="text-muted-foreground"> · {[med.dosage, med.instruction, med.duration].filter(Boolean).join(" · ")}</span>
+                        {allergyClashes(med.medicineName, allergies).length ? <span className="font-semibold text-destructive"> · allergy</span> : null}
+                      </li>
+                    ))}
+                  </ul>
+                ) : null}
+                {habit.advice && !advice.trim() ? (
+                  <p className="pl-6 text-[12.5px] text-muted-foreground">
+                    Advice: <span className="text-foreground">{habit.advice}</span>
+                  </p>
+                ) : null}
+                <div className="pl-6">
+                  <Button type="button" size="sm" className="h-8 gap-1.5 rounded-lg text-[12.5px]" onClick={applyHabit}>
+                    <Check className="size-3.5" />
+                    {habitMissing.length ? `Add ${habitMissing.length === 1 ? "it" : `all ${habitMissing.length}`}` : "Add the advice"}
+                  </Button>
+                </div>
+              </div>
+            ) : null}
+          </Step>
+
+          <Step n={2} title="Medicines" done={filled.length > 0} hint={filled.length ? `${filled.length} added` : undefined}>
+            {running.length ? (
+              <div className="space-y-1.5 rounded-xl bg-success/[0.06] p-3 ring-1 ring-success/25">
+                <div className="flex items-center justify-between gap-2">
+                  <p className="flex items-center gap-1.5 text-[12.5px] font-semibold text-foreground">
+                    <Pill className="size-3.5 text-success" />
+                    Still taking from earlier visits
+                  </p>
+                  {running.some((row) => !listed.has(medKey(row.item.medicineName))) ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const add = running.filter((row) => !listed.has(medKey(row.item.medicineName))).map((row) => row.item);
+                        setMedicines((prev) => [...prev, ...add]);
+                      }}
+                      className="h-7 rounded-md px-2 text-[12.5px] font-semibold text-success hover:bg-success/10"
+                    >
+                      Continue all
+                    </button>
+                  ) : null}
+                </div>
+                <ul className="space-y-1">
+                  {running.map((row) => {
+                    const added = listed.has(medKey(row.item.medicineName));
+                    return (
+                      <li key={row.item.medicineName} className="flex items-center gap-2">
+                        <span className="min-w-0 flex-1 text-[12.5px]">
+                          <span className="font-semibold text-foreground">{row.item.medicineName}</span>
+                          <span className="text-muted-foreground">
+                            {" "}
+                            · {[row.item.dosage, row.item.pattern].filter(Boolean).join(" · ")} · till {shortDay(row.until)}
+                          </span>
+                        </span>
+                        <button
+                          type="button"
+                          disabled={added}
+                          onClick={() => addMedicine(row.item)}
+                          className={cn(
+                            "inline-flex h-7 shrink-0 items-center gap-1 rounded-md px-2 text-[12px] font-semibold ring-1",
+                            added ? "text-success ring-success/30" : "bg-card text-foreground ring-border hover:text-success hover:ring-success/40",
+                          )}
+                        >
+                          {added ? <Check className="size-3.5" /> : <Plus className="size-3.5" />}
+                          {added ? "Added" : "Continue"}
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </div>
+            ) : null}
+            <MedicineComposer
+              key={editingIndex ?? "new"}
+              frequent={quickDrugs}
+              saved={savedMedicines}
+              allergies={allergies}
+              editing={editingIndex !== null && medicines[editingIndex] ? itemToDraft(medicines[editingIndex]) : null}
+              onSave={saveLine}
+              onQuickAdd={addMedicine}
+              added={filled.map((med) => medKey(med.medicineName))}
+              onCancelEdit={() => setEditingIndex(null)}
+              onPending={onPending}
+              autoFocus={focusMedicine}
+            />
+          </Step>
+
+          {/* The prescription paper */}
+          <aside aria-label="Prescription preview" className="lg:sticky lg:top-0 lg:col-start-2 lg:row-span-4 lg:row-start-1 lg:self-start">
+            <div className="overflow-hidden rounded-2xl bg-card ring-1 ring-border/80 shadow-sm">
+              <div className="flex items-center justify-between gap-2 border-b border-border/60 bg-primary/[0.05] px-4 py-2.5">
+                <p className="text-[13px] font-semibold text-foreground">What the patient gets</p>
+                <p className="text-[11.5px] text-muted-foreground">{today}</p>
+              </div>
+              <div className="space-y-3 px-4 py-3.5">
+                <div>
+                  <p className="text-[11.5px] font-medium text-muted-foreground">Diagnosis</p>
+                  <p className={cn("text-[13.5px]", diagnosis.trim() ? "font-semibold text-foreground" : "text-muted-foreground/70")}>{diagnosis.trim() || "Not written"}</p>
+                </div>
+
+                <div>
+                  <p className="mb-1 flex items-baseline gap-1.5 text-[11.5px] font-medium text-muted-foreground">
+                    <span className="font-serif text-[17px] leading-none font-bold text-primary italic">℞</span>
+                    Medicines
+                  </p>
+                  {filled.length ? (
+                    <ol className="-mx-1.5 space-y-0.5">
+                      {medicines.map((med, idx) =>
+                        med.medicineName.trim() ? (
+                          <li
+                            key={idx}
+                            className={cn(
+                              "group flex items-start gap-2 rounded-lg px-1.5 py-1.5",
+                              clashes[idx]?.length ? "bg-destructive/[0.07]" : editingIndex === idx ? "bg-primary/[0.07] ring-1 ring-primary/30" : "hover:bg-muted/60",
+                            )}
+                          >
+                            <span className="mt-px w-4 shrink-0 text-[12px] font-semibold text-muted-foreground tabular-nums">{idx + 1}.</span>
+                            <button type="button" onClick={() => setEditingIndex(idx)} className="min-w-0 flex-1 text-left" title="Change this medicine">
+                              <span className="block text-[13.5px] leading-snug font-semibold text-foreground">{med.medicineName}</span>
+                              <span className="block text-[12px] leading-snug text-muted-foreground">
+                                {[med.dosage, med.instruction, med.duration].filter((part) => part && part.trim()).join(" · ") || "Tap to add the dose"}
+                              </span>
+                              {clashes[idx]?.length ? (
+                                <span className="mt-0.5 flex items-center gap-1 text-[12px] font-semibold text-destructive">
+                                  <AlertTriangle className="size-3" />
+                                  Allergy: {clashes[idx].join(", ")}
+                                </span>
+                              ) : editingIndex === idx ? (
+                                <span className="mt-0.5 block text-[11.5px] font-semibold text-primary">Changing on the left</span>
+                              ) : null}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                if (editingIndex === idx) setEditingIndex(null);
+                                else if (editingIndex !== null && editingIndex > idx) setEditingIndex(editingIndex - 1);
+                                removeMedicine(idx);
+                              }}
+                              aria-label={`Remove ${med.medicineName}`}
+                              className="grid size-7 shrink-0 place-items-center rounded-md text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+                            >
+                              <Trash2 className="size-3.5" />
+                            </button>
+                          </li>
+                        ) : null,
+                      )}
+                    </ol>
+                  ) : (
+                    <p className="rounded-lg border border-dashed border-border px-3 py-3 text-center text-[12.5px] text-muted-foreground">Medicines you add show here</p>
+                  )}
+                </div>
+
+                {advice.trim() ? (
+                  <div>
+                    <p className="text-[11.5px] font-medium text-muted-foreground">Advice</p>
+                    <p className="text-[13px] whitespace-pre-line text-foreground">{advice.trim()}</p>
+                  </div>
+                ) : null}
+
+                <div className="flex items-center justify-between gap-2 border-t border-border/60 pt-2.5">
+                  <p className="text-[11.5px] font-medium text-muted-foreground">Next visit</p>
+                  <p className={cn("text-[13px] font-semibold", followUpOn ? "text-foreground" : "text-muted-foreground/70")}>{followUpOn ?? "Not set"}</p>
+                </div>
+              </div>
+
+              {/* For the patient: their language on the PDF, and medicine-time reminders */}
+              <div className="space-y-2.5 border-t border-border/60 bg-muted/30 px-4 py-3">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="mr-auto text-[12px] font-medium text-muted-foreground">Dose lines also in</span>
+                  {(
+                    [
+                      ["en", "English"],
+                      ["hi", "हिंदी"],
+                      ["gu", "ગુજરાતી"],
+                    ] as const
+                  ).map(([value, label]) => (
+                    <button
+                      key={value}
+                      type="button"
+                      onClick={() => setLanguage(value)}
+                      aria-pressed={rxLanguage === value}
+                      className={cn(
+                        "h-7 rounded-md px-2 text-[12px] font-semibold ring-1 transition-colors",
+                        rxLanguage === value ? "bg-primary text-primary-foreground ring-primary" : "bg-card text-foreground ring-border hover:ring-primary/40",
+                      )}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+
+                {doseAddOn && filled.length > 0 ? (
+                  <label className="flex items-start gap-2 text-[12px]">
+                    <input
+                      type="checkbox"
+                      className="mt-0.5 size-4 accent-[var(--primary)]"
+                      checked={doseOn && dose.rows.length > 0}
+                      disabled={dose.rows.length === 0}
+                      onChange={(event) => setDoseOn(event.target.checked)}
+                    />
+                    <span className="min-w-0">
+                      <span className="flex items-center gap-1.5 font-semibold text-foreground">
+                        <BellRing className="size-3.5 text-primary" />
+                        WhatsApp reminder at each dose time
+                        {doseChoice === undefined && doseOn ? <span className="font-normal text-muted-foreground">· on for a week-long course</span> : null}
+                      </span>
+                      {dose.rows.length ? (
+                        <span className="mt-0.5 block text-muted-foreground">
+                          {dose.times.map((slot) => `${slot.charAt(0).toUpperCase()}${slot.slice(1)} ${DOSE_TIMES[slot]}`).join(" · ")} for {dose.days} {dose.days === 1 ? "day" : "days"}. About {dose.messages}{" "}
+                          messages. The patient can reply STOP.
+                        </span>
+                      ) : (
+                        <span className="mt-0.5 block text-muted-foreground">Needs a dose pattern (like 1-0-1) and days on a medicine.</span>
+                      )}
+                      {dose.rows.length && dose.skipped.length ? <span className="mt-0.5 block text-warning">No reminder for {dose.skipped.join(", ")}.</span> : null}
+                    </span>
+                  </label>
+                ) : null}
+
+                {listGap.meds.length || listGap.dxs.length ? (
+                  <button
+                    type="button"
+                    disabled={saveToList.isPending}
+                    onClick={() => saveToList.mutate()}
+                    className="inline-flex items-center gap-1.5 text-left text-[12px] font-semibold text-primary hover:underline disabled:text-muted-foreground"
+                    title={[...listGap.dxs, ...listGap.meds.map((item) => item.medicineName)].join(", ")}
+                  >
+                    <BookmarkPlus className="size-3.5 shrink-0" />
+                    {saveToList.isPending
+                      ? "Saving…"
+                      : `Save ${[listGap.dxs.length ? `${listGap.dxs.length} ${listGap.dxs.length === 1 ? "diagnosis" : "diagnoses"}` : "", listGap.meds.length ? `${listGap.meds.length} ${listGap.meds.length === 1 ? "medicine" : "medicines"}` : ""].filter(Boolean).join(" and ")} to my list`}
+                  </button>
+                ) : null}
+              </div>
+            </div>
+
+            {clashCount > 0 ? (
+              <label className="mt-3 flex items-start gap-2 rounded-xl bg-destructive/10 p-3 text-[12.5px] font-semibold text-destructive ring-1 ring-destructive/40">
+                <input type="checkbox" checked={clashOk} onChange={(e) => setClashOk(e.target.checked)} className="mt-0.5 size-4 accent-[var(--destructive)]" />
+                <span>
+                  {clashCount === 1 ? "1 medicine matches" : `${clashCount} medicines match`} the patient&apos;s allergies. I have checked and want to prescribe anyway.
+                </span>
+              </label>
+            ) : null}
+          </aside>
+
+          <Step
+            n={3}
+            title="Advice and tests"
+            hint="Optional"
+            done={Boolean(advice.trim())}
+            action={<DictateButton onText={(spoken) => setAdvice((current) => (current ? `${current.replace(/\s+$/, "")} ${spoken}` : spoken))} />}
+          >
+            <textarea
+              rows={2}
+              placeholder="e.g. Plenty of fluids, steam twice a day. CBC and sugar test."
+              aria-label="General advice and lab instructions"
+              value={advice}
+              onChange={(e) => setAdvice(e.target.value)}
+              className={cn(inputClass, "min-h-[4.5rem] w-full py-2 text-[13.5px]")}
+            />
+          </Step>
+
+          <Step
+            n={4}
+            title="Next visit"
+            hint={followUpOn ? `${followUpOn}${followUpIsAuto ? " · your usual" : ""} · the patient gets a reminder` : "Optional"}
+            done={Boolean(followUpDays)}
+          >
+            <div className="flex flex-wrap items-center gap-1.5">
+              {[3, 5, 7, 14, 30].map((d) => (
+                <button
+                  key={d}
+                  type="button"
+                  aria-pressed={followUpDays === d}
+                  onClick={() => setFollowUpDays(followUpDays === d ? undefined : d)}
+                  className={cn(
+                    "h-9 rounded-lg px-3 text-[12.5px] font-semibold ring-1 transition-colors",
+                    followUpDays === d ? "bg-primary text-primary-foreground ring-primary" : "bg-card text-foreground ring-border hover:ring-primary/40",
+                  )}
+                >
+                  {d === 30 ? "1 month" : `${d} days`}
+                </button>
+              ))}
+              <input
+                type="number"
+                min={1}
+                max={365}
+                inputMode="numeric"
+                placeholder="Days"
+                aria-label="Follow-up in days"
+                value={followUpDays && ![3, 5, 7, 14, 30].includes(followUpDays) ? followUpDays : ""}
+                onChange={(e) => setFollowUpDays(e.target.value ? Math.min(365, Math.max(1, Number(e.target.value))) : undefined)}
+                className={cn(inputClass, "h-9 w-20 text-[12.5px]")}
+              />
+              {followUpDays ? (
+                <button type="button" onClick={() => setFollowUpDays(undefined)} className="h-9 px-2 text-[12.5px] font-medium text-muted-foreground hover:text-foreground">
+                  Clear
+                </button>
+              ) : null}
+            </div>
+          </Step>
         </div>
       </div>
     </Modal>
   );
 }
+
+/** One numbered part of the writing side; the number turns into a tick once it is filled. */
+function Step({ n, title, hint, done, action, children }: { n: number; title: string; hint?: string; done?: boolean; action?: ReactNode; children: ReactNode }) {
+  return (
+    <section aria-label={title} className="min-w-0 space-y-2">
+      <div className="flex min-h-7 items-center gap-2">
+        <span
+          className={cn(
+            "grid size-6 shrink-0 place-items-center rounded-full text-[12px] font-bold tabular-nums transition-colors",
+            done ? "bg-success text-white" : "bg-primary/12 text-primary",
+          )}
+          aria-hidden
+        >
+          {done ? <Check className="size-3.5" strokeWidth={3} /> : n}
+        </span>
+        <h3 className="shrink-0 text-[14px] font-semibold text-foreground">{title}</h3>
+        {hint ? <span className="min-w-0 truncate text-[12px] text-muted-foreground">{hint}</span> : null}
+        {action ? <div className="ml-auto shrink-0">{action}</div> : null}
+      </div>
+      {children}
+    </section>
+  );
+}
+
+/** Diagnoses compare without case, extra spaces or a trailing dot (as the server groups them). */
+function diagnosisKey(value: string) {
+  return value.toLowerCase().replace(/\s+/g, " ").replace(/[.\s]+$/, "").trim();
+}
+
+const shortDay = (iso: string) => new Date(`${iso.slice(0, 10)}T00:00:00Z`).toLocaleDateString("en-IN", { day: "numeric", month: "short", timeZone: "UTC" });

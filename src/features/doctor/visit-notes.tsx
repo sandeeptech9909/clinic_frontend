@@ -1,11 +1,11 @@
 "use client";
 
 import { patientHistoryKey, patientHistoryQuery, saveVisitNotes } from "@/api/patients/patients.api";
-import { cn } from "@/lib/utils";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, Copy, FileText, Loader2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { DictateButton } from "@/features/patients/components/patient-extras";
+import { ConsultSection } from "./consult-section";
 
 /**
  * The doctor's notes for this visit, saved a moment after they stop typing, so they are there
@@ -41,52 +41,48 @@ export function VisitNotes({ appointmentId, patientId }: { appointmentId: string
     timer.current = setTimeout(() => save(next), 900);
   }
 
+  const status =
+    state === "saving" ? (
+      <span className="inline-flex items-center gap-1">
+        <Loader2 className="size-3 animate-spin" /> Saving
+      </span>
+    ) : state === "saved" ? (
+      <span className="inline-flex items-center gap-1">
+        <Check className="size-3 text-success" /> Saved to history
+      </span>
+    ) : state === "error" ? (
+      <span className="text-destructive">Not saved, check the connection</span>
+    ) : (
+      "Only for the clinic"
+    );
+
   return (
-    <div className="rounded-2xl border border-border/70 bg-muted/10 p-3">
-      <div className="mb-1.5 flex items-center justify-between">
-        <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-foreground">
-          <FileText className="size-3.5 text-primary" />
-          Notes
-          <span
-            className={cn(
-              "inline-flex items-center gap-1 font-medium",
-              state === "error" ? "text-destructive" : "text-muted-foreground",
-            )}
-            aria-live="polite"
-          >
-            {state === "saving" ? (
-              <>
-                <Loader2 className="size-3 animate-spin" /> Saving
-              </>
-            ) : state === "saved" ? (
-              <>
-                <Check className="size-3 text-success" /> Saved to history
-              </>
-            ) : state === "error" ? (
-              "Not saved, check the connection"
-            ) : (
-              "Only for the clinic, saved to history"
-            )}
-          </span>
-        </span>
-        <span className="flex items-center gap-1">
-        <DictateButton onText={(spoken) => onChange(value ? `${value.replace(/\s+$/, "")} ${spoken}` : spoken)} />
-        {value ? (
-          <button
-            type="button"
-            onClick={() => {
-              void navigator.clipboard.writeText(value);
-              setCopied(true);
-              setTimeout(() => setCopied(false), 2000);
-            }}
-            className="inline-flex items-center gap-1 text-[11px] font-semibold text-primary"
-          >
-            {copied ? <Check className="size-3" /> : <Copy className="size-3" />}
-            {copied ? "Copied" : "Copy"}
-          </button>
-        ) : null}
-        </span>
-      </div>
+    <ConsultSection
+      icon={FileText}
+      title="Notes"
+      className="flex flex-1 flex-col"
+      bodyClassName="flex flex-1 flex-col"
+      hint={<span aria-live="polite">{status}</span>}
+      action={
+        <>
+          <DictateButton onText={(spoken) => onChange(value ? `${value.replace(/\s+$/, "")} ${spoken}` : spoken)} />
+          {value ? (
+            <button
+              type="button"
+              onClick={() => {
+                void navigator.clipboard.writeText(value);
+                setCopied(true);
+                setTimeout(() => setCopied(false), 2000);
+              }}
+              className="inline-flex h-7 items-center gap-1 rounded-lg px-2 text-[12.5px] font-semibold text-primary hover:bg-primary/8"
+            >
+              {copied ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
+              {copied ? "Copied" : "Copy"}
+            </button>
+          ) : null}
+        </>
+      }
+    >
       <textarea
         rows={3}
         value={value}
@@ -94,9 +90,10 @@ export function VisitNotes({ appointmentId, patientId }: { appointmentId: string
         onBlur={() => {
           if (text !== null && state !== "saved" && state !== "saving") save(text);
         }}
-        placeholder="Findings, tests to order, what to check next time…"
-        className="w-full resize-none rounded-xl border border-border/70 bg-background p-2.5 text-xs outline-none focus:border-primary"
+        aria-label="Visit notes"
+        placeholder="Complaints, findings, what to check next time…"
+        className="block min-h-24 w-full flex-1 resize-none rounded-xl bg-muted/30 px-3 py-2.5 text-[13.5px] leading-relaxed ring-1 ring-border/60 outline-none placeholder:text-muted-foreground/80 focus:bg-background focus:ring-2 focus:ring-primary/40"
       />
-    </div>
+    </ConsultSection>
   );
 }

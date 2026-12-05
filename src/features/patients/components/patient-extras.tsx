@@ -405,7 +405,7 @@ export function DictateButton({ onText, className }: { onText: (text: string) =>
         aria-pressed={listening}
         title={listening ? "Stop dictation" : "Dictate (speak to type)"}
         className={cn(
-          "inline-flex h-7 items-center gap-1 rounded-lg px-2 text-[11px] font-semibold transition-colors",
+          "inline-flex h-7 items-center gap-1 rounded-lg px-2 text-[12.5px] font-semibold transition-colors",
           listening ? "animate-pulse bg-destructive/10 text-destructive" : "text-primary hover:bg-primary/8",
         )}
       >

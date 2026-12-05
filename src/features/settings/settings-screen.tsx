@@ -170,7 +170,7 @@ function SettingsSection({
 }) {
   const width = wide ? "w-full" : "w-full max-w-4xl";
   return (
-    <section className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-[20px] bg-card ring-1 ring-border/60">
+    <section className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl bg-card ring-1 ring-border/60">
       <div className="shrink-0 border-b border-border/60 px-4 py-3.5 sm:px-6 sm:py-4">
         <div className={cn("flex items-start justify-between gap-3", width)}>
           <div className="min-w-0">
@@ -1263,7 +1263,7 @@ export function SettingsScreen() {
       ) : (
         <div className="flex h-full min-h-0 flex-1 flex-col gap-2 overflow-hidden lg:flex-row lg:gap-3">
           {/* Desktop: the sections as a card of their own */}
-          <aside className="hidden h-full w-[224px] shrink-0 flex-col overflow-hidden rounded-[20px] bg-card ring-1 ring-border/60 lg:flex">
+          <aside className="hidden h-full w-[224px] shrink-0 flex-col overflow-hidden rounded-xl bg-card ring-1 ring-border/60 lg:flex">
             <nav aria-label="Settings sections" className="flex min-h-0 flex-1 flex-col gap-3.5 overflow-y-auto px-2.5 py-3 [scrollbar-width:thin]">
               {settingsNav.filter((group) => group.items.length > 0).map((group) => (
                 <div key={group.group} className="flex flex-col gap-0.5">
@@ -2309,7 +2309,7 @@ export function SettingsScreen() {
               {activeTab === "whatsapp-messages" ? <AutomationCard /> : null}
               {/* Whole pages shown here: they scroll inside the panel like every other section. */}
               {activeTab === "feedback" || activeTab === "referrals" || activeTab === "packages" ? (
-                <div className="min-h-0 flex-1 overflow-y-auto rounded-[20px] [&>main]:p-0">
+                <div className="min-h-0 flex-1 overflow-y-auto rounded-xl [&>main]:p-0">
                   {activeTab === "feedback" ? <FeedbackScreen /> : null}
                   {activeTab === "referrals" ? <ReferralsScreen /> : null}
                   {activeTab === "packages" ? <PackagesScreen /> : null}

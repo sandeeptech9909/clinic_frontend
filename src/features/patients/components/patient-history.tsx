@@ -4,6 +4,7 @@ import { PatientCareSection } from "./patient-care";
 import { AbhaCard } from "./patient-extras";
 import { LabReportsSection } from "./lab-reports";
 import { Input, inputClass } from "@/components/ui/field";
+import { ConsultSection, SectionAction } from "@/features/doctor/consult-section";
 
 import { ApiError } from "@/api/client";
 import {
@@ -23,6 +24,7 @@ import { cn } from "@/lib/utils";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Activity,
+  ChevronDown,
   AlertTriangle,
   ArrowDownRight,
   ArrowUpRight,
@@ -33,7 +35,6 @@ import {
   HeartPulse,
   History,
   Pencil,
-  Pill,
   Plus,
   ShieldCheck,
   Stethoscope,
@@ -48,13 +49,35 @@ type TrendPoint = PatientHistory["vitalsTrend"][number];
  * The strip a doctor must never miss: allergies in red, long-term conditions, blood group.
  * Shown above the patient on the doctor's screen and at the top of the history.
  */
-export function MedicalAlert({ patientId, compact = false, onOpenHistory }: { patientId: string; compact?: boolean; onOpenHistory?: () => void }) {
+export function MedicalAlert({ patientId, compact = false, readOnly = false, onOpenHistory }: { patientId: string; compact?: boolean; readOnly?: boolean; onOpenHistory?: () => void }) {
   const history = useQuery(patientHistoryQuery(patientId));
   const [editing, setEditing] = useState(false);
   if (history.isPending) return <Skeleton className="h-11 w-full rounded-xl" />;
   if (history.isError || !history.data) return null;
   const { medical, summary } = history.data;
   const hasAllergy = medical.allergies.length > 0;
+  if (compact) {
+    // On the doctor's desk: the same card as every other part of the visit.
+    return (
+      <>
+        <ConsultSection
+          icon={hasAllergy ? AlertTriangle : ShieldCheck}
+          title="Allergies"
+          hint={hasAllergy ? null : medical.updatedAt ? "None known" : "Not recorded yet"}
+          tone={hasAllergy ? "danger" : "default"}
+          action={<SectionAction icon={medical.updatedAt ? Pencil : Plus} label={medical.updatedAt ? "Edit" : "Add"} onClick={() => setEditing(true)} />}
+          className="h-full"
+          bodyClassName="grid grid-cols-3 gap-2"
+        >
+          {/* Three tiles, like the vitals beside it, so both cards read the same. */}
+          <MedicalTile label="Allergies" value={hasAllergy ? medical.allergies.join(", ") : medical.updatedAt ? "None" : "—"} tone={hasAllergy ? "danger" : undefined} />
+          <MedicalTile label="Conditions" value={medical.conditions.length ? medical.conditions.join(", ") : "—"} tone={medical.conditions.length ? "warning" : undefined} />
+          <MedicalTile label="Blood group" value={medical.bloodGroup ?? "—"} />
+        </ConsultSection>
+        <MedicalEditor patientId={patientId} medical={medical} open={editing} onClose={() => setEditing(false)} />
+      </>
+    );
+  }
   return (
     <div className="space-y-2">
       <div
@@ -86,10 +109,12 @@ export function MedicalAlert({ patientId, compact = false, onOpenHistory }: { pa
           </span>
         ) : null}
         <span className="ml-auto flex items-center gap-3">
-          <button type="button" onClick={() => setEditing(true)} className="inline-flex items-center gap-1 font-semibold text-primary hover:underline">
-            {medical.updatedAt ? <Pencil className="size-3" /> : <Plus className="size-3" />}
-            {medical.updatedAt ? "Edit" : "Add"}
-          </button>
+          {readOnly ? null : (
+            <button type="button" onClick={() => setEditing(true)} className="inline-flex items-center gap-1 font-semibold text-primary hover:underline">
+              {medical.updatedAt ? <Pencil className="size-3" /> : <Plus className="size-3" />}
+              {medical.updatedAt ? "Edit" : "Add"}
+            </button>
+          )}
           {onOpenHistory ? (
             <button type="button" onClick={onOpenHistory} className="inline-flex items-center gap-1 font-semibold text-primary hover:underline">
               <History className="size-3" />
@@ -343,73 +368,99 @@ function VitalChips({ vitals }: { vitals: Visit["vitals"] }) {
   );
 }
 
-function VisitCard({ visit, current }: { visit: Visit; current: boolean }) {
+/** One visit in the history: a one-line summary that opens to the full record. */
+function VisitCard({ visit, current, defaultOpen = false }: { visit: Visit; current: boolean; defaultOpen?: boolean }) {
   const rx = visit.rx;
-  const empty = !rx?.diagnosis && !rx?.complaints && !rx?.medicines.length && !visit.notes && !visit.vitals;
+  const empty = !rx?.diagnosis && !rx?.complaints && !rx?.medicines.length && !rx?.advice && !visit.notes && !visit.vitals;
+  const [open, setOpen] = useState(defaultOpen && !empty);
+  const medicineCount = rx?.medicines.length ?? 0;
+  const summary = empty
+    ? "Nothing recorded"
+    : [rx?.diagnosis || rx?.complaints || null, medicineCount ? `${medicineCount} ${medicineCount === 1 ? "medicine" : "medicines"}` : null, visit.vitals ? "vitals" : null, visit.notes ? "notes" : null]
+        .filter(Boolean)
+        .join(" · ");
   return (
     <li className="relative pl-7">
-      <span className={cn("absolute top-1.5 left-0 grid size-4 place-items-center rounded-full border-2", current ? "border-primary bg-primary" : "border-primary/40 bg-card")} />
-      <div className={cn("rounded-2xl border p-3.5", current ? "border-primary/40 bg-primary/5" : "border-border/70 bg-card")}>
-        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
-          <span className="inline-flex items-center gap-1 font-bold text-foreground">
-            <CalendarDays className="size-3.5 text-primary" />
-            {formatClinicDate(visit.visitDate, "DD/MM/YYYY", { monthName: true, includeWeekday: true })}
+      <span className={cn("absolute top-4 left-0 grid size-4 place-items-center rounded-full border-2", current ? "border-primary bg-primary" : "border-primary/40 bg-card")} />
+      <div className={cn("overflow-hidden rounded-xl border", current ? "border-primary/40 bg-primary/[0.04]" : "border-border/70 bg-card")}>
+        <button
+          type="button"
+          disabled={empty}
+          aria-expanded={empty ? undefined : open}
+          onClick={() => setOpen((value) => !value)}
+          className={cn("flex w-full items-center gap-3 px-3.5 py-3 text-left", empty ? "cursor-default" : "hover:bg-muted/40")}
+        >
+          <span className="min-w-0 flex-1">
+            <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[12.5px]">
+              <span className="inline-flex items-center gap-1 font-semibold text-foreground">
+                <CalendarDays className="size-3.5 text-primary" />
+                {formatClinicDate(visit.visitDate, "DD/MM/YYYY", { monthName: true, includeWeekday: true })}
+              </span>
+              <span className="inline-flex items-center gap-1 text-muted-foreground">
+                <Stethoscope className="size-3.5" />
+                {visit.doctorName || "Doctor"}
+              </span>
+              {current ? <span className="rounded-md bg-primary px-1.5 py-0.5 text-[10.5px] font-bold text-primary-foreground">Today</span> : null}
+            </span>
+            <span className={cn("mt-0.5 block truncate text-[13px]", empty ? "text-muted-foreground" : "font-medium text-foreground")}>{summary}</span>
           </span>
-          <span className="inline-flex items-center gap-1 text-muted-foreground">
-            <Stethoscope className="size-3.5" />
-            {visit.doctorName || "Doctor"}
-          </span>
-          {current ? <span className="rounded-full bg-primary px-2 py-0.5 text-[10px] font-bold text-primary-foreground">Today</span> : null}
-        </div>
-        {empty ? (
-          <p className="mt-2 text-xs text-muted-foreground">Nothing recorded for this visit.</p>
-        ) : (
-          <div className="mt-2.5 space-y-2 text-[13px]">
+          {empty ? null : (
+            <span className="inline-flex shrink-0 items-center gap-1 text-[12px] font-semibold text-primary">
+              {open ? "Hide" : "Show"}
+              <ChevronDown className={cn("size-4 transition-transform", open && "rotate-180")} />
+            </span>
+          )}
+        </button>
+        {open && !empty ? (
+          <div className="space-y-2.5 border-t border-border/60 px-3.5 py-3 text-[13px]">
             {rx?.complaints ? (
               <p>
-                <span className="font-semibold text-muted-foreground">Complaints: </span>
+                <span className="font-medium text-muted-foreground">Complaints: </span>
                 {rx.complaints}
               </p>
             ) : null}
             {rx?.diagnosis ? (
               <p>
-                <span className="font-semibold text-muted-foreground">Diagnosis: </span>
+                <span className="font-medium text-muted-foreground">Diagnosis: </span>
                 <span className="font-semibold text-foreground">{rx.diagnosis}</span>
               </p>
             ) : null}
             {rx?.medicines.length ? (
-              <ul className="space-y-1 rounded-xl bg-muted/25 p-2.5">
+              <ol className="divide-y divide-border/50 rounded-lg bg-muted/30">
                 {rx.medicines.map((medicine, index) => (
-                  <li key={`${medicine.medicineName}-${index}`} className="flex flex-wrap items-baseline gap-x-2 text-xs">
-                    <Pill className="size-3 shrink-0 self-center text-success" />
-                    <span className="font-semibold text-foreground">{medicine.medicineName}</span>
-                    <span className="text-muted-foreground">{[medicine.dosage, medicine.instruction, medicine.duration].filter(Boolean).join(" · ")}</span>
+                  <li key={`${medicine.medicineName}-${index}`} className="flex items-baseline gap-2 px-3 py-2">
+                    <span className="w-4 shrink-0 text-[12px] text-muted-foreground tabular-nums">{index + 1}.</span>
+                    <span className="min-w-0">
+                      <span className="block text-[13px] font-semibold text-foreground">{medicine.medicineName}</span>
+                      <span className="block text-[12px] text-muted-foreground">{[medicine.dosage, medicine.instruction, medicine.duration].filter(Boolean).join(" · ")}</span>
+                    </span>
                   </li>
                 ))}
-              </ul>
+              </ol>
             ) : null}
             {rx?.advice ? (
-              <p className="text-xs">
-                <span className="font-semibold text-muted-foreground">Advice: </span>
+              <p>
+                <span className="font-medium text-muted-foreground">Advice: </span>
                 {rx.advice}
               </p>
             ) : null}
             <VitalChips vitals={visit.vitals} />
             {visit.notes ? (
-              <p className="flex gap-1.5 rounded-xl border border-dashed border-border px-2.5 py-2 text-xs text-foreground">
+              <p className="flex gap-1.5 rounded-lg bg-muted/30 px-3 py-2 text-[12.5px] text-foreground">
                 <FileText className="mt-0.5 size-3.5 shrink-0 text-primary" />
                 <span className="whitespace-pre-wrap">{visit.notes}</span>
               </p>
             ) : null}
           </div>
-        )}
+        ) : null}
       </div>
     </li>
   );
 }
 
 /** Everything the clinic knows about this patient's health, newest visit first. */
-export function PatientHistoryView({ patientId, currentVisitId }: { patientId: string; currentVisitId?: string | null }) {
+/** `readOnly`: the history to read during a visit, with nothing to add or change (that is on the patient page). */
+export function PatientHistoryView({ patientId, currentVisitId, readOnly = false }: { patientId: string; currentVisitId?: string | null; readOnly?: boolean }) {
   const history = useQuery(patientHistoryQuery(patientId));
   if (history.isPending) {
     return (
@@ -427,8 +478,8 @@ export function PatientHistoryView({ patientId, currentVisitId }: { patientId: s
   const past = visits;
   return (
     <div className="space-y-5">
-      <MedicalAlert patientId={patientId} />
-      <AbhaCard patientId={patientId} />
+      <MedicalAlert patientId={patientId} readOnly={readOnly} />
+      {readOnly ? null : <AbhaCard patientId={patientId} />}
 
       <div className="grid grid-cols-3 gap-2">
         <div className="rounded-xl border border-border/70 bg-card p-3">
@@ -462,9 +513,9 @@ export function PatientHistoryView({ patientId, currentVisitId }: { patientId: s
         </section>
       ) : null}
 
-      <LabReportsSection patientId={patientId} />
+      <LabReportsSection patientId={patientId} readOnly={readOnly} />
 
-      <PatientCareSection patientId={patientId} />
+      {readOnly ? null : <PatientCareSection patientId={patientId} />}
 
       <section>
         <h3 className="mb-3 flex items-center gap-1.5 text-[13.5px] font-semibold text-foreground">
@@ -474,7 +525,8 @@ export function PatientHistoryView({ patientId, currentVisitId }: { patientId: s
         {past.length ? (
           <ol className="relative space-y-3 before:absolute before:top-2 before:bottom-2 before:left-[7px] before:w-0.5 before:bg-border">
             {past.map((visit) => (
-              <VisitCard key={visit.id} visit={visit} current={visit.id === currentVisitId} />
+              // The latest earlier visit starts open: it is the one the doctor usually wants.
+              <VisitCard key={visit.id} visit={visit} current={visit.id === currentVisitId} defaultOpen={visit.id === past.find((row) => row.id !== currentVisitId)?.id} />
             ))}
           </ol>
         ) : (
@@ -504,8 +556,23 @@ export function PatientHistoryDrawer({
   onClose: () => void;
 }) {
   return (
-    <Modal open={open && Boolean(patientId)} title={patientName ? `${patientName} · history` : "Patient history"} onClose={onClose} size="lg" placement="right">
-      {patientId ? <PatientHistoryView patientId={patientId} currentVisitId={currentVisitId} /> : null}
+    <Modal open={open && Boolean(patientId)} title={patientName ? `${patientName} · history` : "Patient history"} onClose={onClose} size="xl" placement="right">
+      {patientId ? <PatientHistoryView patientId={patientId} currentVisitId={currentVisitId} readOnly /> : null}
     </Modal>
+  );
+}
+
+function MedicalTile({ label, value, tone }: { label: string; value: string; tone?: "danger" | "warning" }) {
+  return (
+    <span
+      title={value}
+      className={cn(
+        "min-w-0 rounded-xl px-3 py-2 ring-1",
+        tone === "danger" ? "bg-destructive/[0.07] ring-destructive/40" : tone === "warning" ? "bg-warning/[0.07] ring-warning/40" : "bg-muted/40 ring-border/50",
+      )}
+    >
+      <span className="block truncate text-[11.5px] text-muted-foreground">{label}</span>
+      <span className={cn("block truncate text-[15px] leading-tight font-semibold", tone === "danger" ? "text-destructive" : tone === "warning" ? "text-warning" : "text-foreground")}>{value}</span>
+    </span>
   );
 }

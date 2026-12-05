@@ -4,7 +4,8 @@ import { patientBriefQuery, type BriefTrend } from "@/api/care/insights.api";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowDownRight, ArrowRight, ArrowUpRight, CalendarClock, House, Pill } from "lucide-react";
+import { ArrowDownRight, ArrowRight, ArrowUpRight, CalendarClock, History, House, Pill } from "lucide-react";
+import { ConsultSection, SectionAction } from "./consult-section";
 
 const shortDate = (iso: string) => new Date(`${iso.slice(0, 10)}T00:00:00Z`).toLocaleDateString("en-IN", { day: "numeric", month: "short", timeZone: "UTC" });
 const monthYear = (iso: string) => new Date(`${iso.slice(0, 10)}T00:00:00Z`).toLocaleDateString("en-IN", { month: "short", year: "numeric", timeZone: "UTC" });
@@ -52,25 +53,24 @@ function TrendTile({ trend }: { trend: BriefTrend }) {
  * sugar and weight are moving (clinic and home readings), what they are still taking, the last
  * three visits, and anything due. Allergies sit in the medical alert just above it.
  */
-export function PatientBrief({ patientId, visitId, className }: { patientId: string; visitId?: string | null; className?: string }) {
+export function PatientBrief({ patientId, visitId, className, onOpenHistory }: { patientId: string; visitId?: string | null; className?: string; onOpenHistory?: () => void }) {
   const brief = useQuery(patientBriefQuery(patientId, visitId));
+  const historyAction = onOpenHistory ? <SectionAction icon={History} label="Full history" onClick={onOpenHistory} /> : undefined;
   if (brief.isPending) return <Skeleton className={cn("h-28 rounded-2xl", className)} />;
   if (brief.isError || !brief.data) return null;
   const data = brief.data;
 
-  if (data.visitCount === 0 && data.trends.length === 0 && data.due.length === 0 && data.labFlags.length === 0) {
-    return <p className={cn("rounded-2xl bg-muted/40 px-3.5 py-3 text-[13px] text-muted-foreground", className)}>First visit here. No earlier records.</p>;
+  // With no earlier visit, a "trend" is only today's vitals, which the desk already shows.
+  if (data.visitCount === 0 && data.due.length === 0 && data.labFlags.length === 0) {
+    return null;
   }
 
+  const hint = data.visitCount
+    ? `${data.visitCount} earlier ${data.visitCount === 1 ? "visit" : "visits"}${data.firstVisit ? ` since ${monthYear(data.firstVisit)}` : ""}${data.lastVisit ? ` · last ${shortDate(data.lastVisit)}` : ""}`
+    : "First visit here";
+
   return (
-    <section className={cn("space-y-3 rounded-2xl border border-border/70 p-3.5", className)} aria-label="Patient summary">
-      <p className="text-[12.5px] text-muted-foreground">
-        <span className="font-semibold text-foreground">
-          {data.visitCount} earlier {data.visitCount === 1 ? "visit" : "visits"}
-        </span>
-        {data.firstVisit ? ` since ${monthYear(data.firstVisit)}` : ""}
-        {data.lastVisit ? ` · last on ${shortDate(data.lastVisit)}` : ""}
-      </p>
+    <ConsultSection icon={History} title="Past visits" hint={hint} className={className} bodyClassName="space-y-3" action={historyAction}>
 
       {data.due.length ? (
         <ul className="space-y-1">
@@ -147,6 +147,6 @@ export function PatientBrief({ patientId, visitId, className }: { patientId: str
           </ol>
         </div>
       ) : null}
-    </section>
+    </ConsultSection>
   );
 }

@@ -45,6 +45,7 @@ import { PatientHistoryView } from "@/features/patients/components/patient-histo
 import { RegisterImportModal } from "@/features/patients/components/register-import";
 import { PatientCardRow, PatientTableRow } from "@/features/patients/components/patient-row";
 import { Page, Panel } from "@/components/shell/page";
+import { BirthDateField, ageFromBirthDate } from "@/features/patients/birth-date-field";
 import { Button } from "@/components/ui/button";
 import { ListToolbar } from "@/components/ui/list-toolbar";
 import { Modal } from "@/components/ui/modal";
@@ -591,6 +592,7 @@ function AddPatientModal({
   const [lastName, setLastName] = useState("");
   const [gender, setGender] = useState<"male" | "female" | "other">("male");
   const [age, setAge] = useState("");
+  const [birthDate, setBirthDate] = useState("");
   const [phone, setPhone] = useState("");
   const [guardianName, setGuardianName] = useState("");
   const [selectedPatient, setSelectedPatient] = useState<PatientByPhone | null>(
@@ -682,6 +684,7 @@ function AddPatientModal({
         forceNewPatient: !selectedPatient && forceNewPatient ? true : undefined,
         guardianName:
           guardianName.trim() || selectedPatient?.guardianName || null,
+        birthDate: birthDate && ageFromBirthDate(birthDate) ? birthDate : null,
       });
       const resolvedPatientId = patientResult.id;
 
@@ -699,6 +702,7 @@ function AddPatientModal({
       setLastName("");
       setGender("male");
       setAge("");
+      setBirthDate("");
       setPhone("");
       setGuardianName("");
       setSelectedPatient(null);
@@ -720,6 +724,7 @@ function AddPatientModal({
       setSelectedPatient(null);
       setForceNewPatient(false);
       setAge("");
+      setBirthDate("");
       setGuardianName("");
       setGender("male");
     }
@@ -738,6 +743,7 @@ function AddPatientModal({
       setSelectedPatient(null);
       setForceNewPatient(false);
       setAge("");
+      setBirthDate("");
       setGuardianName("");
       setGender("male");
     }
@@ -754,6 +760,7 @@ function AddPatientModal({
         setLastName("");
         setGender("male");
         setAge("");
+        setBirthDate("");
         setGuardianName("");
       }
       setForceNewPatient(opts?.clearForm !== false);
@@ -767,6 +774,7 @@ function AddPatientModal({
     setLastName(fields.lastName);
     setGender(fields.gender);
     setAge(fields.age);
+    setBirthDate(fields.birthDate);
     setGuardianName(fields.guardianName);
   }
 
@@ -858,9 +866,9 @@ function AddPatientModal({
           </div>
         </div>
 
-        {/* Gender & Age */}
+        {/* Gender, date of birth & age */}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <div>
+          <div className="sm:col-span-2">
             <label className="text-xs font-semibold text-foreground mb-1 block">
               Gender *
             </label>
@@ -907,6 +915,15 @@ function AddPatientModal({
             </div>
           </div>
 
+          <BirthDateField
+            value={birthDate}
+            onChange={(next, years) => {
+              setBirthDate(next);
+              if (years !== null) setAge(String(years));
+            }}
+            className="h-10"
+          />
+
           <div>
             <label className="text-xs font-semibold text-foreground mb-1 block">
               Age (years)
@@ -919,7 +936,10 @@ function AddPatientModal({
               placeholder="e.g. 28"
               aria-label="Age in years"
               value={age}
-              onChange={(e) => setAge(e.target.value)}
+              onChange={(e) => {
+                setAge(e.target.value);
+                setBirthDate("");
+              }}
             />
           </div>
         </div>

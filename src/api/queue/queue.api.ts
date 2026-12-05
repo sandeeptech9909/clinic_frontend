@@ -532,6 +532,7 @@ export function addWalkIn(body: {
   phone: string;
   age: number | null;
   guardianName?: string | null;
+  birthDate?: string | null;
   consent: boolean;
   priority?: ApptPriority;
   consultationFee?: number | null;

@@ -147,7 +147,7 @@ export function DoctorsScreen() {
       )}
 
       {/* The roster in numbers, and the one action. */}
-      <section className="grid shrink-0 grid-cols-2 gap-px overflow-hidden rounded-[20px] bg-border/60 ring-1 ring-border/60 lg:grid-cols-[minmax(0,1.4fr)_repeat(3,minmax(0,1fr))_auto] [&>*]:bg-card">
+      <section className="grid shrink-0 grid-cols-2 gap-px overflow-hidden rounded-xl bg-border/60 ring-1 ring-border/60 lg:grid-cols-[minmax(0,1.4fr)_repeat(3,minmax(0,1fr))_auto] [&>*]:bg-card">
         <div className="col-span-2 min-w-0 px-4 py-3 lg:col-span-1">
           <p className="text-[11.5px] text-muted-foreground">{clinic?.kind === "lab" ? "Counters" : "Doctor seats"} · <span className="capitalize">{clinicPlan}</span> plan{clinic?.customSeats ? " (custom)" : ""}</p>
           <p className="text-[20px] leading-tight font-semibold tabular-nums">
@@ -421,7 +421,7 @@ export function DoctorsScreen() {
                 ) : null}
 
                 {/* Visits and fees, one strip */}
-                <div className="grid grid-cols-2 gap-px overflow-hidden rounded-[20px] bg-border/60 ring-1 ring-border/60 lg:grid-cols-4 [&>*]:bg-card">
+                <div className="grid grid-cols-2 gap-px overflow-hidden rounded-xl bg-border/60 ring-1 ring-border/60 lg:grid-cols-4 [&>*]:bg-card">
                   {[
                     { label: "First visit fee", value: rupee(doctor.consultationFee), note: "Per consultation" },
                     { label: "Follow-up fee", value: rupee(doctor.followUpFee), note: "Return visits" },

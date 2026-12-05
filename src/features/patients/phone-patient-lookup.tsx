@@ -29,6 +29,7 @@ export function prefillFromPatient(patient: PatientByPhone) {
     gender: patient.gender ?? ("male" as const),
     age: patient.age != null ? String(patient.age) : "",
     guardianName: patient.guardianName?.trim() || "",
+    birthDate: patient.birthDate ?? "",
   };
 }
 

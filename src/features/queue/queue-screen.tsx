@@ -425,6 +425,7 @@ export function QueueScreen() {
               {(doctors.data ?? []).map((doctor) => (
                 <option key={doctor.id} value={doctor.id}>
                   {doctor.name}
+                  {doctor.isActive && doctor.onDuty === false ? " · off duty" : ""}
                 </option>
               ))}
             </Select>
@@ -607,6 +608,14 @@ export function QueueScreen() {
                 </b>{" "}
                 in room
               </span>
+              {!allDoctors && doctors.data?.find((doctor) => doctor.id === selected)?.onDuty === false ? (
+                <span
+                  className="rounded-full bg-warning/12 px-2 py-0.5 font-semibold text-warning"
+                  title="Online booking is closed and nobody new is called in. The desk can still add walk-ins; they wait until the doctor goes on duty."
+                >
+                  Off duty · not calling patients
+                </span>
+              ) : null}
               {!allDoctors && queue.data?.paused ? (
                 <span className="rounded-full bg-warning/12 px-2 py-0.5 font-semibold text-warning">
                   Paused

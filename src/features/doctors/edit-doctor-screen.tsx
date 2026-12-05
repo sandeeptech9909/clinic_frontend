@@ -206,7 +206,7 @@ function Section({
       id={`doc-${id}`}
       aria-labelledby={`doc-${id}-title`}
       className={cn(
-        "shrink-0 overflow-hidden rounded-[20px] bg-card ring-1 animate-in fade-in-0 duration-200",
+        "shrink-0 overflow-hidden rounded-xl bg-card ring-1 animate-in fade-in-0 duration-200",
         tone === "danger" ? "ring-destructive/25" : "ring-border/60",
       )}
     >
@@ -584,12 +584,12 @@ export function EditDoctorScreen({ doctorId }: { doctorId: string }) {
   if (doctors.isPending || (doctor && !form)) {
     return (
       <Page>
-        <Skeleton className="h-16 rounded-[20px]" />
+        <Skeleton className="h-16 rounded-xl" />
         <div className="grid gap-4 lg:grid-cols-[15rem_minmax(0,1fr)]">
-          <Skeleton className="hidden h-96 rounded-[20px] lg:block" />
+          <Skeleton className="hidden h-96 rounded-xl lg:block" />
           <div className="space-y-4">
-            <Skeleton className="h-72 rounded-[20px]" />
-            <Skeleton className="h-56 rounded-[20px]" />
+            <Skeleton className="h-72 rounded-xl" />
+            <Skeleton className="h-56 rounded-xl" />
           </div>
         </div>
       </Page>
@@ -599,7 +599,7 @@ export function EditDoctorScreen({ doctorId }: { doctorId: string }) {
   if (!doctor || !form) {
     return (
       <Page>
-        <div className="mx-auto flex max-w-md flex-col items-center rounded-[20px] bg-card p-10 text-center ring-1 ring-border/60">
+        <div className="mx-auto flex max-w-md flex-col items-center rounded-xl bg-card p-10 text-center ring-1 ring-border/60">
           <span className="grid size-12 place-items-center rounded-2xl bg-muted text-muted-foreground">
             <Stethoscope className="size-5" />
           </span>
@@ -689,7 +689,7 @@ export function EditDoctorScreen({ doctorId }: { doctorId: string }) {
       <div className="grid gap-4 lg:min-h-0 lg:flex-1 lg:grid-cols-[15rem_minmax(0,1fr)]">
         {/* Desktop: who, and the section menu, staying in view */}
         <aside className="hidden min-h-0 flex-col gap-3 lg:flex">
-          <div className="flex flex-col items-center rounded-[20px] bg-card p-5 text-center ring-1 ring-border/60">
+          <div className="flex flex-col items-center rounded-xl bg-card p-5 text-center ring-1 ring-border/60">
             <div className="relative">
               {form.photoUrl ? (
                 <img
@@ -731,7 +731,7 @@ export function EditDoctorScreen({ doctorId }: { doctorId: string }) {
             aria-label="Profile sections"
             role="tablist"
             aria-orientation="vertical"
-            className="flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto rounded-[20px] bg-card p-2 ring-1 ring-border/60"
+            className="flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto rounded-xl bg-card p-2 ring-1 ring-border/60"
           >
             {sections.map((section) => {
               const Icon = SECTION_ICON[section.id] ?? UserRound;

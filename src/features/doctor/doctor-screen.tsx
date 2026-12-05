@@ -1,5 +1,6 @@
 "use client";
 
+import { ConsultSection, SectionAction } from "./consult-section";
 import { Input, labelClass } from "@/components/ui/field";
 import { bookingSourceLabel } from "@/lib/booking-source";
 import dynamic from "next/dynamic";
@@ -16,6 +17,9 @@ import { toast } from "@/components/ui/toaster";
 import { canRemind, turnStatus } from "@/lib/turn-status";
 import { ErrorText, Page } from "@/components/shell/page";
 import { Button } from "@/components/ui/button";
+import { updateAppointmentStatus } from "@/api/queue/queue.api";
+import { setDoctorDuty } from "@/api/doctors/doctors.api";
+import { invalidateDoctorRosterQueries } from "@/api/desk/invalidate";
 import { Modal } from "@/components/ui/modal";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
@@ -39,8 +43,8 @@ import {
   Printer,
   Timer,
   Users,
-  Volume2,
   Wallet,
+  Check,
 } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
@@ -112,9 +116,10 @@ function WaitingRow({
           <BellRing className="size-3" />
           {isNext ? "Ask in" : "Remind"}
         </Button>
-      ) : (
+      ) : card.source !== "walkin" ? (
+        // Walk-ins are the usual case; only a booking shows where it came from.
         <span className={cn("shrink-0 rounded-md px-1.5 py-0.5 text-[10.5px] font-medium", sourceTone(card.source))}>{sourceLabel(card.source, card.online)}</span>
-      )}
+      ) : null}
     </li>
   );
 }
@@ -161,14 +166,17 @@ export function DoctorScreen() {
   const [vitalsOpen, setVitalsOpen] = useState(false);
   const [prescriptionOpen, setPrescriptionOpen] = useState(false);
   const [confirmNoRx, setConfirmNoRx] = useState(false);
+  // What "Finish without" does after the no-prescription check: call the next patient, or only finish.
+  const [afterConfirm, setAfterConfirm] = useState<"next" | "finish">("next");
   const [rxFocusMedicine, setRxFocusMedicine] = useState(false);
   const [printOpen, setPrintOpen] = useState(false);
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
   const [historyOpen, setHistoryOpen] = useState(false);
-  const [callingNotice, setCallingNotice] = useState<string | null>(null);
 
   const serving = queue.data?.nowServing ?? null;
   const servingId = serving?.id;
+  const waitingList = queue.data?.waiting ?? [];
+  const nextPatient = waitingList[0] ?? null;
 
   // Time in the room counts from when the doctor called them in, not from when this page opened.
   const servingStartedAt = serving?.startedAt ?? null;
@@ -184,18 +192,56 @@ export function DoctorScreen() {
     return () => clearInterval(interval);
   }, [servingId, servingStartedAt]);
 
+  // Off duty: the visit in the room can be finished, but nobody new is called in until the doctor goes on duty.
+  const finishOnly = useMutation({
+    mutationFn: (appointmentId: string) => updateAppointmentStatus(appointmentId, "done"),
+    onSuccess: async () => {
+      setError("");
+      toast.success("Visit finished.");
+      await invalidateDeskQueries(queryClient);
+    },
+    onError: (reason) => setError(reason instanceof ApiError ? reason.message : "Could not finish the visit"),
+  });
+  const goOnAndCall = useMutation({
+    mutationFn: async () => {
+      await setDoctorDuty(doctorId, true);
+      return callNext(doctorId);
+    },
+    onSuccess: async () => {
+      setError("");
+      toast.success(nextPatient ? `On duty. #${nextPatient.tokenNo} ${nextPatient.patientName} is called in.` : "On duty.");
+      await Promise.all([invalidateDoctorRosterQueries(queryClient), invalidateDeskQueries(queryClient)]);
+    },
+    onError: async (reason) => {
+      setError(reason instanceof ApiError ? reason.message : "Could not call the next patient");
+      await invalidateDoctorRosterQueries(queryClient);
+    },
+  });
   const next = useMutation({
     mutationFn: () => callNext(doctorId),
     onSuccess: async () => {
       setError("");
-      setCallingNotice("Calling next patient into the room…");
-      setTimeout(() => setCallingNotice(null), 4000);
+      toast.success(nextPatient ? `#${nextPatient.tokenNo} ${nextPatient.patientName} is called in.` : "Visit finished.");
       await invalidateDeskQueries(queryClient);
     },
     onError: (reason) => setError(reason instanceof ApiError ? reason.message : "Could not move the queue"),
   });
 
   // Rounds or a break: the room stays empty and nobody is called until the doctor resumes.
+  /** Moves the visit on: "finish" closes only the one in the room; "next" also calls the next patient. */
+  function run(kind: "next" | "finish") {
+    if (kind === "finish") {
+      if (serving) finishOnly.mutate(serving.id);
+    } else if (onDuty) next.mutate();
+    else goOnAndCall.mutate();
+  }
+  function proceed(kind: "next" | "finish") {
+    // Finishing a visit with no prescription is usually a slip: ask once before moving on.
+    if (serving && allowDigitalRx && !serving.digitalRx) {
+      setAfterConfirm(kind);
+      setConfirmNoRx(true);
+    } else run(kind);
+  }
   const pause = useMutation({
     mutationFn: (input: { paused: boolean; finishCurrent?: boolean; callNext?: boolean; backInMinutes?: number | null }) =>
       pauseQueue(doctorId, {
@@ -217,10 +263,7 @@ export function DoctorScreen() {
             : `${result.told} ${result.told === 1 ? "patient" : "patients"} at the front ${result.told === 1 ? "is" : "are"} asked to come in now.`,
         );
       }
-      if (!input.paused && input.callNext) {
-        setCallingNotice("Calling next patient into the room…");
-        setTimeout(() => setCallingNotice(null), 4000);
-      }
+      if (!input.paused && input.callNext && nextPatient) toast.success(`#${nextPatient.tokenNo} ${nextPatient.patientName} is called in.`);
       await invalidateDeskQueries(queryClient);
     },
     onError: (reason) => setError(reason instanceof ApiError ? reason.message : "Could not change the queue"),
@@ -244,8 +287,6 @@ export function DoctorScreen() {
     onError: (reason) => setError(reason instanceof ApiError ? reason.message : "Could not clear the delay"),
   });
 
-  const waitingList = queue.data?.waiting ?? [];
-  const nextPatient = waitingList[0] ?? null;
   const remind = useMutation({
     mutationFn: (card: QueueCard) => remindPatient(card.id),
     onSuccess: async (result, card) => {
@@ -288,23 +329,15 @@ export function DoctorScreen() {
   const formattedTimer = `${String(elapsedMins).padStart(2, "0")}:${String(elapsedSecs).padStart(2, "0")}`;
   const isOvertime = elapsedMins >= avgMinutes;
 
-  const vitalChips = serving?.vitals
-    ? [
-        serving.vitals.bpSystolic ? `BP ${serving.vitals.bpSystolic}/${serving.vitals.bpDiastolic || "—"}` : null,
-        serving.vitals.pulse ? `Pulse ${serving.vitals.pulse}` : null,
-        serving.vitals.spo2 ? `SpO₂ ${serving.vitals.spo2}%` : null,
-        serving.vitals.temperatureF ? `${serving.vitals.temperatureF}°F` : null,
-        serving.vitals.weightKg ? `${serving.vitals.weightKg} kg` : null,
-      ].filter((chip): chip is string => Boolean(chip))
-    : [];
 
   return (
     <Page className="xl:h-[calc(100dvh-4rem)] xl:overflow-hidden">
       {/* Whose desk, today's numbers, duty and profile. One row on a wide screen; on a phone the
           doctor and the actions share the top row and the numbers sit 2 × 2 under them. */}
       <Card className="flex shrink-0 flex-wrap items-center gap-2 p-2 sm:p-2">
+        {locked ? null : (
         <div className="order-1 min-w-0 flex-1 lg:w-72 lg:flex-none">
-          {!locked && activeDoctors.length > 1 ? (
+          {activeDoctors.length > 1 ? (
             // The picker is the identity here: one card with the doctor's name, not two.
             <DoctorSelect
               className="min-w-0"
@@ -333,7 +366,7 @@ export function DoctorScreen() {
                 </span>
               )}
               <div className="min-w-0">
-                <p className="text-[11px] font-medium text-muted-foreground">{locked ? "Your desk" : "Doctor desk"}</p>
+                <p className="text-[11px] font-medium text-muted-foreground">Doctor desk</p>
                 <p className="truncate text-[15px] leading-tight font-semibold tracking-[-0.01em]">{doctorName}</p>
                 <p className="truncate text-[11.5px] text-muted-foreground">
                   {[currentDoctor?.specialty, currentDoctor?.roomNumber ? `Room ${currentDoctor.roomNumber}` : null].filter(Boolean).join(" · ")}
@@ -342,6 +375,7 @@ export function DoctorScreen() {
             </div>
           )}
         </div>
+        )}
 
         {/* Today in four numbers: one strip, hairlines between. */}
         <div className="order-3 grid w-full min-w-0 grid-cols-4 gap-px overflow-hidden rounded-xl bg-border/60 ring-1 ring-border/60 lg:order-2 lg:w-auto lg:flex-1 [&>*]:bg-card">
@@ -358,13 +392,8 @@ export function DoctorScreen() {
           </span>
           {session.data?.role === "owner" && currentDoctor ? (
             <DutySwitch doctorId={currentDoctor.id} onDuty={currentDoctor.onDuty} />
-          ) : (
-            <span className={cn("inline-flex h-8 items-center gap-1.5 rounded-full px-2.5 text-[11.5px] font-semibold", onDuty ? "bg-success/10 text-success" : "bg-destructive/10 text-destructive")}>
-              <span className={cn("size-1.5 rounded-full", onDuty ? "bg-success" : "bg-destructive")} />
-              {onDuty ? "On duty" : "Off duty"}
-            </span>
-          )}
-          {canEditProfile && currentDoctor ? (
+          ) : null}
+          {canEditProfile && currentDoctor && !locked ? (
             <Link
               href={`/app/doctors/${currentDoctor.id}/edit`}
               title={locked ? "Your profile" : "Doctor profile"}
@@ -378,17 +407,7 @@ export function DoctorScreen() {
         </div>
       </Card>
 
-      {callingNotice ? (
-        <div className="flex shrink-0 items-center gap-2 rounded-xl bg-primary/8 px-3 py-2 text-[12.5px] font-medium text-primary">
-          <Volume2 className="size-4" />
-          {callingNotice}
-        </div>
-      ) : null}
-      {currentDoctor && !onDuty ? (
-        <div className="shrink-0 rounded-xl bg-warning/10 px-3 py-2 text-[12.5px] font-medium text-warning">
-          {session.data?.role === "owner" ? "This doctor is off duty" : "You are off duty"}: patients cannot book on WhatsApp or QR. Existing visits stay in the queue.
-        </div>
-      ) : null}
+      {currentDoctor && !onDuty ? <OffDutyBanner doctorId={currentDoctor.id} self={session.data?.role !== "owner"} waiting={totalWaiting} /> : null}
       {error ? <ErrorText>{error}</ErrorText> : null}
 
       <div className="grid min-h-0 flex-1 grid-cols-1 items-stretch gap-3 xl:grid-cols-[minmax(0,1fr)_21rem]">
@@ -403,20 +422,23 @@ export function DoctorScreen() {
             <>
               <div className="flex shrink-0 flex-wrap items-center gap-3 border-b border-border/60 px-4 py-3">
                 <span className="grid h-11 min-w-11 shrink-0 place-items-center rounded-xl bg-primary px-2 text-[17px] font-semibold text-primary-foreground tabular-nums">#{serving.tokenNo}</span>
-                <div className="min-w-0 flex-1">
+                <div className="min-w-[10rem] flex-1">
                   <p className="flex items-center gap-2 text-[16.5px] leading-tight font-semibold tracking-[-0.01em]">
                     <span className="truncate">{serving.patientName}</span>
                     {serving.priority === "emergency" ? (
-                      <span className="inline-flex shrink-0 items-center gap-1 rounded-md bg-destructive/12 px-1.5 py-0.5 text-[10.5px] font-bold text-destructive">
+                      <span className="inline-flex shrink-0 items-center gap-1 rounded-md bg-destructive/12 px-1.5 py-0.5 text-[11px] font-semibold text-destructive">
                         <AlertTriangle className="size-3" />
                         Emergency
                       </span>
+                    ) : serving.priority === "high" ? (
+                      <span className="shrink-0 rounded-md bg-warning/15 px-1.5 py-0.5 text-[11px] font-semibold text-warning">High priority</span>
                     ) : null}
                   </p>
                   <p className="mt-0.5 truncate text-[12.5px] text-muted-foreground">
                     {[genderWord(serving.gender), serving.age != null ? `${serving.age} y` : null, sourceLabel(serving.source, serving.online), waitedFor(serving)].filter(Boolean).join(" · ")}
                   </p>
                 </div>
+                <div className="ml-auto flex shrink-0 items-center gap-1.5">
                 <span
                   className={cn("inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg px-2.5 text-[12.5px] font-semibold tabular-nums", isOvertime ? "bg-warning/12 text-warning" : "bg-muted text-foreground")}
                   title={`In the room for ${formattedTimer}. Your usual visit is ${avgMinutes} min.`}
@@ -424,15 +446,18 @@ export function DoctorScreen() {
                   <Timer className="size-3.5" />
                   {formattedTimer}
                 </span>
-                <div className="flex w-full gap-1.5 overflow-x-auto [scrollbar-width:none] lg:w-auto">
-                  <ToolButton icon={Activity} label="Vitals" done={vitalChips.length > 0} onClick={() => setVitalsOpen(true)} />
-                  <ToolButton icon={History} label="History" onClick={() => setHistoryOpen(true)} />
-                  <ToolButton icon={Printer} label="Print" onClick={() => setPrintOpen(true)} />
+                <ToolButton icon={History} label="Full history" onClick={() => setHistoryOpen(true)} />
+                <ToolButton icon={Printer} label="Print" onClick={() => setPrintOpen(true)} />
                 </div>
               </div>
 
-              <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-4 py-3">
-                <MedicalAlert key={serving.patientId} patientId={serving.patientId} compact onOpenHistory={() => setHistoryOpen(true)} />
+              {/* A column: the notes grow into the space left, so the panel has no empty gap at the bottom */}
+              <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-4 py-3 [&>*]:shrink-0">
+                {/* Allergies and vitals side by side: both are quick checks before writing */}
+                <div className="grid items-stretch gap-3 md:grid-cols-2">
+                  <MedicalAlert key={serving.patientId} patientId={serving.patientId} compact />
+                  <VitalsStrip vitals={serving.vitals} onOpen={() => setVitalsOpen(true)} />
+                </div>
                 {allowDigitalRx ? (
                   <RxBlock
                     card={serving}
@@ -443,21 +468,12 @@ export function DoctorScreen() {
                     }}
                   />
                 ) : null}
-                <div className="flex items-center justify-between gap-3 rounded-xl bg-muted/50 px-3 py-2.5">
-                  <p className="min-w-0 text-[13px]">
-                    <span className="text-muted-foreground">Vitals · </span>
-                    {vitalChips.length ? <span className="font-medium text-foreground">{vitalChips.join(" · ")}</span> : <span className="text-muted-foreground">not taken today</span>}
-                  </p>
-                  <button type="button" onClick={() => setVitalsOpen(true)} className="shrink-0 text-[12.5px] font-semibold text-primary hover:underline">
-                    {vitalChips.length ? "Change" : "Add"}
-                  </button>
-                </div>
+                <VisitNotes key={`notes-${serving.id}`} appointmentId={serving.id} patientId={serving.patientId} />
                 <PatientBrief key={`brief-${serving.id}`} patientId={serving.patientId} visitId={serving.id} />
                 {serving.paymentStatus === "pending" ? (
                   <PendingPayment key={serving.id} appointmentId={serving.id} fee={serving.consultationFee} advancePaidInr={serving.advancePaidInr} currencySymbol={currencySymbol} />
                 ) : null}
                 <VideoCallButton key={`video-${serving.id}`} appointmentId={serving.id} patientId={serving.patientId} patientName={serving.patientName} />
-                <VisitNotes key={`notes-${serving.id}`} appointmentId={serving.id} patientId={serving.patientId} />
               </div>
             </>
           ) : (
@@ -468,9 +484,16 @@ export function DoctorScreen() {
                   <div className="flex items-center gap-3">
                     <span className="grid h-11 min-w-11 shrink-0 place-items-center rounded-xl bg-primary/10 px-2 text-[15px] font-semibold text-primary tabular-nums">#{nextPatient.tokenNo}</span>
                     <div className="min-w-0">
-                      <p className="text-[11.5px] font-medium text-muted-foreground">Room is free · next to call in</p>
-                      <p className="truncate text-[16px] font-semibold tracking-[-0.01em]">{nextPatient.patientName}</p>
-                      <p className="text-[12px] text-muted-foreground">{[nextPatient.gender, nextPatient.age != null ? `${nextPatient.age} yrs` : null, `${totalWaiting} waiting`].filter(Boolean).join(" · ")}</p>
+                      <p className="text-[12px] font-medium text-muted-foreground">Room is free · next to call in</p>
+                      <p className="flex items-center gap-2 text-[16.5px] font-semibold tracking-[-0.01em]">
+                        <span className="truncate">{nextPatient.patientName}</span>
+                        {nextPatient.priority === "emergency" ? <span className="shrink-0 rounded-md bg-destructive/12 px-1.5 py-0.5 text-[11px] font-semibold text-destructive">Emergency</span> : null}
+                        {nextPatient.priority === "high" ? <span className="shrink-0 rounded-md bg-warning/15 px-1.5 py-0.5 text-[11px] font-semibold text-warning">High priority</span> : null}
+                      </p>
+                      <p className="text-[12.5px] text-muted-foreground">
+                        {[genderWord(nextPatient.gender), nextPatient.age != null ? `${nextPatient.age} y` : null, sourceLabel(nextPatient.source, nextPatient.online)].filter(Boolean).join(" · ")}
+                        {nextPatient.status === "arrived" ? <span className="font-medium text-success"> · at the clinic</span> : <span className="font-medium text-warning"> · not here yet</span>}
+                      </p>
                     </div>
                   </div>
                   <MedicalAlert key={`next-${nextPatient.patientId}`} patientId={nextPatient.patientId} compact />
@@ -482,14 +505,16 @@ export function DoctorScreen() {
                     <CheckCircle2 className="size-6" />
                   </span>
                   <p className="mt-3 text-[15px] font-semibold">Room is free</p>
-                  <p className="mt-1 max-w-sm text-[12.5px] text-muted-foreground">Nobody is waiting. New walk-ins and bookings show in the waiting list.</p>
+                  <p className="mt-1 max-w-sm text-[12.5px] text-muted-foreground">
+                    {doneToday > 0 ? `${doneToday} seen today. ` : "Nobody is waiting. "}New walk-ins and bookings show in the waiting list.
+                  </p>
                 </div>
               )}
             </div>
           )}
 
           {paused ? (
-            <div className="sticky bottom-0 z-20 flex shrink-0 flex-col gap-2 rounded-b-[20px] border-t border-warning/25 bg-[color-mix(in_oklab,var(--warning)_8%,var(--card))] px-4 py-3 sm:flex-row sm:items-center xl:static" role="status">
+            <div className="sticky bottom-0 z-20 flex shrink-0 flex-col gap-2 rounded-b-xl border-t border-warning/25 bg-[color-mix(in_oklab,var(--warning)_8%,var(--card))] px-4 py-3 sm:flex-row sm:items-center xl:static" role="status">
               <div className="flex min-w-0 flex-1 items-start gap-2">
                 <Pause className="mt-0.5 size-4 shrink-0 text-warning" />
                 <div className="min-w-0">
@@ -508,28 +533,60 @@ export function DoctorScreen() {
               </div>
             </div>
           ) : (
-            <div className="sticky bottom-0 z-20 flex shrink-0 flex-col gap-2 rounded-b-[20px] border-t border-border/60 bg-card px-4 py-3 sm:flex-row sm:items-center xl:static">
+            <div className="sticky bottom-0 z-20 flex shrink-0 flex-col gap-2 rounded-b-xl border-t border-border/60 bg-card px-4 py-3 sm:flex-row sm:items-center xl:static">
+              {!onDuty && serving && nextPatient ? (
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="h-10 rounded-xl text-[13px] font-medium"
+                  disabled={finishOnly.isPending}
+                  onClick={() => proceed("finish")}
+                >
+                  <Check className="size-3.5" />
+                  Finish visit
+                </Button>
+              ) : null}
               <Button
                 className="h-11 w-full shrink-0 gap-2 rounded-xl text-[14px] font-semibold sm:h-10 sm:w-auto sm:flex-1"
                 type="button"
-                disabled={!doctorId || next.isPending || (totalWaiting === 0 && !serving)}
-                onClick={() => {
-                  // Finishing a visit with no prescription is usually a slip: ask once before moving on.
-                  if (serving && allowDigitalRx && !serving.digitalRx) setConfirmNoRx(true);
-                  else next.mutate();
-                }}
+                disabled={!doctorId || next.isPending || goOnAndCall.isPending || finishOnly.isPending || (totalWaiting === 0 && !serving)}
+                onClick={() => proceed(!onDuty && !nextPatient ? "finish" : "next")}
               >
-                {next.isPending ? (
+                {!onDuty ? (
+                  goOnAndCall.isPending ? (
+                    "Calling…"
+                  ) : nextPatient ? (
+                    <>
+                      <Play className="size-3.5 fill-current" />
+                      <span className="truncate">Go on duty &amp; call #{nextPatient.tokenNo} {firstName(nextPatient.patientName)}</span>
+                      <ArrowRight className="size-4 shrink-0" />
+                    </>
+                  ) : (
+                    <>
+                      <Check className="size-4" />
+                      Finish visit
+                    </>
+                  )
+                ) : next.isPending ? (
                   "Calling…"
                 ) : (
                   <>
                     <Play className="size-3.5 fill-current" />
-                    {serving ? "Finish & call next" : "Call next patient"}
-                    <ArrowRight className="size-4" />
+                    <span className="truncate">
+                      {serving
+                        ? nextPatient
+                          ? `Finish & call #${nextPatient.tokenNo} ${firstName(nextPatient.patientName)}`
+                          : "Finish visit"
+                        : nextPatient
+                          ? `Call in #${nextPatient.tokenNo} ${firstName(nextPatient.patientName)}`
+                          : "Call next patient"}
+                    </span>
+                    <ArrowRight className="size-4 shrink-0" />
                   </>
                 )}
               </Button>
-              <div className="grid grid-cols-2 gap-2 sm:flex">
+              {/* Off duty nobody is called in, so a delay or a pause has nothing to say. */}
+              {onDuty ? <div className="grid grid-cols-2 gap-2 sm:flex">
                 <Button type="button" variant="outline" className="h-10 gap-1.5 rounded-xl text-[13px] font-medium" onClick={() => setDelayOpen(true)}>
                   <BellRing className="size-3.5 text-warning" />
                   Running late
@@ -538,7 +595,7 @@ export function DoctorScreen() {
                   <Pause className="size-3.5" />
                   {serving ? "Finish & pause" : "Pause"}
                 </Button>
-              </div>
+              </div> : null}
               {delayMinutes > 0 ? (
                 <Button type="button" variant="ghost" className="h-10 rounded-xl text-[13px] font-medium" disabled={clearDelay.isPending} onClick={() => clearDelay.mutate()}>
                   Back on time ({delayMinutes} min)
@@ -735,7 +792,7 @@ export function DoctorScreen() {
               className="rounded-xl"
               onClick={() => {
                 setConfirmNoRx(false);
-                next.mutate();
+                run(afterConfirm);
               }}
             >
               Finish without
@@ -801,6 +858,44 @@ function Fig({
   );
 }
 
+function firstName(name: string) {
+  return name.trim().split(/\s+/)[0] ?? name;
+}
+
+/** Today's vitals as small tiles; a reading outside the usual adult range is tinted. */
+function VitalsStrip({ vitals, onOpen }: { vitals: QueueCard["vitals"]; onOpen: () => void }) {
+  const tiles = vitals
+    ? [
+        vitals.bpSystolic ? { label: "BP", value: `${vitals.bpSystolic}/${vitals.bpDiastolic || "—"}`, odd: vitals.bpSystolic > 140 || vitals.bpSystolic < 90 || (vitals.bpDiastolic ?? 80) > 90 || (vitals.bpDiastolic ?? 80) < 60 } : null,
+        vitals.pulse ? { label: "Pulse", value: String(vitals.pulse), odd: vitals.pulse > 100 || vitals.pulse < 60 } : null,
+        vitals.spo2 ? { label: "SpO₂", value: `${vitals.spo2}%`, odd: vitals.spo2 < 95 } : null,
+        vitals.temperatureF ? { label: "Temp", value: `${vitals.temperatureF}°F`, odd: vitals.temperatureF > 99.5 || vitals.temperatureF < 97 } : null,
+        vitals.weightKg ? { label: "Weight", value: `${vitals.weightKg} kg`, odd: false } : null,
+      ].filter((tile): tile is { label: string; value: string; odd: boolean } => Boolean(tile))
+    : [];
+  // Not taken yet: the same three tiles with a dash, so the card matches the allergies card beside it.
+  const shown = tiles.length ? tiles : ["BP", "Pulse", "SpO₂"].map((label) => ({ label, value: "—", odd: false }));
+  return (
+    <ConsultSection
+      icon={Activity}
+      title="Vitals today"
+      hint={tiles.length ? (tiles.some((tile) => tile.odd) ? "Orange is out of range" : null) : "Not taken yet"}
+      action={<SectionAction icon={tiles.length ? Pencil : Plus} label={tiles.length ? "Change" : "Add vitals"} onClick={onOpen} />}
+      className="h-full"
+      bodyClassName="grid grid-cols-3 gap-2"
+    >
+      {shown.length
+        ? shown.map((tile) => (
+            <span key={tile.label} className={cn("min-w-0 rounded-xl px-3 py-2 ring-1", tile.odd ? "bg-warning/[0.07] ring-warning/40" : "bg-muted/40 ring-border/50")}>
+              <span className="block text-[11.5px] text-muted-foreground">{tile.label}</span>
+              <span className={cn("block truncate text-[15px] leading-tight font-semibold tabular-nums", tile.odd ? "text-warning" : "text-foreground")}>{tile.value}</span>
+            </span>
+          ))
+        : null}
+    </ConsultSection>
+  );
+}
+
 function genderWord(gender?: string | null) {
   return gender ? gender[0]!.toUpperCase() + gender.slice(1) : null;
 }
@@ -825,46 +920,39 @@ function RxBlock({ card, onEdit, onAddMedicine }: { card: QueueCard; onEdit: () 
   const rx = card.digitalRx;
   if (!rx) {
     return (
-      <button
-        type="button"
-        onClick={onEdit}
-        className="flex w-full items-center gap-3 rounded-2xl border border-dashed border-primary/40 bg-primary/[0.04] px-4 py-4 text-left transition-colors hover:bg-primary/[0.08]"
-      >
-        <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-primary text-primary-foreground">
-          <Pill className="size-5" />
-        </span>
-        <span className="min-w-0">
-          <span className="block text-[15px] font-semibold text-foreground">Write the prescription</span>
-          <span className="block text-[12.5px] text-muted-foreground">Goes to the patient on WhatsApp with the bill when you finish.</span>
-        </span>
-      </button>
+      <ConsultSection icon={Pill} title="Prescription">
+        <button
+          type="button"
+          onClick={onEdit}
+          className="flex w-full items-center gap-3 rounded-xl bg-primary/[0.06] px-3.5 py-3 text-left ring-1 ring-primary/25 transition-colors hover:bg-primary/[0.1]"
+        >
+          <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-primary text-primary-foreground">
+            <Plus className="size-4.5" />
+          </span>
+          <span className="min-w-0">
+            <span className="block text-[14.5px] font-semibold text-foreground">Write the prescription</span>
+            <span className="block text-[12.5px] text-muted-foreground">Sent to the patient on WhatsApp with the bill when you finish.</span>
+          </span>
+        </button>
+      </ConsultSection>
     );
   }
   const medicines = rx.medicines.filter((m) => m.medicineName.trim());
   return (
-    <div className="rounded-2xl ring-1 ring-border/70">
-      <div className="flex items-center justify-between gap-2 border-b border-border/60 px-3.5 py-2.5">
-        <p className="flex min-w-0 items-center gap-2 text-[13.5px] font-semibold text-foreground">
-          <Pill className="size-4 shrink-0 text-primary" />
-          <span className="truncate">Prescription{rx.diagnosis ? ` · ${rx.diagnosis}` : ""}</span>
-        </p>
-        <div className="flex shrink-0 items-center gap-1">
-          <button type="button" onClick={onEdit} className="inline-flex h-7 items-center gap-1 rounded-lg px-2 text-[12.5px] font-semibold text-primary hover:bg-primary/8">
-            <Pencil className="size-3.5" />
-            Edit
-          </button>
-          <button
-            type="button"
-            onClick={() => openPrescriptionPdf(card.id).catch(() => toast.error("Could not open the prescription PDF."))}
-            className="inline-flex h-7 items-center gap-1 rounded-lg px-2 text-[12.5px] font-semibold text-primary hover:bg-primary/8"
-          >
-            <Download className="size-3.5" />
-            PDF
-          </button>
-        </div>
-      </div>
+    <ConsultSection
+      icon={Pill}
+      title="Prescription"
+      hint={rx.diagnosis ? rx.diagnosis : `${medicines.length} ${medicines.length === 1 ? "medicine" : "medicines"}`}
+      bodyClassName="px-0 pb-0"
+      action={
+        <>
+          <SectionAction icon={Pencil} label="Edit" onClick={onEdit} />
+          <SectionAction icon={Download} label="PDF" onClick={() => void openPrescriptionPdf(card.id).catch(() => toast.error("Could not open the prescription PDF."))} />
+        </>
+      }
+    >
       {medicines.length ? (
-        <ol className="divide-y divide-border/50">
+        <ol className="divide-y divide-border/50 border-t border-border/60">
           {medicines.map((m, index) => (
             <li key={`${m.medicineName}-${index}`} className="flex items-baseline gap-2.5 px-3.5 py-2">
               <span className="w-4 shrink-0 text-[12px] text-muted-foreground tabular-nums">{index + 1}</span>
@@ -880,12 +968,39 @@ function RxBlock({ card, onEdit, onAddMedicine }: { card: QueueCard; onEdit: () 
           ))}
         </ol>
       ) : (
-        <p className="px-3.5 py-2.5 text-[13px] text-muted-foreground">{rx.advice || "No medicines added."}</p>
+        <p className="border-t border-border/60 px-3.5 py-2.5 text-[13px] text-muted-foreground">{rx.advice || "No medicines added."}</p>
       )}
-      <button type="button" onClick={onAddMedicine} className="flex w-full items-center gap-1.5 border-t border-border/60 px-3.5 py-2 text-[12.5px] font-semibold text-primary hover:bg-primary/[0.04]">
+      <button type="button" onClick={onAddMedicine} className="flex w-full items-center gap-1.5 rounded-b-2xl border-t border-border/60 px-3.5 py-2.5 text-[12.5px] font-semibold text-primary hover:bg-primary/[0.04]">
         <Plus className="size-3.5" />
         Add medicine
       </button>
+    </ConsultSection>
+  );
+}
+
+/**
+ * Off duty closes new bookings on WhatsApp and the QR page; it does not stop the queue already here.
+ * Says both plainly, with the way back on duty and the way to stop calling patients.
+ */
+function OffDutyBanner({ doctorId, self, waiting }: { doctorId: string; self: boolean; waiting: number }) {
+  const queryClient = useQueryClient();
+  const goOn = useMutation({
+    mutationFn: () => setDoctorDuty(doctorId, true),
+    onSuccess: async () => {
+      toast.success("On duty. Patients can book on WhatsApp and the QR page again.");
+      await invalidateDoctorRosterQueries(queryClient);
+    },
+    onError: (error) => toast.error(error instanceof ApiError ? error.message : "Could not go on duty"),
+  });
+  return (
+    <div className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1.5 rounded-xl bg-warning/10 px-3.5 py-2 ring-1 ring-warning/25">
+      <p className="min-w-0 flex-1 text-[12.5px] text-foreground">
+        <span className="font-semibold text-warning">{self ? "You are off duty." : "This doctor is off duty."}</span> New bookings on WhatsApp and the QR page are closed.
+        {" "}Nobody new is called in{waiting > 0 ? `: the ${waiting} waiting keep their places` : ""}.
+      </p>
+      <Button type="button" size="sm" className="h-8 rounded-lg" loading={goOn.isPending} onClick={() => goOn.mutate()}>
+        Go on duty
+      </Button>
     </div>
   );
 }

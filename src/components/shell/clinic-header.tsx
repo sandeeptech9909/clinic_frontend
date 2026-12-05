@@ -29,6 +29,7 @@ const pages: Array<{ href: string; label: string; parent?: { href: string; label
   { href: "/app/attendance", label: "Attendance" },
   { href: "/app/walk-in", label: "Walk-in" },
   { href: "/app/appointments", label: "Appointments" },
+  { href: "/app/rx-library", label: "Medicines & diagnoses" },
   { href: "/app/doctor", label: "Doctor Desk" },
   { href: "/app/patients", label: "Patients" },
   { href: "/app/doctors/me", label: "My profile" },

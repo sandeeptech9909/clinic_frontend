@@ -354,7 +354,7 @@ export function AttendanceScreen() {
 
       {isOwner ? (
         <>
-          <div className="grid shrink-0 grid-cols-2 gap-px overflow-hidden rounded-[20px] bg-border/60 ring-1 ring-border/60 lg:grid-cols-4 [&>*]:bg-card">
+          <div className="grid shrink-0 grid-cols-2 gap-px overflow-hidden rounded-xl bg-border/60 ring-1 ring-border/60 lg:grid-cols-4 [&>*]:bg-card">
             {[
               {
                 icon: Users,

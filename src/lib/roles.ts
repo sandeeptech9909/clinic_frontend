@@ -36,6 +36,8 @@ export const ROUTE_ROLES = {
   support: ["owner", "receptionist"] as const,
   inbox: ["owner", "receptionist"] as const,
   feedback: ["owner", "receptionist", "doctor"] as const,
+  // Prescription templates: only those who write prescriptions.
+  rxLibrary: ["owner", "doctor"] as const,
 } satisfies Record<string, readonly ClinicRole[]>;
 
 export function canAccessRoles(
