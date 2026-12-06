@@ -280,7 +280,40 @@ export function addLeaves(doctorId: string, leaveDates: string[], reason: string
       url: `/doctors/${doctorId}/leaves/batch`,
       data: { leaveDates, reason: reason?.trim() || "Leave" },
     },
-    z.object({ sent: z.number(), added: z.number(), skipped: z.number() }),
+    z.object({ sent: z.number(), added: z.number(), skipped: z.number(), inClinic: z.number().optional() }),
+  );
+}
+
+const leaveImpactSchema = z.object({
+  today: z.string(),
+  days: z.array(
+    z.object({
+      date: z.string(),
+      visits: z.array(z.object({ id: z.string(), tokenNo: z.number(), patientName: z.string(), status: z.string() })),
+    }),
+  ),
+  takers: z.array(z.object({ id: z.string(), name: z.string(), free: z.number() })),
+});
+export type LeaveImpact = z.infer<typeof leaveImpactSchema>;
+
+/** The open visits on the days picked for leave, and who could take today's patients. */
+export function getLeaveImpact(doctorId: string, leaveDates: string[]) {
+  return apiRequest(
+    { method: "GET", url: `/doctors/${doctorId}/leaves/impact`, params: { dates: leaveDates.join(",") } },
+    leaveImpactSchema,
+  );
+}
+
+/** Every open visit of this doctor today moves to another doctor (each patient gets the new token). */
+export function handoffDoctorToday(doctorId: string, targetDoctorId: string) {
+  return apiRequest(
+    { method: "POST", url: `/doctors/${doctorId}/today/handoff`, data: { targetDoctorId } },
+    z.object({
+      ok: z.literal(true),
+      moved: z.number(),
+      targetDoctorName: z.string(),
+      left: z.array(z.object({ tokenNo: z.number(), patientName: z.string(), reason: z.string() })),
+    }),
   );
 }
 

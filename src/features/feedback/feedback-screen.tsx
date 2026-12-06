@@ -129,7 +129,7 @@ export function FeedbackScreen() {
               <p className="mx-auto max-w-lg p-8 text-center text-sm text-muted-foreground">
                 {feedback.data?.items.length
                   ? "Nothing here for this filter."
-                  : "No ratings yet. When a visit is marked done, the patient gets a WhatsApp message with Excellent, Good and Not happy buttons. It goes out once your Google review link is saved in Settings → Profile."}
+                  : `No ratings yet. When a visit is marked done, the patient gets a WhatsApp message with Excellent, Good and Not happy buttons. It goes out once ${role === "owner" ? "your Google review link is saved in Settings → Profile" : "the owner saves the clinic's Google review link"}.`}
               </p>
             ) : (
               <ul className="divide-y divide-border/70">

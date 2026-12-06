@@ -1054,6 +1054,7 @@ export function EditDoctorScreen({ doctorId }: { doctorId: string }) {
               <DoctorLeavesEditor
                 key={`${doctor.id}-leaves`}
                 doctorId={doctor.id}
+                doctorName={doctor.name}
                 leaves={doctor.leaves}
                 todayIso={today}
                 clinicOpenTime={clinic?.clinicOpenTime || "09:00"}

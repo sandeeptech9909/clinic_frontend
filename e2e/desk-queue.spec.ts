@@ -16,9 +16,6 @@ test.describe("desk queue", () => {
 
     await card.click();
     await page.getByRole("button", { name: "Mark done" }).click();
-    // The Done lane is folded by default: open it to see the finished visit.
-    const showDone = page.getByRole("button", { name: /Done today/ });
-    if ((await showDone.getAttribute("aria-expanded")) === "false") await showDone.click();
     await expect(card).toContainText("Done");
   });
 });

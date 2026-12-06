@@ -34,7 +34,9 @@ export function RxLibraryScreen() {
   const myDoctorId = session.data?.doctorId ?? null;
   const doctors = useQuery({ ...doctorsQuery, enabled: isOwner });
   const activeDoctors: Doctor[] = (doctors.data ?? []).filter((d) => d.isActive).map((d) => ({ id: d.id, name: d.name }));
-  const library = useQuery(rxLibraryQuery());
+  // Reception does not write prescriptions, so the server refuses this list for them.
+  const prescriber = session.data?.role === "owner" || session.data?.role === "doctor";
+  const library = useQuery({ ...rxLibraryQuery(), enabled: prescriber });
   const [tab, setTab] = useState<Tab>("medicines");
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState("all");
@@ -76,6 +78,20 @@ export function RxLibraryScreen() {
         ...(myDoctorId ? [{ value: myDoctorId, label: "Mine" }] : []),
         { value: "shared", label: "From the clinic" },
       ];
+
+  if (session.data && !prescriber) {
+    return (
+      <Page>
+        <section className="flex flex-col items-center gap-2 rounded-2xl bg-card px-4 py-14 text-center shadow-card ring-1 ring-border/70">
+          <span className="grid size-11 place-items-center rounded-xl bg-primary/10 text-primary">
+            <Pill className="size-5" />
+          </span>
+          <p className="text-[15px] font-semibold">For doctors</p>
+          <p className="max-w-md text-[13px] text-muted-foreground">Doctors and the owner keep the saved medicines and diagnoses they use when writing a prescription.</p>
+        </section>
+      </Page>
+    );
+  }
 
   return (
     <Page>

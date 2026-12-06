@@ -11,6 +11,7 @@ import { toast } from "@/components/ui/toaster";
 import { Card } from "@/features/dashboard/clinic-overview";
 import { cn } from "@/lib/utils";
 import { useIsNarrow } from "@/lib/use-is-mobile";
+import { invalidateDoctorRosterQueries } from "@/api/desk/invalidate";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { AlarmClock, CalendarX2, ChevronLeft, ChevronRight, FileText, LogIn, LogOut, UserCheck, Users } from "lucide-react";
 import { useState } from "react";
@@ -223,6 +224,7 @@ function SummaryStrip({ report }: { report: AttendanceReport }) {
 export function AttendanceScreen() {
   const session = useQuery(sessionQuery);
   const isOwner = session.data?.role === "owner";
+  const isDoctor = session.data?.role === "doctor";
   const narrow = useIsNarrow();
   const [month, setMonth] = useState<string | null>(null);
   const [detailId, setDetailId] = useState<string | null>(null);
@@ -241,7 +243,10 @@ export function AttendanceScreen() {
     mutationFn: (action: "in" | "out") => opsApi.punch(action),
     onSuccess: async (day) => {
       await refresh();
-      toast.success(day.outAt ? `Marked out at ${clock(day.outAt)}.` : `Marked in at ${clock(day.inAt)}.`);
+      // A doctor's Mark in / out also turns duty on / off: the sidebar and desk follow.
+      if (isDoctor) await invalidateDoctorRosterQueries(queryClient);
+      const what = day.outAt ? `Marked out at ${clock(day.outAt)}` : `Marked in at ${clock(day.inAt)}`;
+      toast.success(isDoctor ? `${what}. You are ${day.outAt ? "off" : "on"} duty.` : `${what}.`);
     },
     onError: (error) => toast.error(error instanceof ApiError ? error.message : "Could not save."),
   });
@@ -333,6 +338,9 @@ export function AttendanceScreen() {
             {myShift ? ` · shift ${myShift}` : ""}
             {myToday?.lateMinutes ? <span className="font-medium text-warning"> · {hours(myToday.lateMinutes, true)} late</span> : null}
           </p>
+          {isDoctor ? (
+            <p className="mt-0.5 text-[12px] text-muted-foreground">Mark in also puts you on duty; Mark out takes you off. Set your weekly hours and leave in Settings.</p>
+          ) : null}
         </div>
         <div className="flex w-full gap-2 sm:w-auto">
           <Button type="button" className="h-11 flex-1 rounded-xl px-5 sm:flex-none" disabled={Boolean(me?.inAt) || punch.isPending} onClick={() => punch.mutate("in")}>

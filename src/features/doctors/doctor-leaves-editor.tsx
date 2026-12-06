@@ -3,7 +3,10 @@
 import { Input } from "@/components/ui/field";
 import { Button } from "@/components/ui/button";
 import { ApiError } from "@/api/client";
-import { addLeaves, deleteLeave, type Doctor } from "@/api/doctors/doctors.api";
+import { addLeaves, deleteLeave, getLeaveImpact, handoffDoctorToday, type Doctor } from "@/api/doctors/doctors.api";
+import { invalidateDeskQueries } from "@/api/desk/invalidate";
+import { Select } from "@/components/ui/select";
+import { LeaveTodayMover, VISIT_STATE } from "@/features/doctors/leave-today-mover";
 import {
   CLINIC_HOUR_DAYS,
   isClinicClosedOnDate,
@@ -13,7 +16,7 @@ import {
   type ClinicHoliday,
 } from "@/lib/clinic-hours";
 import { cn } from "@/lib/utils";
-import { useMutation } from "@tanstack/react-query";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   AlertCircle,
   CalendarDays,
@@ -22,6 +25,7 @@ import {
   ChevronRight,
   Loader2,
   Trash2,
+  Users,
   X,
 } from "lucide-react";
 import { useMemo, useState } from "react";
@@ -95,6 +99,7 @@ type LeaveRow = Doctor["leaves"][number];
  */
 export function DoctorLeavesEditor({
   doctorId,
+  doctorName = "The doctor",
   leaves,
   todayIso,
   clinicWeeklyHours,
@@ -105,6 +110,7 @@ export function DoctorLeavesEditor({
   onNotified,
 }: {
   doctorId: string;
+  doctorName?: string;
   leaves: LeaveRow[];
   todayIso: string;
   clinicWeeklyHours?: ClinicDayHours[] | null;
@@ -124,6 +130,9 @@ export function DoctorLeavesEditor({
   const [anchor, setAnchor] = useState<string | null>(null);
   const [reason, setReason] = useState("");
   const [error, setError] = useState("");
+  // Leave today with patients still open: move them to this doctor ("" = ask them to pick another day).
+  const [moveTo, setMoveTo] = useState<string | null>(null);
+  const queryClient = useQueryClient();
 
   const clinicWeek = useMemo(
     () => normalizeClinicWeeklyHours(clinicWeeklyHours, clinicOpenTime, clinicCloseTime),
@@ -188,11 +197,14 @@ export function DoctorLeavesEditor({
   }
 
   const addMutation = useMutation({
-    mutationFn: () => {
+    mutationFn: async () => {
       const days = [...picked].sort();
       if (days.length === 0) throw new ApiError("Pick at least one date", 400);
       if (days[0]! < todayIso) throw new ApiError("Leave must be today or a future date", 400);
-      return addLeaves(doctorId, days, reason.trim() || "Leave");
+      // Today's patients move first, so they get the new doctor's token instead of a leave notice.
+      const moved = days.includes(todayIso) && todayMoveTarget ? await handoffDoctorToday(doctorId, todayMoveTarget.id) : null;
+      const added = await addLeaves(doctorId, days, reason.trim() || "Leave");
+      return { ...added, moved };
     },
     onSuccess: async (result) => {
       const days = [...picked].sort();
@@ -202,13 +214,17 @@ export function DoctorLeavesEditor({
       setReason("");
       setPicked([]);
       setAnchor(null);
-      await onChanged();
+      setMoveTo(null);
+      await Promise.all([onChanged(), invalidateDeskQueries(queryClient), queryClient.invalidateQueries({ queryKey: ["leave-impact"] })]);
       const sent = result?.sent ?? 0;
-      onNotified?.(
-        sent > 0
-          ? `Leave marked for ${span}. WhatsApp notice sent to ${sent} booked patient${sent === 1 ? "" : "s"}.`
-          : `Leave marked for ${span}. No bookings on these days.`,
-      );
+      const parts = [`Leave marked for ${span}.`];
+      if (result.moved && result.moved.moved > 0) {
+        parts.push(`${result.moved.moved} of today's patients moved to ${result.moved.targetDoctorName}.`);
+      }
+      parts.push(sent > 0 ? `WhatsApp notice sent to ${sent} booked patient${sent === 1 ? "" : "s"}.` : "No WhatsApp notice was needed.");
+      const atClinic = (result.inClinic ?? 0) + (result.moved?.left.length ?? 0);
+      if (atClinic > 0) parts.push(`${atClinic} still in today's queue: see the Queue.`);
+      onNotified?.(parts.join(" "));
     },
     onError: (reasonErr) =>
       setError(reasonErr instanceof ApiError ? reasonErr.message : "Could not mark leave. Try again."),
@@ -240,6 +256,20 @@ export function DoctorLeavesEditor({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sortedPicked, leaveByDate, todayIso]);
   const closedPicked = sortedPicked.filter((day) => clinicClosedOn(day)).length;
+
+  // Who this leave touches, before it is saved.
+  const impact = useQuery({
+    queryKey: ["leave-impact", doctorId, sortedPicked.join(",")],
+    queryFn: () => getLeaveImpact(doctorId, sortedPicked),
+    enabled: sortedPicked.length > 0,
+    placeholderData: keepPreviousData,
+  });
+  const impactDays = (impact.data?.days ?? []).filter((day) => sortedPicked.includes(day.date) && day.visits.length > 0);
+  const impactCount = impactDays.reduce((sum, day) => sum + day.visits.length, 0);
+  const todayVisits = impactDays.find((day) => day.date === todayIso)?.visits ?? [];
+  const takers = todayVisits.length > 0 ? impact.data?.takers ?? [] : [];
+  // Moving today's patients is the default when another doctor can take them.
+  const todayMoveTarget = moveTo === "" ? null : takers.find((row) => row.id === moveTo) ?? takers[0] ?? null;
 
   const removeMutation = useMutation({
     mutationFn: (dateStr: string) => deleteLeave(doctorId, dateStr),
@@ -435,6 +465,9 @@ export function DoctorLeavesEditor({
                   ) : null}
                 </div>
               ) : null}
+              {selectedLeave && selectedDate === todayIso ? (
+                <LeaveTodayMover doctorId={doctorId} doctorName={doctorName} todayIso={todayIso} />
+              ) : null}
 
               {error ? (
                 <p className="flex items-start gap-1.5 text-xs font-medium text-destructive" role="alert">
@@ -507,6 +540,70 @@ export function DoctorLeavesEditor({
                 </p>
               ) : null}
 
+              <div className="rounded-xl border border-border/70 bg-muted/20 px-3 py-2.5" aria-live="polite">
+                <p className="flex items-center gap-1.5 text-[12px] font-semibold text-foreground">
+                  <Users className="size-3.5 text-muted-foreground" />
+                  {impact.isPending
+                    ? "Checking bookings…"
+                    : impactCount === 0
+                      ? "No patients booked on these days."
+                      : `${impactCount} patient${impactCount === 1 ? "" : "s"} booked on these days`}
+                </p>
+                {impactCount > 0 ? (
+                  <ul className="mt-1.5 space-y-0.5 text-[12px] text-muted-foreground">
+                    {impactDays.map((day) => (
+                      <li key={day.date} className="break-words">
+                        <span className="font-semibold text-foreground/85">{day.date === todayIso ? "Today" : formatDisplayDate(day.date)}:</span>{" "}
+                        {day.visits.map((visit) => `#${visit.tokenNo} ${visit.patientName}${visit.status !== "booked" ? ` (${VISIT_STATE[visit.status] ?? visit.status})` : ""}`).join(", ")}
+                      </li>
+                    ))}
+                  </ul>
+                ) : null}
+                {impactCount > todayVisits.length ? (
+                  <p className="mt-1.5 text-[11.5px] text-muted-foreground">
+                    They get a WhatsApp message to pick another day or cancel. Ones who do not reply show as &quot;Doctor on leave&quot; in Appointments.
+                  </p>
+                ) : null}
+              </div>
+
+              {todayVisits.length > 0 ? (
+                <fieldset className="rounded-xl border border-amber-500/30 bg-amber-500/[0.07] px-3 py-2.5">
+                  <legend className="sr-only">Today&apos;s patients</legend>
+                  <p className="text-[12px] font-semibold text-foreground">
+                    Today&apos;s {todayVisits.length} patient{todayVisits.length === 1 ? "" : "s"}
+                  </p>
+                  {takers.length > 0 ? (
+                    <div className="mt-1.5 space-y-1.5 text-[12px]">
+                      <label className="flex flex-wrap items-center gap-2">
+                        <input type="radio" name="today-plan" checked={todayMoveTarget !== null} onChange={() => setMoveTo(takers[0]!.id)} />
+                        <span>Move them to</span>
+                        <Select
+                          variant="compact"
+                          aria-label="Doctor for today's patients"
+                          value={todayMoveTarget?.id ?? takers[0]!.id}
+                          onChange={(event) => setMoveTo(event.target.value)}
+                        >
+                          {takers.map((row) => (
+                            <option key={row.id} value={row.id}>
+                              {row.name} ({row.free} free)
+                            </option>
+                          ))}
+                        </Select>
+                      </label>
+                      <label className="flex items-center gap-2">
+                        <input type="radio" name="today-plan" checked={todayMoveTarget === null} onChange={() => setMoveTo("")} />
+                        <span>Ask them on WhatsApp to pick another day</span>
+                      </label>
+                    </div>
+                  ) : (
+                    <p className="mt-0.5 text-[12px] text-muted-foreground">No other doctor works today with free places, so they are asked on WhatsApp to pick another day.</p>
+                  )}
+                  {todayVisits.some((visit) => visit.status !== "booked") && todayMoveTarget === null ? (
+                    <p className="mt-1.5 text-[11.5px] text-muted-foreground">Patients already at the clinic get no message: tell them at the desk, or move them from the Queue.</p>
+                  ) : null}
+                </fieldset>
+              ) : null}
+
               <label className="block">
                 <span className="mb-1.5 block text-[11px] font-bold uppercase tracking-wide text-muted-foreground">Reason (optional)</span>
                 <Input
@@ -528,9 +625,15 @@ export function DoctorLeavesEditor({
                 {addMutation.isPending ? <Loader2 className="size-3.5 animate-spin" /> : <Check className="size-3.5" />}
                 {addMutation.isPending
                   ? "Marking leave…"
-                  : sortedPicked.length === 1
-                    ? "Mark leave & notify bookings"
-                    : `Mark ${sortedPicked.length} days leave & notify bookings`}
+                  : todayVisits.length > 0 && todayMoveTarget
+                    ? `Mark leave & move today's patients to ${todayMoveTarget.name}`
+                    : impactCount === 0
+                      ? sortedPicked.length === 1
+                        ? "Mark leave"
+                        : `Mark ${sortedPicked.length} days leave`
+                      : sortedPicked.length === 1
+                        ? "Mark leave & notify bookings"
+                        : `Mark ${sortedPicked.length} days leave & notify bookings`}
               </Button>
               {error ? (
                 <p className="flex items-start gap-1.5 text-xs font-medium text-destructive" role="alert">

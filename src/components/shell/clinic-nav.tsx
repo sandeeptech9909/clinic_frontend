@@ -4,7 +4,8 @@ import { ClinicTurnLogo } from "@/components/brand/logo";
 import { WhatsAppIcon } from "@/components/brand/whatsapp-icon";
 import { sessionQuery } from "@/api/auth/auth.api";
 import { ApiError, clearToken } from "@/api/client";
-import { doctorsQuery, setDoctorDuty } from "@/api/doctors/doctors.api";
+import { doctorShiftRangesOnDate, doctorsQuery, isDoctorOnLeave, setDoctorDuty } from "@/api/doctors/doctors.api";
+import { useClinicToday } from "@/lib/clinic-clock";
 import { invalidateDoctorRosterQueries } from "@/api/desk/invalidate";
 import { useShell } from "@/components/shell/use-shell";
 import { Button } from "@/components/ui/button";
@@ -80,6 +81,8 @@ type NavLink = {
   tool?: "plans" | "packages" | "pharmacy" | "attendance";
   /** The owner finds this page in Settings; other roles (who have no Settings) keep it here. */
   ownerInSettings?: boolean;
+  /** Only for logins that write prescriptions (owner, doctor); no owner switch opens it to reception. */
+  prescriberOnly?: boolean;
   /** Shown together under one dropdown when more than one of the group is visible. */
   group?: "money";
   /**
@@ -168,6 +171,7 @@ const links: NavLink[] = [
     roles: ["owner", "doctor"],
     kind: "clinic",
     permission: "doctorDesk",
+    prescriberOnly: true,
   },
   {
     section: "today",
@@ -187,6 +191,15 @@ const links: NavLink[] = [
     icon: Users,
     roles: ["owner", "receptionist", "doctor"],
     permission: "patients",
+  },
+  {
+    section: "patients",
+    href: "/app/history",
+    label: "Visit history",
+    icon: History,
+    roles: ["owner", "receptionist", "doctor"],
+    kind: "clinic",
+    permission: "queue",
   },
   {
     section: "patients",
@@ -375,6 +388,21 @@ export function ClinicNav({
   const myDoctor = doctors.data?.find((d) => d.id === session.data?.doctorId);
   const showDuty = role === "doctor" && Boolean(myDoctor);
   const onDuty = myDoctor?.onDuty !== false;
+  // Today's OPD from the doctor's weekly hours and leave, under the duty switch.
+  const clinicToday = useClinicToday(session.data?.clinic?.timezone ?? "Asia/Kolkata");
+  const todayLine = !myDoctor
+    ? ""
+    : isDoctorOnLeave(myDoctor, clinicToday)
+      ? "On leave today"
+      : (() => {
+          const ranges = doctorShiftRangesOnDate(myDoctor, clinicToday);
+          if (!ranges.length) return "No OPD today";
+          const t = (hhmm: string) => {
+            const [h = 0, m = 0] = hhmm.split(":").map(Number);
+            return `${((h + 11) % 12) + 1}:${String(m).padStart(2, "0")} ${h < 12 ? "AM" : "PM"}`;
+          };
+          return `OPD ${ranges.map((range) => `${t(range.startTime)}–${t(range.endTime)}`).join(", ")}`;
+        })();
   const mounted = useSyncExternalStore(
     emptySubscribe,
     () => true,
@@ -392,6 +420,8 @@ export function ClinicNav({
     onSuccess: async () => {
       setDutyError("");
       await invalidateDoctorRosterQueries(queryClient);
+      // Going on duty marks today's attendance in.
+      await queryClient.invalidateQueries({ queryKey: ["attendance"] });
     },
     onError: (reason) =>
       setDutyError(
@@ -414,6 +444,7 @@ export function ClinicNav({
       : null;
   const visible = deskRole
     ? links.filter((link) => {
+        if (link.prescriberOnly && deskRole === "receptionist") return false;
         if (link.permission && deskRole !== "owner") {
           // The owner's switches decide for reception and doctor logins.
           if (
@@ -451,6 +482,9 @@ export function ClinicNav({
   const clinicName = clinic?.name ?? "Clinic";
   const logoUrl = clinic?.logoUrl;
   const showSettings = deskRole === "owner";
+  // A doctor's own settings: weekly hours, leave and profile.
+  const myHoursHref = deskRole === "doctor" && session.data?.doctorId ? "/app/doctors/me" : null;
+  const myHoursActive = Boolean(session.data?.doctorId && (pathname === "/app/doctors/me" || pathname.startsWith(`/app/doctors/${session.data.doctorId}/`)));
   const showSupport = Boolean(
     deskRole && deskRole !== "doctor" && clinic?.allowPrioritySupport,
   );
@@ -660,6 +694,15 @@ export function ClinicNav({
         </nav>
 
         <div className="shrink-0 border-t border-sidebar-border px-2.5 py-2">
+          {myHoursHref ? (
+            <NavItem
+              href={myHoursHref}
+              label="Settings"
+              icon={Settings}
+              active={myHoursActive}
+              collapsed={collapsed}
+            />
+          ) : null}
           {showSupport || showSettings ? (
             <div className="flex flex-col gap-px">
               {showSupport ? (
@@ -702,8 +745,9 @@ export function ClinicNav({
                   collapsed && "md:flex-none",
                 )}
               >
-                <span className={cn("truncate", collapsed && "md:hidden")}>
-                  {onDuty ? "On duty" : "Off duty"}
+                <span className={cn("min-w-0", collapsed && "md:hidden")}>
+                  <span className="block truncate">{onDuty ? "On duty" : "Off duty"}</span>
+                  {todayLine ? <span className="block truncate text-[10.5px] font-medium text-muted-foreground">{todayLine}</span> : null}
                 </span>
               </span>
               <button

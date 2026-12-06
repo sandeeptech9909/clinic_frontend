@@ -595,6 +595,7 @@ export function DoctorsScreen() {
               <DoctorLeavesEditor
                 key={`${doctor.id}-leave-modal`}
                 doctorId={doctor.id}
+                doctorName={doctor.name}
                 leaves={doctor.leaves}
                 todayIso={getClinicToday(clinic?.timezone || "Asia/Kolkata")}
                 clinicOpenTime={clinic?.clinicOpenTime || "09:00"}

@@ -47,7 +47,7 @@ export function ListToolbar({
 
   const searchBox = (
     <SearchInput
-      className="sm:min-w-[200px] sm:max-w-md xl:max-w-lg"
+      className="min-w-32 flex-1"
       value={search}
       onChange={onSearch}
       placeholder={placeholder}
@@ -84,9 +84,10 @@ export function ListToolbar({
       ) : null}
     </div>
   ) : (
-    <div className="flex flex-wrap items-center justify-between gap-2 2xl:flex-nowrap">
+    // One row: the search takes the room left over; on narrower screens the controls flow onto a second row.
+    <div className="flex flex-wrap items-center gap-2">
       {searchBox}
-      <div className="flex min-w-0 flex-wrap items-center gap-2 2xl:shrink-0">
+      <div className="contents">
         {quick}
         {filters}
         {onReset && activeCount > 0 ? (

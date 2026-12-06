@@ -260,10 +260,12 @@ export function PeriodPicker<T extends string>({
         aria-expanded={open}
         onClick={() => setOpen((state) => !state)}
         className={cn(pill, idle, "text-foreground")}
+        title={rangeLabel(from, to)}
       >
         <CalendarDays className="size-3.5 text-primary" />
         <span className="font-semibold">{current?.label ?? "Custom"}</span>
-        <span className="text-muted-foreground">· {rangeLabel(from, to)}</span>
+        {/* The dates make room for one line on a laptop; a custom range always shows them. */}
+        <span className={cn("text-muted-foreground", value !== custom?.value && "lg:max-xl:hidden")}>· {rangeLabel(from, to)}</span>
         <ChevronDown
           className={cn(
             "size-3.5 opacity-60 transition-transform",
@@ -376,7 +378,7 @@ export function FilterBar({
       )}
     >
       {search ? (
-        <label className="flex h-9 min-w-0 items-center gap-2 rounded-xl bg-muted/70 px-3 focus-within:ring-2 focus-within:ring-primary/20 lg:w-64 lg:shrink-0">
+        <label className="flex h-9 min-w-0 items-center gap-2 rounded-xl bg-muted/70 px-3 focus-within:ring-2 focus-within:ring-primary/20 lg:min-w-36 lg:flex-1">
           <Search className="size-3.5 shrink-0 text-muted-foreground" />
           <input
             value={search.value}
@@ -403,7 +405,7 @@ export function FilterBar({
           aria-hidden
         />
       ) : null}
-      <div className="-mx-2 flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto px-2 [scrollbar-width:none] lg:mx-0 lg:flex-wrap lg:overflow-visible lg:px-0">
+      <div className="-mx-2 flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto px-2 [scrollbar-width:none] lg:mx-0 lg:flex-none lg:flex-wrap lg:overflow-visible lg:px-0">
         {children}
       </div>
       {(onClear && active) || end ? (

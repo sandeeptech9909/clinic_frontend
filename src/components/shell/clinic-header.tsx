@@ -29,6 +29,7 @@ const pages: Array<{ href: string; label: string; parent?: { href: string; label
   { href: "/app/attendance", label: "Attendance" },
   { href: "/app/walk-in", label: "Walk-in" },
   { href: "/app/appointments", label: "Appointments" },
+  { href: "/app/history", label: "Visit history" },
   { href: "/app/rx-library", label: "Medicines & diagnoses" },
   { href: "/app/doctor", label: "Doctor Desk" },
   { href: "/app/patients", label: "Patients" },
@@ -71,7 +72,7 @@ export function ClinicHeader({ onMenu }: { onMenu: () => void }) {
   const ownProfile = role === "doctor" && Boolean(session.data?.doctorId) && pathname.startsWith(`/app/doctors/${session.data?.doctorId}`);
   const pageLabel = ownProfile ? "My profile" : isLab && page?.href === "/app/doctors" ? "Counters" : isLab && page?.href === "/app/team" ? "Team" : (page?.label ?? "Desk");
   // Walk-in follows the owner's Queue switch for reception and doctors, like the sidebar does.
-  const canWalkIn = !isLab && Boolean(role) && role !== "collector" && role !== "superadmin" && canUse(session.data, "queue") && !pathname.startsWith("/app/walk-in") && !pathname.startsWith("/app/queue");
+  const canWalkIn = !isLab && Boolean(role) && role !== "collector" && role !== "superadmin" && canUse(session.data, "queue") && !pathname.startsWith("/app/walk-in");
 
   useEffect(() => {
     if (!clinicName) return;
@@ -135,6 +136,7 @@ export function ClinicHeader({ onMenu }: { onMenu: () => void }) {
           {canWalkIn ? (
             <Link
               href="/app/walk-in"
+              aria-label="Add walk-in patient"
               className="hidden h-9 items-center gap-1.5 rounded-xl bg-primary px-3.5 text-[13px] font-semibold text-primary-foreground shadow-brand transition-colors hover:bg-primary/90 sm:inline-flex"
             >
               <UserPlus className="size-4" />

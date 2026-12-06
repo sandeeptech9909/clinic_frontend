@@ -71,6 +71,8 @@ type RowProps = {
   /** The doctor's first start that day, in minutes after midnight. */
   shiftStartMin?: number | null;
   showDoctor?: boolean;
+  /** The doctor is on leave that day: the patient was told on WhatsApp; the desk follows up. */
+  doctorOnLeave?: boolean;
   onReschedule: () => void;
   /** Books a further visit for this patient; this one stays as it is. */
   onBookNext?: () => void;
@@ -144,6 +146,18 @@ function QueueNumber({ tokenNo }: { tokenNo: number }) {
       title={`Queue number ${tokenNo}`}
     >
       #{tokenNo}
+    </span>
+  );
+}
+
+/** A visit still open on its doctor's leave day: call the patient or move the visit. */
+function LeaveTag() {
+  return (
+    <span
+      className="inline-flex items-center rounded-md bg-amber-500/12 px-1.5 py-0.5 text-[11px] font-semibold whitespace-nowrap text-amber-700 dark:text-amber-400"
+      title="The doctor is on leave this day. The patient was asked on WhatsApp to pick another day; call them if they have not."
+    >
+      Doctor on leave
     </span>
   );
 }
@@ -259,7 +273,10 @@ export function AppointmentTableRow(props: RowProps) {
         ) : null}
       </td>
       <td className="px-3 py-3">
-        <StatusPill status={appointment.status} />
+        <div className="flex flex-wrap items-center gap-1">
+          <StatusPill status={appointment.status} />
+          {props.doctorOnLeave ? <LeaveTag /> : null}
+        </div>
       </td>
       <td className="py-3 pr-4 pl-2 text-right">
         <div className="inline-flex items-center justify-end gap-1">
@@ -303,7 +320,10 @@ export function AppointmentCardRow(props: RowProps) {
           >
             {appointment.patientName}
           </button>
-          <StatusPill status={appointment.status} />
+          <span className="flex shrink-0 items-center gap-1">
+            {props.doctorOnLeave ? <LeaveTag /> : null}
+            <StatusPill status={appointment.status} />
+          </span>
         </div>
         <p className="mt-0.5 truncate text-[12.5px] text-muted-foreground">
           {[ageLine(appointment), meta].filter(Boolean).join(" · ")}

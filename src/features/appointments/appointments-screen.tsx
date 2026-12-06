@@ -35,6 +35,10 @@ export function AppointmentsScreen() {
   const { setDesk } = useDesk();
   const session = useQuery(sessionQuery);
   const doctors = useQuery(doctorsQuery);
+  // "doctorId:date" for every doctor's leave day, to tag the visits still open on them.
+  const leaveDays = new Set((doctors.data ?? []).flatMap((doctor) => doctor.leaves.map((leave) => `${doctor.id}:${leave.leaveDate.slice(0, 10)}`)));
+  const onLeave = (appt: { doctorId: string; visitDate: string; status: string }) =>
+    ["booked", "arrived", "in_consultation"].includes(appt.status) && leaveDays.has(`${appt.doctorId}:${appt.visitDate.slice(0, 10)}`);
 
   const clinic = session.data?.clinic;
   const timezone = clinic?.timezone || "Asia/Kolkata";
@@ -536,7 +540,7 @@ export function AppointmentsScreen() {
                 {/* Phone: one card per visit. */}
                 <ul className="divide-y divide-border/50 sm:hidden">
                   {paginatedAppointments.map((appt) => (
-                    <AppointmentCardRow key={appt.id} appointment={appt} shiftStartMin={shiftStartByDoctor[appt.doctorId]} showDoctor={!oneDoctor} {...rowHandlers(appt)} />
+                    <AppointmentCardRow key={appt.id} appointment={appt} shiftStartMin={shiftStartByDoctor[appt.doctorId]} showDoctor={!oneDoctor} doctorOnLeave={onLeave(appt)} {...rowHandlers(appt)} />
                   ))}
                 </ul>
                 <table className="hidden w-full border-collapse text-left sm:table">
@@ -555,7 +559,7 @@ export function AppointmentsScreen() {
                   </thead>
                   <tbody className="divide-y divide-border/50">
                     {paginatedAppointments.map((appt) => (
-                      <AppointmentTableRow key={appt.id} appointment={appt} shiftStartMin={shiftStartByDoctor[appt.doctorId]} showDoctor={!oneDoctor} {...rowHandlers(appt)} />
+                      <AppointmentTableRow key={appt.id} appointment={appt} shiftStartMin={shiftStartByDoctor[appt.doctorId]} showDoctor={!oneDoctor} doctorOnLeave={onLeave(appt)} {...rowHandlers(appt)} />
                     ))}
                   </tbody>
                 </table>

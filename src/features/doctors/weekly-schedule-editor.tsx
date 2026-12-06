@@ -600,7 +600,7 @@ export function WeeklyScheduleEditor({
                         !clinicClosed && !on && "bg-muted text-muted-foreground",
                       )}
                     >
-                      {clinicClosed ? "Clinic closed" : on ? "On duty" : "Off"}
+                      {clinicClosed ? "Clinic closed" : on ? "OPD" : "No OPD"}
                     </span>
                     {justSaved ? (
                       <span className="inline-flex items-center gap-1 text-[10px] font-bold text-success">

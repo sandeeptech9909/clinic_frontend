@@ -7,7 +7,7 @@ import dynamic from "next/dynamic";
 import { sessionQuery } from "@/api/auth/auth.api";
 import { useSelectedDoctor } from "@/api/desk/desk";
 import { invalidateDeskQueries } from "@/api/desk/invalidate";
-import { doctorsQuery } from "@/api/doctors/doctors.api";
+import { doctorsQuery, isDoctorOnLeave } from "@/api/doctors/doctors.api";
 import {
   queueQuery,
   remindPatient,
@@ -32,14 +32,12 @@ import {
 } from "@tanstack/react-query";
 import {
   Calendar,
-  CheckCircle2,
   ExternalLink,
   Filter,
   Plus,
   RotateCcw,
   Stethoscope,
   Tv,
-  ZoomIn,
 } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
@@ -55,6 +53,7 @@ import {
   snapshotQueue,
   writeVisit,
 } from "./queue-helpers";
+import { LeaveTodayMover } from "@/features/doctors/leave-today-mover";
 import { Column } from "./components/column";
 import { DragGhost } from "./components/drag-ghost";
 
@@ -142,28 +141,6 @@ export function QueueScreen() {
   // "All doctors": every doctor's line on one board. Kept on this page only, so the Doctor Desk and
   // Walk-in keep their own chosen doctor.
   const [allDoctorsChoice, setAllDoctors] = useState(false);
-  // Per screen: big numbers for a desk read from afar, and the Done lane folded away.
-  const [large, setLarge] = useState(false);
-  const [doneOpen, setDoneOpen] = useState(false);
-  useEffect(() => {
-    try {
-      setLarge(localStorage.getItem("queue:large") === "1");
-      setDoneOpen(localStorage.getItem("queue:done-open") === "1");
-    } catch {
-      // Storage blocked: the defaults stay.
-    }
-  }, []);
-  const toggleDone = () => {
-    remember("queue:done-open", !doneOpen);
-    setDoneOpen(!doneOpen);
-  };
-  const remember = (key: string, on: boolean) => {
-    try {
-      localStorage.setItem(key, on ? "1" : "0");
-    } catch {
-      // Storage blocked: it only lasts for this visit.
-    }
-  };
   const doctorList = doctors.data ?? [];
   const allDoctors = allDoctorsChoice && !lockedDoctor && doctorList.length > 1;
   const queue = useQuery({
@@ -407,8 +384,9 @@ export function QueueScreen() {
           <>
             <Select
               variant="pill"
-              icon={<Stethoscope className="size-3.5 shrink-0 text-primary" />}
-              wrapperClassName="min-w-0"
+              icon={<Stethoscope className="size-3.5 shrink-0" />}
+              // The doctor is whose queue this is, not a filter: same look as the other controls.
+              wrapperClassName="min-w-0 border-border bg-card text-foreground/85"
               className="min-w-0"
               value={allDoctors ? "all" : selected}
               disabled={Boolean(lockedDoctor)}
@@ -425,15 +403,17 @@ export function QueueScreen() {
               {(doctors.data ?? []).map((doctor) => (
                 <option key={doctor.id} value={doctor.id}>
                   {doctor.name}
-                  {doctor.isActive && doctor.onDuty === false ? " · off duty" : ""}
+                  {doctor.isActive && doctor.onDuty === false
+                    ? " · off duty"
+                    : ""}
                 </option>
               ))}
             </Select>
 
-            <div className="flex items-center gap-1.5 rounded-xl border border-border/70 bg-card px-2.5 py-1 text-xs font-semibold shadow-2xs">
-              <Calendar className="size-3.5 shrink-0 text-muted-foreground" />
+            <div className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full border border-border bg-card px-3 text-[12.5px] font-medium text-foreground/85 transition-colors hover:border-foreground/25 focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/15">
+              <Calendar className="size-3.5 shrink-0 opacity-80" />
               <input
-                className="cursor-pointer bg-transparent text-xs font-bold text-foreground outline-none"
+                className="cursor-pointer bg-transparent text-[12.5px] font-medium text-current outline-none"
                 type="date"
                 value={date}
                 onChange={(event) => setDate(event.target.value)}
@@ -445,9 +425,9 @@ export function QueueScreen() {
               <button
                 type="button"
                 onClick={() => setDate(today)}
-                className="flex items-center gap-1 rounded-xl border border-border/70 bg-card px-2.5 py-1.5 text-[11px] font-semibold text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full border border-border bg-card px-3 text-[12.5px] font-medium text-foreground/85 transition-colors hover:border-foreground/25"
               >
-                <RotateCcw className="size-3" />
+                <RotateCcw className="size-3.5 opacity-80" />
                 <span>Today</span>
               </button>
             )}
@@ -470,45 +450,25 @@ export function QueueScreen() {
             <option value="hold">
               On hold ({cards.filter((c) => c.isHold).length})
             </option>
-            <option value="whatsapp">WhatsApp</option>
-            <option value="walkin">Walk-in</option>
+            <option value="whatsapp">
+              WhatsApp ({cards.filter((c) => c.source === "whatsapp").length})
+            </option>
+            <option value="walkin">
+              Walk-in ({cards.filter((c) => c.source !== "whatsapp").length})
+            </option>
           </Select>
         }
         secondary={
           <>
-            <button
-              type="button"
-              onClick={() => {
-                remember("queue:large", !large);
-                setLarge(!large);
-              }}
-              aria-pressed={large}
-              title={
-                large
-                  ? "Normal size"
-                  : "Bigger numbers and names, easy to read from the desk"
-              }
-              className={cn(
-                "inline-flex h-9 items-center gap-1.5 rounded-xl border px-2.5 text-xs font-semibold transition-colors",
-                large
-                  ? "border-primary/40 bg-primary/10 text-primary"
-                  : "border-border/80 bg-card text-muted-foreground hover:bg-muted hover:text-foreground",
-              )}
-            >
-              <ZoomIn className="size-4" />
-              <span className="sm:sr-only">
-                {large ? "Normal size" : "Large view"}
-              </span>
-            </button>
             {smartTvUrl && (
               <a
                 href={smartTvUrl}
                 target="_blank"
                 rel="noreferrer"
                 title="Open the waiting-room TV screen"
-                className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-border/80 bg-card px-2.5 text-xs font-semibold text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                className="inline-flex h-9 items-center gap-1.5 rounded-full border border-border bg-card px-2.5 text-xs font-semibold text-foreground/70 transition-colors hover:border-foreground/25 hover:text-foreground sm:w-9 sm:justify-center sm:px-0"
               >
-                <Tv className="size-4 text-primary" />
+                <Tv className="size-4" />
                 <span className="sm:sr-only">Waiting-room TV</span>
               </a>
             )}
@@ -518,7 +478,7 @@ export function QueueScreen() {
                 target="_blank"
                 rel="noreferrer"
                 title="Open the patient tracker page"
-                className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-border/80 bg-card px-2.5 text-xs font-semibold text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                className="inline-flex h-9 items-center gap-1.5 rounded-full border border-border bg-card px-2.5 text-xs font-semibold text-foreground/70 transition-colors hover:border-foreground/25 hover:text-foreground sm:w-9 sm:justify-center sm:px-0"
               >
                 <ExternalLink className="size-4" />
                 <span className="sm:sr-only">Patient tracker</span>
@@ -527,7 +487,7 @@ export function QueueScreen() {
           </>
         }
         primary={
-          // A doctor without reception adds walk-ins to their own queue too.
+          // Phones only: on larger screens the header's Walk-in button is on every page.
           desk || lockedDoctor ? (
             <Link
               href={
@@ -535,16 +495,32 @@ export function QueueScreen() {
                   ? `/app/walk-in?doctorId=${encodeURIComponent(selected)}`
                   : "/app/walk-in"
               }
-              className="inline-flex h-10 shrink-0 items-center justify-center gap-1.5 rounded-xl bg-primary px-4 text-sm font-semibold text-primary-foreground shadow-brand transition-opacity hover:opacity-90"
+              className="inline-flex h-10 shrink-0 items-center justify-center gap-1.5 rounded-xl bg-primary px-3 text-sm font-semibold text-primary-foreground shadow-brand transition-opacity hover:opacity-90 sm:hidden"
               aria-label="Add walk-in patient"
+              title="Add walk-in patient"
             >
-              <Plus className="size-4 sm:size-3.5" />
-              <span className="hidden sm:inline">Walk-in Patient</span>
+              <Plus className="size-4" />
             </Link>
           ) : null
         }
       />
 
+      {date === today
+        ? (allDoctors
+            ? doctorList
+            : doctorList.filter((doctor) => doctor.id === selected)
+          )
+            .filter((doctor) => isDoctorOnLeave(doctor, today))
+            .map((doctor) => (
+              <LeaveTodayMover
+                key={doctor.id}
+                className="mt-2 shrink-0"
+                doctorId={doctor.id}
+                doctorName={doctor.name}
+                todayIso={today}
+              />
+            ))
+        : null}
       {boardFailed ? <ErrorText>{messageOf(boardFailed)}</ErrorText> : null}
       {boardError ? <ErrorText>{boardError}</ErrorText> : null}
 
@@ -578,37 +554,16 @@ export function QueueScreen() {
         </div>
       ) : (
         <>
-          <div className="-mb-1 flex shrink-0 flex-wrap items-center justify-between gap-2 px-1">
-            {/* The day in one line: who is here, who is coming, the room, and anything holding the line up. */}
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[12.5px] text-muted-foreground">
-              <span>
-                <b className="font-semibold text-foreground tabular-nums">
-                  {waiting.length}
-                </b>{" "}
-                waiting
-              </span>
-              <span aria-hidden>·</span>
-              <span>
-                <b className="font-semibold text-foreground tabular-nums">
-                  {waiting.filter((card) => card.status === "arrived").length}
-                </b>{" "}
-                at the clinic
-              </span>
-              <span aria-hidden>·</span>
-              <span>
-                <b className="font-semibold text-foreground tabular-nums">
-                  {waiting.filter((card) => card.status === "booked").length}
-                </b>{" "}
-                on the way
-              </span>
-              <span aria-hidden>·</span>
-              <span>
-                <b className="font-semibold text-foreground tabular-nums">
-                  {serving.length}
-                </b>{" "}
-                in room
-              </span>
-              {!allDoctors && doctors.data?.find((doctor) => doctor.id === selected)?.onDuty === false ? (
+          {/* Only what holds the line up; the counts are on the columns. */}
+          {!allDoctors &&
+          (doctors.data?.find((doctor) => doctor.id === selected)?.onDuty ===
+            false ||
+            queue.data?.paused ||
+            (queue.data?.delayMinutes ?? 0) > 0) ? (
+            <div className="-mb-1 flex shrink-0 flex-wrap items-center gap-2 px-1 text-[12.5px]">
+              {!allDoctors &&
+              doctors.data?.find((doctor) => doctor.id === selected)?.onDuty ===
+                false ? (
                 <span
                   className="rounded-full bg-warning/12 px-2 py-0.5 font-semibold text-warning"
                   title="Online booking is closed and nobody new is called in. The desk can still add walk-ins; they wait until the doctor goes on duty."
@@ -627,31 +582,12 @@ export function QueueScreen() {
                 </span>
               ) : null}
             </div>
-            <button
-              type="button"
-              onClick={toggleDone}
-              aria-expanded={doneOpen}
-              className={cn(
-                "inline-flex h-8 items-center gap-1.5 rounded-full px-3 text-[12.5px] font-semibold ring-1 transition-colors",
-                doneOpen
-                  ? "bg-success/10 text-success ring-success/30"
-                  : "bg-card text-muted-foreground ring-border hover:text-foreground",
-              )}
-            >
-              <CheckCircle2 className="size-3.5" />
-              Done today · {filteredDone.length}
-              <span className="text-[11.5px] font-medium opacity-80">
-                {doneOpen ? "Hide" : "Show"}
-              </span>
-            </button>
-          </div>
+          ) : null}
           <div
             className={cn(
               "grid shrink-0 items-stretch gap-3 lg:min-h-0 lg:flex-1 lg:shrink",
               // Waiting gets the most room; the room itself holds one patient.
-              doneOpen
-                ? "lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_minmax(0,1fr)]"
-                : "lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]",
+              "lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_minmax(0,1fr)]",
             )}
           >
             {/* Waiting Column */}
@@ -684,7 +620,6 @@ export function QueueScreen() {
               }
               allowUpi={clinic?.allowDeskUpi === true}
               onTakeFee={desk ? (card) => setPaymentModalCard(card) : undefined}
-              large={large}
               onArrive={(card) => drop.mutate({ card, lane: "waiting" })}
               onCallIn={(card) =>
                 busyDoctors.has(card.doctorId ?? selected)
@@ -721,7 +656,6 @@ export function QueueScreen() {
               }
               allowUpi={clinic?.allowDeskUpi === true}
               onTakeFee={desk ? (card) => setPaymentModalCard(card) : undefined}
-              large={large}
               onArrive={(card) => drop.mutate({ card, lane: "waiting" })}
               onCallIn={(card) =>
                 busyDoctors.has(card.doctorId ?? selected)
@@ -731,48 +665,40 @@ export function QueueScreen() {
               doctorLabelOf={allDoctors ? doctorNameOf : undefined}
             />
 
-            {/* Completed Column: only when opened from "Done today" above the lanes */}
-            {doneOpen ? (
-              <Column
-                title="Done"
-                onToggleCollapsed={toggleDone}
-                emptyText="No one finished yet"
-                emptyHint="Patients move here when the doctor finishes."
-                subtitle={doneSummary}
-                badgeColor="bg-success/10 text-success border-success/25"
-                topBorder="border-t(-4) border-t-success"
-                lane="done"
-                cards={filteredDone}
-                drag={drag}
-                onDragStart={setDrag}
-                onOpen={setDetailId}
-                onPrint={setPrintModalCard}
-                onPayRemind={
-                  desk ? (card) => payRemind.mutate(card) : undefined
-                }
-                payRemindingId={
-                  payRemind.isPending ? (payRemind.variables?.id ?? null) : null
-                }
-                timeZone={timezone}
-                onQuickPay={
-                  desk
-                    ? (card, mode) => quickPay.mutate({ card, mode })
-                    : undefined
-                }
-                allowUpi={clinic?.allowDeskUpi === true}
-                onTakeFee={
-                  desk ? (card) => setPaymentModalCard(card) : undefined
-                }
-                large={large}
-                onArrive={(card) => drop.mutate({ card, lane: "waiting" })}
-                onCallIn={(card) =>
-                  busyDoctors.has(card.doctorId ?? selected)
-                    ? undefined
-                    : (target) => drop.mutate({ card: target, lane: "serving" })
-                }
-                doctorLabelOf={allDoctors ? doctorNameOf : undefined}
-              />
-            ) : null}
+            {/* Completed Column */}
+            <Column
+              title="Done"
+              emptyText="No one finished yet"
+              emptyHint="Patients move here when the doctor finishes."
+              subtitle={doneSummary}
+              badgeColor="bg-success/10 text-success border-success/25"
+              topBorder="border-t(-4) border-t-success"
+              lane="done"
+              cards={filteredDone}
+              drag={drag}
+              onDragStart={setDrag}
+              onOpen={setDetailId}
+              onPrint={setPrintModalCard}
+              onPayRemind={desk ? (card) => payRemind.mutate(card) : undefined}
+              payRemindingId={
+                payRemind.isPending ? (payRemind.variables?.id ?? null) : null
+              }
+              timeZone={timezone}
+              onQuickPay={
+                desk
+                  ? (card, mode) => quickPay.mutate({ card, mode })
+                  : undefined
+              }
+              allowUpi={clinic?.allowDeskUpi === true}
+              onTakeFee={desk ? (card) => setPaymentModalCard(card) : undefined}
+              onArrive={(card) => drop.mutate({ card, lane: "waiting" })}
+              onCallIn={(card) =>
+                busyDoctors.has(card.doctorId ?? selected)
+                  ? undefined
+                  : (target) => drop.mutate({ card: target, lane: "serving" })
+              }
+              doctorLabelOf={allDoctors ? doctorNameOf : undefined}
+            />
           </div>
         </>
       )}

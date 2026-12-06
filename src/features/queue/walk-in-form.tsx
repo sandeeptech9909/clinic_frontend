@@ -847,7 +847,7 @@ export function WalkInForm({
         <div className="rounded-2xl border border-dashed border-border bg-muted/20 px-3.5 py-3.5">
           <p className="text-sm font-semibold text-foreground">No doctor has hours today</p>
           <p className="mt-1 text-[11px] leading-relaxed text-muted-foreground">
-            Add today in weekly hours
+            {canAddDoctor ? "Add today in weekly hours" : "Book a later day, or ask the owner to add today in weekly hours"}
             {leaveDoctors.length > 0
               ? ` · on leave: ${leaveDoctors.map((doctor) => doctor.name).join(", ")}`
               : ""}

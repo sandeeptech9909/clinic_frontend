@@ -132,3 +132,74 @@ export function cancelAppointment(appointmentId: string) {
     z.object({ ok: z.literal(true) }),
   );
 }
+
+export const visitHistoryItemSchema = z.object({
+  id: z.string(),
+  tokenNo: z.number(),
+  visitDate: z.string(),
+  timeSlot: z.string().nullable(),
+  doctorId: z.string(),
+  doctorName: z.string(),
+  patientId: z.string(),
+  patientName: z.string(),
+  patientGender: z.string().nullable(),
+  patientAge: z.number().nullable(),
+  patientPhoneMasked: z.string(),
+  source: z.string(),
+  online: z.boolean(),
+  status: z.string(),
+  priority: z.string(),
+  consultationFee: z.number().nullable(),
+  paymentStatus: z.string(),
+  paymentMode: z.string().nullable(),
+  createdAt: z.string(),
+  arrivedAt: z.string().nullable(),
+});
+
+export type VisitHistoryItem = z.infer<typeof visitHistoryItemSchema>;
+
+const visitHistorySchema = z.object({
+  items: z.array(visitHistoryItemSchema),
+  total: z.number(),
+  page: z.number(),
+  pageSize: z.number(),
+  byStatus: z.record(z.string(), z.number()),
+  bySource: z.record(z.string(), z.number()),
+});
+
+export type VisitHistoryFilter = {
+  fromDate: string;
+  toDate: string;
+  doctorId?: string;
+  status?: string;
+  source?: string;
+  payment?: string;
+  q?: string;
+  page: number;
+  pageSize: number;
+};
+
+export function fetchVisitHistory(filter: VisitHistoryFilter) {
+  return apiRequest(
+    {
+      url: "/appointments/history",
+      params: {
+        ...filter,
+        doctorId: filter.doctorId || undefined,
+        status: filter.status || undefined,
+        source: filter.source || undefined,
+        payment: filter.payment || undefined,
+        q: filter.q?.trim() || undefined,
+      },
+    },
+    visitHistorySchema,
+  );
+}
+
+/** Every visit in a range, newest first, one page at a time (the History table). */
+export function visitHistoryQuery(filter: VisitHistoryFilter) {
+  return queryOptions({
+    queryKey: ["appointments", "history", filter],
+    queryFn: () => fetchVisitHistory(filter),
+  });
+}
