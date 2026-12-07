@@ -16,7 +16,12 @@ export function pauseQueue(
 export function callNext(doctorId: string) {
   return apiRequest(
     { method: "POST", url: `/doctors/${doctorId}/next` },
-    z.object({ ok: z.literal(true), appointmentId: z.string().nullable() }),
+    z.object({
+      ok: z.literal(true),
+      appointmentId: z.string().nullable(),
+      called: z.object({ tokenNo: z.number(), patientName: z.string() }).nullable().optional().catch(null),
+      nextAt: z.string().nullable().optional().catch(null),
+    }),
   );
 }
 

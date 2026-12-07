@@ -199,6 +199,14 @@ export function ModernQueueCard({
             <p className={cn("truncate font-semibold text-foreground", large ? "text-[19px]" : "text-[14px]")}>{card.patientName}</p>
             {card.priority === "emergency" ? <Flag className="bg-destructive/15 text-destructive">Emergency</Flag> : null}
             {card.priority === "high" ? <Flag className="bg-purple-500/15 text-purple-700 dark:text-purple-300">VIP</Flag> : null}
+            {/* Booked time now: goes ahead of walk-ins. Late: lost it. (A later time shows as "At …".) */}
+            {card.timeSlot && (card.slotState === "due" || card.slotState === "late") && !isServing ? (
+              <Flag className={card.slotState === "late" ? "bg-destructive/12 text-destructive" : "bg-primary/12 text-primary"}>
+                <Clock className="size-2.5" />
+                {card.slotState === "late" ? "Late · " : "Appt "}
+                {card.timeSlot.split("-")[0]!.trim()}
+              </Flag>
+            ) : null}
             {card.isHold ? (
               <Flag className="bg-warning/15 text-warning">
                 <Pause className="size-2.5" />

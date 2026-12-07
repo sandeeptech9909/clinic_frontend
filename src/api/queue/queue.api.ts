@@ -58,6 +58,7 @@ export const cardSchema = z.object({
   followUpNotes: z.string().nullable().optional(),
   followUpStatus: z.string().nullable().optional(),
   timeSlot: z.string().nullable().optional(),
+  slotState: z.enum(["none", "early", "due", "late"]).optional().catch("none"),
   priority: z.enum(["normal", "high", "emergency"]).catch("normal").default("normal"),
   isHold: z.boolean().catch(false).default(false),
   holdReason: z.string().nullable().optional(),

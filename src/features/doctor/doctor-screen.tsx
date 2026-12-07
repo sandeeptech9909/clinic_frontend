@@ -207,9 +207,9 @@ export function DoctorScreen() {
       await setDoctorDuty(doctorId, true);
       return callNext(doctorId);
     },
-    onSuccess: async () => {
+    onSuccess: async (result) => {
       setError("");
-      toast.success(nextPatient ? `On duty. #${nextPatient.tokenNo} ${nextPatient.patientName} is called in.` : "On duty.");
+      toast.success(`On duty. ${calledText(result)}`);
       await Promise.all([invalidateDoctorRosterQueries(queryClient), invalidateDeskQueries(queryClient)]);
     },
     onError: async (reason) => {
@@ -219,9 +219,9 @@ export function DoctorScreen() {
   });
   const next = useMutation({
     mutationFn: () => callNext(doctorId),
-    onSuccess: async () => {
+    onSuccess: async (result) => {
       setError("");
-      toast.success(nextPatient ? `#${nextPatient.tokenNo} ${nextPatient.patientName} is called in.` : "Visit finished.");
+      toast.success(calledText(result));
       await invalidateDeskQueries(queryClient);
     },
     onError: (reason) => setError(reason instanceof ApiError ? reason.message : "Could not move the queue"),
@@ -250,8 +250,8 @@ export function DoctorScreen() {
         note: input.paused ? "Rounds" : null,
         backInMinutes: input.paused ? (input.backInMinutes ?? null) : undefined,
       }).then(async (result) => {
-        if (!input.paused && input.callNext) await callNext(doctorId);
-        return result;
+        const called = !input.paused && input.callNext ? await callNext(doctorId) : null;
+        return { ...result, called };
       }),
     onSuccess: async (result, input) => {
       setError("");
@@ -263,7 +263,7 @@ export function DoctorScreen() {
             : `${result.told} ${result.told === 1 ? "patient" : "patients"} at the front ${result.told === 1 ? "is" : "are"} asked to come in now.`,
         );
       }
-      if (!input.paused && input.callNext && nextPatient) toast.success(`#${nextPatient.tokenNo} ${nextPatient.patientName} is called in.`);
+      if (result.called) toast.success(calledText(result.called));
       await invalidateDeskQueries(queryClient);
     },
     onError: (reason) => setError(reason instanceof ApiError ? reason.message : "Could not change the queue"),
@@ -493,6 +493,8 @@ export function DoctorScreen() {
                       <p className="text-[12.5px] text-muted-foreground">
                         {[genderWord(nextPatient.gender), nextPatient.age != null ? `${nextPatient.age} y` : null, sourceLabel(nextPatient.source, nextPatient.online)].filter(Boolean).join(" · ")}
                         {nextPatient.status === "arrived" ? <span className="font-medium text-success"> · at the clinic</span> : <span className="font-medium text-warning"> · not here yet</span>}
+                        {nextPatient.slotState === "early" && nextPatient.timeSlot ? <span className="font-medium text-muted-foreground"> · due at {nextPatient.timeSlot.split("-")[0]!.trim()}</span> : null}
+                        {nextPatient.slotState === "late" ? <span className="font-medium text-destructive"> · missed booked time</span> : null}
                       </p>
                     </div>
                   </div>
@@ -1003,4 +1005,11 @@ function OffDutyBanner({ doctorId, self, waiting }: { doctorId: string; self: bo
       </Button>
     </div>
   );
+}
+
+/** What "Next" did: who came in, or why nobody did (the next booked patient is due later). */
+function calledText(result: { called?: { tokenNo: number; patientName: string } | null; nextAt?: string | null }) {
+  if (result.called) return `#${result.called.tokenNo} ${result.called.patientName} is called in.`;
+  if (result.nextAt) return `Nobody is due yet. Next appointment at ${result.nextAt.split("-")[0]!.trim()}.`;
+  return "Nobody is waiting.";
 }
