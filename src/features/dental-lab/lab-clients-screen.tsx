@@ -47,7 +47,7 @@ export function LabClientsScreen() {
     return map;
   }, [invoices.data?.invoices]);
   const rateList = rates.data?.rates ?? [];
-  const all = clients.data?.clients ?? [];
+  const all = useMemo(() => clients.data?.clients ?? [], [clients.data?.clients]);
 
   const rows = useMemo(() => {
     const q = search.trim().toLowerCase();

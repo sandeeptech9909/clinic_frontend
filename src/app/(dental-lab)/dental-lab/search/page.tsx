@@ -1,8 +1,6 @@
-import { LabSearchScreen } from "@/features/dental-lab/lab-search-screen";
-import type { Metadata } from "next";
+import { redirect } from "next/navigation";
 
-export const metadata: Metadata = { title: "Search orders" };
-
+/** Search lives on the Orders screen now; old links land there. */
 export default function Page() {
-  return <LabSearchScreen />;
+  redirect("/dental-lab/cases?view=all");
 }

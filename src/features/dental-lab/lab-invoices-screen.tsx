@@ -16,7 +16,7 @@ import {
   sendLabInvoice,
   type DentalInvoice,
 } from "@/api/dental-lab/dental-lab.api";
-import { Page, PageHeader } from "@/components/shell/page";
+import { Page, Panel } from "@/components/shell/page";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Field, Input } from "@/components/ui/field";
 import { Modal } from "@/components/ui/modal";
@@ -24,18 +24,24 @@ import { EmptyNote, StatCard } from "@/components/ui/panel-kit";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { AlertTriangle, Download, FileText, Palette, Plus, ReceiptIndianRupee, Send, Trash2, Wallet } from "lucide-react";
+import { AlertTriangle, Download, FileText, Palette, Pencil, Plus, ReceiptIndianRupee, Search, Send, Trash2, Wallet } from "lucide-react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 import { formatDay, inr, InvoicePill, isOverdue, PaymentModal } from "./case-parts";
+
+type View = "all" | "unpaid" | "overdue" | "draft" | "paid" | "cancelled";
 
 /** The lab's invoices to its clinics: made from delivered cases, with GST, sent by WhatsApp or email. */
 export function LabInvoicesScreen() {
   const queryClient = useQueryClient();
+  const router = useRouter();
   const invoices = useQuery(labInvoicesQuery);
   const [creating, setCreating] = useState(false);
   const [paying, setPaying] = useState<DentalInvoice | null>(null);
   const [message, setMessage] = useState("");
+  const [search, setSearch] = useState("");
+  const [view, setView] = useState<View>("all");
   const refresh = () => queryClient.invalidateQueries({ queryKey: ["dental-lab"] });
   const onError = (reason: unknown) => setMessage(reason instanceof ApiError ? reason.message : "That did not work. Try again.");
   const send = useMutation({
@@ -62,125 +68,230 @@ export function LabInvoicesScreen() {
     },
     onError,
   });
-  const rows = invoices.data?.invoices ?? [];
+  const all = useMemo(() => invoices.data?.invoices ?? [], [invoices.data?.invoices]);
   const month = new Date().toISOString().slice(0, 7);
-  const live = rows.filter((row) => row.status !== "cancelled" && row.status !== "draft");
+  const live = all.filter((row) => row.status !== "cancelled" && row.status !== "draft");
   const outstanding = live.reduce((sum, row) => sum + row.balance, 0);
   const overdueRows = live.filter((row) => isOverdue(row));
-  const collected = rows.flatMap((row) => row.payments).filter((payment) => payment.date.startsWith(month)).reduce((sum, payment) => sum + payment.amount, 0);
+  const collected = all.flatMap((row) => row.payments).filter((payment) => payment.date.startsWith(month)).reduce((sum, payment) => sum + payment.amount, 0);
+
+  const rows = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return all
+      .filter((row) => {
+        if (view === "all") return true;
+        if (view === "unpaid") return row.status !== "cancelled" && row.status !== "draft" && row.balance > 0;
+        if (view === "overdue") return isOverdue(row);
+        if (view === "draft") return row.status === "draft";
+        if (view === "paid") return row.status === "paid";
+        return row.status === "cancelled";
+      })
+      .filter((row) => !q || [row.invoiceNo, row.clientName ?? "", row.status].some((value) => value.toLowerCase().includes(q)));
+  }, [all, search, view]);
 
   return (
-    <Page>
-      <PageHeader
-        title="Invoices"
-        action={
-          <div className="flex gap-2">
-            <Button variant="outline" title="Who owes what, and how late, as a PDF" onClick={() => void duesReportPdf(true).catch(onError)}>
-              <Download className="size-4" /> Dues report
+    <Page className="min-h-0 gap-0 p-0">
+      <h1 className="sr-only">Invoices</h1>
+
+      <Panel className="flex min-h-0 flex-1 flex-col gap-2 overflow-hidden bg-card">
+        <div className="shrink-0 space-y-2">
+          {all.length ? (
+            <div className="grid grid-cols-3 gap-1 sm:gap-1.5">
+              <StatCard
+                compact
+                icon={ReceiptIndianRupee}
+                label={
+                  <>
+                    <span className="sm:hidden">Owes</span>
+                    <span className="hidden sm:inline">Clinics owe you</span>
+                  </>
+                }
+                value={inr(outstanding)}
+                hint={`${live.filter((row) => row.balance > 0).length} not fully paid`}
+                className="rounded-lg border-border shadow-none"
+              />
+              <StatCard
+                compact
+                icon={AlertTriangle}
+                label="Overdue"
+                value={inr(overdueRows.reduce((sum, row) => sum + row.balance, 0))}
+                tone={overdueRows.length ? "bad" : "default"}
+                hint={overdueRows.length ? `${overdueRows.length} past due` : "Nothing past due"}
+                className="rounded-lg border-border shadow-none"
+              />
+              <StatCard
+                compact
+                icon={Wallet}
+                label={
+                  <>
+                    <span className="sm:hidden">In</span>
+                    <span className="hidden sm:inline">Collected this month</span>
+                  </>
+                }
+                value={inr(collected)}
+                tone="good"
+                className="rounded-lg border-border shadow-none"
+              />
+            </div>
+          ) : null}
+
+          <div className="flex min-w-0 items-center gap-1.5 sm:gap-2">
+            <div className="relative min-w-0 flex-1">
+              <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
+              <Input
+                className="h-9 rounded-lg pl-9 sm:h-9"
+                placeholder="Search invoice, clinic…"
+                value={search}
+                onChange={(event) => setSearch(event.target.value)}
+                aria-label="Search invoices"
+              />
+            </div>
+            <select
+              className="h-9 w-[7.5rem] shrink-0 rounded-lg border border-border bg-card px-1.5 text-xs font-medium sm:h-9 sm:w-auto sm:max-w-[160px] sm:px-2.5 sm:text-sm"
+              value={view}
+              onChange={(event) => setView(event.target.value as View)}
+              aria-label="Show invoices"
+            >
+              <option value="all">All</option>
+              <option value="unpaid">Unpaid</option>
+              <option value="overdue">Overdue{overdueRows.length ? ` (${overdueRows.length})` : ""}</option>
+              <option value="draft">Draft</option>
+              <option value="paid">Paid</option>
+              <option value="cancelled">Cancelled</option>
+            </select>
+            <Button
+              type="button"
+              variant="outline"
+              className="hidden h-9 shrink-0 gap-1.5 rounded-lg sm:inline-flex sm:h-9"
+              title="Who owes what, and how late, as a PDF"
+              onClick={() => void duesReportPdf(true).catch(onError)}
+            >
+              <Download className="size-4" />
+              <span className="hidden md:inline">Dues</span>
             </Button>
-            <Link href="/dental-lab/settings#invoice" className={buttonVariants({ variant: "outline" })}>
-              <Palette className="size-4" /> Invoice design
+            <Link href="/dental-lab/settings#invoice" className={cn(buttonVariants({ variant: "outline", className: "hidden size-9 shrink-0 justify-center rounded-lg px-0 sm:inline-flex sm:h-9 sm:w-auto sm:px-3" }))} title="Invoice design">
+              <Palette className="size-4" />
             </Link>
-            <Button onClick={() => setCreating(true)}>
-              <Plus className="size-4" /> New invoice
+            <Button type="button" className="size-9 shrink-0 justify-center rounded-lg px-0 sm:h-9 sm:w-auto sm:gap-1.5 sm:px-3" onClick={() => setCreating(true)} aria-label="New invoice">
+              <Plus className="size-4" />
+              <span className="hidden sm:inline">New invoice</span>
             </Button>
           </div>
-        }
-      />
-      {rows.length ? (
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-          <StatCard icon={ReceiptIndianRupee} label="Clinics owe you" value={inr(outstanding)} hint={`${live.filter((row) => row.balance > 0).length} not fully paid`} />
-          <StatCard icon={AlertTriangle} label="Overdue" value={inr(overdueRows.reduce((sum, row) => sum + row.balance, 0))} tone={overdueRows.length ? "bad" : "default"} hint={overdueRows.length ? `${overdueRows.length} past the due date — send again to remind` : "Nothing past due"} />
-          <StatCard icon={Wallet} label="Collected this month" value={inr(collected)} tone="good" />
         </div>
-      ) : null}
-      {message ? (
-        <p className="rounded-xl border border-border bg-card px-3 py-2 text-sm" role="status">
-          {message}
-        </p>
-      ) : null}
-      {invoices.isPending ? (
-        <Skeleton className="h-48 rounded-2xl" />
-      ) : rows.length === 0 ? (
-        <section className="rounded-lg border border-border bg-card shadow-card">
-          <EmptyNote icon={ReceiptIndianRupee} title="No invoices yet" hint="Make one from a clinic's delivered orders." />
-        </section>
-      ) : (
-        <section className="overflow-x-auto rounded-lg border border-border bg-card shadow-card">
-          <table className="w-full min-w-[640px] text-sm">
-            <thead className="border-b border-border/60 text-left text-xs text-muted-foreground">
-              <tr>
-                <th className="w-12 px-4 py-2.5 font-semibold">No.</th>
-                <th className="px-2 py-2.5 font-semibold">Invoice</th>
-                <th className="px-2 py-2.5 font-semibold">Clinic</th>
-                <th className="px-2 py-2.5 font-semibold">Date</th>
-                <th className="px-2 py-2.5 text-right font-semibold">Total</th>
-                <th className="px-2 py-2.5 text-right font-semibold">Balance</th>
-                <th className="px-2 py-2.5 font-semibold">Status</th>
-                <th className="px-4 py-2.5" />
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((row, index) => (
-                <tr key={row.id} className="border-b border-border/40 last:border-0">
-                  <td className="px-4 py-2.5 tabular-nums text-muted-foreground">{index + 1}</td>
-                  <td className="px-2 py-2.5 font-semibold">
-                    <Link href={`/dental-lab/invoices/${row.id}`} className="hover:text-primary hover:underline">
-                      {row.invoiceNo}
-                    </Link>
-                  </td>
-                  <td className="px-2 py-2.5">{row.clientName}</td>
-                  <td className="px-2 py-2.5 text-xs">{formatDay(row.invoiceDate)}</td>
-                  <td className="px-2 py-2.5 text-right tabular-nums">{inr(row.total)}</td>
-                  <td className="px-2 py-2.5 text-right font-semibold tabular-nums">{inr(row.balance)}</td>
-                  <td className="px-2 py-2.5">
-                    <InvoicePill status={row.status} overdue={isOverdue(row)} />
-                    {row.lastRemindedAt && row.balance > 0 ? <span className="mt-0.5 block text-[11px] text-muted-foreground">Reminded {formatDay(row.lastRemindedAt)}</span> : null}
-                  </td>
-                  <td className="px-4 py-2.5">
-                    <div className="flex justify-end gap-1">
-                      <Button size="icon-sm" variant="ghost" title="Open PDF (view or print)" aria-label="Open PDF" onClick={() => void invoicePdf(row.id).catch(onError)}>
-                        <FileText className="size-4" />
-                      </Button>
-                      <Button size="icon-sm" variant="ghost" title="Download PDF" aria-label="Download PDF" onClick={() => void invoicePdf(row.id, true).catch(onError)}>
-                        <Download className="size-4" />
-                      </Button>
-                      {isOverdue(row) ? (
-                        <Button size="sm" variant="outline" className="border-destructive/30 text-destructive" title="Remind the clinic to pay, with the invoice attached" disabled={remind.isPending} onClick={() => remind.mutate(row.id)}>
-                          <Send className="size-3.5" /> Remind
-                        </Button>
-                      ) : row.status !== "cancelled" && row.status !== "paid" ? (
-                        <Button size="icon-sm" variant="ghost" title={row.status === "draft" ? "Send to the clinic" : "Send again"} aria-label="Send" disabled={send.isPending} onClick={() => send.mutate(row.id)}>
-                          <Send className="size-4" />
-                        </Button>
-                      ) : null}
-                      {row.status !== "draft" && row.status !== "cancelled" && row.balance > 0 ? (
-                        <Button size="sm" variant="outline" onClick={() => setPaying(row)}>
-                          Payment
-                        </Button>
-                      ) : null}
-                      {row.status !== "cancelled" && row.paid === 0 ? (
-                        <Button
-                          size="icon-sm"
-                          variant="ghost"
-                          title="Cancel invoice"
-                          aria-label="Cancel invoice"
-                          disabled={cancel.isPending}
-                          onClick={() => {
-                            if (window.confirm(`Cancel ${row.invoiceNo}? Its orders can then be billed again.`)) cancel.mutate(row.id);
-                          }}
-                        >
-                          <Trash2 className="size-4 text-destructive" />
-                        </Button>
-                      ) : null}
-                    </div>
-                  </td>
+
+        {message ? (
+          <p className="shrink-0 text-sm text-muted-foreground" role="status">
+            {message}
+          </p>
+        ) : null}
+
+        {invoices.isPending ? (
+          <Skeleton className="min-h-0 flex-1 rounded-lg" />
+        ) : rows.length === 0 ? (
+          <div className="flex min-h-0 flex-1 items-center justify-center rounded-lg border border-border">
+            <EmptyNote
+              icon={ReceiptIndianRupee}
+              title={all.length === 0 ? "No invoices yet" : "Nothing here"}
+              hint={all.length === 0 ? "Make one from a clinic's delivered orders." : "Try another filter or spelling."}
+            />
+          </div>
+        ) : (
+          <div className="min-h-0 flex-1 overflow-auto rounded-lg border border-border [-webkit-overflow-scrolling:touch]">
+            <table className="w-full min-w-[520px] border-separate border-spacing-0 text-sm md:min-w-[780px]">
+              <thead className="sticky top-0 z-10 bg-muted text-left text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">
+                <tr>
+                  <th className="w-10 border-b border-border px-2 py-2 sm:w-12 sm:px-3">No.</th>
+                  <th className="border-b border-border px-2 py-2 sm:px-3">Invoice</th>
+                  <th className="border-b border-border px-2 py-2 sm:px-3">Clinic</th>
+                  <th className="hidden border-b border-border px-3 py-2 sm:table-cell">Date</th>
+                  <th className="hidden border-b border-border px-3 py-2 text-right md:table-cell">Total</th>
+                  <th className="border-b border-border px-2 py-2 text-right sm:px-3">Balance</th>
+                  <th className="border-b border-border px-2 py-2 sm:px-3">Status</th>
+                  <th className="sticky right-0 z-20 border-b border-border bg-muted px-2 py-2 text-right sm:px-3">Action</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </section>
-      )}
+              </thead>
+              <tbody>
+                {rows.map((row, index) => (
+                  <tr
+                    key={row.id}
+                    className="group cursor-pointer hover:bg-muted/50"
+                    onClick={() => router.push(`/dental-lab/invoices/${row.id}`)}
+                  >
+                    <td className="border-b border-border px-2 py-2 tabular-nums text-muted-foreground sm:px-3">{index + 1}</td>
+                    <td className="border-b border-border px-2 py-2 font-semibold sm:px-3">
+                      {row.invoiceNo}
+                      <span className="mt-0.5 block text-xs font-normal text-muted-foreground sm:hidden">{formatDay(row.invoiceDate)}</span>
+                    </td>
+                    <td className="border-b border-border px-2 py-2 sm:px-3">
+                      <span className="block max-w-[140px] truncate sm:max-w-[220px]">{row.clientName}</span>
+                    </td>
+                    <td className="hidden border-b border-border px-3 py-2 text-xs tabular-nums sm:table-cell">{formatDay(row.invoiceDate)}</td>
+                    <td className="hidden border-b border-border px-3 py-2 text-right tabular-nums md:table-cell">{inr(row.total)}</td>
+                    <td className="border-b border-border px-2 py-2 text-right font-semibold tabular-nums sm:px-3">{inr(row.balance)}</td>
+                    <td className="border-b border-border px-2 py-2 sm:px-3">
+                      <InvoicePill status={row.status} overdue={isOverdue(row)} />
+                      {row.lastRemindedAt && row.balance > 0 ? (
+                        <span className="mt-0.5 hidden text-[11px] text-muted-foreground md:block">Reminded {formatDay(row.lastRemindedAt)}</span>
+                      ) : null}
+                    </td>
+                    <td className="sticky right-0 border-b border-border bg-card px-2 py-2 text-right group-hover:bg-muted/50 sm:px-3">
+                      <div className="inline-flex items-center justify-end gap-1" onClick={(event) => event.stopPropagation()}>
+                        <Button type="button" size="sm" variant="ghost" className="hidden h-8 rounded-lg px-2 md:inline-flex" title="Open PDF" aria-label="Open PDF" onClick={() => void invoicePdf(row.id).catch(onError)}>
+                          <FileText className="size-3.5" />
+                        </Button>
+                        <Button type="button" size="sm" variant="ghost" className="hidden h-8 rounded-lg px-2 lg:inline-flex" title="Download PDF" aria-label="Download PDF" onClick={() => void invoicePdf(row.id, true).catch(onError)}>
+                          <Download className="size-3.5" />
+                        </Button>
+                        {isOverdue(row) ? (
+                          <Button type="button" size="sm" variant="outline" className="hidden h-8 gap-1 rounded-lg border-destructive/30 px-2 text-destructive sm:inline-flex" title="Remind the clinic" disabled={remind.isPending} onClick={() => remind.mutate(row.id)}>
+                            <Send className="size-3.5" />
+                            <span className="hidden lg:inline">Remind</span>
+                          </Button>
+                        ) : row.status !== "cancelled" && row.status !== "paid" ? (
+                          <Button type="button" size="sm" variant="ghost" className="hidden h-8 rounded-lg px-2 sm:inline-flex" title={row.status === "draft" ? "Send to the clinic" : "Send again"} aria-label="Send" disabled={send.isPending} onClick={() => send.mutate(row.id)}>
+                            <Send className="size-3.5" />
+                          </Button>
+                        ) : null}
+                        {row.status !== "draft" && row.status !== "cancelled" && row.balance > 0 ? (
+                          <Button type="button" size="sm" variant="outline" className="hidden h-8 rounded-lg px-2 md:inline-flex" onClick={() => setPaying(row)}>
+                            Pay
+                          </Button>
+                        ) : null}
+                        {row.status !== "cancelled" && row.paid === 0 ? (
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="ghost"
+                            className="hidden h-8 rounded-lg px-2 lg:inline-flex"
+                            title="Cancel invoice"
+                            aria-label="Cancel invoice"
+                            disabled={cancel.isPending}
+                            onClick={() => {
+                              if (window.confirm(`Cancel ${row.invoiceNo}? Its orders can then be billed again.`)) cancel.mutate(row.id);
+                            }}
+                          >
+                            <Trash2 className="size-3.5 text-destructive" />
+                          </Button>
+                        ) : null}
+                        <Button
+                          type="button"
+                          size="sm"
+                          className="h-8 gap-1 rounded-lg px-2 sm:gap-1.5 sm:px-3"
+                          onClick={() => router.push(`/dental-lab/invoices/${row.id}`)}
+                        >
+                          <Pencil className="size-3.5" />
+                          <span className="sr-only sm:not-sr-only">Open</span>
+                        </Button>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </Panel>
+
       {creating ? (
         <CreateInvoiceModal
           onClose={() => setCreating(false)}

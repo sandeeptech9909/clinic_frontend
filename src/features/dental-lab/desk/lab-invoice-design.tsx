@@ -18,14 +18,14 @@ const COLOURS = ["#1d4d3f", "#0f766e", "#0e7490", "#1d4ed8", "#4338ca", "#7c3aed
 const errorText = (error: unknown, fallback: string) => (error instanceof ApiError ? error.message : fallback);
 
 /** Settings → Invoice design: logo, letterhead, colour, bank details, terms and signature, with a preview. */
-export function InvoiceDesignSection() {
+export function InvoiceDesignSection({ dense = false }: { dense?: boolean }) {
   const profile = useQuery(labProfileQuery);
   // Mounted once with the saved style: a refetch (after a logo upload) must not wipe unsaved edits.
-  if (!profile.data) return <Skeleton className="h-96 flex-1 rounded-xl" />;
-  return <Designer saved={profile.data.invoice} logoUrl={profile.data.logoUrl} />;
+  if (!profile.data) return <Skeleton className={cn("h-96 flex-1", dense ? "rounded-lg" : "rounded-xl")} />;
+  return <Designer saved={profile.data.invoice} logoUrl={profile.data.logoUrl} dense={dense} />;
 }
 
-function Designer({ saved, logoUrl }: { saved: LabInvoiceStyle; logoUrl: string | null }) {
+function Designer({ saved, logoUrl, dense = false }: { saved: LabInvoiceStyle; logoUrl: string | null; dense?: boolean }) {
   const queryClient = useQueryClient();
   const clinic = useQuery(sessionQuery).data?.clinic;
   const [style, setStyle] = useState<LabInvoiceStyle>(saved);
@@ -61,15 +61,15 @@ function Designer({ saved, logoUrl }: { saved: LabInvoiceStyle; logoUrl: string 
         )}
       </div>
       <div className="flex gap-2">
-        <Button type="button" variant="outline" disabled={preview.isPending} onClick={() => (setError(""), preview.mutate())}>
+        <Button type="button" variant="outline" className="h-9 gap-1.5 rounded-lg" disabled={preview.isPending} onClick={() => (setError(""), preview.mutate())}>
           <FileText className="size-4" /> {preview.isPending ? "Opening…" : "Sample PDF"}
         </Button>
         {dirty ? (
-          <Button type="button" variant="ghost" onClick={() => setStyle(saved)}>
+          <Button type="button" variant="ghost" className="h-9 rounded-lg" onClick={() => setStyle(saved)}>
             Undo
           </Button>
         ) : null}
-        <Button type="button" disabled={!dirty || save.isPending} onClick={() => (setMessage(""), save.mutate())}>
+        <Button type="button" className="h-9 gap-1.5 rounded-lg" disabled={!dirty || save.isPending} onClick={() => (setMessage(""), save.mutate())}>
           {save.isPending ? <Loader2 className="size-4 animate-spin" /> : <Save className="size-4" />} {save.isPending ? "Saving…" : "Save design"}
         </Button>
       </div>
@@ -77,7 +77,7 @@ function Designer({ saved, logoUrl }: { saved: LabInvoiceStyle; logoUrl: string 
   );
 
   return (
-    <SettingsSection title="Invoice design" detail="Your letterhead on every invoice and PDF you send to clinics. Name, address, phone and GSTIN come from Lab details." footer={footer} wide>
+    <SettingsSection dense={dense} title="Invoice design" detail="Your letterhead on every invoice and PDF you send to clinics. Name, address, phone and GSTIN come from Lab details." footer={footer} wide>
     <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
       <div className="flex flex-col gap-5">
         <LogoPanel logoUrl={logoUrl} />

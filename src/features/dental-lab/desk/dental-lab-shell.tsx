@@ -23,7 +23,6 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   ReceiptIndianRupee,
-  Search,
   Settings,
   Users,
   Truck,
@@ -45,7 +44,6 @@ const SECTIONS: Array<{ label: string; links: LabLink[] }> = [
       { href: "/dental-lab/dashboard", label: "Dashboard", icon: LayoutDashboard, owner: false },
       { href: "/dental-lab/cases", label: "Orders", icon: ClipboardList, owner: false },
       { href: "/dental-lab/deliveries", label: "Deliveries", icon: Truck, owner: false },
-      { href: "/dental-lab/search", label: "Search orders", icon: Search, owner: false },
       { href: "/dental-lab/clinics", label: "Clinics", icon: Building2, owner: false },
       { href: "/dental-lab/prices", label: "Price list", icon: IndianRupee, owner: false },
     ],
@@ -79,25 +77,17 @@ export function DentalLabShell({ children }: { children: ReactNode }) {
   const clock = useClinicClockLabel(timezone, clinic?.dateFormat || "DD/MM/YYYY");
   // Only a dental lab opens these pages: a clinic or a diagnostic lab goes back to its own desk.
   const notHere = Boolean(kind) && !mayOpenPage(kind, pathname);
-  useEffect(() => {
-    if (notHere) router.replace(homeFor(kind));
-  }, [notHere, kind, router]);
-  useEffect(() => setOpen(false), [pathname]);
-  if (notHere) return null;
-
-  function signOut() {
-    clearToken();
-    queryClient.clear();
-    router.replace("/login");
-  }
-
   const labName = clinic?.name ?? "Dental lab";
   const staffName = session.data?.name ?? "";
   const pageTitle = [...ALL].sort((x, y) => y.href.length - x.href.length).find((link) => isActive(link.href, pathname))?.label ?? "Dental lab";
   const plan = clinic?.subscriptionStatus === "trialing" ? "Free trial" : clinic?.subscriptionStatus === "active" ? "Dental Lab plan" : "Plan ended";
 
   useEffect(() => {
-    if (!labName) return;
+    if (notHere) router.replace(homeFor(kind));
+  }, [notHere, kind, router]);
+  useEffect(() => setOpen(false), [pathname]);
+  useEffect(() => {
+    if (notHere || !labName) return;
     const next = `${labName} — ${pageTitle}`;
     const apply = () => {
       if (document.title !== next) document.title = next;
@@ -109,7 +99,15 @@ export function DentalLabShell({ children }: { children: ReactNode }) {
       window.clearInterval(interval);
       window.clearTimeout(stop);
     };
-  }, [labName, pageTitle]);
+  }, [notHere, labName, pageTitle]);
+
+  if (notHere) return null;
+
+  function signOut() {
+    clearToken();
+    queryClient.clear();
+    router.replace("/login");
+  }
 
   return (
     <div className="clinic-app flex h-dvh max-h-dvh min-h-0 w-full flex-1 overflow-hidden bg-background font-sans [&_button:focus-visible]:outline-2 [&_button:focus-visible]:outline-offset-2 [&_button:focus-visible]:outline-ring [&_input]:min-w-0 [&_input]:max-w-full [&_select]:min-w-0 [&_select]:max-w-full [&_textarea]:min-w-0 [&_textarea]:max-w-full print:h-auto print:overflow-visible">
@@ -226,9 +224,12 @@ export function DentalLabShell({ children }: { children: ReactNode }) {
             "[&_section.shadow-card]:!rounded-lg [&_section.shadow-card]:!border-border [&_section.shadow-card]:!shadow-none",
             "[&_section.shadow-card]:!p-2 sm:[&_section.shadow-card]:!p-2.5 lg:[&_section.shadow-card]:!p-2.5",
             pathname === "/dental-lab/cases" ||
+            pathname === "/dental-lab/deliveries" ||
             pathname === "/dental-lab/search" ||
             pathname === "/dental-lab/clinics" ||
             pathname === "/dental-lab/prices" ||
+            pathname === "/dental-lab/invoices" ||
+            pathname === "/dental-lab/team" ||
             pathname.startsWith("/dental-lab/settings")
               ? "overflow-hidden [&_.clinic-page]:h-full [&_.clinic-page]:min-h-0 [&_.clinic-page]:flex-1 [&_.clinic-page]:overflow-hidden [&_.clinic-page]:!gap-0"
               : "overflow-x-clip overflow-y-auto overscroll-contain md:[scrollbar-gutter:stable] [&_.clinic-page]:!gap-2.5",

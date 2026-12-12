@@ -2,9 +2,9 @@
 
 import { sessionQuery } from "@/api/auth/auth.api";
 import { ApiError } from "@/api/client";
-import { clientReportPdf, labCaseSearchQuery, labClientsQuery, labProfileQuery, type CaseSearch } from "@/api/dental-lab/dental-lab.api";
+import { clientReportPdf, labCaseSearchQuery, labClientsQuery, labOverviewQuery, labProfileQuery, type CaseSearch, type OrdersView } from "@/api/dental-lab/dental-lab.api";
 import { Page, Panel } from "@/components/shell/page";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Field, Input } from "@/components/ui/field";
 import { Modal } from "@/components/ui/modal";
 import { PaginationBar } from "@/components/ui/pagination-bar";
@@ -12,10 +12,12 @@ import { EmptyNote, Segmented } from "@/components/ui/panel-kit";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { Download, FileText, Pencil, Search, ShieldCheck, SlidersHorizontal } from "lucide-react";
-import { useRouter } from "next/navigation";
+import { Download, FileText, Pencil, Plus, Search, ShieldCheck, SlidersHorizontal } from "lucide-react";
+import Link from "next/link";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useDeferredValue, useEffect, useMemo, useState } from "react";
 import { formatDay, StatusPill, WARRANTY_TONE, warrantyState } from "./case-parts";
+import { LabPlanBanner } from "./lab-plan-banner";
 
 type Warranty = "any" | "active" | "ended";
 const select = "h-10 w-full rounded-lg border border-border bg-card px-3 text-sm";
@@ -26,12 +28,19 @@ const select = "h-10 w-full rounded-lg border border-border bg-card px-3 text-sm
  * under warranty or exchange it.
  */
 export function LabSearchScreen() {
+  const params = useSearchParams();
+  const [view, setView] = useState<OrdersView>(() => {
+    const asked = params.get("view");
+    return asked === "new" || asked === "open" || asked === "late" || asked === "delivered" || asked === "all" ? asked : "open";
+  });
+  const overview = useQuery(labOverviewQuery);
+  const placed = useQuery({ ...labCaseSearchQuery({ view: "new", page: 1, pageSize: 10 }), select: (data) => data.total });
   const session = useQuery(sessionQuery);
   const owner = session.data?.role === "owner";
   const clients = useQuery(labClientsQuery);
   const profile = useQuery(labProfileQuery);
   const [text, setText] = useState("");
-  const [clientId, setClientId] = useState("");
+  const [clientId, setClientId] = useState(() => params.get("clinic") ?? "");
   const [tooth, setTooth] = useState("");
   const [material, setMaterial] = useState("");
   const [on, setOn] = useState<"entered" | "delivered">("delivered");
@@ -57,9 +66,12 @@ export function LabSearchScreen() {
     on,
     warranty: warranty === "any" ? undefined : warranty,
     claims: claims || undefined,
+    view,
     page,
     pageSize,
   };
+  // Open work shows when it is needed; finished work when it was delivered.
+  const benchView = view === "new" || view === "open" || view === "late";
   const results = useQuery({ ...labCaseSearchQuery(filter), placeholderData: keepPreviousData });
   const rows = results.data?.cases ?? [];
   const total = results.data?.total ?? 0;
@@ -84,7 +96,7 @@ export function LabSearchScreen() {
 
   useEffect(() => {
     setPage(1);
-  }, [q, clientId, tooth, material, from, to, on, warranty, claims, pageSize]);
+  }, [q, clientId, tooth, material, from, to, on, warranty, claims, pageSize, view]);
 
   function clearSheetFilters() {
     setTooth("");
@@ -109,22 +121,23 @@ export function LabSearchScreen() {
 
   return (
     <Page className="min-h-0 gap-0 p-0">
-      <h1 className="sr-only">Search orders</h1>
+      <h1 className="sr-only">Orders</h1>
 
       <Panel className="flex min-h-0 flex-1 flex-col gap-2 overflow-hidden bg-card">
+        <LabPlanBanner />
         <div className="flex min-w-0 shrink-0 flex-col gap-2 sm:flex-row sm:items-center">
           <div className="relative min-w-0 w-full flex-1">
             <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
             <Input
-              className="h-9 rounded-lg pl-9 sm:h-9"
+              className="h-9 w-full rounded-lg pl-9 sm:h-9"
               autoFocus
-              placeholder="Order id, clinic, doctor, patient ref…"
+              placeholder="Search order id, clinic, doctor, patient ref…"
               value={text}
               onChange={(event) => setText(event.target.value)}
               aria-label="Search by order id, clinic, doctor or patient ref"
             />
           </div>
-          <div className="flex min-w-0 flex-wrap items-center gap-2">
+          <div className="flex min-w-0 flex-wrap items-center gap-2 sm:flex-nowrap">
             <select
               className="h-9 min-w-0 flex-1 rounded-lg border border-border bg-card px-2.5 text-sm font-medium sm:h-9 sm:max-w-[180px] sm:flex-none"
               value={clientId}
@@ -139,7 +152,7 @@ export function LabSearchScreen() {
               ))}
             </select>
             <select
-              className="hidden h-9 shrink-0 rounded-lg border border-border bg-card px-2.5 text-sm font-medium sm:block sm:h-9"
+              className="h-9 min-w-0 flex-1 rounded-lg border border-border bg-card px-2.5 text-sm font-medium sm:block sm:h-9 sm:max-w-[160px] sm:flex-none"
               value={warranty}
               onChange={(event) => setWarranty(event.target.value as Warranty)}
               aria-label="Warranty"
@@ -172,12 +185,32 @@ export function LabSearchScreen() {
                 </Button>
               </>
             ) : null}
+            <Link href="/dental-lab/cases/new" className={cn(buttonVariants({ className: "h-9 shrink-0 gap-1.5 rounded-lg px-3" }))} aria-label="New order">
+              <Plus className="size-4" />
+              <span className="hidden sm:inline">New order</span>
+              <span className="sm:hidden">New</span>
+            </Link>
             {clearable ? (
               <button type="button" className="shrink-0 px-1.5 text-xs font-medium text-muted-foreground underline-offset-2 hover:text-foreground hover:underline" onClick={clearAll}>
                 Clear
               </button>
             ) : null}
           </div>
+        </div>
+        <div className="w-full min-w-0 shrink-0">
+          <Segmented
+            label="Show orders"
+            value={view}
+            onChange={setView}
+            className="w-full"
+            options={[
+              ...(placed.data ? [{ value: "new" as const, label: "To accept", count: placed.data }] : []),
+              { value: "open", label: "On the bench", count: overview.data?.openCases },
+              { value: "late", label: "Due or late", count: overview.data?.dueToday || undefined },
+              { value: "delivered", label: "Delivered" },
+              { value: "all", label: "All" },
+            ]}
+          />
         </div>
 
         {error ? <p className="shrink-0 text-sm text-destructive">{error}</p> : null}
@@ -199,7 +232,7 @@ export function LabSearchScreen() {
                     <th className="border-b border-border px-2 py-2 sm:px-3">Clinic</th>
                     <th className="hidden border-b border-border px-3 py-2 md:table-cell">Item</th>
                     <th className="hidden border-b border-border px-3 py-2 lg:table-cell">Teeth</th>
-                    <th className="hidden border-b border-border px-3 py-2 md:table-cell">Delivered</th>
+                    <th className="hidden border-b border-border px-3 py-2 md:table-cell">{benchView ? "Needed by" : "Delivered"}</th>
                     <th className="hidden border-b border-border px-3 py-2 lg:table-cell">Warranty</th>
                     <th className="border-b border-border px-2 py-2 sm:px-3">Status</th>
                     <th className="sticky right-0 z-20 border-b border-border bg-muted px-2 py-2 text-right sm:px-3">Action</th>
@@ -230,7 +263,14 @@ export function LabSearchScreen() {
                         {row.teeth.join(", ") || row.arch || "—"}
                         {row.shade ? <span className="block">Shade {row.shade}</span> : null}
                       </td>
-                      <td className="hidden border-b border-border px-3 py-2 text-xs tabular-nums md:table-cell">{formatDay(row.deliveredOn)}</td>
+                      <td
+                        className={cn(
+                          "hidden border-b border-border px-3 py-2 text-xs tabular-nums md:table-cell",
+                          benchView && row.dueDate && row.dueDate <= today && !["delivered", "cancelled"].includes(row.status) && "font-semibold text-destructive",
+                        )}
+                      >
+                        {benchView ? (row.dueDate ? formatDay(row.dueDate) : "-") : formatDay(row.deliveredOn)}
+                      </td>
                       <td className="hidden border-b border-border px-3 py-2 text-xs lg:table-cell">
                         {row.warranty?.until ? (
                           <span className={cn("inline-flex flex-col", WARRANTY_TONE[warrantyState(row).tone])} title={warrantyState(row).detail}>

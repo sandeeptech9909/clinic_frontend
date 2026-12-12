@@ -378,9 +378,12 @@ export type CaseSearch = {
   on?: "entered" | "delivered";
   warranty?: "active" | "ended";
   claims?: boolean;
+  /** The Orders tabs. */
+  view?: OrdersView;
   page?: number;
   pageSize?: number;
 };
+export type OrdersView = "new" | "open" | "late" | "delivered" | "all";
 
 /** Find any work the lab made: patient, work, material, tooth, clinic, dates, warranty. */
 export function labCaseSearchQuery(filter: CaseSearch) {

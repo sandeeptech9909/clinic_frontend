@@ -76,31 +76,32 @@ export function LabSettingsScreen() {
         type="button"
         onClick={() => select(item.id)}
         className={cn(
-          "relative inline-flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left text-[13px] font-medium transition-colors",
+          "relative inline-flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[13px] font-medium transition-colors",
           active ? "bg-primary/10 font-semibold text-primary" : "text-foreground/70 hover:bg-muted hover:text-foreground",
         )}
       >
-        {active ? <span aria-hidden className="absolute inset-y-1.5 -left-2.5 w-[3px] rounded-r-full bg-primary" /> : null}
-        <Icon className={cn("size-4 shrink-0", active ? "text-primary" : "text-muted-foreground")} />
+        {active ? <span aria-hidden className="absolute inset-y-1 -left-2 w-[3px] rounded-r-full bg-primary" /> : null}
+        <Icon className={cn("size-3.5 shrink-0", active ? "text-primary" : "text-muted-foreground")} />
         {item.label}
       </button>
     );
   };
 
   return (
-    <Page className="flex h-full min-h-0 flex-1 flex-col gap-0 overflow-hidden">
+    <Page className="flex h-full min-h-0 flex-1 flex-col gap-0 overflow-hidden p-0">
+      <h1 className="sr-only">Settings</h1>
       {!clinic ? (
-        <div className="grid h-full min-h-0 flex-1 grid-cols-1 gap-3 lg:grid-cols-[224px_minmax(0,1fr)]">
-          <Skeleton className="hidden h-full rounded-xl lg:block" />
-          <Skeleton className="h-64 w-full rounded-xl" />
+        <div className="grid h-full min-h-0 flex-1 grid-cols-1 gap-2 lg:grid-cols-[200px_minmax(0,1fr)]">
+          <Skeleton className="hidden h-full rounded-lg lg:block" />
+          <Skeleton className="h-64 w-full rounded-lg" />
         </div>
       ) : (
-        <div className="flex h-full min-h-0 flex-1 flex-col gap-2 overflow-hidden lg:flex-row lg:gap-3">
-          <aside className="hidden h-full w-[224px] shrink-0 flex-col overflow-hidden rounded-xl bg-card ring-1 ring-border/60 lg:flex">
-            <nav aria-label="Settings sections" className="flex min-h-0 flex-1 flex-col gap-3.5 overflow-y-auto px-2.5 py-3">
+        <div className="flex h-full min-h-0 flex-1 flex-col gap-2 overflow-hidden lg:flex-row">
+          <aside className="hidden h-full w-[200px] shrink-0 flex-col overflow-hidden rounded-lg border border-border bg-card shadow-card lg:flex">
+            <nav aria-label="Settings sections" className="flex min-h-0 flex-1 flex-col gap-2.5 overflow-y-auto p-2">
               {NAV.map((group) => (
-                <div key={group.group} className="flex flex-col gap-0.5">
-                  <p className="px-2.5 pb-1 text-[12px] font-medium text-muted-foreground">{group.group}</p>
+                <div key={group.group} className="flex flex-col gap-px">
+                  <p className="px-2.5 pb-1 text-[10.5px] font-semibold tracking-[0.08em] text-muted-foreground/75 uppercase">{group.group}</p>
                   {group.items.map(navButton)}
                 </div>
               ))}
@@ -108,31 +109,30 @@ export function LabSettingsScreen() {
           </aside>
 
           <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
-            {/* Phone and tablet: one button names the section and opens the list. */}
             <div className="shrink-0 pb-2 lg:hidden">
               <button
                 type="button"
                 onClick={() => setOpen((value) => !value)}
                 aria-expanded={open}
-                className="flex w-full items-center gap-3 rounded-2xl bg-card px-3.5 py-2.5 text-left ring-1 ring-border/70 hover:bg-muted/40"
+                className="flex w-full items-center gap-2.5 rounded-lg border border-border bg-card px-3 py-2 text-left hover:bg-muted/40"
               >
-                <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-primary/10 text-primary">
+                <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-primary/10 text-primary">
                   <current.icon className="size-4" />
                 </span>
                 <span className="min-w-0 flex-1">
-                  <span className="block text-[11.5px] text-muted-foreground">Settings</span>
-                  <span className="block truncate text-[14.5px] font-semibold">{current.label}</span>
+                  <span className="block text-[11px] text-muted-foreground">Settings</span>
+                  <span className="block truncate text-sm font-semibold">{current.label}</span>
                 </span>
-                <span className="inline-flex shrink-0 items-center gap-1 text-[12.5px] font-medium text-primary">
-                  All sections <ChevronDown className="size-4" />
+                <span className="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-primary">
+                  All <ChevronDown className="size-4" />
                 </span>
               </button>
-              {open ? <div className="mt-2 flex flex-col gap-0.5 rounded-2xl bg-card p-2.5 ring-1 ring-border/70">{TABS.map(navButton)}</div> : null}
+              {open ? <div className="mt-2 flex flex-col gap-px rounded-lg border border-border bg-card p-2">{TABS.map(navButton)}</div> : null}
             </div>
 
             <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
               {tab === "details" ? <LabProfile key={clinic.id} /> : null}
-              {tab === "invoice" ? <InvoiceDesignSection /> : null}
+              {tab === "invoice" ? <InvoiceDesignSection dense /> : null}
               {tab === "whatsapp" ? <LabWhatsApp key={clinic.id} /> : null}
               {tab === "automation" ? <LabAutomation /> : null}
               {tab === "plan" ? <LabPlan /> : null}
@@ -160,7 +160,7 @@ function SaveBar({ busy, disabled, saved, error, label = "Save changes", onSave 
           <span className="text-muted-foreground">Changes here apply after you save.</span>
         )}
       </div>
-      <Button type="button" disabled={busy || disabled} onClick={onSave}>
+      <Button type="button" className="h-9 gap-1.5 rounded-lg" disabled={busy || disabled} onClick={onSave}>
         {busy ? <Loader2 className="size-3.5 animate-spin" /> : <Save className="size-4" />} {busy ? "Saving…" : label}
       </Button>
     </div>
@@ -168,8 +168,10 @@ function SaveBar({ busy, disabled, saved, error, label = "Save changes", onSave 
 }
 
 function Grid({ children, cols = 2 }: { children: ReactNode; cols?: 2 | 3 }) {
-  return <div className={cn("grid gap-4", cols === 3 ? "sm:grid-cols-3" : "sm:grid-cols-2")}>{children}</div>;
+  return <div className={cn("grid gap-3", cols === 3 ? "sm:grid-cols-3" : "sm:grid-cols-2")}>{children}</div>;
 }
+
+const fieldInput = "h-10 rounded-lg";
 
 function LabProfile() {
   const queryClient = useQueryClient();
@@ -203,31 +205,32 @@ function LabProfile() {
   const edit = <T,>(setter: (value: T) => void) => (value: T) => (setSaved(false), setter(value));
   return (
     <SettingsSection
+      dense
       title="Lab details"
       detail="Your name, contacts and tax details. They print on every invoice."
       footer={<SaveBar busy={save.isPending} disabled={gstinBad || name.trim().length < 2} saved={saved} error={save.isError ? errorText(save.error, "Could not save.") : ""} onSave={() => save.mutate()} />}
     >
       <Grid>
         <Field label="Lab name">
-          <Input value={name} onChange={(event) => edit(setName)(event.target.value)} maxLength={120} />
+          <Input className={fieldInput} value={name} onChange={(event) => edit(setName)(event.target.value)} maxLength={120} />
         </Field>
         <Field label="Legal name (optional)" hint="Printed on invoices instead of the lab name.">
-          <Input value={legalName} onChange={(event) => edit(setLegalName)(event.target.value)} maxLength={120} />
+          <Input className={fieldInput} value={legalName} onChange={(event) => edit(setLegalName)(event.target.value)} maxLength={120} />
         </Field>
         <Field label="Phone">
-          <Input value={phone} onChange={(event) => edit(setPhone)(event.target.value)} inputMode="tel" maxLength={20} />
+          <Input className={fieldInput} value={phone} onChange={(event) => edit(setPhone)(event.target.value)} inputMode="tel" maxLength={20} />
         </Field>
         <Field label="Address">
-          <Input value={address} onChange={(event) => edit(setAddress)(event.target.value)} maxLength={200} />
+          <Input className={fieldInput} value={address} onChange={(event) => edit(setAddress)(event.target.value)} maxLength={200} />
         </Field>
         <Field label="GSTIN" hint={gstinBad ? "This is not a valid GSTIN." : "Needed to charge GST on invoices."}>
-          <Input value={gstin} onChange={(event) => edit(setGstin)(event.target.value.toUpperCase())} maxLength={15} />
+          <Input className={fieldInput} value={gstin} onChange={(event) => edit(setGstin)(event.target.value.toUpperCase())} maxLength={15} />
         </Field>
         <Field label="UPI ID for payments" hint="Clinics see it on the invoice.">
-          <Input value={upi} onChange={(event) => edit(setUpi)(event.target.value)} maxLength={60} placeholder="lab@upi" />
+          <Input className={fieldInput} value={upi} onChange={(event) => edit(setUpi)(event.target.value)} maxLength={60} placeholder="lab@upi" />
         </Field>
         <Field label="Invoice prefix" hint="Invoices are numbered PREFIX-2026-001.">
-          <Input value={prefix} onChange={(event) => edit(setPrefix)(event.target.value.replace(/[^A-Za-z0-9-]/g, ""))} maxLength={12} placeholder="LAB" />
+          <Input className={fieldInput} value={prefix} onChange={(event) => edit(setPrefix)(event.target.value.replace(/[^A-Za-z0-9-]/g, ""))} maxLength={12} placeholder="LAB" />
         </Field>
       </Grid>
     </SettingsSection>
@@ -259,7 +262,7 @@ function LabAutomation() {
   });
   const value = (key: (typeof AUTOMATIONS)[number]["key"]) => (key === "autoReminders" ? profile.data?.invoice.autoReminders : profile.data?.automation[key]) ?? false;
   return (
-    <SettingsSection title="Automation" detail="Let the desk do the routine work. Emails go to the owner's email; reminders go to the clinic.">
+    <SettingsSection dense title="Automation" detail="Let the desk do the routine work. Emails go to the owner's email; reminders go to the clinic.">
       {!profile.data ? (
         <Skeleton className="h-48" />
       ) : (
@@ -315,22 +318,23 @@ function LabWhatsApp() {
   });
   return (
     <SettingsSection
+      dense
       title="WhatsApp"
       detail="Clinics hear about their orders and bills from your own number. Until it is set up, they get an email."
       footer={<SaveBar busy={save.isPending} saved={saved} error={save.isError ? errorText(save.error, "Could not save.") : ""} onSave={() => save.mutate()} />}
     >
-      <p className="mb-4 rounded-xl border border-border bg-muted/30 px-3 py-2 text-sm">
+      <p className="mb-3 rounded-lg border border-border bg-muted/30 px-3 py-2 text-sm">
         {clinic.whatsappChannelType === "dedicated" ? "Your own WhatsApp number is connected." : "Not connected yet: clinics get an email for each update and bill."}
       </p>
       <Grid cols={3}>
         <Field label="WhatsApp number">
-          <Input value={waPhone} onChange={(event) => (setSaved(false), setWaPhone(event.target.value))} inputMode="tel" maxLength={20} placeholder="98765 43210" />
+          <Input className={fieldInput} value={waPhone} onChange={(event) => (setSaved(false), setWaPhone(event.target.value))} inputMode="tel" maxLength={20} placeholder="98765 43210" />
         </Field>
         <Field label="Phone number ID" hint="From Meta WhatsApp Manager.">
-          <Input value={waId} onChange={(event) => (setSaved(false), setWaId(event.target.value.trim()))} maxLength={40} />
+          <Input className={fieldInput} value={waId} onChange={(event) => (setSaved(false), setWaId(event.target.value.trim()))} maxLength={40} />
         </Field>
         <Field label="Business account ID">
-          <Input value={waAccount} onChange={(event) => (setSaved(false), setWaAccount(event.target.value.trim()))} maxLength={40} />
+          <Input className={fieldInput} value={waAccount} onChange={(event) => (setSaved(false), setWaAccount(event.target.value.trim()))} maxLength={40} />
         </Field>
       </Grid>
       <p className="mt-3 text-xs text-muted-foreground">Not sure? ClinicTurn support can connect your number for you.</p>
@@ -352,16 +356,16 @@ function LabPlan() {
       ? days != null ? `Paid · ${days} day${days === 1 ? "" : "s"} left` : "Paid"
       : "Not paid";
   return (
-    <SettingsSection title="Plan & billing" detail={`Dental Lab plan · ${status}`}>
+    <SettingsSection dense title="Plan & billing" detail={`Dental Lab plan · ${status}`}>
       <p className="text-sm text-muted-foreground">
         {labInr(LAB_ANNUAL)} for a year or {labInr(LAB_MONTHLY)} for a month. Paying early adds on after the current period ends.
       </p>
       {clinic.onlinePaymentAvailable ? (
-        <div className="mt-4 flex flex-wrap gap-2">
-          <Button disabled={pay.isPending} onClick={() => pay.mutate(12)}>
+        <div className="mt-3 flex flex-wrap gap-2">
+          <Button className="h-9 rounded-lg" disabled={pay.isPending} onClick={() => pay.mutate(12)}>
             Pay {labInr(LAB_ANNUAL)} for a year
           </Button>
-          <Button variant="outline" disabled={pay.isPending} onClick={() => pay.mutate(1)}>
+          <Button variant="outline" className="h-9 rounded-lg" disabled={pay.isPending} onClick={() => pay.mutate(1)}>
             Pay {labInr(LAB_MONTHLY)} for a month
           </Button>
         </div>
@@ -388,6 +392,7 @@ function LabPassword() {
   });
   return (
     <SettingsSection
+      dense
       title="Password"
       detail="The owner's password for this lab's login."
       footer={
@@ -395,18 +400,18 @@ function LabPassword() {
           <span className="text-xs text-muted-foreground" role="status">
             {message || "At least 8 characters."}
           </span>
-          <Button type="button" disabled={save.isPending || !current || next.length < 8} onClick={() => save.mutate()}>
+          <Button type="button" className="h-9 gap-1.5 rounded-lg" disabled={save.isPending || !current || next.length < 8} onClick={() => save.mutate()}>
             <KeyRound className="size-4" /> Change password
           </Button>
         </div>
       }
     >
-      <div className="grid gap-4 sm:grid-cols-2">
+      <div className="grid gap-3 sm:grid-cols-2">
         <Field label="Current password">
-          <Input type="password" autoComplete="current-password" value={current} onChange={(event) => setCurrent(event.target.value)} />
+          <Input className={fieldInput} type="password" autoComplete="current-password" value={current} onChange={(event) => setCurrent(event.target.value)} />
         </Field>
         <Field label="New password">
-          <Input type="password" autoComplete="new-password" value={next} onChange={(event) => setNext(event.target.value)} />
+          <Input className={fieldInput} type="password" autoComplete="new-password" value={next} onChange={(event) => setNext(event.target.value)} />
         </Field>
       </div>
     </SettingsSection>

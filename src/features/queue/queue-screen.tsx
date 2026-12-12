@@ -389,25 +389,25 @@ export function QueueScreen() {
               wrapperClassName="min-w-0 border-border bg-card text-foreground/85"
               className="min-w-0"
               value={allDoctors ? "all" : selected}
-              disabled={Boolean(lockedDoctor)}
+                disabled={Boolean(lockedDoctor)}
               onChange={(event) => {
                 if (event.target.value === "all") return setAllDoctors(true);
                 setAllDoctors(false);
                 setDoctorId(event.target.value);
               }}
-              aria-label="Select doctor"
-            >
+                aria-label="Select doctor"
+              >
               {!lockedDoctor && doctorList.length > 1 ? (
                 <option value="all">All doctors</option>
               ) : null}
-              {(doctors.data ?? []).map((doctor) => (
-                <option key={doctor.id} value={doctor.id}>
-                  {doctor.name}
+                {(doctors.data ?? []).map((doctor) => (
+                  <option key={doctor.id} value={doctor.id}>
+                    {doctor.name}
                   {doctor.isActive && doctor.onDuty === false
                     ? " · off duty"
                     : ""}
-                </option>
-              ))}
+                  </option>
+                ))}
             </Select>
 
             <div className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full border border-border bg-card px-3 text-[12.5px] font-medium text-foreground/85 transition-colors hover:border-foreground/25 focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/15">
@@ -437,12 +437,12 @@ export function QueueScreen() {
           <Select
             variant="pill"
             icon={<Filter className="size-3 shrink-0 text-muted-foreground" />}
-            value={filterType}
-            onChange={(e) => setFilterType(e.target.value as QueueFilter)}
-            aria-label="Filter queue"
-          >
-            <option value="all">All ({cards.length})</option>
-            <option value="waiting">Waiting ({waiting.length})</option>
+              value={filterType}
+              onChange={(e) => setFilterType(e.target.value as QueueFilter)}
+              aria-label="Filter queue"
+            >
+              <option value="all">All ({cards.length})</option>
+              <option value="waiting">Waiting ({waiting.length})</option>
             <option value="emergency">
               Emergency (
               {cards.filter((c) => c.priority === "emergency").length})
@@ -590,20 +590,20 @@ export function QueueScreen() {
               "lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_minmax(0,1fr)]",
             )}
           >
-            {/* Waiting Column */}
-            <Column
-              title="Waiting"
+          {/* Waiting Column */}
+          <Column
+            title="Waiting"
               emptyText="Nobody waiting"
               emptyHint="New walk-ins and bookings for this doctor show here."
               subtitle="Booked and arrived"
               badgeColor="bg-warning/10 text-warning border-warning/25"
               topBorder="border-t(-4) border-t-warning"
-              lane="waiting"
-              cards={filteredWaiting}
-              drag={drag}
-              onDragStart={setDrag}
-              onOpen={setDetailId}
-              onPrint={setPrintModalCard}
+            lane="waiting"
+            cards={filteredWaiting}
+            drag={drag}
+            onDragStart={setDrag}
+            onOpen={setDetailId}
+            onPrint={setPrintModalCard}
               onRemind={(card) => remind.mutate(card)}
               remindingId={
                 remind.isPending ? (remind.variables?.id ?? null) : null
@@ -627,23 +627,23 @@ export function QueueScreen() {
                   : (target) => drop.mutate({ card: target, lane: "serving" })
               }
               doctorLabelOf={allDoctors ? doctorNameOf : undefined}
-            />
+          />
 
-            {/* Active Consultation Column */}
-            <Column
-              title="Now"
+          {/* Active Consultation Column */}
+          <Column
+            title="Now"
               emptyText="Room is free"
               emptyHint="Drag a waiting patient here, or open them and call them in."
-              subtitle="In consultation"
+            subtitle="In consultation"
               badgeColor="bg-primary/15 text-primary border-primary/30"
               topBorder="border-t(-4) border-t-primary"
-              lane="serving"
-              isServingLane
-              cards={filteredServing}
-              drag={drag}
-              onDragStart={setDrag}
-              onOpen={setDetailId}
-              onPrint={setPrintModalCard}
+            lane="serving"
+            isServingLane
+            cards={filteredServing}
+            drag={drag}
+            onDragStart={setDrag}
+            onOpen={setDetailId}
+            onPrint={setPrintModalCard}
               onPayRemind={desk ? (card) => payRemind.mutate(card) : undefined}
               payRemindingId={
                 payRemind.isPending ? (payRemind.variables?.id ?? null) : null
@@ -663,22 +663,22 @@ export function QueueScreen() {
                   : (target) => drop.mutate({ card: target, lane: "serving" })
               }
               doctorLabelOf={allDoctors ? doctorNameOf : undefined}
-            />
+          />
 
-            {/* Completed Column */}
-            <Column
-              title="Done"
+          {/* Completed Column */}
+          <Column
+            title="Done"
               emptyText="No one finished yet"
               emptyHint="Patients move here when the doctor finishes."
               subtitle={doneSummary}
               badgeColor="bg-success/10 text-success border-success/25"
               topBorder="border-t(-4) border-t-success"
-              lane="done"
-              cards={filteredDone}
-              drag={drag}
-              onDragStart={setDrag}
-              onOpen={setDetailId}
-              onPrint={setPrintModalCard}
+            lane="done"
+            cards={filteredDone}
+            drag={drag}
+            onDragStart={setDrag}
+            onOpen={setDetailId}
+            onPrint={setPrintModalCard}
               onPayRemind={desk ? (card) => payRemind.mutate(card) : undefined}
               payRemindingId={
                 payRemind.isPending ? (payRemind.variables?.id ?? null) : null
@@ -698,8 +698,8 @@ export function QueueScreen() {
                   : (target) => drop.mutate({ card: target, lane: "serving" })
               }
               doctorLabelOf={allDoctors ? doctorNameOf : undefined}
-            />
-          </div>
+          />
+        </div>
         </>
       )}
 

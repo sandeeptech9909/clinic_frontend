@@ -74,11 +74,11 @@ export function LabDashboardScreen() {
           <p className="mt-0.5 truncate text-sm text-muted-foreground">{data ? `${data.labName} · ${formatDay(data.today)}` : " "}</p>
         </div>
         <div className="grid grid-cols-2 gap-2 sm:flex">
-          <Link href="/dental-lab/search" className={buttonVariants({ variant: "outline", className: "h-10" })}>
-            <Search className="size-4" /> Search orders
+          <Link href="/dental-lab/cases?view=all" className={buttonVariants({ variant: "outline", className: "h-10" })}>
+            <Search className="size-4" /> Find an order
           </Link>
           <Link href="/dental-lab/cases/new" className={buttonVariants({ className: "h-10" })}>
-            <Plus className="size-4" /> New case
+            <Plus className="size-4" /> New order
           </Link>
         </div>
       </header>

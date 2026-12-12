@@ -1,8 +1,14 @@
-import { LabCasesScreen } from "@/features/dental-lab/lab-cases-screen";
+import { LabSearchScreen } from "@/features/dental-lab/lab-search-screen";
 import type { Metadata } from "next";
+import { Suspense } from "react";
 
 export const metadata: Metadata = { title: "Orders" };
 
+/** One Orders screen: the tabs (to accept, on the bench, due, delivered, all) and full search with filters. */
 export default function Page() {
-  return <LabCasesScreen />;
+  return (
+    <Suspense>
+      <LabSearchScreen />
+    </Suspense>
+  );
 }

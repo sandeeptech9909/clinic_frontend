@@ -41,7 +41,14 @@ export function Segmented<T extends string>({
   label?: string;
 }) {
   return (
-    <div role="tablist" aria-label={label} className={cn("inline-flex max-w-full gap-1 overflow-x-auto rounded-xl bg-muted p-1 [scrollbar-width:none]", className)}>
+    <div
+      role="tablist"
+      aria-label={label}
+      className={cn(
+        "flex w-full max-w-full gap-1 overflow-x-auto rounded-xl bg-muted p-1 [scrollbar-width:none]",
+        className,
+      )}
+    >
       {options.map((option) => {
         const on = option.value === value;
         return (
@@ -52,13 +59,15 @@ export function Segmented<T extends string>({
             aria-selected={on}
             onClick={() => onChange(option.value)}
             className={cn(
-              "inline-flex shrink-0 items-center gap-1.5 rounded-lg px-3 py-1.5 text-[13px] font-medium transition-colors",
+              "inline-flex min-w-0 flex-1 items-center justify-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium whitespace-nowrap transition-colors sm:px-3 sm:text-[13px]",
               on ? "bg-card text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground",
             )}
           >
-            {option.label}
+            <span className="truncate">{option.label}</span>
             {option.count !== undefined ? (
-              <span className={cn("rounded-full px-1.5 text-[11px] tabular-nums", on ? "bg-primary/10 text-primary" : "bg-background text-muted-foreground")}>{option.count}</span>
+              <span className={cn("shrink-0 rounded-full px-1.5 text-[11px] tabular-nums", on ? "bg-primary/10 text-primary" : "bg-background text-muted-foreground")}>
+                {option.count}
+              </span>
             ) : null}
           </button>
         );

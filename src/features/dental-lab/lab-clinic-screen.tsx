@@ -173,8 +173,8 @@ export function LabClinicScreen({ clientId }: { clientId: string }) {
                 </tbody>
               </table>
               {shown.length > 50 ? (
-                <Link href="/dental-lab/search" className="mt-2 inline-block text-xs text-primary hover:underline">
-                  See all {shown.length} orders in Search orders
+                <Link href={`/dental-lab/cases?view=all&clinic=${clientId}`} className="mt-2 inline-block text-xs text-primary hover:underline">
+                  See all {shown.length} orders in Orders
                 </Link>
               ) : null}
             </div>
