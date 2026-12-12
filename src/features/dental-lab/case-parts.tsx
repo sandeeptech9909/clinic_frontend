@@ -11,6 +11,7 @@ import {
   type DentalCase,
   type DentalInvoice,
   type DentalRate,
+  type OrderItemInput,
 } from "@/api/dental-lab/dental-lab.api";
 import { Button } from "@/components/ui/button";
 import { Field, Input, Textarea } from "@/components/ui/field";
@@ -74,39 +75,34 @@ export function ToothPicker({ value, onChange }: { value: number[]; onChange: (t
       {row(UPPER)}
       <div className="h-px bg-border" />
       {row(LOWER)}
-      <p className="text-[11px] text-muted-foreground">{value.length ? `Teeth: ${value.join(", ")}` : "Tap the teeth for this work (FDI numbers)."}</p>
+      <p className="text-[11px] text-muted-foreground">{value.length ? `Teeth: ${value.join(", ")}` : "Tap the teeth for this item (FDI numbers)."}</p>
     </div>
   );
 }
 
 export const emptyCase = (): CaseInput => ({ patientName: "", teeth: [], rateId: null, workName: "", shade: "", units: null, dueDate: null, urgent: false, notes: "", doctorName: "" });
 
-/** Patient, work, teeth, shade, due date: the same form for a clinic's order and a lab's own entry. */
-export function CaseForm({ value, onChange, rates, head }: { value: CaseInput; onChange: (next: CaseInput) => void; rates: Array<Omit<DentalRate, "active">>; head?: ReactNode }) {
+/** Patient ref, work, teeth, shade, due date: the same form for a clinic's order and a lab's own entry. */
+type RateChoice = Omit<DentalRate, "active" | "rate"> & { rate?: number };
+
+/**
+ * The order form, for a clinic's own order and the lab's entry alike: patient ref, doctor, date and notes
+ * once, then the items. `allowMore` lets one order carry more items (zirconia crown + PFM bridge…),
+ * each with its own teeth, shade and units; each becomes "CDL-0042-1", "-2"… with its own warranty.
+ */
+export function CaseForm({ value, onChange, rates, head, allowMore = false }: { value: CaseInput; onChange: (next: CaseInput) => void; rates: RateChoice[]; head?: ReactNode; allowMore?: boolean }) {
   const set = (patch: Partial<CaseInput>) => onChange({ ...value, ...patch });
   const rate = rates.find((row) => row.id === value.rateId);
   const units = value.units ?? (rate?.unit === "tooth" ? Math.max(1, value.teeth.length) : 1);
   return (
     <div className="flex flex-col gap-3">
       {head}
-      <div className="grid gap-3 sm:grid-cols-[1fr_90px_120px]">
-        <Field label="Patient name">
-          <Input value={value.patientName} maxLength={80} onChange={(event) => set({ patientName: event.target.value })} />
-        </Field>
-        <Field label="Age">
-          <Input inputMode="numeric" value={value.patientAge ?? ""} onChange={(event) => set({ patientAge: Number(event.target.value.replace(/\D/g, "")) || null })} />
-        </Field>
-        <Field label="Gender">
-          <select className="h-11 rounded-xl border border-border bg-card px-3 text-sm" value={value.patientGender ?? ""} onChange={(event) => set({ patientGender: (event.target.value || null) as CaseInput["patientGender"] })}>
-            <option value="">-</option>
-            <option value="male">Male</option>
-            <option value="female">Female</option>
-            <option value="other">Other</option>
-          </select>
-        </Field>
-      </div>
+      {/* Only a reference: the lab serves the clinic, the name just ties the work (and any later issue with it) to the clinic's patient. */}
+      <Field label="Patient ref" hint="The clinic's name for this patient, so both sides know the order and any issue with it later">
+        <Input value={value.patientName} maxLength={80} placeholder="e.g. R. Shah" onChange={(event) => set({ patientName: event.target.value })} />
+      </Field>
       <div className="grid gap-3 sm:grid-cols-2">
-        <Field label="Work" hint={rate ? `${inr(rate.rate)} per ${rate.unit}` : "Pick from the lab's price list, or type the work."}>
+        <Field label="Item" hint={rate ? (typeof rate.rate === "number" ? `${inr(rate.rate)} per ${rate.unit}` : `Charged per ${rate.unit}`) : "Pick from the lab's price list, or type the work."}>
           <select
             className="h-11 rounded-xl border border-border bg-card px-3 text-sm"
             value={value.rateId ?? ""}
@@ -115,17 +111,18 @@ export function CaseForm({ value, onChange, rates, head }: { value: CaseInput; o
               set({ rateId: picked?.id ?? null, workName: picked?.name ?? value.workName, material: picked?.material ?? value.material ?? null });
             }}
           >
-            <option value="">Other work (type below)</option>
+            <option value="">Other item (type below)</option>
             {rates.map((row) => (
               <option key={row.id} value={row.id}>
                 {row.name}
-                {row.material ? ` · ${row.material}` : ""} · {inr(row.rate)}/{row.unit}
+                {row.material ? ` · ${row.material}` : ""}
+                {typeof row.rate === "number" ? ` · ${inr(row.rate)}/${row.unit}` : ""}
               </option>
             ))}
           </select>
         </Field>
         {!value.rateId ? (
-          <Field label="Work name">
+          <Field label="Item name">
             <Input value={value.workName ?? ""} maxLength={80} placeholder="e.g. PFM crown" onChange={(event) => set({ workName: event.target.value })} />
           </Field>
         ) : (
@@ -134,6 +131,7 @@ export function CaseForm({ value, onChange, rates, head }: { value: CaseInput; o
           </Field>
         )}
       </div>
+      {allowMore && value.moreItems?.length ? <p className="-mb-1 text-xs font-semibold tracking-wide text-muted-foreground uppercase">Item 1</p> : null}
       <ToothPicker value={value.teeth} onChange={(teeth) => set({ teeth })} />
       <div className="grid gap-3 sm:grid-cols-4">
         <Field label="Shade">
@@ -155,9 +153,81 @@ export function CaseForm({ value, onChange, rates, head }: { value: CaseInput; o
           <Input value={value.doctorName ?? ""} maxLength={80} placeholder="Dr. name" onChange={(event) => set({ doctorName: event.target.value })} />
         </Field>
       ) : null}
+      {allowMore ? <MoreItems items={value.moreItems ?? []} rates={rates} shade={value.shade ?? ""} onChange={(moreItems) => set({ moreItems })} /> : null}
       <Field label="Notes for the lab">
         <Textarea rows={2} maxLength={600} value={value.notes ?? ""} onChange={(event) => set({ notes: event.target.value })} />
       </Field>
+    </div>
+  );
+}
+
+const MAX_ITEMS = 10;
+
+/** Items 2, 3… of one order: each its own item, teeth, shade and units. */
+function MoreItems({ items, rates, shade, onChange }: { items: OrderItemInput[]; rates: RateChoice[]; shade: string; onChange: (items: OrderItemInput[]) => void }) {
+  const setAt = (index: number, patch: Partial<OrderItemInput>) => onChange(items.map((item, at) => (at === index ? { ...item, ...patch } : item)));
+  return (
+    <div className="flex flex-col gap-3">
+      {items.map((item, index) => {
+        const rate = rates.find((row) => row.id === item.rateId);
+        const units = item.units ?? (rate?.unit === "tooth" ? Math.max(1, item.teeth.length) : 1);
+        return (
+          <div key={index} className="flex flex-col gap-3 rounded-xl border border-border p-3">
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">Item {index + 2}</p>
+              <button type="button" className="rounded-lg px-2 py-1 text-xs font-medium text-destructive hover:bg-destructive/10" onClick={() => onChange(items.filter((_, at) => at !== index))}>
+                Remove
+              </button>
+            </div>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <Field label="Item" hint={rate ? (typeof rate.rate === "number" ? `${inr(rate.rate)} per ${rate.unit}` : `Charged per ${rate.unit}`) : "Pick from the price list, or type it."}>
+                <select
+                  className="h-11 rounded-xl border border-border bg-card px-3 text-sm"
+                  value={item.rateId ?? ""}
+                  onChange={(event) => {
+                    const picked = rates.find((row) => row.id === event.target.value);
+                    setAt(index, { rateId: picked?.id ?? null, workName: picked?.name ?? item.workName, material: picked?.material ?? null });
+                  }}
+                >
+                  <option value="">Other item (type below)</option>
+                  {rates.map((row) => (
+                    <option key={row.id} value={row.id}>
+                      {row.name}
+                      {row.material ? ` · ${row.material}` : ""}
+                      {typeof row.rate === "number" ? ` · ${inr(row.rate)}/${row.unit}` : ""}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+              {!item.rateId ? (
+                <Field label="Item name">
+                  <Input value={item.workName ?? ""} maxLength={80} placeholder="e.g. PFM crown" onChange={(event) => setAt(index, { workName: event.target.value })} />
+                </Field>
+              ) : null}
+            </div>
+            <ToothPicker value={item.teeth} onChange={(teeth) => setAt(index, { teeth })} />
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+              <Field label="Shade">
+                <Input value={item.shade ?? ""} maxLength={20} placeholder={shade || "A2"} onChange={(event) => setAt(index, { shade: event.target.value })} />
+              </Field>
+              <Field label="Units">
+                <Input inputMode="numeric" value={units} onChange={(event) => setAt(index, { units: Number(event.target.value.replace(/\D/g, "")) || null })} />
+              </Field>
+            </div>
+          </div>
+        );
+      })}
+      {items.length + 1 < MAX_ITEMS ? (
+        <button
+          type="button"
+          className="flex h-11 items-center justify-center gap-1.5 rounded-xl border border-dashed border-primary/50 text-sm font-medium text-primary hover:bg-primary/5"
+          onClick={() => onChange([...items, { rateId: null, workName: "", teeth: [], shade: "", units: null }])}
+        >
+          + Add another item to this order
+        </button>
+      ) : (
+        <p className="text-xs text-muted-foreground">Up to {MAX_ITEMS} items in one order.</p>
+      )}
     </div>
   );
 }
@@ -173,6 +243,10 @@ export function caseBody(value: CaseInput): CaseInput {
     shade: blank(value.shade),
     notes: blank(value.notes),
     material: blank(value.material),
+    // A blank shade on a later item means the same shade as item 1.
+    moreItems: value.moreItems?.length
+      ? value.moreItems.map((item) => ({ ...item, workName: blank(item.workName), material: blank(item.material), shade: blank(item.shade) ?? blank(value.shade) }))
+      : undefined,
   };
 }
 
@@ -197,25 +271,27 @@ export function CaseDetail({ row, actions, onChanged }: { row: DentalCase; actio
     }
   };
   const facts: Array<[string, ReactNode]> = [
-    ["Patient", [row.patientName, row.patientAge ? `${row.patientAge}y` : null, row.patientGender].filter(Boolean).join(" · ")],
     ["Clinic", row.clientName],
+    ["Patient ref", [row.patientName, row.patientAge ? `${row.patientAge}y` : null, row.patientGender].filter(Boolean).join(" · ")],
     ["Doctor", row.doctorName ?? "-"],
-    ["Work", [row.workName, row.material].filter(Boolean).join(" · ")],
+    ["Item", [row.workName, row.material].filter(Boolean).join(" · ")],
     ["Teeth", row.teeth.length ? row.teeth.join(", ") : row.arch ?? "-"],
     ["Shade", row.shade ?? "-"],
     ["Units", row.units],
     ["Needed by", `${formatDay(row.dueDate)}${row.urgent ? " · urgent" : ""}`],
-    ...(row.warrantyMonths
+    ...(row.warrantyMonths || row.warranty?.until
       ? ([
           [
             "Warranty",
-            row.warranty?.until ? (
-              <span className={row.warranty.active ? "text-emerald-700 dark:text-emerald-400" : "text-muted-foreground"}>
-                {row.warranty.active ? "Till" : "Ended"} {formatDay(row.warranty.until)}
-              </span>
-            ) : (
-              `${warrantyWords(row.warrantyMonths)} from delivery`
-            ),
+            (() => {
+              const state = warrantyState(row);
+              return (
+                <span className={WARRANTY_TONE[state.tone]} title={state.detail}>
+                  {state.text}
+                  {row.warranty?.until ? <span className="text-muted-foreground"> · till {formatDay(row.warranty.until)}</span> : null}
+                </span>
+              );
+            })(),
           ],
         ] as Array<[string, ReactNode]>)
       : []),
@@ -242,7 +318,6 @@ export function CaseDetail({ row, actions, onChanged }: { row: DentalCase; actio
           {row.remakeOf.chargeable ? "charged" : "no charge"}
         </p>
       ) : null}
-      {row.remadeAs?.length ? <p className="text-xs text-muted-foreground">Made again as case {row.remadeAs.map((no) => `#${no}`).join(", ")}.</p> : null}
       {row.notes ? <p className="rounded-xl bg-muted/40 p-3 text-sm">{row.notes}</p> : null}
       {actions}
       <div>
@@ -380,6 +455,35 @@ export function InvoicePill({ status, overdue = false }: { status: DentalInvoice
 }
 
 /** "6 months", "1 year", "5 years". */
+/**
+ * How the warranty stands, in one line: days left, the last day, or how long ago it ended.
+ * tone: good (running), warn (30 days or less left), ended, none (no warranty), waiting (starts on delivery).
+ */
+export function warrantyState(row: Pick<DentalCase, "warranty" | "warrantyMonths">): { text: string; detail: string; tone: "good" | "warn" | "ended" | "none" | "waiting" } {
+  const warranty = row.warranty;
+  const months = warranty?.months ?? row.warrantyMonths ?? null;
+  if (!warranty?.until) {
+    if (!months) return { text: "No warranty", detail: "This item has no warranty on the price list.", tone: "none" };
+    return { text: `${warrantyWords(months)} from delivery`, detail: "The warranty is counted from the day the order is delivered.", tone: "waiting" };
+  }
+  const days = warranty.daysLeft ?? 0;
+  const carried = warranty.carried ? " Replacement: covered till the first order's warranty ends." : "";
+  if (!warranty.active) {
+    const ago = -days;
+    return { text: `Ended ${ago === 1 ? "yesterday" : `${ago} days ago`}`, detail: `Warranty ended on ${formatDay(warranty.until)}.${carried}`, tone: "ended" };
+  }
+  const left = days === 0 ? "Last day today" : `${days} day${days === 1 ? "" : "s"} left`;
+  return { text: left, detail: `Under warranty till ${formatDay(warranty.until)}.${carried}`, tone: days <= 30 ? "warn" : "good" };
+}
+
+export const WARRANTY_TONE: Record<ReturnType<typeof warrantyState>["tone"], string> = {
+  good: "text-emerald-700 dark:text-emerald-400",
+  warn: "text-amber-700 dark:text-amber-400",
+  ended: "text-destructive",
+  none: "text-muted-foreground",
+  waiting: "text-muted-foreground",
+};
+
 export function warrantyWords(months: number | null | undefined) {
   if (!months) return "-";
   if (months % 12 === 0) return `${months / 12} year${months === 12 ? "" : "s"}`;

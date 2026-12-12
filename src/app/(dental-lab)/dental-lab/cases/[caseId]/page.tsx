@@ -3,7 +3,7 @@ import { LabCaseScreen } from "@/features/dental-lab/lab-case-screen";
 import type { Metadata } from "next";
 import { Suspense } from "react";
 
-export const metadata: Metadata = { title: "Case" };
+export const metadata: Metadata = { title: "Order" };
 
 export default function Page({ params }: { params: Promise<{ caseId: string }> }) {
   return (

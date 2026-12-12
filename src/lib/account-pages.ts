@@ -28,7 +28,7 @@ const under = (pathname: string, prefix: string) => pathname === prefix || pathn
 
 /** The home an account lands on when it opens a page that is not its own. */
 export function homeFor(kind: AccountKind | null | undefined) {
-  return kind === "dental_lab" ? "/dental-lab/cases" : "/app";
+  return kind === "dental_lab" ? "/dental-lab/dashboard" : "/app";
 }
 
 /** Whether this kind of account may open this page. */

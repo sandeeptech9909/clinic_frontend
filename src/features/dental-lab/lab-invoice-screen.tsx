@@ -2,15 +2,16 @@
 
 import { ApiError } from "@/api/client";
 import { cancelLabInvoice, invoicePdf, labInvoiceQuery, recordLabPayment, remindLabInvoice, sendLabInvoice } from "@/api/dental-lab/dental-lab.api";
-import { Page, PageHeader, Panel } from "@/components/shell/page";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { Page, Panel } from "@/components/shell/page";
+import { Button } from "@/components/ui/button";
 import { EmptyNote } from "@/components/ui/panel-kit";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, Download, FileText, ReceiptIndianRupee, Send, Trash2, Wallet } from "lucide-react";
+import { Download, FileText, ReceiptIndianRupee, Send, Trash2, Wallet } from "lucide-react";
 import Link from "next/link";
-import { useState } from "react";
+import { Fragment, useState, type ReactNode } from "react";
 import { formatDay, inr, InvoicePill, isOverdue, PaymentModal } from "./case-parts";
+import { DetailHeader } from "./detail-header";
 
 const MODE: Record<string, string> = { cash: "Cash", upi: "UPI", bank: "Bank transfer", cheque: "Cheque", other: "Other" };
 
@@ -42,22 +43,18 @@ export function LabInvoiceScreen({ invoiceId }: { invoiceId: string }) {
   const cancel = useMutation({
     mutationFn: () => cancelLabInvoice(invoiceId),
     onSuccess: () => {
-      setMessage("Cancelled. Its cases can be billed again.");
+      setMessage("Cancelled. Its orders can be billed again.");
       void refresh();
     },
     onError,
   });
   const row = invoice.data;
-  const back = (
-    <Link href="/dental-lab/invoices" className={buttonVariants({ variant: "ghost", size: "sm", className: "-mb-2 self-start" })}>
-      <ArrowLeft className="size-4" /> Invoices
-    </Link>
-  );
+  const back = { href: "/dental-lab/invoices", label: "Invoices" };
 
   if (invoice.isError) {
     return (
       <Page>
-        {back}
+        <DetailHeader back={back} title="Invoice" />
         <Panel>
           <EmptyNote icon={ReceiptIndianRupee} title="Invoice not found" hint="It may have been removed, or the link is wrong." />
         </Panel>
@@ -67,7 +64,7 @@ export function LabInvoiceScreen({ invoiceId }: { invoiceId: string }) {
   if (!row) {
     return (
       <Page>
-        {back}
+        <DetailHeader back={back} title="Invoice" />
         <Skeleton className="h-96 rounded-2xl" />
       </Page>
     );
@@ -77,10 +74,11 @@ export function LabInvoiceScreen({ invoiceId }: { invoiceId: string }) {
 
   return (
     <Page>
-      {back}
-      <PageHeader
+      <DetailHeader
+        back={back}
         title={`Invoice ${row.invoiceNo}`}
         badge={<InvoicePill status={row.status} overdue={overdue} />}
+        facts={`${row.clientName ?? "Clinic"} · ${formatDay(row.invoiceDate)} · ${inr(row.total)}`}
         action={
           <div className="flex flex-wrap gap-2">
             <Button variant="outline" onClick={() => void invoicePdf(row.id, true).catch(onError)}>
@@ -131,7 +129,8 @@ export function LabInvoiceScreen({ invoiceId }: { invoiceId: string }) {
             <table className="mt-2 w-full min-w-[560px] text-sm">
               <thead className="text-left text-xs text-muted-foreground">
                 <tr>
-                  <th className="py-2 font-medium">Work</th>
+                  <th className="w-10 py-2 font-medium">No.</th>
+                  <th className="py-2 font-medium">Item</th>
                   <th className="py-2 font-medium">Delivered</th>
                   <th className="py-2 text-right font-medium">Units</th>
                   <th className="py-2 text-right font-medium">Rate</th>
@@ -139,13 +138,30 @@ export function LabInvoiceScreen({ invoiceId }: { invoiceId: string }) {
                 </tr>
               </thead>
               <tbody className="divide-y divide-border/60">
-                {row.items.map((item, index) => (
-                  <tr key={index}>
+                {row.items.map((item, index) => {
+                  // A new order starts: one band with its id, patient ref and how many items it has on this bill.
+                  const startsOrder = Boolean(item.groupId) && item.groupId !== row.items[index - 1]?.groupId;
+                  const count = item.groupId ? row.items.filter((other) => other.groupId === item.groupId).length : 0;
+                  return (
+                  <Fragment key={index}>
+                  {startsOrder ? (
+                    <tr className="bg-muted/50">
+                      <td colSpan={6} className="px-2 py-1.5 text-xs font-semibold">
+                        Order {item.groupId}
+                        <span className="font-normal text-muted-foreground">
+                          {item.patientRef ? ` · ref ${item.patientRef}` : ""}
+                          {count > 1 ? ` · ${count} items` : ""}
+                        </span>
+                      </td>
+                    </tr>
+                  ) : null}
+                  <tr>
+                    <td className="py-2.5 tabular-nums text-muted-foreground">{index + 1}</td>
                     <td className="py-2.5">
                       <span className="font-medium">{item.service}</span>
                       {item.caseId ? (
                         <Link href={`/dental-lab/cases/${item.caseId}`} className="ml-1.5 text-xs text-primary hover:underline">
-                          case #{item.caseNo}
+                          {item.orderId ?? `#${item.caseNo}`}
                         </Link>
                       ) : null}
                       {item.details ? <span className="block text-xs text-muted-foreground">{item.details}</span> : null}
@@ -155,7 +171,9 @@ export function LabInvoiceScreen({ invoiceId }: { invoiceId: string }) {
                     <td className="py-2.5 text-right tabular-nums">{inr(item.rate)}</td>
                     <td className="py-2.5 text-right font-medium tabular-nums">{inr(item.amount)}</td>
                   </tr>
-                ))}
+                  </Fragment>
+                  );
+                })}
               </tbody>
             </table>
           </div>
@@ -205,7 +223,7 @@ export function LabInvoiceScreen({ invoiceId }: { invoiceId: string }) {
               className="self-start text-destructive"
               disabled={cancel.isPending}
               onClick={() => {
-                if (window.confirm(`Cancel ${row.invoiceNo}? Its cases can then be billed again.`)) cancel.mutate();
+                if (window.confirm(`Cancel ${row.invoiceNo}? Its orders can then be billed again.`)) cancel.mutate();
               }}
             >
               <Trash2 className="size-4" /> Cancel invoice
@@ -230,7 +248,7 @@ export function LabInvoiceScreen({ invoiceId }: { invoiceId: string }) {
   );
 }
 
-function Fact({ label, children }: { label: string; children: React.ReactNode }) {
+function Fact({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="min-w-0">
       <p className="text-[11px] font-semibold text-muted-foreground">{label}</p>

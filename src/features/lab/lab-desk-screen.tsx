@@ -16,6 +16,7 @@ import {
   setLabReferral,
   setSampleStatus,
   uploadLabReport,
+  openLabOrderSlip,
   type LabField,
   type LabVisit,
   type SampleStatus,
@@ -287,36 +288,6 @@ type ReceiptClinic = {
   gstin?: string | null;
 } | null | undefined;
 
-/** A printable receipt for one visit (the browser's print, or Save as PDF). */
-function printReceipt(row: LabVisit, clinic: ReceiptClinic) {
-  const win = window.open("", "_blank", "width=480,height=720");
-  if (!win) {
-    toast.error("Allow pop-ups to print the receipt.");
-    return;
-  }
-  const esc = (value: string) => value.replace(/[&<>"']/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char]!);
-  const money = (value: number) => `₹${value.toLocaleString("en-IN")}`;
-  const lines = row.lab.tests
-    .map((test) => `<tr><td>${esc(test.name)}${test.includes?.length ? `<div class="sub">${esc(test.includes.join(", "))}</div>` : ""}</td><td class="r">${money(test.price)}</td></tr>`)
-    .join("");
-  const extra = [
-    row.lab.homeCharge ? `<tr><td>Home collection</td><td class="r">${money(row.lab.homeCharge)}</td></tr>` : "",
-    row.lab.discount ? `<tr><td>Discount (${esc(row.lab.discount.reason)})</td><td class="r">- ${money(row.lab.discount.amount)}</td></tr>` : "",
-  ].join("");
-  win.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>Receipt #${row.tokenNo}</title><style>
-body{font-family:system-ui,sans-serif;color:#0f172a;margin:24px;font-size:13px}h1{font-size:18px;margin:0}.muted{color:#64748b}
-table{width:100%;border-collapse:collapse;margin-top:14px}td{padding:6px 0;border-bottom:1px solid #e2e8f0;vertical-align:top}.r{text-align:right;white-space:nowrap}
-.sub{color:#64748b;font-size:11px}.total td{font-weight:700;font-size:15px;border-bottom:0}.paid{margin-top:10px;font-weight:600}
-</style></head><body>
-<h1>${esc(clinic?.name ?? "Lab")}</h1><div class="muted">${esc(clinic?.address ?? "")}${clinic?.phone ? ` · ${esc(clinic.phone)}` : ""}</div>
-<p><b>Receipt</b> · #${row.tokenNo} · ${new Date().toLocaleDateString("en-IN")}<br>${esc(row.patientName)}${row.age != null ? `, ${row.age} y` : ""}${row.lab.referredBy ? `<br><span class="muted">Referred by ${esc(row.lab.referredBy.name)}</span>` : ""}</p>
-<table>${lines}${extra}<tr class="total"><td>Total</td><td class="r">${money(row.total)}</td></tr></table>
-<p class="paid">${row.paymentStatus === "paid" ? `Paid${row.paymentMode ? ` by ${esc(row.paymentMode.toUpperCase())}` : ""}` : `Due: ${money(row.total)}`}</p>
-<p class="muted">Thank you. Your report comes on WhatsApp as a private link.</p>
-<script>window.onload=()=>window.print()</script></body></html>`);
-  win.document.close();
-}
-
 export function Kpi({ label, value, tone }: { label: string; value: string; tone?: "good" | "warn" }) {
   return <StatCard label={label} value={value} tone={tone} compact />;
 }
@@ -574,8 +545,12 @@ function VisitCard({ row, bookingUrl, homeAllowed, clinic }: { row: LabVisit; bo
         <Button size="xs" variant="ghost" onClick={() => setEditing(editing === "referral" ? null : "referral")}>
           <Stethoscope /> {row.lab.referredBy ? "Change referring doctor" : "Referring doctor"}
         </Button>
-        <Button size="xs" variant="ghost" onClick={() => printReceipt(row, clinic)}>
-          <Printer /> Slip
+        <Button
+          size="xs"
+          variant="ghost"
+          onClick={() => void openLabOrderSlip(row.id).catch((reason) => toast.error(reason instanceof ApiError ? reason.message : "Could not open the test order."))}
+        >
+          <Printer /> Test order
         </Button>
         {row.paymentStatus === "paid" || row.paymentStatus === "free" ? (
           <>

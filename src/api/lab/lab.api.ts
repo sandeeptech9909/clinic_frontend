@@ -214,3 +214,19 @@ export function labFieldQuery(date: string) {
 export function labHandover(date: string, staffId?: string) {
   return apiRequest({ method: "POST", url: "/lab/handover", data: { date, staffId: staffId ?? null } }, z.object({ ok: z.literal(true), samples: z.number(), cash: z.number() }));
 }
+
+/** The visit's test order slip (PDF, in the lab's letterhead), opened in a new tab to print. */
+export async function openLabOrderSlip(appointmentId: string) {
+  const { api } = await import("@/api/client");
+  const tab = window.open("", "_blank");
+  try {
+    const response = await api.get<Blob>(`/lab/visits/${appointmentId}/slip`, { responseType: "blob" });
+    const url = URL.createObjectURL(response.data);
+    if (tab) tab.location.href = url;
+    else window.location.href = url;
+    window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
+  } catch (error) {
+    tab?.close();
+    throw error;
+  }
+}

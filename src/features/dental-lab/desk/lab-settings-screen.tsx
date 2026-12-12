@@ -236,9 +236,9 @@ function LabProfile() {
 
 const AUTOMATIONS: Array<{ key: keyof Automation | "autoReminders"; title: string; detail: string }> = [
   { key: "autoReminders", title: "Payment reminders to clinics", detail: "Overdue invoices are reminded 1, 7, 15 and 30 days after the due date, 10 am to 7 pm, from your WhatsApp or by email. Stops once paid." },
-  { key: "monthlyDrafts", title: "Monthly draft invoices", detail: "On the 1st, last month's delivered but unbilled cases become draft invoices, one per clinic. You check and send them." },
+  { key: "monthlyDrafts", title: "Monthly draft invoices", detail: "On the 1st, last month's delivered but unbilled orders become draft invoices, one per clinic. You check and send them." },
   { key: "weeklyDues", title: "Monday dues report", detail: "Every Monday morning you get an email with who owes what and how late, with the dues report PDF." },
-  { key: "dailyDigest", title: "Morning digest", detail: "Each morning: cases due today, late cases, cases not billed and overdue money. Nothing is sent on a quiet day." },
+  { key: "dailyDigest", title: "Morning digest", detail: "Each morning: orders due today, late orders, orders not billed and overdue money. Nothing is sent on a quiet day." },
 ];
 
 /** The work the desk does by itself. Each switch saves at once. */
@@ -316,7 +316,7 @@ function LabWhatsApp() {
   return (
     <SettingsSection
       title="WhatsApp"
-      detail="Clinics hear about their cases and bills from your own number. Until it is set up, they get an email."
+      detail="Clinics hear about their orders and bills from your own number. Until it is set up, they get an email."
       footer={<SaveBar busy={save.isPending} saved={saved} error={save.isError ? errorText(save.error, "Could not save.") : ""} onSave={() => save.mutate()} />}
     >
       <p className="mb-4 rounded-xl border border-border bg-muted/30 px-3 py-2 text-sm">

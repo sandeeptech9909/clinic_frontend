@@ -234,19 +234,19 @@ export function StatCard({
 }) {
   const colors = STAT_TONES[tone];
   return (
-    <div className={cn("flex min-w-0 flex-col rounded-2xl border bg-card shadow-card", compact ? "p-3" : "p-4 sm:p-5", colors.card, className)}>
-      <div className="flex items-start justify-between gap-2">
-        <p className={cn("min-w-0 truncate font-semibold text-muted-foreground", compact ? "text-[11px]" : "text-[12.5px]")}>{label}</p>
+    <div className={cn("flex min-w-0 flex-col rounded-lg border bg-card shadow-card", compact ? "p-1.5 sm:p-2" : "p-3 sm:p-4", colors.card, className)}>
+      <div className="flex items-start justify-between gap-1 sm:gap-2">
+        <p className={cn("min-w-0 truncate font-semibold text-muted-foreground", compact ? "text-[9px] leading-tight sm:text-[10.5px]" : "text-[12.5px]")}>{label}</p>
         {Icon ? (
-          <span className={cn("grid shrink-0 place-items-center rounded-xl border", compact ? "size-7" : "size-9", colors.tile)}>
-            <Icon className={compact ? "size-3.5" : "size-4"} />
+          <span className={cn("hidden shrink-0 place-items-center rounded-lg border sm:grid", compact ? "size-6" : "size-8", colors.tile)}>
+            <Icon className={compact ? "size-3" : "size-3.5"} />
           </span>
         ) : null}
       </div>
-      <div className={cn("font-bold leading-none tracking-tight tabular-nums text-foreground", compact ? "mt-2 text-lg" : "mt-3 text-2xl sm:text-[28px]")}>
-        {loading ? <span className="inline-block h-7 w-16 animate-pulse rounded-lg bg-muted" /> : (value ?? "—")}
+      <div className={cn("font-bold leading-none tracking-tight tabular-nums text-foreground", compact ? "mt-1 text-sm sm:mt-1.5 sm:text-base" : "mt-2.5 text-xl sm:text-2xl")}>
+        {loading ? <span className="inline-block h-5 w-10 animate-pulse rounded-md bg-muted sm:h-6 sm:w-14" /> : (value ?? "—")}
       </div>
-      {hint ? <p className="mt-2 truncate text-xs text-muted-foreground">{hint}</p> : null}
+      {hint ? <p className={cn("hidden truncate text-xs text-muted-foreground sm:mt-1 sm:block", !compact && "mt-1.5 block")}>{hint}</p> : null}
     </div>
   );
 }

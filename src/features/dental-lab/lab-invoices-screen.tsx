@@ -22,6 +22,7 @@ import { Field, Input } from "@/components/ui/field";
 import { Modal } from "@/components/ui/modal";
 import { EmptyNote, StatCard } from "@/components/ui/panel-kit";
 import { Skeleton } from "@/components/ui/skeleton";
+import { cn } from "@/lib/utils";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { AlertTriangle, Download, FileText, Palette, Plus, ReceiptIndianRupee, Send, Trash2, Wallet } from "lucide-react";
 import Link from "next/link";
@@ -56,7 +57,7 @@ export function LabInvoicesScreen() {
   const cancel = useMutation({
     mutationFn: cancelLabInvoice,
     onSuccess: (row) => {
-      setMessage(`${row.invoiceNo} cancelled. Its cases can be billed again.`);
+      setMessage(`${row.invoiceNo} cancelled. Its orders can be billed again.`);
       void refresh();
     },
     onError,
@@ -101,15 +102,16 @@ export function LabInvoicesScreen() {
       {invoices.isPending ? (
         <Skeleton className="h-48 rounded-2xl" />
       ) : rows.length === 0 ? (
-        <section className="rounded-2xl border border-border/60 bg-card shadow-card">
-          <EmptyNote icon={ReceiptIndianRupee} title="No invoices yet" hint="Make one from a clinic's delivered cases." />
+        <section className="rounded-lg border border-border bg-card shadow-card">
+          <EmptyNote icon={ReceiptIndianRupee} title="No invoices yet" hint="Make one from a clinic's delivered orders." />
         </section>
       ) : (
-        <section className="overflow-x-auto rounded-2xl border border-border/60 bg-card shadow-card">
+        <section className="overflow-x-auto rounded-lg border border-border bg-card shadow-card">
           <table className="w-full min-w-[640px] text-sm">
             <thead className="border-b border-border/60 text-left text-xs text-muted-foreground">
               <tr>
-                <th className="px-4 py-2.5 font-semibold">Invoice</th>
+                <th className="w-12 px-4 py-2.5 font-semibold">No.</th>
+                <th className="px-2 py-2.5 font-semibold">Invoice</th>
                 <th className="px-2 py-2.5 font-semibold">Clinic</th>
                 <th className="px-2 py-2.5 font-semibold">Date</th>
                 <th className="px-2 py-2.5 text-right font-semibold">Total</th>
@@ -119,9 +121,10 @@ export function LabInvoicesScreen() {
               </tr>
             </thead>
             <tbody>
-              {rows.map((row) => (
+              {rows.map((row, index) => (
                 <tr key={row.id} className="border-b border-border/40 last:border-0">
-                  <td className="px-4 py-2.5 font-semibold">
+                  <td className="px-4 py-2.5 tabular-nums text-muted-foreground">{index + 1}</td>
+                  <td className="px-2 py-2.5 font-semibold">
                     <Link href={`/dental-lab/invoices/${row.id}`} className="hover:text-primary hover:underline">
                       {row.invoiceNo}
                     </Link>
@@ -164,7 +167,7 @@ export function LabInvoicesScreen() {
                           aria-label="Cancel invoice"
                           disabled={cancel.isPending}
                           onClick={() => {
-                            if (window.confirm(`Cancel ${row.invoiceNo}? Its cases can then be billed again.`)) cancel.mutate(row.id);
+                            if (window.confirm(`Cancel ${row.invoiceNo}? Its orders can then be billed again.`)) cancel.mutate(row.id);
                           }}
                         >
                           <Trash2 className="size-4 text-destructive" />
@@ -252,7 +255,7 @@ function CreateInvoiceModal({ onClose, onDone }: { onClose: () => void; onDone: 
   });
   const submit = (send: boolean) => {
     if (!clientId) return setError("Pick the clinic.");
-    if (!picked.length && !extras.some((row) => row.service.trim())) return setError("Pick at least one case or add a line.");
+    if (!picked.length && !extras.some((row) => row.service.trim())) return setError("Pick at least one order or add a line.");
     setError("");
     create.mutate(send);
   };
@@ -262,7 +265,7 @@ function CreateInvoiceModal({ onClose, onDone }: { onClose: () => void; onDone: 
       open
       size="lg"
       title="New invoice"
-      description="Cases are priced from your price list, or the clinic's own rate when you set one."
+      description="Orders are priced from your price list, or the clinic's own rate when you set one."
       onClose={onClose}
       footer={
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -300,7 +303,7 @@ function CreateInvoiceModal({ onClose, onDone }: { onClose: () => void; onDone: 
         {clientId ? (
           <div>
             <div className="mb-1.5 flex items-center justify-between">
-              <p className="text-xs font-semibold text-muted-foreground">Cases not billed yet</p>
+              <p className="text-xs font-semibold text-muted-foreground">Orders not billed yet</p>
               {billable.length ? (
                 <button type="button" className="text-xs font-semibold text-primary" onClick={() => setPicked(picked.length === billable.length ? [] : billable.map((row) => row.id))}>
                   {picked.length === billable.length ? "Clear" : "Pick all"}
@@ -310,23 +313,48 @@ function CreateInvoiceModal({ onClose, onDone }: { onClose: () => void; onDone: 
             {cases.isPending ? (
               <Skeleton className="h-16 rounded-xl" />
             ) : billable.length === 0 ? (
-              <p className="text-sm text-muted-foreground">No unbilled cases for this clinic.</p>
+              <p className="text-sm text-muted-foreground">No unbilled orders for this clinic.</p>
             ) : (
-              <ul className="flex max-h-56 flex-col gap-1 overflow-y-auto">
-                {billable.map((row) => (
-                  <li key={row.id}>
-                    <label className="flex items-center gap-3 rounded-xl border border-border/70 px-3 py-2 text-sm hover:bg-muted/40">
-                      <input type="checkbox" checked={picked.includes(row.id)} onChange={(event) => setPicked(event.target.checked ? [...picked, row.id] : picked.filter((id) => id !== row.id))} />
-                      <span className="min-w-0 flex-1">
-                        #{row.caseNo} · {row.patientName} · {row.workName} × {row.units}
-                        <span className="block text-xs text-muted-foreground">
-                          {row.teeth.join(", ") || "-"} · {row.status === "delivered" ? `delivered ${formatDay(row.deliveredAt)}` : row.status.replace("_", " ")}
-                        </span>
-                      </span>
-                      <span className="tabular-nums">{row.rateId ? inr(priceOf(row.rateId) * row.units) : "₹0 · no rate, add a line"}</span>
-                    </label>
-                  </li>
-                ))}
+              // One block per order: tick the order to bill all its items, or tick items one by one.
+              <ul className="flex max-h-72 flex-col gap-2 overflow-y-auto">
+                {groupByOrder(billable).map(([groupId, rows]) => {
+                  const ids = rows.map((row) => row.id);
+                  const all = ids.every((id) => picked.includes(id));
+                  const some = !all && ids.some((id) => picked.includes(id));
+                  return (
+                    <li key={groupId} className="overflow-hidden rounded-xl border border-border/70">
+                      {rows.length > 1 ? (
+                        <label className="flex items-center gap-3 bg-muted/50 px-3 py-2 text-sm font-semibold">
+                          <input
+                            type="checkbox"
+                            checked={all}
+                            ref={(box) => {
+                              if (box) box.indeterminate = some;
+                            }}
+                            onChange={(event) => setPicked(event.target.checked ? [...new Set([...picked, ...ids])] : picked.filter((id) => !ids.includes(id)))}
+                          />
+                          <span className="min-w-0 flex-1">
+                            Order {groupId} <span className="font-normal text-muted-foreground">· ref {rows[0]!.patientName} · {rows.length} items</span>
+                          </span>
+                          <span className="tabular-nums">{inr(rows.reduce((sum, row) => sum + (row.rateId ? priceOf(row.rateId) * row.units : 0), 0))}</span>
+                        </label>
+                      ) : null}
+                      {rows.map((row) => (
+                        <label key={row.id} className={cn("flex items-center gap-3 px-3 py-2 text-sm hover:bg-muted/40", rows.length > 1 && "border-t border-border/60 pl-8")}>
+                          <input type="checkbox" checked={picked.includes(row.id)} onChange={(event) => setPicked(event.target.checked ? [...picked, row.id] : picked.filter((id) => id !== row.id))} />
+                          <span className="min-w-0 flex-1">
+                            {row.orderId ?? `#${row.caseNo}`} · {row.workName} × {row.units}
+                            {rows.length > 1 ? "" : ` · ref ${row.patientName}`}
+                            <span className="block text-xs text-muted-foreground">
+                              {row.teeth.join(", ") || "-"} · {row.status === "delivered" ? `delivered ${formatDay(row.deliveredAt)}` : row.status.replace("_", " ")}
+                            </span>
+                          </span>
+                          <span className="tabular-nums">{row.rateId ? inr(priceOf(row.rateId) * row.units) : "₹0 · no rate, add a line"}</span>
+                        </label>
+                      ))}
+                    </li>
+                  );
+                })}
               </ul>
             )}
           </div>
@@ -334,7 +362,7 @@ function CreateInvoiceModal({ onClose, onDone }: { onClose: () => void; onDone: 
 
         <div>
           <div className="mb-1.5 flex items-center justify-between">
-            <p className="text-xs font-semibold text-muted-foreground">Other lines (courier, repairs, cases with no price)</p>
+            <p className="text-xs font-semibold text-muted-foreground">Other lines (courier, repairs, orders with no price)</p>
             <button type="button" className="text-xs font-semibold text-primary" onClick={() => setExtras([...extras, { service: "", units: "1", rate: "" }])}>
               + Add line
             </button>
@@ -398,4 +426,14 @@ function CreateInvoiceModal({ onClose, onDone }: { onClose: () => void; onDone: 
       </div>
     </Modal>
   );
+}
+
+/** Unbilled items, grouped by their order ("CDL-0042"), orders in the order they came. */
+function groupByOrder<T extends { id: string; orderId?: string; groupId?: string | null; caseNo: number }>(rows: T[]) {
+  const groups = new Map<string, T[]>();
+  for (const row of rows) {
+    const key = row.groupId ?? row.orderId ?? `#${row.caseNo}`;
+    groups.set(key, [...(groups.get(key) ?? []), row]);
+  }
+  return [...groups.entries()];
 }

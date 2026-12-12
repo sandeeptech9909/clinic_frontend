@@ -29,7 +29,7 @@ async function ClinicSessionShell({ children }: { children: ReactNode }) {
   const dehydratedState = await dehydrateClinicSession();
   // A dental lab has its own desk: never a clinic page. Inside Suspense, after the session is read.
   const session = dehydratedState.queries.find((query) => query.queryKey[0] === "session")?.state.data as Session | undefined;
-  if (session?.clinic?.kind === "dental_lab") redirect("/dental-lab/cases");
+  if (session?.clinic?.kind === "dental_lab") redirect("/dental-lab/dashboard");
 
   return (
     <HydrationBoundary state={dehydratedState}>

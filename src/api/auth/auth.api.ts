@@ -234,7 +234,7 @@ export function deskEntryPath(
   // A new clinic sets its address, hours, and first doctor before the desk opens.
   if (session.role === "owner" && session.clinic?.setupStep) return "/onboarding/setup";
   // A dental lab has its own desk, apart from a clinic's.
-  if (session.clinic?.kind === "dental_lab") return "/dental-lab/cases";
+  if (session.clinic?.kind === "dental_lab") return "/dental-lab/dashboard";
   return "/app";
 }
 

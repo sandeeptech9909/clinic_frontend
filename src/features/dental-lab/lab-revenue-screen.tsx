@@ -65,7 +65,7 @@ export function LabRevenueScreen() {
           label="Delivered, not billed"
           value={data?.totals.unbilledCases ?? "…"}
           tone={data?.totals.unbilledCases ? "warn" : "default"}
-          hint={data?.totals.unbilledCases ? "Make an invoice so you get paid" : "All delivered work is billed"}
+          hint={data?.totals.unbilledCases ? "Make an invoice so you get paid" : "Every delivered order is billed"}
         />
       </div>
 
@@ -95,7 +95,7 @@ export function LabRevenueScreen() {
           {data ? <Ageing ageing={data.ageing} /> : <Skeleton className="mt-4 h-32" />}
         </Panel>
         <Panel>
-          <PanelHead icon={Truck} title="Delivery" hint="From entering a case to delivering it." />
+          <PanelHead icon={Truck} title="Delivery" hint="From entering an order to delivering it." />
           {data ? (
             <dl className="mt-4 grid grid-cols-3 gap-3 text-center">
               <Fact label="Delivered" value={String(data.delivery.delivered)} />
@@ -117,6 +117,7 @@ export function LabRevenueScreen() {
               <table className="w-full min-w-[420px] text-sm">
                 <thead className="text-left text-xs text-muted-foreground">
                   <tr>
+                    <th className="w-10 py-2 font-medium">No.</th>
                     <th className="py-2 font-medium">Clinic</th>
                     <th className="py-2 text-right font-medium">Billed</th>
                     <th className="py-2 text-right font-medium">Paid</th>
@@ -124,8 +125,9 @@ export function LabRevenueScreen() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border">
-                  {data.clients.map((row) => (
+                  {data.clients.map((row, index) => (
                     <tr key={row.clientId}>
+                      <td className="py-2 tabular-nums text-muted-foreground">{index + 1}</td>
                       <td className="py-2">
                         <span className="font-medium">{row.name}</span>
                         <span className="block text-xs text-muted-foreground">{row.invoices} invoice{row.invoices === 1 ? "" : "s"}</span>
@@ -144,8 +146,8 @@ export function LabRevenueScreen() {
           ) : null}
         </Panel>
         <Panel>
-          <PanelHead icon={Hammer} title="Top work" hint="What earns the most, all time." />
-          {data && !data.works.length ? <EmptyNote icon={Hammer} title="Nothing billed yet" hint="Your best-selling work shows here." /> : null}
+          <PanelHead icon={Hammer} title="Top items" hint="What earns the most, all time." />
+          {data && !data.works.length ? <EmptyNote icon={Hammer} title="Nothing billed yet" hint="Your best-selling items show here." /> : null}
           {data?.works.length ? (
             <ul className="mt-3 flex flex-col gap-2.5">
               {data.works.map((row) => {
@@ -169,7 +171,7 @@ export function LabRevenueScreen() {
         </Panel>
       </div>
       <Panel>
-        <PanelHead icon={RotateCcw} title="Remakes" hint={`Work made again, in the last ${span} months.`} />
+        <PanelHead icon={RotateCcw} title="Remakes" hint={`Orders made again, in the last ${span} months.`} />
         {data?.remakes ? <Remakes remakes={data.remakes} /> : <Skeleton className="mt-4 h-32" />}
       </Panel>
       {data ? <p className="text-xs text-muted-foreground">All time: billed {inr(data.totals.billed)} · collected {inr(data.totals.collected)} · GST charged {inr(data.totals.gst)}.</p> : null}
@@ -246,10 +248,10 @@ const FAULT = { lab: "Lab", clinic: "Clinic", other: "Other" } as const;
 
 /** How often work is made again, why, whose fault, and what the free remakes cost. */
 function Remakes({ remakes }: { remakes: NonNullable<LabRevenue["remakes"]> }) {
-  if (!remakes.total) return <EmptyNote icon={RotateCcw} title="No remakes" hint="Use Remake on a case that came back. Reasons and costs show here." />;
+  if (!remakes.total) return <EmptyNote icon={RotateCcw} title="No remakes" hint="Use Remake on an order that came back. Reasons and costs show here." />;
   const lists: Array<[string, Array<{ name: string; count: number }>]> = [
     ["Top reasons", remakes.reasons],
-    ["By work", remakes.works],
+    ["By item", remakes.works],
     ["By clinic", remakes.clinics],
   ];
   return (
@@ -258,7 +260,7 @@ function Remakes({ remakes }: { remakes: NonNullable<LabRevenue["remakes"]> }) {
         <Fact label="Remakes" value={String(remakes.total)} />
         <Fact label="Remake rate" value={remakes.percent === null ? "-" : `${remakes.percent}%`} />
         <Fact label="Lab / clinic / other" value={`${remakes.byFault.lab} / ${remakes.byFault.clinic} / ${remakes.byFault.other}`} />
-        <Fact label="Free work given" value={inr(remakes.freeValue)} />
+        <Fact label="Free remakes given" value={inr(remakes.freeValue)} />
       </dl>
       <div className="grid gap-4 md:grid-cols-3">
         {lists.map(([title, rows]) => (
@@ -279,21 +281,24 @@ function Remakes({ remakes }: { remakes: NonNullable<LabRevenue["remakes"]> }) {
         <table className="w-full min-w-[560px] text-sm">
           <thead className="text-left text-xs text-muted-foreground">
             <tr>
-              <th className="py-2 font-medium">Case</th>
-              <th className="py-2 font-medium">Clinic · patient</th>
+              <th className="w-10 py-2 font-medium">No.</th>
+              <th className="py-2 font-medium">Order</th>
+              <th className="py-2 font-medium">Clinic · item · material</th>
               <th className="py-2 font-medium">Reason</th>
               <th className="py-2 font-medium">Fault</th>
               <th className="py-2 text-right font-medium">Date</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-border">
-            {remakes.recent.map((row) => (
+            {remakes.recent.map((row, index) => (
               <tr key={row.id}>
+                <td className="py-2 tabular-nums text-muted-foreground">{index + 1}</td>
                 <td className="py-2 tabular-nums">
                   #{row.caseNo} <span className="text-xs text-muted-foreground">of #{row.of}</span>
                 </td>
                 <td className="py-2">
-                  {row.clinic} <span className="text-xs text-muted-foreground">· {row.patient} · {row.work}</span>
+                  <span className="block font-medium">{row.clinic}</span>
+                  <span className="block text-xs text-muted-foreground">{[row.work, row.material, `ref ${row.patient}`].filter(Boolean).join(" · ")}</span>
                 </td>
                 <td className="py-2">{row.reason}</td>
                 <td className="py-2">
@@ -322,7 +327,7 @@ function Fact({ label, value, hint }: { label: string; value: string; hint?: str
 function downloadCsv(data: LabRevenue) {
   const cell = (value: string | number) => `"${String(value).replace(/"/g, '""')}"`;
   const lines = [
-    ["Month", "Billed", "GST", "Collected", "Invoices", "Cases delivered"].map(cell).join(","),
+    ["Month", "Billed", "GST", "Collected", "Invoices", "Orders delivered"].map(cell).join(","),
     ...data.monthly.map((row) => [row.month, row.billed, row.gst, row.collected, row.invoices, row.cases].map(cell).join(",")),
     "",
     ["Clinic", "Billed", "Paid", "Owes", "Overdue", "Invoices"].map(cell).join(","),

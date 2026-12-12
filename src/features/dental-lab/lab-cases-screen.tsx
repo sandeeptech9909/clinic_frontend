@@ -1,35 +1,33 @@
 "use client";
 
 import { sessionQuery } from "@/api/auth/auth.api";
-import { ApiError } from "@/api/client";
-import { addLabCase, labCasesQuery, labClientsQuery, labOverviewQuery, labRatesQuery, type CaseInput } from "@/api/dental-lab/dental-lab.api";
-import { Page, PageHeader } from "@/components/shell/page";
-import { Button } from "@/components/ui/button";
-import { Field, Input } from "@/components/ui/field";
-import { Modal } from "@/components/ui/modal";
-import { EmptyNote, Segmented, StatCard } from "@/components/ui/panel-kit";
+import { labCasesQuery, labOverviewQuery } from "@/api/dental-lab/dental-lab.api";
+import { Page, Panel } from "@/components/shell/page";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { Input } from "@/components/ui/field";
+import { EmptyNote, StatCard } from "@/components/ui/panel-kit";
 import { Skeleton } from "@/components/ui/skeleton";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { CalendarClock, ClipboardList, Inbox, Plus, ReceiptIndianRupee, Smile } from "lucide-react";
+import { cn } from "@/lib/utils";
+import { useQuery } from "@tanstack/react-query";
+import { CalendarClock, ClipboardList, Inbox, Pencil, Plus, ReceiptIndianRupee, Smile } from "lucide-react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useMemo, useState } from "react";
-import { CaseForm, caseBody, emptyCase, formatDay, inr, StatusPill } from "./case-parts";
+import { formatDay, inr, StatusPill } from "./case-parts";
 import { LabPlanBanner } from "./lab-plan-banner";
 
-type View = "open" | "late" | "delivered" | "all";
+type View = "new" | "open" | "late" | "delivered" | "all";
 
 /** The dental lab's home: new orders from clinics, work on the bench, and what is due. */
 export function LabCasesScreen() {
   const session = useQuery(sessionQuery);
   const owner = session.data?.role === "owner";
-  const queryClient = useQueryClient();
   const overview = useQuery(labOverviewQuery);
   const cases = useQuery(labCasesQuery());
-  const [view, setView] = useState<View>("open");
+  const params = useSearchParams();
+  const [view, setView] = useState<View>(() => (["new", "open", "late", "delivered", "all"].includes(params.get("view") ?? "") ? (params.get("view") as View) : "open"));
   const [search, setSearch] = useState("");
   const router = useRouter();
-  const [adding, setAdding] = useState(false);
 
   const today = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
   const rows = useMemo(() => {
@@ -37,177 +35,186 @@ export function LabCasesScreen() {
     const q = search.trim().toLowerCase();
     return all
       .filter((row) =>
-        view === "all" ? true : view === "open" ? !["delivered", "cancelled"].includes(row.status) : view === "late" ? !["delivered", "cancelled"].includes(row.status) && Boolean(row.dueDate) && row.dueDate! <= today : row.status === "delivered",
+        view === "all" ? true : view === "new" ? row.status === "placed" : view === "open" ? !["delivered", "cancelled"].includes(row.status) : view === "late" ? !["delivered", "cancelled"].includes(row.status) && Boolean(row.dueDate) && row.dueDate! <= today : row.status === "delivered",
       )
-      .filter((row) => !q || [row.patientName, row.clientName ?? "", row.workName, String(row.caseNo)].some((value) => value.toLowerCase().includes(q)));
+      .filter((row) => !q || [row.patientName, row.clientName ?? "", row.workName, String(row.caseNo), row.orderId ?? ""].some((value) => value.toLowerCase().includes(q)));
   }, [cases.data?.cases, search, view, today]);
 
-  const refresh = () => queryClient.invalidateQueries({ queryKey: ["dental-lab"] });
   const data = overview.data;
+  const newOrders = (cases.data?.cases ?? []).filter((row) => row.status === "placed").length;
+  const late = Boolean(data?.dueToday);
 
   return (
-    <Page>
-      <PageHeader
-        title="Cases"
-        action={
-          <Button onClick={() => setAdding(true)}>
-            <Plus className="size-4" /> New case
-          </Button>
-        }
-      />
+    <Page className="min-h-0 gap-0 p-0">
+      {/* Title lives in the shell header; keep one for screen readers only. */}
+      <h1 className="sr-only">Orders</h1>
 
-      <LabPlanBanner />
+      <Panel className="flex min-h-0 flex-1 flex-col gap-2 overflow-hidden bg-card">
+        <div className="shrink-0 space-y-2">
+          <LabPlanBanner />
 
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <StatCard icon={Inbox} label="Delivered this month" value={data?.deliveredThisMonth ?? "…"} tone="good" />
-        <StatCard icon={ClipboardList} label="On the bench" value={data?.openCases ?? "…"} hint="All open cases" />
-        <StatCard icon={CalendarClock} label="Due today or late" value={data?.dueToday ?? "…"} tone={data?.dueToday ? "bad" : "default"} />
-        {owner ? (
-          <StatCard icon={ReceiptIndianRupee} label="Clinics owe you" value={data ? inr(data.outstanding) : "…"} hint={data?.readyToBill ? `${data.readyToBill} delivered cases to bill` : "Sent invoices, unpaid"} />
-        ) : (
-          <StatCard icon={Smile} label="Clinics" value={data?.clients ?? "…"} />
-        )}
-      </div>
+          <div className="grid grid-cols-4 gap-1 sm:gap-1.5">
+            <StatCard
+              compact
+              icon={Inbox}
+              label={
+                <>
+                  <span className="sm:hidden">Done</span>
+                  <span className="hidden sm:inline">Delivered this month</span>
+                </>
+              }
+              value={data?.deliveredThisMonth ?? "…"}
+              tone="good"
+              className="rounded-lg border-border shadow-none"
+            />
+            <StatCard
+              compact
+              icon={ClipboardList}
+              label={
+                <>
+                  <span className="sm:hidden">Bench</span>
+                  <span className="hidden sm:inline">On the bench</span>
+                </>
+              }
+              value={data?.openCases ?? "…"}
+              hint="Open orders"
+              className="rounded-lg border-border shadow-none"
+            />
+            <StatCard
+              compact
+              icon={CalendarClock}
+              label={
+                <>
+                  <span className="sm:hidden">Due</span>
+                  <span className="hidden sm:inline">Due today or late</span>
+                </>
+              }
+              value={data?.dueToday ?? "…"}
+              tone={late ? "bad" : "default"}
+              className="rounded-lg border-border shadow-none"
+            />
+            {owner ? (
+              <StatCard
+                compact
+                icon={ReceiptIndianRupee}
+                label={
+                  <>
+                    <span className="sm:hidden">Owes</span>
+                    <span className="hidden sm:inline">Clinics owe you</span>
+                  </>
+                }
+                value={data ? inr(data.outstanding) : "…"}
+                hint={data?.readyToBill ? `${data.readyToBill} to bill` : "Unpaid invoices"}
+                className="rounded-lg border-border shadow-none"
+              />
+            ) : (
+              <StatCard compact icon={Smile} label="Clinics" value={data?.clients ?? "…"} className="rounded-lg border-border shadow-none" />
+            )}
+          </div>
 
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <Segmented<View>
-          value={view}
-          onChange={setView}
-          label="Cases"
-          options={[
-            { value: "open", label: "On the bench" },
-            { value: "late", label: "Due or late", count: data?.dueToday },
-            { value: "delivered", label: "Delivered" },
-            { value: "all", label: "All" },
-          ]}
-        />
-        <Input className="max-w-xs" placeholder="Search patient, clinic, case no." value={search} onChange={(event) => setSearch(event.target.value)} />
-      </div>
-
-      {cases.isPending ? (
-        <Skeleton className="h-48 rounded-2xl" />
-      ) : rows.length === 0 ? (
-        <section className="rounded-2xl border border-border/60 bg-card shadow-card">
-          <EmptyNote icon={ClipboardList} title="No cases here" hint="Add a case when work reaches you from a clinic." />
-        </section>
-      ) : (
-        <section className="overflow-x-auto rounded-2xl border border-border/60 bg-card shadow-card">
-          <table className="w-full min-w-[720px] text-sm">
-            <thead className="border-b border-border/60 text-left text-xs text-muted-foreground">
-              <tr>
-                <th className="px-4 py-2.5 font-semibold">Case</th>
-                <th className="px-2 py-2.5 font-semibold">Clinic</th>
-                <th className="px-2 py-2.5 font-semibold">Patient</th>
-                <th className="px-2 py-2.5 font-semibold">Work</th>
-                <th className="px-2 py-2.5 font-semibold">Teeth</th>
-                <th className="px-2 py-2.5 font-semibold">Needed by</th>
-                <th className="px-4 py-2.5 font-semibold">Status</th>
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((row) => (
-                <tr key={row.id} className="cursor-pointer border-b border-border/40 last:border-0 hover:bg-muted/40" onClick={() => router.push(`/dental-lab/cases/${row.id}`)}>
-                  <td className="px-4 py-2.5 font-semibold tabular-nums">
-                    #{row.caseNo}
-                    {row.urgent ? <span className="ml-1 text-[10px] font-bold text-destructive">URGENT</span> : null}
-                    {row.remakeOf ? (
-                      <span className="ml-1 text-[10px] font-bold text-amber-600" title={`Of #${row.remakeOf.caseNo}: ${row.remakeOf.reason}`}>
-                        {row.remakeOf.type === "warranty" ? "WARRANTY" : row.remakeOf.type === "exchange" ? "EXCHANGE" : "REMAKE"}
-                      </span>
-                    ) : null}
-                  </td>
-                  <td className="px-2 py-2.5">{row.clientName}</td>
-                  <td className="px-2 py-2.5">{row.patientName}</td>
-                  <td className="px-2 py-2.5">
-                    {row.workName}
-                    <span className="text-muted-foreground"> × {row.units}</span>
-                  </td>
-                  <td className="px-2 py-2.5 text-xs tabular-nums">{row.teeth.join(", ") || "-"}</td>
-                  <td className="px-2 py-2.5 text-xs">{formatDay(row.dueDate)}</td>
-                  <td className="px-4 py-2.5">
-                    <StatusPill status={row.status} />
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </section>
-      )}
-
-      {adding ? (
-        <AddCaseModal
-          onClose={() => setAdding(false)}
-          onDone={(id) => {
-            void refresh();
-            router.push(`/dental-lab/cases/${id}`);
-          }}
-        />
-      ) : null}
-    </Page>
-  );
-}
-
-function AddCaseModal({ onClose, onDone }: { onClose: () => void; onDone: (id: string) => void }) {
-  const clients = useQuery(labClientsQuery);
-  const rates = useQuery(labRatesQuery);
-  const [clientId, setClientId] = useState("");
-  const [form, setForm] = useState<CaseInput>(emptyCase);
-  const [error, setError] = useState("");
-  const add = useMutation({
-    mutationFn: () => addLabCase({ ...caseBody(form), clientId }),
-    // Opens the new case, so its slip can be printed straight away.
-    onSuccess: (row) => {
-      onClose();
-      onDone(row.id);
-    },
-    onError: (reason) => setError(reason instanceof ApiError ? reason.message : "Could not add the case."),
-  });
-  const activeClients = (clients.data?.clients ?? []).filter((row) => row.active);
-  const submit = () => {
-    if (!clientId) return setError("Pick the clinic.");
-    if (form.patientName.trim().length < 2) return setError("Enter the patient's name.");
-    if (!form.rateId && !form.workName?.trim()) return setError("Pick or type the work.");
-    setError("");
-    add.mutate();
-  };
-  return (
-    <Modal
-      open
-      size="lg"
-      title="New case"
-      description="A case a clinic sent you: by hand, courier or phone."
-      onClose={onClose}
-      footer={
-        <div className="flex items-center justify-between gap-2">
-          <p className="text-sm text-destructive">{error}</p>
-          <div className="flex gap-2">
-            <Button variant="outline" onClick={onClose}>
-              Cancel
-            </Button>
-            <Button onClick={submit} disabled={add.isPending}>
-              {add.isPending ? "Adding…" : "Add case"}
-            </Button>
+          <div className="flex min-w-0 items-center gap-1.5 sm:gap-2">
+            <Input
+              className="h-9 min-w-0 flex-1 rounded-lg sm:h-9"
+              placeholder="Search orders…"
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+              aria-label="Search by order id, clinic, doctor or patient ref"
+            />
+            <select
+              className="h-9 w-[7.25rem] shrink-0 rounded-lg border border-border bg-card px-1.5 text-xs font-medium sm:h-9 sm:w-auto sm:max-w-[200px] sm:px-2.5 sm:text-sm"
+              value={view}
+              onChange={(event) => setView(event.target.value as View)}
+              aria-label="Show orders"
+            >
+              {newOrders ? <option value="new">To accept ({newOrders})</option> : null}
+              <option value="open">On the bench</option>
+              <option value="late">Due or late{data?.dueToday ? ` (${data.dueToday})` : ""}</option>
+              <option value="delivered">Delivered</option>
+              <option value="all">All</option>
+            </select>
+            <Link href="/dental-lab/cases/new" className={cn(buttonVariants({ className: "size-9 shrink-0 justify-center rounded-lg px-0 sm:h-9 sm:w-auto sm:gap-1.5 sm:px-3" }))} aria-label="New order">
+              <Plus className="size-4" />
+              <span className="hidden sm:inline">New order</span>
+            </Link>
           </div>
         </div>
-      }
-    >
-      <CaseForm
-        value={form}
-        onChange={setForm}
-        rates={(rates.data?.rates ?? []).filter((row) => row.active)}
-        head={
-          <Field label="Clinic" hint={activeClients.length ? undefined : <Link href="/dental-lab/clinics" className="text-primary underline">Add your clinics first</Link>}>
-            <select className="h-11 rounded-xl border border-border bg-card px-3 text-sm" value={clientId} onChange={(event) => setClientId(event.target.value)}>
-              <option value="">Pick a clinic</option>
-              {activeClients.map((row) => (
-                <option key={row.id} value={row.id}>
-                  {row.name}
-                </option>
-              ))}
-            </select>
-          </Field>
-        }
-      />
-    </Modal>
+
+        {cases.isPending ? (
+          <Skeleton className="min-h-0 flex-1 rounded-lg" />
+        ) : rows.length === 0 ? (
+          <div className="flex min-h-0 flex-1 items-center justify-center rounded-lg border border-border">
+            <EmptyNote icon={ClipboardList} title="No orders here" hint="Add an order when work reaches you from a clinic." />
+          </div>
+        ) : (
+          <div className="min-h-0 flex-1 overflow-auto rounded-lg border border-border [-webkit-overflow-scrolling:touch]">
+            <table className="w-full min-w-[520px] border-separate border-spacing-0 text-sm md:min-w-[860px]">
+              <thead className="sticky top-0 z-10 bg-muted text-left text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">
+                <tr>
+                  <th className="w-10 border-b border-border px-2 py-2 sm:w-12 sm:px-3">No.</th>
+                  <th className="border-b border-border px-2 py-2 sm:px-3">Order</th>
+                  <th className="border-b border-border px-2 py-2 sm:px-3">Clinic</th>
+                  <th className="hidden border-b border-border px-3 py-2 md:table-cell">Item</th>
+                  <th className="hidden border-b border-border px-3 py-2 lg:table-cell">Teeth</th>
+                  <th className="hidden border-b border-border px-3 py-2 md:table-cell">Needed by</th>
+                  <th className="border-b border-border px-2 py-2 sm:px-3">Status</th>
+                  <th className="sticky right-0 z-20 border-b border-border bg-muted px-2 py-2 text-right sm:px-3">Action</th>
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map((row, index) => {
+                  const overdue = Boolean(row.dueDate) && row.dueDate! <= today && !["delivered", "cancelled"].includes(row.status);
+                  return (
+                    <tr
+                      key={row.id}
+                      className="group cursor-pointer hover:bg-muted/50"
+                      onClick={() => router.push(`/dental-lab/cases/${row.id}`)}
+                    >
+                      <td className="border-b border-border px-2 py-2 tabular-nums text-muted-foreground sm:px-3">{index + 1}</td>
+                      <td className="border-b border-border px-2 py-2 font-semibold tabular-nums sm:px-3">
+                        {row.orderId ?? `#${row.caseNo}`}
+                        {row.urgent ? <span className="ml-1.5 rounded bg-destructive/10 px-1 py-0.5 text-[10px] font-bold text-destructive">URGENT</span> : null}
+                        {row.remakeOf ? (
+                          <span className="ml-1.5 rounded bg-amber-500/10 px-1 py-0.5 text-[10px] font-bold text-amber-700 dark:text-amber-400">
+                            {row.remakeOf.type === "warranty" ? "WARRANTY" : row.remakeOf.type === "exchange" ? "EXCHANGE" : "REMAKE"}
+                          </span>
+                        ) : null}
+                        <span className="mt-0.5 block max-w-[160px] truncate text-xs font-normal text-muted-foreground md:hidden">{row.workName}</span>
+                      </td>
+                      <td className="border-b border-border px-2 py-2 sm:px-3">
+                        <span className="block font-medium">{row.clientName || "—"}</span>
+                        <span className="block max-w-[140px] truncate text-xs text-muted-foreground sm:max-w-[220px]">Ref: {row.patientName}</span>
+                      </td>
+                      <td className="hidden border-b border-border px-3 py-2 md:table-cell">
+                        <span className="block max-w-[220px] truncate">{row.workName}</span>
+                        <span className="text-xs text-muted-foreground">× {row.units}</span>
+                      </td>
+                      <td className="hidden border-b border-border px-3 py-2 text-xs tabular-nums text-muted-foreground lg:table-cell">{row.teeth.join(", ") || "—"}</td>
+                      <td className={cn("hidden border-b border-border px-3 py-2 text-xs tabular-nums md:table-cell", overdue && "font-semibold text-destructive")}>{formatDay(row.dueDate)}</td>
+                      <td className="border-b border-border px-2 py-2 sm:px-3">
+                        <StatusPill status={row.status} />
+                      </td>
+                      <td className="sticky right-0 border-b border-border bg-card px-2 py-2 text-right group-hover:bg-muted/50 sm:px-3">
+                        <Button
+                          type="button"
+                          size="sm"
+                          className="h-8 gap-1 rounded-lg px-2 sm:gap-1.5 sm:px-3"
+                          onClick={(event) => {
+                            event.stopPropagation();
+                            router.push(`/dental-lab/cases/${row.id}`);
+                          }}
+                        >
+                          <Pencil className="size-3.5" />
+                          <span className="sr-only sm:not-sr-only">Open</span>
+                        </Button>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </Panel>
+    </Page>
   );
 }

@@ -42,7 +42,7 @@ export function LabTeamScreen() {
         <PanelHead icon={Users} title="Staff logins" hint={`${staff.length} login${staff.length === 1 ? "" : "s"}`} />
         <div className="mt-3 divide-y divide-border">
           {people.isLoading ? <Skeleton className="h-12" /> : null}
-          {!people.isLoading && !staff.length ? <EmptyNote icon={Users} title="No staff yet" hint="Add a technician so they can update cases." /> : null}
+          {!people.isLoading && !staff.length ? <EmptyNote icon={Users} title="No staff yet" hint="Add a technician so they can update orders." /> : null}
           {staff.map((person) => (
             <div key={person.id} className="flex items-center justify-between gap-3 py-3">
               <div className="min-w-0">
@@ -58,7 +58,7 @@ export function LabTeamScreen() {
       </Panel>
       {adding ? <AddStaffModal onClose={() => setAdding(false)} /> : null}
       <Modal open={Boolean(removing)} onClose={() => setRemoving(null)} title={`Remove ${removing?.name ?? ""}?`}>
-        <p className="text-sm text-muted-foreground">Their login stops working at once. Cases they worked on stay.</p>
+        <p className="text-sm text-muted-foreground">Their login stops working at once. Orders they worked on stay.</p>
         {remove.isError ? <p className="mt-2 text-sm text-destructive">{errorText(remove.error, "Could not remove.")}</p> : null}
         <div className="mt-4 flex justify-end gap-2">
           <Button variant="outline" onClick={() => setRemoving(null)}>

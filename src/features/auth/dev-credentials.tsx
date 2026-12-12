@@ -1,6 +1,6 @@
 "use client";
 
-import { Building2, Headset, Sparkles, Stethoscope } from "lucide-react";
+import { Building2, FlaskConical, Headset, Sparkles, Stethoscope } from "lucide-react";
 import { useEffect, useState } from "react";
 
 export interface DevRoleCredential {
@@ -9,6 +9,8 @@ export interface DevRoleCredential {
   email: string;
   password: string;
   role: "owner" | "receptionist" | "doctor";
+  /** Opens a different kind of account (the dental lab desk), not the demo clinic. */
+  account?: "dental_lab";
   description: string;
 }
 
@@ -36,6 +38,15 @@ export const LOCAL_DEV_ROLES: DevRoleCredential[] = [
     password: "doctor12345",
     role: "doctor",
     description: "Consulting Chamber Lane",
+  },
+  {
+    id: "dental-lab",
+    label: "Dental lab",
+    email: "lab@citylab.test",
+    password: "lab12345",
+    role: "owner",
+    account: "dental_lab",
+    description: "Dental lab desk",
   },
 ];
 
@@ -76,9 +87,9 @@ export function DevCredentialsHelper({
     <div className="mt-6">
       <p className="mb-2 text-center text-xs text-muted-foreground">Local login</p>
       {mode === "login" && onSelectRole ? (
-        <div className="grid grid-cols-3 gap-2">
+        <div className="grid grid-cols-4 gap-2">
           {LOCAL_DEV_ROLES.map((role) => {
-            const Icon = role.id === "owner" ? Building2 : role.id === "reception" ? Headset : Stethoscope;
+            const Icon = role.account === "dental_lab" ? FlaskConical : role.id === "owner" ? Building2 : role.id === "reception" ? Headset : Stethoscope;
             return (
               <button
                 key={role.id}
