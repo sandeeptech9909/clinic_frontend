@@ -4,9 +4,10 @@ import { IndiaPrefix, OutlinedField, OutlinedInput } from "@/components/ui/outli
 import { cn } from "@/lib/utils";
 import { nameProblem } from "@/lib/signup-checks";
 import { Building2, FlaskConical, Loader2, MessageCircle } from "lucide-react";
+import { useState } from "react";
 import Link from "next/link";
 import { FieldHint } from "./field-hint";
-import { normalizeIndianMobile, slugify, type ClinicDetails } from "./register-model";
+import { clinicFieldErrors, normalizeIndianMobile, slugify, type ClinicDetails } from "./register-model";
 import { SpecialtyPicker } from "./specialty-picker";
 import type { FieldCheck } from "./use-availability";
 
@@ -17,11 +18,17 @@ export function ClinicStep({
   value,
   onChange,
   checks,
+  showAll = false,
 }: {
   value: ClinicDetails;
   onChange: (next: ClinicDetails) => void;
   checks: ClinicChecks;
+  /** Continue was pressed: show every box's problem, not only the ones already left. */
+  showAll?: boolean;
 }) {
+  const [touched, setTouched] = useState({ clinicName: false, phone: false });
+  const fieldErrors = clinicFieldErrors(value);
+  const shown = (field: "clinicName" | "phone") => (touched[field] || showAll ? fieldErrors[field] : undefined);
   const { slug: slugCheck, phone: phoneCheck } = checks;
   // Made from the clinic name. If another clinic has it, the next free one is used.
   const bookingCode = slugCheck.state === "taken" && slugCheck.suggestion ? slugCheck.suggestion : value.slug;
@@ -30,7 +37,7 @@ export function ClinicStep({
   const nameIssue = value.clinicName.trim().length >= 2 ? nameProblem(value.clinicName, "clinic") : null;
 
   return (
-    <fieldset className="m-0 flex min-w-0 flex-col gap-5 border-0 p-0">
+    <fieldset className="m-0 flex min-w-0 flex-col gap-5 border-0 p-0 [@media(max-height:860px)]:gap-4">
       <legend className="sr-only">Your clinic</legend>
       <div role="radiogroup" aria-label="What do you run?" className="grid grid-cols-2 gap-3">
         {(
@@ -68,7 +75,7 @@ export function ClinicStep({
         id="reg-clinic"
         label={value.kind === "lab" ? "Lab name" : "Clinic name"}
         valid={value.clinicName.trim().length >= 2 && !nameIssue && slugCheck.state !== "checking"}
-        error={nameIssue ? (value.kind === "lab" ? nameIssue.replace(/clinic/g, "lab") : nameIssue) : undefined}
+        error={shown("clinicName") ?? (nameIssue ? (value.kind === "lab" ? nameIssue.replace(/clinic/g, "lab") : nameIssue) : undefined)}
         hint={
           value.slug.length >= 2 ? (
             <span className="flex flex-wrap items-center gap-1.5" aria-live="polite">
@@ -92,6 +99,9 @@ export function ClinicStep({
           placeholder={value.kind === "lab" ? "Greenfield Diagnostics" : "Greenfield Clinic"}
           autoComplete="organization"
           autoFocus
+          maxLength={120}
+          aria-invalid={Boolean(shown("clinicName") ?? nameIssue)}
+          onBlur={() => value.clinicName && setTouched((prev) => ({ ...prev, clinicName: true }))}
           onChange={(event) => {
             const clinicName = event.target.value;
             onChange({ ...value, clinicName, slug: slugify(clinicName) });
@@ -127,7 +137,9 @@ export function ClinicStep({
                 Sign in
               </Link>
             </>
-          ) : undefined
+          ) : (
+            shown("phone")
+          )
         }
         hint={<FieldHint check={phoneCheck.state === "free" ? phoneCheck : undefined} hint="Shown to patients. One free trial per mobile number." />}
       >
@@ -139,8 +151,10 @@ export function ClinicStep({
           inputMode="numeric"
           autoComplete="tel-national"
           placeholder="98765 43210"
-          aria-describedby="reg-phone-hint"
+          aria-describedby={shown("phone") || phoneCheck.state === "taken" ? "reg-phone-error" : "reg-phone-hint"}
+          aria-invalid={Boolean(shown("phone")) || phoneCheck.state === "taken"}
           aria-label="Clinic mobile number, India +91"
+          onBlur={() => value.phone && setTouched((prev) => ({ ...prev, phone: true }))}
           onChange={(event) => onChange({ ...value, phone: normalizeIndianMobile(event.target.value) })}
           required
         />

@@ -143,3 +143,50 @@ export function ownerProblem(owner: OwnerDetails): string | null {
   return emailProblem(owner.ownerEmail);
   return null;
 }
+
+/** What is wrong with the clinic mobile, in words: empty, short, or not an Indian mobile. */
+export function mobileIssue(phone: string): string | null {
+  const digits = phone.replace(/\D/g, "");
+  if (!digits) return "Enter the clinic's mobile number.";
+  if (!/^[6-9]/.test(digits)) return "Indian mobile numbers start with 6, 7, 8 or 9.";
+  if (digits.length < 10) return `Enter all 10 digits (${digits.length} so far).`;
+  return null;
+}
+
+export type ClinicFieldErrors = Partial<Record<"clinicName" | "phone", string>>;
+export type OwnerFieldErrors = Partial<Record<"firstName" | "lastName" | "ownerEmail", string>>;
+
+/** Step 1, box by box, with the same rules the API and clinicProblem apply. */
+export function clinicFieldErrors(details: ClinicDetails): ClinicFieldErrors {
+  const errors: ClinicFieldErrors = {};
+  const name = details.clinicName.trim().length > 120 ? "Keep the name under 120 characters." : nameProblem(details.clinicName, "clinic");
+  if (name) errors.clinicName = details.kind === "lab" ? name.replace(/clinic/g, "lab") : name;
+  const phone = mobileIssue(details.phone);
+  if (phone) errors.phone = phone;
+  return errors;
+}
+
+/** Step 2, box by box: names the API accepts (2–120 characters together) and a real, reachable email. */
+export function ownerFieldErrors(owner: OwnerDetails): OwnerFieldErrors {
+  const errors: OwnerFieldErrors = {};
+  const first = owner.firstName.trim();
+  const last = owner.lastName.trim();
+  if (!first) errors.firstName = "Enter your first name.";
+  else if (first.length < 2) errors.firstName = "Write your full first name.";
+  if (!last) errors.lastName = "Enter your last name (surname).";
+  if (!errors.firstName && !errors.lastName) {
+    const name = ownerFullName(owner).length > 120 ? "Keep your name under 120 characters." : nameProblem(ownerFullName(owner), "person");
+    if (name) errors.lastName = name;
+  }
+  const email = owner.ownerEmail.trim();
+  if (!email) errors.ownerEmail = "Enter your work email.";
+  else if (/\s/.test(email)) errors.ownerEmail = "An email address has no spaces.";
+  else if (!email.includes("@")) errors.ownerEmail = "An email address needs an @, like name@clinic.com.";
+  else if (email.length > 254) errors.ownerEmail = "That email address is too long.";
+  else if (!isValidEmail(email)) errors.ownerEmail = "Enter a full email address, like name@clinic.com.";
+  else {
+    const problem = emailProblem(email);
+    if (problem) errors.ownerEmail = problem;
+  }
+  return errors;
+}

@@ -4,22 +4,27 @@ import { deskEntryPath, login, sessionQuery } from "@/api/auth/auth.api";
 import { ApiError, setToken } from "@/api/client";
 import { landingUrl } from "@/lib/apps";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { ArrowRight } from "lucide-react";
+import { ArrowRight, Loader2 } from "lucide-react";
 import { authButtonClass, OutlinedField, OutlinedInput, PasswordField } from "@/components/ui/outlined-field";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { AuthAlert, AuthFrame, AuthHeading } from "./auth-frame";
+import { authProblem, emailIssue } from "./auth-errors";
 import { DevCredentialsHelper, type DevRoleCredential } from "./dev-credentials";
 
 const REMEMBERED_EMAIL_KEY = "clinic-remembered-email";
 
 type FieldKey = "email" | "password" | "form";
 
-type FieldErrors = Partial<Record<FieldKey, string>>;
+type FieldErrors = Partial<Record<FieldKey, string>> & { tone?: "error" | "warning"; credentials?: boolean };
 
 function classifyLoginError(message: string): FieldErrors {
   const lower = message.toLowerCase();
+  // The API never says which of the two is wrong, so neither do we: both boxes turn red.
+  if (lower.includes("email or password is wrong")) {
+    return { password: "Email and password don't match. Check for typos or Caps Lock, or reset your password.", credentials: true };
+  }
   if (
     lower.includes("no account found for this email") ||
     lower.includes("email is not") ||
@@ -29,7 +34,7 @@ function classifyLoginError(message: string): FieldErrors {
     return { email: "No account found for this email." };
   }
   if (lower.includes("password is wrong") || lower.includes("wrong password") || lower.includes("incorrect password")) {
-    return { password: "Password is wrong." };
+    return { password: "That password is not right. Check Caps Lock, or reset it." };
   }
   if (
     message.includes("Finish clinic setup") ||
@@ -65,6 +70,8 @@ export function LoginForm() {
   const [password, setPassword] = useState("");
   const [rememberMe, setRememberMe] = useState(false);
   const [errors, setErrors] = useState<FieldErrors>({});
+  /** A box is checked once the person leaves it, and every box once they try to sign in. */
+  const [touched, setTouched] = useState<{ email: boolean; password: boolean }>({ email: false, password: false });
   const [finishEmail, setFinishEmail] = useState("");
   const [needsPlanHelp, setNeedsPlanHelp] = useState(false);
   /** A dental lab whose trial or plan ended: pay online from here, no sign-in needed. */
@@ -84,10 +91,14 @@ export function LoginForm() {
 
   const clearField = (field: FieldKey) => {
     setErrors((prev) => {
-      if (!prev[field] && !prev.form) return prev;
+      if (!prev[field] && !prev.form && !prev.credentials) return prev;
       const next = { ...prev };
       delete next[field];
-      if (field !== "form") delete next.form;
+      if (field !== "form") {
+        delete next.form;
+        delete next.credentials;
+        delete next.tone;
+      }
       return next;
     });
   };
@@ -121,8 +132,16 @@ export function LoginForm() {
       router.replace(deskEntryPath(session));
     },
     onError: (reason) => {
-      const message =
-        reason instanceof ApiError ? reason.message : "Could not sign in. Check your email and password.";
+      // Rate limit, no internet, server down: a "wait" message, never "your password is wrong".
+      if (reason instanceof ApiError && (reason.status === 429 || reason.status === 0 || reason.status === 408 || reason.status >= 500)) {
+        const problem = authProblem(reason, "", "sign-in");
+        setFinishEmail("");
+        setPayLinks(null);
+        setNeedsPlanHelp(false);
+        setErrors({ form: problem.message, tone: problem.tone });
+        return;
+      }
+      const message = authProblem(reason, "Could not sign in. Check your email and password.").message;
       if (message.includes("Finish clinic setup") || message.includes("Verify the clinic email")) {
         setFinishEmail(email.trim().toLowerCase());
       } else {
@@ -157,39 +176,62 @@ export function LoginForm() {
     e.preventDefault();
     setFinishEmail("");
     setNeedsPlanHelp(false);
+    setTouched({ email: true, password: true });
     const next: FieldErrors = {};
-    const trimmed = email.trim();
-    if (!trimmed) next.email = "Enter your work email.";
-    else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmed)) next.email = "Enter a valid email address.";
+    const emailProblem = emailIssue(email);
+    if (emailProblem) next.email = emailProblem;
     if (!password) next.password = "Enter your password.";
     if (next.email || next.password) {
       setErrors(next);
+      document.getElementById(next.email ? "login-email" : "login-password")?.focus();
       return;
     }
+    // Keep what was typed tidy: no stray spaces from a paste.
+    if (email !== email.trim()) setEmail(email.trim());
     setErrors({});
     mutation.mutate();
   };
 
   const emailInvalid = Boolean(errors.email);
 
+  /** Once a box was left, it re-checks while typing so the red goes away the moment it is fixed. */
+  const recheckEmail = (value: string) =>
+    setErrors((prev) => {
+      const next = { ...prev, email: emailIssue(value) ?? undefined };
+      delete next.form;
+      delete next.credentials;
+      return next;
+    });
+
   return (
     <AuthFrame>
       <AuthHeading title="Welcome back." lead="Your clinic day, right where you left it. Sign in to your workspace." />
 
       <form className="mt-8 flex flex-col gap-5" onSubmit={handleSubmit} noValidate>
-        <OutlinedField id="login-email" label="Work email" error={errors.email}>
+        <OutlinedField id="login-email" label="Work email" error={errors.email} invalid={errors.credentials}>
           <OutlinedInput
             id="login-email"
             value={email}
             type="email"
             placeholder="you@clinic.com"
             autoComplete="username"
-            aria-invalid={emailInvalid}
+            inputMode="email"
+            autoCapitalize="none"
+            spellCheck={false}
+            aria-invalid={emailInvalid || errors.credentials}
             aria-describedby={emailInvalid ? "login-email-error" : undefined}
             onChange={(e) => {
               setEmail(e.target.value);
-              clearField("email");
+              if (touched.email) recheckEmail(e.target.value);
+              else clearField("email");
             }}
+            onBlur={() => {
+              // An empty box that was only passed through is not an error yet.
+              if (!email && !touched.password) return;
+              setTouched((prev) => ({ ...prev, email: true }));
+              recheckEmail(email);
+            }}
+            maxLength={254}
             required
           />
         </OutlinedField>
@@ -200,7 +242,13 @@ export function LoginForm() {
           value={password}
           onChange={(value) => {
             setPassword(value);
-            clearField("password");
+            if (touched.password && !value) setErrors((prev) => ({ ...prev, password: "Enter your password." }));
+            else clearField("password");
+          }}
+          onBlur={() => {
+            if (!password && !touched.password) return;
+            setTouched((prev) => ({ ...prev, password: true }));
+            if (!password) setErrors((prev) => ({ ...prev, password: "Enter your password." }));
           }}
           error={errors.password}
         />
@@ -228,7 +276,7 @@ export function LoginForm() {
         </div>
 
         {errors.form ? (
-          <AuthAlert>
+          <AuthAlert tone={errors.tone}>
             {errors.form}
             {finishEmail ? (
               <Link
@@ -261,7 +309,8 @@ export function LoginForm() {
           </AuthAlert>
         ) : null}
 
-        <button className={authButtonClass} type="submit" disabled={mutation.isPending}>
+        <button className={authButtonClass} type="submit" disabled={mutation.isPending} aria-busy={mutation.isPending}>
+          {mutation.isPending ? <Loader2 className="size-4 animate-spin" aria-hidden /> : null}
           {mutation.isPending ? "Signing in…" : "Sign in to your workspace"}
           {mutation.isPending ? null : <ArrowRight className="size-4" />}
         </button>
@@ -270,7 +319,7 @@ export function LoginForm() {
       <p className="mt-6 text-center text-sm text-muted-foreground">
         New to ClinicTurn?{" "}
         <Link href="/register" className="font-semibold text-primary hover:underline">
-          Create your workspace
+          Create an account
         </Link>
       </p>
 

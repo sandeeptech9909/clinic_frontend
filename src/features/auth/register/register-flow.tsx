@@ -20,20 +20,23 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { authButtonClass } from "@/components/ui/outlined-field";
-import { ArrowLeft, ArrowRight } from "lucide-react";
+import { ArrowLeft, ArrowRight, Loader2 } from "lucide-react";
 import { AuthAlert } from "../auth-frame";
+import { authProblem } from "../auth-errors";
 import { RegisterFrame } from "./register-frame";
 import { DevCredentialsHelper } from "../dev-credentials";
 import { ClinicStep } from "./clinic-step";
 import { OwnerStep } from "./owner-step";
 import { PasswordStep } from "./password-step";
 import {
+  clinicFieldErrors,
   clinicProblem,
   emptyClinic,
   emptyOwner,
   isValidMobile,
   normalizeIndianMobile,
   ownerFullName,
+  ownerFieldErrors,
   ownerProblem,
   type ClinicDetails,
   type OwnerDetails,
@@ -44,7 +47,7 @@ import { VerifyStep } from "./verify-step";
 
 const RESEND_COOLDOWN_SECONDS = 30;
 
-type FlowError = { message: string; action?: "signin" | "contact" };
+type FlowError = { message: string; action?: "signin" | "contact"; tone?: "error" | "warning" };
 
 const HEADINGS: Record<RegisterStep, { title: string; lead: string }> = {
   clinic: { title: "Set up your clinic.", lead: "Takes about two minutes. Once you are done, ClinicTurn admin approves the account and your desk opens." },
@@ -55,7 +58,19 @@ const HEADINGS: Record<RegisterStep, { title: string; lead: string }> = {
 };
 
 function messageOf(reason: unknown, fallback: string) {
-  return reason instanceof ApiError ? reason.message : fallback;
+  return authProblem(reason, fallback, "signup").message;
+}
+
+/** A failed request as the red (or amber, for "wait") box under the form. */
+function flowErrorOf(reason: unknown, fallback: string): FlowError {
+  const problem = authProblem(reason, fallback, "signup");
+  return { message: problem.message, tone: problem.tone };
+}
+
+/** The first box with a problem gets the cursor, so the person sees what to fix. */
+function focusFirst(ids: Array<string | false>) {
+  const id = ids.find(Boolean);
+  if (id) document.getElementById(id)?.focus();
 }
 
 /**
@@ -82,6 +97,9 @@ export function RegisterFlow() {
   const [notice, setNotice] = useState("");
   const [error, setError] = useState<FlowError | null>(null);
   const [busy, setBusy] = useState(false);
+  /** Continue was pressed on this step: every box shows its problem. Cleared on each new step. */
+  const [attempted, setAttempted] = useState(false);
+  useEffect(() => setAttempted(false), [step]);
   const [resending, setResending] = useState(false);
   const [cooldown, setCooldown] = useState(0);
   // The clinic mobile's WhatsApp code: only when Meta has approved booking_otp.
@@ -118,7 +136,7 @@ export function RegisterFlow() {
       if (!quiet) setNotice("A new code is on its way. Only the newest code works.");
       return true;
     } catch (reason) {
-      setError({ message: messageOf(reason, "The code could not be sent. Try again in a minute.") });
+      setError(flowErrorOf(reason, "The code could not be sent. Try again in a minute."));
       return false;
     } finally {
       setResending(false);
@@ -139,6 +157,11 @@ export function RegisterFlow() {
   }, [search]);
 
   async function submitClinic() {
+    const fields = clinicFieldErrors(clinic);
+    if (fields.clinicName || fields.phone) {
+      setAttempted(true);
+      return focusFirst([Boolean(fields.clinicName) && "reg-clinic", Boolean(fields.phone) && "reg-phone"]);
+    }
     const problem = clinicProblem(clinic);
     if (problem) return setError({ message: problem });
     if (checks.phone.state === "taken") {
@@ -150,6 +173,11 @@ export function RegisterFlow() {
   }
 
   async function submitOwner() {
+    const fields = ownerFieldErrors(owner);
+    if (fields.firstName || fields.lastName || fields.ownerEmail) {
+      setAttempted(true);
+      return focusFirst([Boolean(fields.firstName) && "reg-first-name", Boolean(fields.lastName) && "reg-last-name", Boolean(fields.ownerEmail) && "reg-email"]);
+    }
     const problem = ownerProblem(owner);
     if (problem) return setError({ message: problem });
     const target = owner.ownerEmail.trim().toLowerCase();
@@ -202,9 +230,9 @@ export function RegisterFlow() {
         return;
       }
       // Booking code or mobile taken since step 1: send them back to fix it.
-      const message = messageOf(reason, "The clinic could not be created. Check your details and try again.");
-      if (/mobile number/i.test(message)) setStep("clinic");
-      setError({ message });
+      const failure = flowErrorOf(reason, "The clinic could not be created. Check your details and try again.");
+      if (/mobile number/i.test(failure.message)) setStep("clinic");
+      setError(failure);
     } finally {
       setBusy(false);
     }
@@ -240,7 +268,7 @@ export function RegisterFlow() {
       router.replace(deskEntryPath(session));
     } catch (reason) {
       setCode("");
-      setError({ message: messageOf(reason, "That code did not work. Try again or send a new one.") });
+      setError(flowErrorOf(reason, "That code did not work. Try again or send a new one."));
     } finally {
       setBusy(false);
     }
@@ -297,7 +325,7 @@ export function RegisterFlow() {
       // Last signup step before the desk: choose the plan (never open /app first).
       router.replace(deskEntryPath(session));
     } catch (reason) {
-      setError({ message: messageOf(reason, "The password could not be saved. Try again.") });
+      setError(flowErrorOf(reason, "The password could not be saved. Try again."));
       setBusy(false);
     }
   }
@@ -364,7 +392,7 @@ export function RegisterFlow() {
 
   return (
     <RegisterFrame step={step} withMobile={withMobile} title={heading.title} lead={heading.lead}>
-      <form onSubmit={onSubmit} noValidate className="flex flex-col gap-5">
+      <form onSubmit={onSubmit} noValidate className="flex flex-col gap-5 [@media(max-height:860px)]:gap-4">
         {step === "clinic" ? (
           <ClinicStep
             value={clinic}
@@ -373,10 +401,12 @@ export function RegisterFlow() {
               setClinic({ ...next, phone: normalizeIndianMobile(next.phone) });
             }}
             checks={checks}
+            showAll={attempted}
           />
         ) : null}
         {step === "owner" ? (
           <OwnerStep
+            showAll={attempted}
             value={owner}
             onChange={(next) => {
               setError(null);
@@ -434,7 +464,7 @@ export function RegisterFlow() {
         ) : null}
 
         {error ? (
-          <AuthAlert>
+          <AuthAlert tone={error.tone}>
             {error.message}
             {error.action === "signin" ? (
               <Link className="mt-1.5 block font-semibold underline" href="/login">
@@ -464,7 +494,8 @@ export function RegisterFlow() {
               Back
             </button>
           ) : null}
-          <button className={authButtonClass} type="submit" disabled={busy || (step === "password" && (passwordIssue(password) !== null || confirmPassword !== password))}>
+          <button className={authButtonClass} type="submit" aria-busy={busy} disabled={busy || (step === "password" && (passwordIssue(password) !== null || confirmPassword !== password))}>
+            {busy ? <Loader2 className="size-4 animate-spin" aria-hidden /> : null}
             {primaryLabel}
             {busy ? null : <ArrowRight className="size-4" />}
           </button>

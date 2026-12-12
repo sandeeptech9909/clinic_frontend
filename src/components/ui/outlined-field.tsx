@@ -18,6 +18,7 @@ export function OutlinedField({
   hint,
   error,
   valid = false,
+  invalid = false,
   multiline = false,
   className,
 }: {
@@ -32,11 +33,13 @@ export function OutlinedField({
   error?: ReactNode;
   /** The value is checked and fine: green box. */
   valid?: boolean;
+  /** Red box with no message of its own (the message sits on a related field). */
+  invalid?: boolean;
   /** Grows with its content (chips), instead of one line. */
   multiline?: boolean;
   className?: string;
 }) {
-  const tone = error ? "error" : valid ? "valid" : "idle";
+  const tone = error || invalid ? "error" : valid ? "valid" : "idle";
   return (
     <div className={cn("min-w-0", className)}>
       <div
@@ -106,6 +109,7 @@ export function PasswordField({
   placeholder,
   describedBy,
   valid = false,
+  onBlur,
 }: {
   id: string;
   label: ReactNode;
@@ -118,14 +122,18 @@ export function PasswordField({
   placeholder?: string;
   describedBy?: string;
   valid?: boolean;
+  onBlur?: () => void;
 }) {
   const [show, setShow] = useState(false);
+  // A password typed with Caps Lock on is the commonest "wrong password": say so while typing.
+  const [capsOn, setCapsOn] = useState(false);
+  const capsHint = capsOn ? <span className="font-medium text-warning">Caps Lock is on.</span> : null;
   return (
     <OutlinedField
       id={id}
       label={label}
       error={error}
-      hint={hint}
+      hint={capsHint ?? hint}
       valid={valid}
       trailing={
         <button
@@ -149,6 +157,11 @@ export function PasswordField({
         aria-invalid={Boolean(error)}
         aria-describedby={error ? `${id}-error` : describedBy}
         onChange={(event) => onChange(event.target.value)}
+        onKeyUp={(event) => setCapsOn(event.getModifierState?.("CapsLock") ?? false)}
+        onBlur={() => {
+          setCapsOn(false);
+          onBlur?.();
+        }}
         className={cn(!show && value && "tracking-[0.2em]")}
         required
       />
