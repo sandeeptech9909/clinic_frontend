@@ -1,26 +1,8 @@
-"use client";
+import { ReferralsPage } from "@/features/referrals/referrals-page";
+import type { Metadata } from "next";
 
-import { sessionQuery } from "@/api/auth/auth.api";
-import { RoleGate } from "@/components/shell/role-gate";
-import { ReferralsScreen } from "@/features/referrals/referrals-screen";
-import { useQuery } from "@tanstack/react-query";
-import { useRouter } from "next/navigation";
-import { useEffect } from "react";
+export const metadata: Metadata = { title: "Referrals" };
 
-export default function ReferralsPage() {
-  const session = useQuery(sessionQuery);
-  const router = useRouter();
-  const isLab = session.data?.clinic?.kind === "lab";
-
-  useEffect(() => {
-    if (isLab) router.replace("/app/lab/referrals");
-  }, [isLab, router]);
-
-  if (isLab) return null;
-
-  return (
-    <RoleGate allow={["owner", "receptionist"]} permission="referrals">
-      <ReferralsScreen />
-    </RoleGate>
-  );
+export default function Page() {
+  return <ReferralsPage />;
 }

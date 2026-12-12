@@ -3,7 +3,8 @@
 import { ClinicTurnLogo } from "@/components/brand/logo";
 import { WhatsAppIcon } from "@/components/brand/whatsapp-icon";
 import { sessionQuery } from "@/api/auth/auth.api";
-import { ApiError, clearToken } from "@/api/client";
+import { ApiError, SIGN_OUT_FAILED, signOutOnServer } from "@/api/client";
+import { toast } from "@/components/ui/toaster";
 import { doctorShiftRangesOnDate, doctorsQuery, isDoctorOnLeave, setDoctorDuty } from "@/api/doctors/doctors.api";
 import { useClinicToday } from "@/lib/clinic-clock";
 import { invalidateDoctorRosterQueries } from "@/api/desk/invalidate";
@@ -512,9 +513,14 @@ export function ClinicNav({
     setConfirming(true);
   }
 
-  function signOut() {
+  async function signOut() {
     setConfirming(false);
-    clearToken();
+    try {
+      await signOutOnServer();
+    } catch {
+      toast.error(SIGN_OUT_FAILED);
+      return;
+    }
     queryClient.clear();
     router.replace("/login");
   }

@@ -41,7 +41,7 @@ export function VerifyEmailForm() {
 
   return (
     <AuthFrame>
-      <AuthHeading title="Verify your clinic." lead="This link confirms the clinic email. Choose a password, then finish your plan before the desk opens." />
+      <AuthHeading title="Set your password." lead="This link confirms your email. Choose a password to open your workspace." />
       {!token ? (
         <p className="mt-8 text-sm text-muted-foreground">This verification link is incomplete. Open the link from the clinic email again.</p>
       ) : (

@@ -55,7 +55,8 @@ export function setToken(_token: string) {
 }
 
 /** Clear SPA marker and ask the API to clear the HttpOnly session cookie. */
-export function clearToken() {
+/** Clear the local sign-in marker. `server: false` when the API already ended the session. */
+export function clearToken(options: { server?: boolean } = {}) {
   if (typeof document !== "undefined") {
     document.cookie = `${markerKey}=; path=/; max-age=0; expires=Thu, 01 Jan 1970 00:00:00 GMT; SameSite=Lax;`;
     document.cookie = `${legacyTokenKey}=; path=/; max-age=0; expires=Thu, 01 Jan 1970 00:00:00 GMT; SameSite=Lax;`;
@@ -65,8 +66,20 @@ export function clearToken() {
       window.localStorage.removeItem(legacyTokenKey);
       window.localStorage.removeItem("clinic-session-cache");
     } catch {}
-    void api.post("/auth/logout").catch(() => undefined);
+    if (options.server !== false) void api.post("/auth/logout").catch(() => undefined);
   }
+}
+
+export const SIGN_OUT_FAILED = "Couldn't sign out: the server didn't answer. You are still signed in. Check the connection and try again.";
+
+/**
+ * Sign-out the person chose. Only the API can delete the HttpOnly session cookie, so wait for it.
+ * If the call fails this throws and the person stays signed in, instead of seeing the login page
+ * over a session that still works (Back or /app would open the desk again on a shared PC).
+ */
+export async function signOutOnServer() {
+  await api.post("/auth/logout", undefined, { timeout: 10_000 });
+  clearToken({ server: false });
 }
 
 export class ApiError extends Error {
@@ -91,10 +104,35 @@ function friendlyMessage(status: number) {
   return "That didn't work. Please check the details and try again.";
 }
 
+/**
+ * A request that hangs (clinic Wi-Fi drops, a stalled hotspot) is ended and reported instead of
+ * spinning forever. Slow calls (AI reading a report, register import, uploads) set their own.
+ */
+const REQUEST_TIMEOUT_MS = 30_000;
+/** PDF and CSV downloads can take longer to build. */
+const DOWNLOAD_TIMEOUT_MS = 60_000;
+
+function isTimeout(error: AxiosError) {
+  return error.code === "ECONNABORTED" || error.code === "ETIMEDOUT";
+}
+
+/** A read can simply be tried again; a save may or may not have reached the server. */
+function timeoutMessage(method?: string) {
+  return !method || method.toLowerCase() === "get"
+    ? "The server is taking too long to answer. Check the connection and try again."
+    : "The server is taking too long to answer. Your change may not be saved: refresh the page to check before trying again.";
+}
+
 export const api = axios.create({
   baseURL: getApiBaseUrl(),
   headers: { "Content-Type": "application/json" },
   withCredentials: true,
+  timeout: REQUEST_TIMEOUT_MS,
+});
+
+api.interceptors.request.use((config) => {
+  if (config.responseType === "blob" && config.timeout === REQUEST_TIMEOUT_MS) config.timeout = DOWNLOAD_TIMEOUT_MS;
+  return config;
 });
 
 api.interceptors.response.use(
@@ -102,6 +140,7 @@ api.interceptors.response.use(
   (error: AxiosError) => {
     const data = error.response?.data;
     const status = error.response?.status ?? 0;
+    if (isTimeout(error)) return Promise.reject(new ApiError(timeoutMessage(error.config?.method), 408, "timeout"));
     const message =
       data && typeof data === "object" && "error" in data && typeof data.error === "string"
         ? data.error
@@ -112,6 +151,16 @@ api.interceptors.response.use(
     return Promise.reject(new ApiError(message, status, code, details));
   },
 );
+
+/**
+ * Query retry rule: try again after a network drop or a server error, but not after an answer
+ * that won't change (not found, no access, bad input, too many requests, or a timeout we already
+ * waited 30 s for). Those show their message at once instead of after ~7 s of loading.
+ */
+export function retryUnlessClientError(failureCount: number, error: unknown) {
+  if (error instanceof ApiError && error.status >= 400 && error.status < 500) return false;
+  return failureCount < 3;
+}
 
 export async function apiRequest<T>(config: AxiosRequestConfig, schema: ZodType<T>): Promise<T> {
   const response = await api.request<unknown>(config);

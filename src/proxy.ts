@@ -11,7 +11,10 @@ export function proxy(request: NextRequest) {
   // Never let a browser send these itself.
   headers.delete("x-clinicturn-client-ip");
   headers.delete("x-clinicturn-proxy-secret");
-  const visitor = request.headers.get("x-real-ip")?.trim() || request.headers.get("x-forwarded-for")?.split(",")[0]?.trim();
+  // Only X-Forwarded-For: the hosting edge sets it (Vercel; Caddy replaces one sent by an
+  // untrusted visitor). X-Real-IP is NOT read: Caddy passes a visitor's own X-Real-IP through,
+  // which would let anyone pick their IP and skip the API's per-IP limits.
+  const visitor = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim();
   if (secret && visitor) {
     headers.set("x-clinicturn-client-ip", visitor);
     headers.set("x-clinicturn-proxy-secret", secret);

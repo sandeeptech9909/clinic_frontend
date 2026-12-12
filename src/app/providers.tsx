@@ -1,5 +1,6 @@
 "use client";
 
+import { retryUnlessClientError } from "@/api/client";
 import { Toaster } from "@/components/ui/toaster";
 
 import { QueryClient, QueryClientProvider, HydrationBoundary, type DehydratedState } from "@tanstack/react-query";
@@ -11,6 +12,7 @@ function makeQueryClient() {
     defaultOptions: {
       queries: {
         staleTime: 60 * 1000,
+        retry: retryUnlessClientError,
         refetchIntervalInBackground: false,
         // On focus only the sync check runs; it refetches what actually changed.
         refetchOnWindowFocus: false,

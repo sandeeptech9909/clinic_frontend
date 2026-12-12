@@ -1,6 +1,7 @@
 "use client";
 
-import { clearToken } from "@/api/client";
+import { SIGN_OUT_FAILED, signOutOnServer } from "@/api/client";
+import { toast } from "@/components/ui/toaster";
 import { ClinicTurnLogo } from "@/components/brand/logo";
 import { useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
@@ -26,8 +27,13 @@ export function OnboardingFrame({ who, children }: { who?: string; children: Rea
           <button
             type="button"
             className="rounded-lg border border-border px-2.5 py-1.5 font-medium text-foreground hover:bg-muted"
-            onClick={() => {
-              clearToken();
+            onClick={async () => {
+              try {
+                await signOutOnServer();
+              } catch {
+                toast.error(SIGN_OUT_FAILED);
+                return;
+              }
               queryClient.clear();
               router.replace("/login");
             }}

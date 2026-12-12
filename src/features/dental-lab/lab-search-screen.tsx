@@ -309,7 +309,7 @@ export function LabSearchScreen() {
               </table>
             </div>
             <PaginationBar
-              noun="cases"
+              noun="orders"
               total={total}
               startIndex={startIndex}
               endIndex={endIndex}

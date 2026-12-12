@@ -147,19 +147,19 @@ export function StatusDot({
   className?: string;
 }) {
   const styles = {
-    ok: "bg-emerald-500 text-emerald-800 dark:text-emerald-300 ring-emerald-500/20",
-    warn: "bg-amber-500 text-amber-800 dark:text-amber-300 ring-amber-500/20",
-    danger: "bg-rose-500 text-rose-800 dark:text-rose-300 ring-rose-500/20",
-    info: "bg-sky-500 text-sky-800 dark:text-sky-300 ring-sky-500/20",
+    ok: "bg-success/10 text-success ring-success/25",
+    warn: "bg-warning/10 text-warning ring-warning/25",
+    danger: "bg-destructive/10 text-destructive ring-destructive/25",
+    info: "bg-info/10 text-info ring-info/25",
     neutral: "bg-slate-400 text-slate-700 dark:text-slate-300 ring-slate-400/20",
     purple: "bg-purple-500 text-purple-800 dark:text-purple-300 ring-purple-500/20",
   }[tone];
 
   const dotBg = {
-    ok: "bg-emerald-500",
-    warn: "bg-amber-500",
-    danger: "bg-rose-500",
-    info: "bg-sky-500",
+    ok: "bg-success",
+    warn: "bg-warning",
+    danger: "bg-destructive",
+    info: "bg-info",
     neutral: "bg-slate-400",
     purple: "bg-purple-500",
   }[tone];

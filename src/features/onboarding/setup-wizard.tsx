@@ -255,6 +255,18 @@ export function SetupWizard() {
             </div>
           </div>
 
+          {clinic?.requiresAdminApproval ? (
+            <p className="mb-3 rounded-xl border border-warning/30 bg-warning/10 px-3 py-2 text-xs text-foreground">
+              Fill these in now. Your desk opens once ClinicTurn admin approves the account
+              {clinic.approvalContact?.name ? (
+                <>
+                  {" "}— call <b>{clinic.approvalContact.name}</b>
+                  {clinic.approvalContact.phoneDisplay ? <> on {clinic.approvalContact.phoneDisplay}</> : null} to get it done sooner
+                </>
+              ) : null}
+              .
+            </p>
+          ) : null}
           <section className="rounded-2xl border border-border bg-card shadow-sm">
             <header className="flex items-start gap-3 border-b border-border/70 px-5 py-4 sm:px-6">
               <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-primary/10 text-primary">

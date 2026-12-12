@@ -2,7 +2,8 @@
 
 import { canUse } from "@/lib/permissions";
 import { sessionQuery } from "@/api/auth/auth.api";
-import { clearToken } from "@/api/client";
+import { SIGN_OUT_FAILED, signOutOnServer } from "@/api/client";
+import { toast } from "@/components/ui/toaster";
 import { Button } from "@/components/ui/button";
 import { Modal } from "@/components/ui/modal";
 import { InboxBell } from "@/features/inbox/inbox-bell";
@@ -248,9 +249,14 @@ function ProfileMenu() {
           <Button
             variant="destructive"
             type="button"
-            onClick={() => {
+            onClick={async () => {
               setConfirming(false);
-              clearToken();
+              try {
+                await signOutOnServer();
+              } catch {
+                toast.error(SIGN_OUT_FAILED);
+                return;
+              }
               queryClient.clear();
               router.replace("/login");
             }}

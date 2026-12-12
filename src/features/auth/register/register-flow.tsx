@@ -47,11 +47,11 @@ const RESEND_COOLDOWN_SECONDS = 30;
 type FlowError = { message: string; action?: "signin" | "contact" };
 
 const HEADINGS: Record<RegisterStep, { title: string; lead: string }> = {
-  clinic: { title: "Set up your clinic.", lead: "Takes about two minutes. Start with your clinic's details." },
+  clinic: { title: "Set up your clinic.", lead: "Takes about two minutes. Once you are done, ClinicTurn admin approves the account and your desk opens." },
   owner: { title: "Now, about you.", lead: "You will be the clinic owner. Doctors and reception are added later from the desk." },
   verify: { title: "Check your email.", lead: "Type the code we just sent to confirm the owner login." },
   mobile: { title: "Confirm the clinic mobile.", lead: "We sent a code on WhatsApp to the clinic's number. Patients will see this number." },
-  password: { title: "Choose your password.", lead: "This creates your account. Next, you pick a plan." },
+  password: { title: "Choose your password.", lead: "This creates your account. Next, you pick a plan. The desk opens once ClinicTurn admin approves it." },
 };
 
 function messageOf(reason: unknown, fallback: string) {

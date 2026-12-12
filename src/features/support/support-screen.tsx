@@ -406,10 +406,10 @@ function Bubble({ name, when, body, mine }: { name: string; when: string; body: 
 function StatusPill({ status }: { status: SupportStatus }) {
   const tone =
     status === "open"
-      ? "bg-amber-500/10 text-amber-700 dark:text-amber-400 border border-amber-500/20"
+      ? "bg-warning/10 text-warning border border-warning/20"
       : status === "waiting"
         ? "bg-primary/10 text-primary border border-primary/20"
-        : "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border border-emerald-500/20";
+        : "bg-success/10 text-success border border-success/20";
   return (
     <span className={cn("inline-flex items-center rounded-md px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide", tone)}>
       {status}

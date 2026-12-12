@@ -1230,12 +1230,12 @@ function PatientHistoryModal({
               </div>
 
               {data.dues && data.dues.totalDueInr > 0 ? (
-                <div className="rounded-2xl border border-amber-200/80 bg-amber-50/80 px-4 py-3 dark:border-amber-900/50 dark:bg-amber-950/30">
-                  <p className="text-sm font-semibold text-amber-950 dark:text-amber-100">
+                <div className="rounded-2xl border border-warning/25 bg-warning/10 px-4 py-3">
+                  <p className="text-sm font-semibold text-foreground">
                     Open dues · ₹
                     {Math.round(data.dues.totalDueInr).toLocaleString("en-IN")}
                   </p>
-                  <p className="mt-0.5 text-xs text-amber-900/80 dark:text-amber-200/80">
+                  <p className="mt-0.5 text-xs text-muted-foreground">
                     {data.dues.openVisits} visit
                     {data.dues.openVisits === 1 ? "" : "s"} still unpaid or
                     part-paid.
@@ -1244,7 +1244,7 @@ function PatientHistoryModal({
                     {data.dues.items.slice(0, 6).map((row) => (
                       <li
                         key={row.id}
-                        className="flex flex-wrap items-center justify-between gap-2 text-xs text-amber-950 dark:text-amber-100"
+                        className="flex flex-wrap items-center justify-between gap-2 text-xs text-foreground"
                       >
                         <span className="min-w-0 truncate">
                           {row.visitDate} · Token {row.tokenNo}
@@ -1257,7 +1257,7 @@ function PatientHistoryModal({
                     ))}
                   </ul>
                   {data.dues.items.length > 6 ? (
-                    <p className="mt-1.5 text-[11px] text-amber-900/70 dark:text-amber-200/70">
+                    <p className="mt-1.5 text-[11px] text-muted-foreground">
                       +{data.dues.items.length - 6} more open visit
                       {data.dues.items.length - 6 === 1 ? "" : "s"}
                     </p>
@@ -1313,7 +1313,7 @@ function PatientHistoryModal({
                 </h4>
 
                 {mixedPeople ? (
-                  <p className="mb-2 rounded-xl border border-amber-200/80 bg-amber-50 px-3 py-2 text-[11px] font-medium text-amber-900 dark:border-amber-900/40 dark:bg-amber-950/40 dark:text-amber-100">
+                  <p className="mb-2 rounded-xl border border-warning/25 bg-warning/10 px-3 py-2 text-[11px] font-medium text-foreground">
                     This mobile is shared. Visits for other people on the same
                     number are labelled with their name.
                   </p>

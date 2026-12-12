@@ -11,6 +11,7 @@ import { ClinicMobileNav } from "./clinic-mobile-nav";
 import { ClinicHeader } from "@/components/shell/clinic-header";
 import { ClinicNav } from "@/components/shell/clinic-nav";
 import { PlanExpiryPop } from "@/components/shell/plan-expiry-pop";
+import { WaitingAdminApproval } from "@/components/shell/waiting-admin-approval";
 import { DoctorWaitingBanner } from "@/features/doctor/waiting-alert";
 import { homeFor, mayOpenPage } from "@/lib/account-pages";
 import { isOwnerRole } from "@/lib/roles";
@@ -34,6 +35,8 @@ export function ClinicShell({ children }: { children: ReactNode }) {
   useClinicSync();
   const role = session.data?.role;
   const owner = isOwnerRole(role);
+  const waitingApproval = clinic?.requiresAdminApproval === true;
+  const accountLabel = clinic?.kind === "lab" ? "lab" : "clinic";
 
   if (prevPath !== pathname) {
     setPrevPath(pathname);
@@ -49,11 +52,11 @@ export function ClinicShell({ children }: { children: ReactNode }) {
   }, [notHere, clinic?.kind, router]);
 
   useEffect(() => {
-    // The plan, then the clinic's setup, come before the desk, each on its own page.
-    if (!owner) return;
+    // Registration accounts wait for admin before plan / setup.
+    if (!owner || waitingApproval) return;
     if (clinic?.needsPlanChoice) router.replace("/onboarding/plan");
     else if (clinic?.setupStep) router.replace("/onboarding/setup");
-  }, [owner, clinic?.needsPlanChoice, clinic?.setupStep, pathname, router]);
+  }, [owner, waitingApproval, clinic?.needsPlanChoice, clinic?.setupStep, pathname, router]);
 
   useEffect(() => {
     if (!open) return;
@@ -86,6 +89,19 @@ export function ClinicShell({ children }: { children: ReactNode }) {
 
   // Nothing of a clinic's desk shows while a dental lab is sent to its own.
   if (dentalLab || notHere) return null;
+
+  if (waitingApproval) {
+    return (
+      <WaitingAdminApproval
+        accountName={clinic?.name ?? "Your account"}
+        accountLabel={accountLabel}
+        ownerName={session.data?.name}
+        ownerEmail={session.data?.email}
+        contact={clinic?.approvalContact}
+        canEditProfile={owner}
+      />
+    );
+  }
 
   return (
     <div data-clinic-workspace className="clinic-app flex h-dvh max-h-dvh min-h-0 w-full flex-1 overflow-hidden bg-background font-sans [&_button:focus-visible]:outline-2 [&_button:focus-visible]:outline-offset-2 [&_button:focus-visible]:outline-ring [&_[role=button]:focus-visible]:outline-2 [&_[role=button]:focus-visible]:outline-offset-2 [&_[role=button]:focus-visible]:outline-ring [&_h1]:font-sans [&_h2]:font-sans [&_h3]:font-sans [&_h4]:font-sans [&_.font-display]:font-sans [&_input]:min-w-0 [&_input]:max-w-full [&_select]:min-w-0 [&_select]:max-w-full [&_textarea]:min-w-0 [&_textarea]:max-w-full print:h-auto print:overflow-visible">
@@ -168,9 +184,9 @@ export function ClinicShell({ children }: { children: ReactNode }) {
         )}
 
         {clinic?.orgFrozen && (
-          <div className="flex shrink-0 items-center justify-between gap-3 border-b border-amber-400/40 bg-amber-50 px-3 py-2 text-xs font-medium text-amber-950 sm:px-4">
+          <div className="flex shrink-0 items-center justify-between gap-3 border-b border-warning/30 bg-warning/10 px-3 py-2 text-xs font-medium text-foreground sm:px-4">
             <div className="flex min-w-0 items-center gap-2">
-              <AlertTriangle className="size-4 shrink-0 text-amber-700" />
+              <AlertTriangle className="size-4 shrink-0 text-warning" />
               <span className="truncate">
                 <strong className="uppercase">Branch frozen:</strong>{" "}
                 {owner
@@ -181,12 +197,12 @@ export function ClinicShell({ children }: { children: ReactNode }) {
             {owner ? (
               <Link
                 href="/app/settings#branches"
-                className="shrink-0 rounded-lg bg-amber-800 px-2.5 py-1 text-[11px] font-bold text-white shadow-xs transition-all hover:bg-amber-900"
+                className="shrink-0 rounded-lg bg-warning px-2.5 py-1 text-[11px] font-bold text-warning-foreground shadow-xs transition-all hover:bg-warning/90"
               >
                 Branches →
               </Link>
             ) : (
-              <span className="shrink-0 rounded bg-amber-200/80 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-amber-950">
+              <span className="shrink-0 rounded bg-warning/15 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-warning">
                 Owner action
               </span>
             )}

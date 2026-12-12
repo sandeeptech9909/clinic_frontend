@@ -1,7 +1,8 @@
 "use client";
 
 import { sessionQuery } from "@/api/auth/auth.api";
-import { clearToken } from "@/api/client";
+import { SIGN_OUT_FAILED, signOutOnServer } from "@/api/client";
+import { toast } from "@/components/ui/toaster";
 import { ClinicTurnLogo } from "@/components/brand/logo";
 import { Button } from "@/components/ui/button";
 import { Modal } from "@/components/ui/modal";
@@ -33,6 +34,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { LabOrdersBell } from "./lab-orders-bell";
+import { WaitingAdminApproval } from "./waiting-admin-approval";
 
 type LabLink = { href: string; label: string; icon: LucideIcon; owner: boolean };
 
@@ -81,6 +83,7 @@ export function DentalLabShell({ children }: { children: ReactNode }) {
   const staffName = session.data?.name ?? "";
   const pageTitle = [...ALL].sort((x, y) => y.href.length - x.href.length).find((link) => isActive(link.href, pathname))?.label ?? "Dental lab";
   const plan = clinic?.subscriptionStatus === "trialing" ? "Free trial" : clinic?.subscriptionStatus === "active" ? "Dental Lab plan" : "Plan ended";
+  const waitingApproval = clinic?.requiresAdminApproval === true;
 
   useEffect(() => {
     if (notHere) router.replace(homeFor(kind));
@@ -103,8 +106,25 @@ export function DentalLabShell({ children }: { children: ReactNode }) {
 
   if (notHere) return null;
 
-  function signOut() {
-    clearToken();
+  if (waitingApproval) {
+    return (
+      <WaitingAdminApproval
+        labName={labName}
+        ownerName={staffName}
+        ownerEmail={session.data?.email}
+        contact={clinic?.approvalContact}
+        canEditProfile={owner}
+      />
+    );
+  }
+
+  async function signOut() {
+    try {
+      await signOutOnServer();
+    } catch {
+      toast.error(SIGN_OUT_FAILED);
+      return;
+    }
     queryClient.clear();
     router.replace("/login");
   }

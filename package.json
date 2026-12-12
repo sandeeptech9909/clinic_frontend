@@ -32,7 +32,6 @@
   "devDependencies": {
     "@playwright/test": "^1.65.0",
     "@tailwindcss/postcss": "^4.3.3",
-    "@tailwindcss/turbopack": "^4",
     "@tanstack/eslint-plugin-query": "^5.104.3",
     "@types/node": "^24.19.5",
     "@types/qrcode": "^1.5.6",

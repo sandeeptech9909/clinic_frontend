@@ -2,7 +2,7 @@
 
 import { StatCard } from "@/components/ui/panel-kit";
 import { sessionQuery } from "@/api/auth/auth.api";
-import { ApiError, clearToken, getToken } from "@/api/client";
+import { ApiError, clearToken, getToken, SIGN_OUT_FAILED, signOutOnServer } from "@/api/client";
 import { labHandover, markLabPaid, markOnTheWay, markReached, myLabVisitsQuery, setSampleStatus, type MyLabVisit } from "@/api/lab/lab.api";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -41,8 +41,13 @@ export function CollectorScreen() {
     }
   }, [allowed, rejected, role, router, session.data, session.isFetched]);
 
-  function signOut() {
-    clearToken();
+  async function signOut() {
+    try {
+      await signOutOnServer();
+    } catch {
+      toast.error(SIGN_OUT_FAILED);
+      return;
+    }
     queryClient.clear();
     router.replace("/login");
   }
