@@ -19,6 +19,7 @@ const DOCTOR: Item[] = [
   { href: "/app/patients", label: "Patients", icon: Users, permission: "patients" },
   { href: "/app/appointments", label: "Bookings", icon: CalendarDays, permission: "queue" },
 ];
+
 const DESK: Item[] = [
   { href: "/app/queue", label: "Queue", icon: LayoutList, permission: "queue" },
   { href: "/app/appointments", label: "Bookings", icon: CalendarDays, permission: "queue" },

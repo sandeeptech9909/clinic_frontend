@@ -67,6 +67,8 @@ export function LoginForm() {
   const [errors, setErrors] = useState<FieldErrors>({});
   const [finishEmail, setFinishEmail] = useState("");
   const [needsPlanHelp, setNeedsPlanHelp] = useState(false);
+  /** A dental lab whose trial or plan ended: pay online from here, no sign-in needed. */
+  const [payLinks, setPayLinks] = useState<{ monthly: string; yearly: string; monthlyPrice: number; annualPrice: number } | null>(null);
 
   useEffect(() => {
     try {
@@ -126,6 +128,12 @@ export function LoginForm() {
       } else {
         setFinishEmail("");
       }
+      const details = reason instanceof ApiError && reason.code === "plan_payment_required" ? reason.details : undefined;
+      setPayLinks(
+        details && typeof details.payMonthlyUrl === "string" && typeof details.payYearlyUrl === "string"
+          ? { monthly: details.payMonthlyUrl, yearly: details.payYearlyUrl, monthlyPrice: Number(details.monthly) || 1500, annualPrice: Number(details.annual) || 15000 }
+          : null,
+      );
       const lower = message.toLowerCase();
       setNeedsPlanHelp(
         lower.includes("trial has ended") ||
@@ -230,7 +238,17 @@ export function LoginForm() {
                 Continue on the registration page
               </Link>
             ) : null}
-            {needsPlanHelp ? (
+            {payLinks ? (
+              <span className="mt-3 flex flex-col gap-2 sm:flex-row">
+                <a className="inline-flex h-10 items-center justify-center rounded-lg bg-primary px-4 text-sm font-semibold text-primary-foreground" href={payLinks.yearly}>
+                  Pay ₹{payLinks.annualPrice.toLocaleString("en-IN")} for a year
+                </a>
+                <a className="inline-flex h-10 items-center justify-center rounded-lg border border-border bg-card px-4 text-sm font-semibold text-foreground" href={payLinks.monthly}>
+                  Pay ₹{payLinks.monthlyPrice.toLocaleString("en-IN")} for a month
+                </a>
+              </span>
+            ) : null}
+            {needsPlanHelp && !payLinks ? (
               <a
                 className="mt-2 block font-semibold text-foreground underline"
                 href={`${landingUrl().replace(/\/$/, "")}/#contact`}

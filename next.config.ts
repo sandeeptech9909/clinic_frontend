@@ -19,7 +19,11 @@ const nextConfig: NextConfig = {
   devIndicators: false,
   async redirects() {
     // Keep `/` free of `redirect()` in a Server Component — that blocks prerender under cacheComponents.
-    return [{ source: "/", destination: "/login", permanent: false }];
+    return [
+      { source: "/", destination: "/login", permanent: false },
+      // The dental lab desk opens on its cases.
+      { source: "/dental-lab", destination: "/dental-lab/cases", permanent: false },
+    ];
   },
   async rewrites() {
     return [{ source: "/backend/:path*", destination: `${apiOrigin}/:path*` }];

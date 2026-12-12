@@ -74,6 +74,8 @@ export class ApiError extends Error {
     message: string,
     public status: number,
     public code?: string,
+    /** Extra facts the API sends with some errors, e.g. payment links when a plan has ended. */
+    public details?: Record<string, unknown>,
   ) {
     super(message);
   }
@@ -105,7 +107,9 @@ api.interceptors.response.use(
         ? data.error
         : friendlyMessage(status);
     const code = data && typeof data === "object" && "code" in data && typeof data.code === "string" ? data.code : undefined;
-    return Promise.reject(new ApiError(message, status, code));
+    const details =
+      data && typeof data === "object" && "details" in data && data.details && typeof data.details === "object" ? (data.details as Record<string, unknown>) : undefined;
+    return Promise.reject(new ApiError(message, status, code, details));
   },
 );
 

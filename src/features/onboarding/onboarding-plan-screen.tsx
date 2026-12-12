@@ -163,7 +163,7 @@ export function OnboardingPlanScreen() {
       </div>
 
       <div className="mt-8 grid items-stretch gap-5 md:grid-cols-3">
-        {planCatalogFor(clinic?.kind, clinic?.planSeats).map((choice) => (
+        {planCatalogFor(clinic?.kind === "dental_lab" ? "clinic" : clinic?.kind, clinic?.planSeats).map((choice) => (
           <PlanCard
             key={choice.plan}
             choice={choice}

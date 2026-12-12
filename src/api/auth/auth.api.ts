@@ -119,7 +119,7 @@ const sessionSchema = z.object({
       /** First-run setup still open: "clinic" (address and hours), then "doctor" (the first doctor). */
       setupStep: z.enum(["clinic", "doctor"]).nullable().default(null),
       /** A clinic with doctors, or a diagnostic lab with collection counters. */
-      kind: z.enum(["clinic", "lab"]).catch("clinic").default("clinic"),
+      kind: z.enum(["clinic", "lab", "dental_lab"]).catch("clinic").default("clinic"),
       allowHomeCollection: z.boolean().default(false),
       maxBranches: z.number().default(1),
       maxCollectors: z.number().default(0),
@@ -226,13 +226,15 @@ export type Session = z.infer<typeof sessionSchema>;
 
 /** Desk only after signup’s last step (plan). Until then owners stay on /onboarding/plan. */
 export function deskEntryPath(
-  session: Pick<Session, "role"> & { clinic?: { needsPlanChoice?: boolean; setupStep?: "clinic" | "doctor" | null } | null },
+  session: Pick<Session, "role"> & { clinic?: { kind?: string; needsPlanChoice?: boolean; setupStep?: "clinic" | "doctor" | null } | null },
 ) {
   // A lab's collector has one screen: the home visits it is sent on.
   if (session.role === "collector") return "/collect";
   if (session.role === "owner" && session.clinic?.needsPlanChoice) return "/onboarding/plan";
   // A new clinic sets its address, hours, and first doctor before the desk opens.
   if (session.role === "owner" && session.clinic?.setupStep) return "/onboarding/setup";
+  // A dental lab has its own desk, apart from a clinic's.
+  if (session.clinic?.kind === "dental_lab") return "/dental-lab/cases";
   return "/app";
 }
 

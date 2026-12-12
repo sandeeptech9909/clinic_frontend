@@ -3,7 +3,9 @@ import { ClinicShell } from "@/components/shell/clinic-shell";
 import { ModernPageLoader } from "@/components/ui/modern-loader";
 import { dehydrateClinicSession } from "@/lib/server/session";
 import { HydrationBoundary } from "@tanstack/react-query";
+import type { Session } from "@/api/auth/auth.api";
 import type { Metadata } from "next";
+import { redirect } from "next/navigation";
 import { Suspense, type ReactNode } from "react";
 
 export const metadata: Metadata = {
@@ -25,6 +27,9 @@ export default function ClinicLayout({ children }: { children: ReactNode }) {
 
 async function ClinicSessionShell({ children }: { children: ReactNode }) {
   const dehydratedState = await dehydrateClinicSession();
+  // A dental lab has its own desk: never a clinic page. Inside Suspense, after the session is read.
+  const session = dehydratedState.queries.find((query) => query.queryKey[0] === "session")?.state.data as Session | undefined;
+  if (session?.clinic?.kind === "dental_lab") redirect("/dental-lab/cases");
 
   return (
     <HydrationBoundary state={dehydratedState}>

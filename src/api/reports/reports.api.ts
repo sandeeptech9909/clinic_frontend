@@ -56,7 +56,7 @@ export async function downloadInvoicesCsv(from: string, to: string, filename: st
 const doctorPayoutsSchema = z.object({
   from: z.string(),
   to: z.string(),
-  kind: z.enum(["clinic", "lab"]).optional().catch(undefined),
+  kind: z.enum(["clinic", "lab", "dental_lab"]).optional().catch(undefined),
   doctors: z.array(
     z.object({
       doctorId: z.string(),

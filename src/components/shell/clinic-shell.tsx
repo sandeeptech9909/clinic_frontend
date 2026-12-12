@@ -12,6 +12,7 @@ import { ClinicHeader } from "@/components/shell/clinic-header";
 import { ClinicNav } from "@/components/shell/clinic-nav";
 import { PlanExpiryPop } from "@/components/shell/plan-expiry-pop";
 import { DoctorWaitingBanner } from "@/features/doctor/waiting-alert";
+import { homeFor, mayOpenPage } from "@/lib/account-pages";
 import { isOwnerRole } from "@/lib/roles";
 import { useQuery } from "@tanstack/react-query";
 import { AlertTriangle, ShieldAlert } from "lucide-react";
@@ -38,6 +39,14 @@ export function ClinicShell({ children }: { children: ReactNode }) {
     setPrevPath(pathname);
     setOpen(false);
   }
+
+  // Each kind of account opens only its own pages: a clinic never a diagnostic lab's, a lab never a
+  // clinic's, a dental lab never either (its layout already sends it away; this covers a stale session).
+  const dentalLab = clinic?.kind === "dental_lab";
+  const notHere = Boolean(clinic) && !mayOpenPage(clinic?.kind, pathname);
+  useEffect(() => {
+    if (notHere) router.replace(homeFor(clinic?.kind));
+  }, [notHere, clinic?.kind, router]);
 
   useEffect(() => {
     // The plan, then the clinic's setup, come before the desk, each on its own page.
@@ -74,6 +83,9 @@ export function ClinicShell({ children }: { children: ReactNode }) {
       if (previousFocus?.isConnected) previousFocus.focus({ preventScroll: true });
     };
   }, [open]);
+
+  // Nothing of a clinic's desk shows while a dental lab is sent to its own.
+  if (dentalLab || notHere) return null;
 
   return (
     <div data-clinic-workspace className="clinic-app flex h-dvh max-h-dvh min-h-0 w-full flex-1 overflow-hidden bg-background font-sans [&_button:focus-visible]:outline-2 [&_button:focus-visible]:outline-offset-2 [&_button:focus-visible]:outline-ring [&_[role=button]:focus-visible]:outline-2 [&_[role=button]:focus-visible]:outline-offset-2 [&_[role=button]:focus-visible]:outline-ring [&_h1]:font-sans [&_h2]:font-sans [&_h3]:font-sans [&_h4]:font-sans [&_.font-display]:font-sans [&_input]:min-w-0 [&_input]:max-w-full [&_select]:min-w-0 [&_select]:max-w-full [&_textarea]:min-w-0 [&_textarea]:max-w-full print:h-auto print:overflow-visible">
