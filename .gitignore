@@ -30,10 +30,10 @@ yarn-debug.log*
 yarn-error.log*
 .pnpm-debug.log*
 
-# env
+# Never commit env files (including .env.example / .env.production / .env.local).
 .env
 .env.*
-!.env.example
+*.env
 
 # vercel
 .vercel
