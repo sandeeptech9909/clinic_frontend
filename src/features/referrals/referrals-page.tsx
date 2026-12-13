@@ -1,6 +1,7 @@
 "use client";
 
 import { sessionQuery } from "@/api/auth/auth.api";
+import { OwnerSettingsRedirect } from "@/components/shell/owner-settings-redirect";
 import { RoleGate } from "@/components/shell/role-gate";
 import { ReferralsScreen } from "@/features/referrals/referrals-screen";
 import { useQuery } from "@tanstack/react-query";
@@ -20,8 +21,10 @@ export function ReferralsPage() {
   if (isLab) return null;
 
   return (
-    <RoleGate allow={["owner", "receptionist"]} permission="referrals">
-      <ReferralsScreen />
-    </RoleGate>
+    <OwnerSettingsRedirect hash="referrals">
+      <RoleGate allow={["owner", "receptionist"]} permission="referrals">
+        <ReferralsScreen />
+      </RoleGate>
+    </OwnerSettingsRedirect>
   );
 }

@@ -2502,15 +2502,15 @@ export function SettingsScreen() {
 
 /** The plan cards, with seat lines from Admin → Pricing when the server sends them. */
 function planCards(
-  messages: { starter: number; pro: number; enterprise: number },
+  messages: { solo: number; starter: number; pro: number; enterprise: number },
   kind: "clinic" | "lab" = "clinic",
-  seats?: Record<"starter" | "pro" | "enterprise", PlanSeats>,
+  seats?: Record<"solo" | "starter" | "pro" | "enterprise", PlanSeats>,
 ) {
   return planCardsBase(messages, kind).map((card) => ({ ...card, features: withSeats(card.features, kind, seats?.[card.id]) }));
 }
 
-function planCardsBase(messages: { starter: number; pro: number; enterprise: number }, kind: "clinic" | "lab" = "clinic"): Array<{
-  id: "starter" | "pro" | "enterprise";
+function planCardsBase(messages: { solo: number; starter: number; pro: number; enterprise: number }, kind: "clinic" | "lab" = "clinic"): Array<{
+  id: "solo" | "starter" | "pro" | "enterprise";
   title: string;
   blurb: string;
   popular?: boolean;
@@ -2519,7 +2519,7 @@ function planCardsBase(messages: { starter: number; pro: number; enterprise: num
 }> {
   // A lab sees its own plans: samples, home collection and collectors instead of doctor seats.
   if (kind === "lab") {
-    const accents = { starter: "muted", pro: "primary", enterprise: "purple" } as const;
+    const accents = { solo: "muted", starter: "muted", pro: "primary", enterprise: "purple" } as const;
     return LAB_PLAN_CATALOG.map((row) => ({
       id: row.plan,
       title: row.title,
@@ -2530,11 +2530,27 @@ function planCardsBase(messages: { starter: number; pro: number; enterprise: num
     }));
   }
   const desk = {
+    solo: "Desk billing: cash + UPI",
     starter: "Desk billing: cash only",
     pro: "Desk billing: cash + UPI",
     enterprise: "Desk billing: cash + UPI",
   };
   return [
+    {
+      id: "solo",
+      title: "Solo",
+      blurb: "A doctor working alone, no reception",
+      accent: "muted",
+      features: [
+        "1 doctor login: you",
+        `${messages.solo.toLocaleString("en-IN")} WhatsApp messages / month`,
+        "Patients check in on WhatsApp (waiting-room QR)",
+        "One tap Next · See now for walk-ins",
+        "Live queue on the patient's phone",
+        desk.solo,
+        "Digital Rx saved at the clinic",
+      ],
+    },
     {
       id: "starter",
       title: "Starter",
@@ -2607,25 +2623,25 @@ function PlansCompare({
   country: "IN";
   currencySymbol: string;
   subscriptionStatus?: string;
-  planPrices?: { starter: number; pro: number; enterprise: number };
-  planMessages?: { starter: number; pro: number; enterprise: number };
-  planSeats?: Record<"starter" | "pro" | "enterprise", PlanSeats>;
+  planPrices?: { solo: number; starter: number; pro: number; enterprise: number };
+  planMessages?: { solo: number; starter: number; pro: number; enterprise: number };
+  planSeats?: Record<"solo" | "starter" | "pro" | "enterprise", PlanSeats>;
   customNote?: string;
   onClose: () => void;
 }) {
-  const current = (plan || "starter") as "starter" | "pro" | "enterprise";
+  const current = (plan || "starter") as "solo" | "starter" | "pro" | "enterprise";
   const prices = planPrices ?? defaultPlanPrices();
   const planKind = useQuery(sessionQuery).data?.clinic?.kind === "lab" ? "lab" : "clinic";
   const queryClient = useQueryClient();
   const request = useMutation({
-    mutationFn: (next: "starter" | "pro" | "enterprise") => requestPlanChange(next),
+    mutationFn: (next: "solo" | "starter" | "pro" | "enterprise") => requestPlanChange(next),
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: sessionQuery.queryKey });
     },
   });
 
   const pay = useMutation({
-    mutationFn: (choice: { plan: "starter" | "pro" | "enterprise"; months: 1 | 12 }) =>
+    mutationFn: (choice: { plan: "solo" | "starter" | "pro" | "enterprise"; months: 1 | 12 }) =>
       createPlanPaymentLink(choice.plan, choice.months),
     onSuccess: (link) => {
       window.location.assign(link.url);
@@ -2637,8 +2653,8 @@ function PlansCompare({
       {customNote ? (
         <p className="rounded-xl border border-primary/25 bg-primary/5 px-3 py-2 text-xs font-medium text-foreground">{customNote}</p>
       ) : null}
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-        {planCards(planMessages ?? { starter: 500, pro: 2000, enterprise: 5000 }, planKind, planSeats).map((card) => {
+      <div className={cn("grid grid-cols-1 gap-3", planKind === "lab" ? "sm:grid-cols-3" : "sm:grid-cols-2 lg:grid-cols-4")}>
+        {planCards(planMessages ?? { solo: 300, starter: 500, pro: 2000, enterprise: 5000 }, planKind, planSeats).map((card) => {
           const active = current === card.id;
           const price = formatPlanPrice(prices[card.id], currencySymbol);
           const trialing = active && card.id === "pro" && subscriptionStatus === "trialing";

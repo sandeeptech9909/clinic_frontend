@@ -1,6 +1,6 @@
 "use client";
 
-import { patientBriefQuery, type BriefTrend } from "@/api/care/insights.api";
+import { patientBriefQuery, type BriefLabTrend, type BriefTrend } from "@/api/care/insights.api";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 import { useQuery } from "@tanstack/react-query";
@@ -11,7 +11,7 @@ const shortDate = (iso: string) => new Date(`${iso.slice(0, 10)}T00:00:00Z`).toL
 const monthYear = (iso: string) => new Date(`${iso.slice(0, 10)}T00:00:00Z`).toLocaleDateString("en-IN", { month: "short", year: "numeric", timeZone: "UTC" });
 const TREND_LABEL: Record<BriefTrend["kind"], string> = { bp: "BP", sugar: "Sugar", weight: "Weight", pulse: "Pulse" };
 
-function Spark({ points, high }: { points: BriefTrend["points"]; high: boolean }) {
+function Spark({ points, high }: { points: Array<{ value: number }>; high: boolean }) {
   if (points.length < 2) return null;
   const values = points.map((point) => point.value);
   const min = Math.min(...values);
@@ -48,6 +48,31 @@ function TrendTile({ trend }: { trend: BriefTrend }) {
   );
 }
 
+/** One lab test over time (AI-read reports): the latest value, its flag, and the line so far. */
+function LabTrendTile({ trend }: { trend: BriefLabTrend }) {
+  const Arrow = trend.direction === "up" ? ArrowUpRight : trend.direction === "down" ? ArrowDownRight : ArrowRight;
+  const off = trend.flag !== "normal";
+  return (
+    <div className={cn("min-w-0 rounded-xl px-3 py-2", off ? "bg-destructive/8 ring-1 ring-destructive/25" : "bg-muted/60")}>
+      <p className="flex items-center gap-1 text-[11.5px] font-medium text-muted-foreground">
+        <span className="truncate">{trend.name}</span>
+        <span className="ml-auto shrink-0">{shortDate(trend.at)}</span>
+      </p>
+      <div className="mt-0.5 flex items-end justify-between gap-2">
+        <p className={cn("truncate text-[15px] leading-tight font-semibold tabular-nums", off ? "text-destructive" : "text-foreground")}>
+          {trend.latest}
+          {trend.unit ? <span className="ml-1 text-[11px] font-medium text-muted-foreground">{trend.unit}</span> : null}
+          {off ? <span className="ml-1 text-[11px]">{trend.flag === "high" ? "↑" : "↓"}</span> : null}
+        </p>
+        <span className="flex shrink-0 items-center gap-0.5">
+          <Spark points={trend.points} high={off} />
+          {trend.direction ? <Arrow className={cn("size-3.5", trend.direction === "steady" ? "text-muted-foreground" : off ? "text-destructive" : "text-foreground/70")} aria-label={trend.direction} /> : null}
+        </span>
+      </div>
+    </div>
+  );
+}
+
 /**
  * The patient in thirty seconds, before they sit down: how often they have come, how their BP,
  * sugar and weight are moving (clinic and home readings), what they are still taking, the last
@@ -61,7 +86,7 @@ export function PatientBrief({ patientId, visitId, className, onOpenHistory }: {
   const data = brief.data;
 
   // With no earlier visit, a "trend" is only today's vitals, which the desk already shows.
-  if (data.visitCount === 0 && data.due.length === 0 && data.labFlags.length === 0) {
+  if (data.visitCount === 0 && data.due.length === 0 && data.labFlags.length === 0 && data.labTrends.length === 0) {
     return null;
   }
 
@@ -88,6 +113,17 @@ export function PatientBrief({ patientId, visitId, className, onOpenHistory }: {
           {data.trends.map((trend) => (
             <TrendTile key={trend.kind} trend={trend} />
           ))}
+        </div>
+      ) : null}
+
+      {data.labTrends.length ? (
+        <div>
+          <p className="mb-1.5 text-[11.5px] font-medium text-muted-foreground">Lab values over time (read by AI, check the report)</p>
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+            {data.labTrends.map((trend) => (
+              <LabTrendTile key={trend.key} trend={trend} />
+            ))}
+          </div>
         </div>
       ) : null}
 

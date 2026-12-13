@@ -130,7 +130,10 @@ export function WalkInForm({
   doctorsHref = "/app/doctors",
   layout = "stack",
   footer,
+  seeNow = false,
 }: {
+  /** Solo doctor's "See now": the patient goes straight into the room instead of the line. */
+  seeNow?: boolean;
   /** When true the form is live (page always, modal only while open). */
   active: boolean;
   doctors: Doctor[];
@@ -471,6 +474,7 @@ export function WalkInForm({
               : "cash"
             : undefined,
         vitals: vitalsData ?? undefined,
+        ...(seeNow ? { seeNow: true } : {}),
       });
     },
     onSuccess: async (res) => {
@@ -713,7 +717,9 @@ export function WalkInForm({
     setPaymentMode(mode);
   }
 
-  const issueLabel = collectingNow
+  const issueLabel = seeNow
+    ? `See now · #${nextTokenNo}`
+    : collectingNow
     ? `${paymentMode === "upi" ? "UPI" : "Cash"} ${currencySymbol}${feeAmount} received · Issue #${nextTokenNo}`
     : paymentStatus === "pending"
       ? `Add to queue · #${nextTokenNo} · Pay later`

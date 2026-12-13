@@ -39,7 +39,7 @@ type PaymentModalProps = {
   onClose: () => void;
   currencySymbol?: string;
   country?: "IN";
-  plan?: "starter" | "pro" | "enterprise";
+  plan?: "solo" | "starter" | "pro" | "enterprise";
   allowDeskUpi?: boolean;
   allowDeskCard?: boolean;
   clinicId?: string;

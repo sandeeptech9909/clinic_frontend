@@ -22,13 +22,15 @@ export function WalkInScreen() {
   const doctorId = search.get("doctorId") || desk.doctorId || undefined;
   const initialPhone = search.get("phone") || undefined;
   const preferPatientId = search.get("patientId");
+  // Solo doctor: "See now" takes the patient straight into the room, then opens the consultation.
+  const seeNow = search.get("seeNow") === "1";
   const clinic = session.data?.clinic;
 
   const roster = useMemo(() => doctors.data ?? [], [doctors.data]);
 
   return (
     <Page className="flex h-full min-h-0 w-full max-w-none flex-1 flex-col gap-0 overflow-hidden p-2">
-      <h1 className="sr-only">Register walk-in</h1>
+      <h1 className="sr-only">{seeNow ? "See a walk-in now" : "Register walk-in"}</h1>
       <WalkInForm
         active
         layout="page"
@@ -36,7 +38,12 @@ export function WalkInScreen() {
         defaultDoctorId={doctorId}
         initialPhone={initialPhone}
         preferPatientId={preferPatientId}
+        seeNow={seeNow}
         onCreated={(card, doctorName) => {
+          if (seeNow) {
+            router.push("/app/doctor");
+            return;
+          }
           setReceipt({ card, doctorName });
         }}
       />

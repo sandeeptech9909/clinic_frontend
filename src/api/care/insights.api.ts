@@ -62,6 +62,7 @@ const trendSchema = z.object({
   points: z.array(z.object({ at: z.string(), value: z.number(), value2: z.number().nullable() })),
 });
 export type BriefTrend = z.infer<typeof trendSchema>;
+export type BriefLabTrend = z.infer<typeof briefSchema>["labTrends"][number];
 
 const briefSchema = z.object({
   patient: z.object({ id: z.string(), name: z.string(), age: z.number().nullable(), gender: z.string().nullable() }),
@@ -78,6 +79,21 @@ const briefSchema = z.object({
   /** Answers to the medicine reminders in the last 14 days. */
   adherence: z.object({ taken: z.number(), total: z.number() }).nullable().catch(null),
   /** Out-of-range lab values from the last six months (AI-read reports). */
+  /** Key lab values over time from AI-read reports (HbA1c, creatinine, lipids...). */
+  labTrends: z
+    .array(
+      z.object({
+        key: z.string(),
+        name: z.string(),
+        latest: z.string(),
+        unit: z.string().nullable(),
+        at: z.string(),
+        flag: z.enum(["high", "low", "normal"]),
+        direction: z.enum(["up", "down", "steady"]).nullable(),
+        points: z.array(z.object({ at: z.string(), value: z.number() })),
+      }),
+    )
+    .catch([]),
   labFlags: z.array(z.object({ test: z.string(), value: z.string(), unit: z.string().nullable(), flag: z.enum(["high", "low"]), date: z.string() })).catch([]),
 });
 export type PatientBrief = z.infer<typeof briefSchema>;

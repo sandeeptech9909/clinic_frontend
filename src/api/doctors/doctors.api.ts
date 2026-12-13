@@ -131,7 +131,10 @@ export const doctorsQuery = queryOptions({
 
 export function createDoctor(input: {
   name: string;
-  email: string;
+  /** The doctor's own login email. Left out when the owner adds themself (`self`). */
+  email?: string | null;
+  /** The owner is this doctor: no new login, the owner's own login opens the doctor's screen. */
+  self?: boolean;
   specialty?: string | null;
   avgConsultMinutes?: number;
   whatsappPhone?: string | null;
@@ -150,7 +153,7 @@ export function createDoctor(input: {
       url: "/doctors",
       data: {
         name: input.name,
-        email: input.email,
+        ...(input.self ? { self: true } : { email: input.email }),
         specialty: input.specialty ?? null,
         avgConsultMinutes: input.avgConsultMinutes ?? 8,
         whatsappPhone: input.whatsappPhone ?? null,
@@ -168,7 +171,8 @@ export function createDoctor(input: {
       id: z.string(),
       loginEmail: z.string(),
       passwordSent: z.boolean(),
-      temporaryPassword: z.string().min(1),
+      // Null when the owner added themself: no new login, so no password.
+      temporaryPassword: z.string().min(1).nullable(),
     }),
   );
 }

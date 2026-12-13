@@ -540,6 +540,8 @@ export function addWalkIn(body: {
   paymentStatus?: PaymentStatus;
   paymentMode?: PaymentMode | null;
   vitals?: PatientVitals | null;
+  /** Solo doctor: the patient goes straight into the empty room (no queue first). */
+  seeNow?: boolean;
 }) {
   const data = Object.fromEntries(Object.entries(body).filter(([, value]) => value !== null && value !== undefined));
   return apiRequest(

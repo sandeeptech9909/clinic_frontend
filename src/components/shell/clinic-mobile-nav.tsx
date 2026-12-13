@@ -12,10 +12,9 @@ const itemClass =
 
 type Item = { href: string; label: string; icon: LucideIcon; permission?: Permission };
 
-/** A doctor's day starts at their desk; the front desk's at the queue and bookings. */
+/** A doctor's day starts at their desk; Queue is front-desk work (same board lives inside the desk). */
 const DOCTOR: Item[] = [
   { href: "/app/doctor", label: "My desk", icon: Stethoscope, permission: "doctorDesk" },
-  { href: "/app/queue", label: "Queue", icon: LayoutList, permission: "queue" },
   { href: "/app/patients", label: "Patients", icon: Users, permission: "patients" },
   { href: "/app/appointments", label: "Bookings", icon: CalendarDays, permission: "queue" },
 ];

@@ -238,7 +238,7 @@ export function createCreditPaymentLink(input: { packId: CreditPackId } | { cred
 const seatCountsSchema = z.object({ doctors: z.number(), reception: z.number(), collectors: z.number(), branches: z.number() });
 const seatSummarySchema = z.object({
   kind: z.enum(["clinic", "lab", "dental_lab"]),
-  plan: z.enum(["starter", "pro", "enterprise"]),
+  plan: z.enum(["solo", "starter", "pro", "enterprise"]),
   months: z.union([z.literal(1), z.literal(12)]),
   kinds: z.array(z.enum(["doctors", "reception", "collectors", "branches"])),
   planSeats: seatCountsSchema,
@@ -276,7 +276,7 @@ export function saveMetaFunds(addedInr: number) {
 }
 
 export function createPlanPaymentLink(
-  plan: "starter" | "pro" | "enterprise",
+  plan: "solo" | "starter" | "pro" | "enterprise",
   months: 1 | 12,
   /** "onboarding" brings the owner back to the signup plan step after paying. */
   returnTo?: "onboarding" | "login",

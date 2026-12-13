@@ -37,6 +37,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Modal } from "@/components/ui/modal";
 import { CalendarCheck } from "lucide-react";
+import { SoloPanel, isSoloOwner } from "@/features/solo/solo-panel";
 
 export function DashboardScreen() {
   // Session + roster suspend into the page Suspense boundary (Next App Router).
@@ -57,7 +58,9 @@ export function DashboardScreen() {
 
   const role = session.data.role;
   const canCollect = canUse(session.data, "collections");
-  const ownId = role === "doctor" ? session.data.doctorId : null;
+  // The owner who is also the only doctor: their own lane, with the solo controls on top.
+  const soloOwner = isSoloOwner(session.data, doctors.data);
+  const ownId = role === "doctor" || soloOwner ? session.data.doctorId : null;
   const desk = isDeskRole(role, session.data?.soloDesk === true);
   const roster = doctors.data.filter((doctor) => {
     if (ownId) return doctor.id === ownId;
@@ -188,7 +191,8 @@ export function DashboardScreen() {
   function openQueue(doctorId?: string) {
     const id = doctorId || ownId || roster[0]?.id;
     if (id) setDesk({ doctorId: id, date: today });
-    router.push("/app/queue");
+    // Doctors work the same board from Doctor Desk — avoid sending them to a second page.
+    router.push(session.data.role === "doctor" ? "/app/doctor" : "/app/queue");
   }
 
   function openDoctor(doctorId?: string) {
@@ -211,6 +215,10 @@ export function DashboardScreen() {
       {failed ? <ErrorText>{messageOf(failed)}</ErrorText> : null}
 
       <CareAlerts />
+
+      {soloOwner && session.data.doctorId ? (
+        <SoloPanel doctorId={session.data.doctorId} clinicName={session.data.clinic?.name ?? "Clinic"} checkInLink={session.data.clinic?.checkInLink} />
+      ) : null}
 
       {/* Four numbers; then the doctors and the bookings; then the money and the desk; then everyone. */}
       <DashboardStats

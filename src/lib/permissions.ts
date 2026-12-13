@@ -32,7 +32,7 @@ export const ROLE_DEFAULTS: Record<"receptionist" | "doctor", Permission[]> = {
 
 export const PERMISSION_INFO: Record<Permission, { label: string; detail: string }> = {
   queue: { label: "Queue, walk-ins and bookings", detail: "Add walk-ins, book visits, move the queue, take fees at the desk." },
-  doctorDesk: { label: "Doctor desk", detail: "Vitals, prescriptions and notes. Shows the queue it works from." },
+  doctorDesk: { label: "Doctor desk", detail: "Call next, vitals, prescriptions and notes — the doctor's day board (same patients as the queue)." },
   patients: { label: "Patients", detail: "Patient list, records, history and specialty care." },
   messages: { label: "Messages and inbox", detail: "WhatsApp chats with patients and the clinic inbox." },
   plans: { label: "Treatment plans", detail: "Sittings and payments for dental and physio plans." },

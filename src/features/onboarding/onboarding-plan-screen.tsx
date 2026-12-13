@@ -162,8 +162,11 @@ export function OnboardingPlanScreen() {
         </div>
       </div>
 
-      <div className="mt-8 grid items-stretch gap-5 md:grid-cols-3">
-        {planCatalogFor(clinic?.kind === "dental_lab" ? "clinic" : clinic?.kind, clinic?.planSeats).map((choice) => (
+      <div className={cn("mt-8 grid items-stretch gap-5", clinic?.kind === "clinic" ? "md:grid-cols-2 xl:grid-cols-4" : "md:grid-cols-3")}>
+        {planCatalogFor(clinic?.kind === "dental_lab" ? "clinic" : clinic?.kind, clinic?.planSeats)
+          // Solo is a doctor working alone: never offered to a lab.
+          .filter((choice) => choice.plan !== "solo" || clinic?.kind === "clinic")
+          .map((choice) => (
           <PlanCard
             key={choice.plan}
             choice={choice}

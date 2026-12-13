@@ -1,6 +1,6 @@
-import { Crown, Shield, Zap } from "lucide-react";
+import { Crown, Shield, User, Zap } from "lucide-react";
 
-export type Plan = "starter" | "pro" | "enterprise";
+export type Plan = "solo" | "starter" | "pro" | "enterprise";
 export type Billing = 1 | 12;
 
 /**
@@ -14,6 +14,21 @@ export const PLAN_CATALOG: Array<{
   icon: typeof Shield;
   features: string[];
 }> = [
+  {
+    plan: "solo",
+    title: "Solo",
+    who: "A doctor working alone",
+    icon: User,
+    features: [
+      "1 doctor login: you, no reception",
+      "Patients check in on WhatsApp (waiting-room QR)",
+      "One tap Next · See now for walk-ins",
+      "WhatsApp booking & live queue",
+      "Desk UPI payments",
+      "Digital prescriptions",
+      "Grow anytime: switch to Starter or Pro",
+    ],
+  },
   {
     plan: "starter",
     title: "Starter",
@@ -124,6 +139,8 @@ export function seatFeatures(kind: "clinic" | "lab" | null | undefined, seats: P
     ];
   }
   const doctors = seats.doctors === 1 ? "1 doctor" : `Up to ${seats.doctors} doctors`;
+  // Solo: the doctor is the only login, and the line runs on WhatsApp.
+  if (seats.reception === 0 && seats.doctors === 1) return ["1 doctor login: you, no reception"];
   return [
     `${doctors} + ${plural(seats.reception, "reception login")}`,
     ...(seats.doctors === 1 ? ["The doctor can run it alone, no reception needed"] : []),
@@ -134,7 +151,7 @@ export function seatFeatures(kind: "clinic" | "lab" | null | undefined, seats: P
 /** One line every plan card ends with: seats are shared by branches, and more can be added. */
 export const EXTRA_SEATS_LINE = "Seats shared across branches · add extra seats anytime";
 
-const SEAT_LINE = /reception login|collector login|collectors ·|branches \(same owner login\)|^1 doctor|^Up to \d+ doctors|run it alone/i;
+const SEAT_LINE = /no reception|reception login|collector login|collectors ·|branches \(same owner login\)|^1 doctor|^Up to \d+ doctors|run it alone/i;
 
 /** Swap the catalog's default seat lines for the live ones, keeping every other line. */
 export function withSeats(features: string[], kind: "clinic" | "lab" | null | undefined, seats: PlanSeats | undefined): string[] {

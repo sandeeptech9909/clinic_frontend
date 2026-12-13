@@ -59,6 +59,20 @@ export function markRxTemplateUsed(id: string) {
   return apiRequest({ method: "POST", url: `/rx-templates/${id}/used` }, z.object({ ok: z.literal(true) }));
 }
 
+/** Voice prescription: the dictated words into a draft. Nothing is saved; the doctor checks and saves. */
+export function draftRxFromSpeech(appointmentId: string, text: string) {
+  return apiRequest(
+    { method: "POST", url: `/appointments/${appointmentId}/rx-draft`, data: { text } },
+    z.object({
+      complaints: z.string().nullable(),
+      diagnosis: z.string().nullable(),
+      advice: z.string().nullable(),
+      followUpDays: z.number().nullable(),
+      medicines: z.array(itemSchema),
+    }),
+  );
+}
+
 /** The patient's previous prescription here, and the medicines this doctor writes most. */
 export const rxHelpQuery = (appointmentId: string) =>
   queryOptions({
@@ -88,6 +102,7 @@ export const rxHelpQuery = (appointmentId: string) =>
           usualFollowUpDays: z.number().nullable().catch(null),
           // Medicines from earlier visits with days left today.
           running: z.array(z.object({ item: itemSchema, since: z.string(), until: z.string(), doctorName: z.string().nullable() })).catch([]),
+          voiceRx: z.boolean().catch(false),
         }),
       ),
   });

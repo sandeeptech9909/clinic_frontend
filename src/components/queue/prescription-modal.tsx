@@ -16,7 +16,7 @@ import { medKey } from "@/lib/medicines";
 import { cn } from "@/lib/utils";
 import { MedicineComposer, itemToDraft } from "./medicine-composer";
 import { sessionQuery } from "@/api/auth/auth.api";
-import { rxHelpQuery, rxLibraryQuery, saveRxDiagnosis, saveRxMedicine } from "@/api/rx/rx.api";
+import { draftRxFromSpeech, rxHelpQuery, rxLibraryQuery, saveRxDiagnosis, saveRxMedicine } from "@/api/rx/rx.api";
 import { useCallback, useRef, useState, type ReactNode } from "react";
 import { ApiError } from "@/api/client";
 import { toast } from "@/components/ui/toaster";
@@ -133,6 +133,18 @@ function PrescriptionEditor({ card, onClose, focusMedicine }: { card: QueueCard;
     });
     setNotice(`${label} added. Check doses before saving.`);
   };
+
+  // Voice prescription (AI assistant on): speak, check the words, then fill the editor from them.
+  const [spoken, setSpoken] = useState("");
+  const voice = useMutation({
+    mutationFn: () => draftRxFromSpeech(card.id, spoken),
+    onSuccess: (draft) => {
+      applyRx(draft, draft.medicines.length ? `${draft.medicines.length} medicine${draft.medicines.length === 1 ? "" : "s"} from your voice` : "Your voice note");
+      setSpoken("");
+      setError("");
+    },
+    onError: (reason) => setError(reason instanceof ApiError ? reason.message : "Could not fill the prescription"),
+  });
 
   // "Add to my list": this prescription's diagnosis and medicines not saved yet go to the doctor's list.
   const toSave = () => {
@@ -295,6 +307,40 @@ function PrescriptionEditor({ card, onClose, focusMedicine }: { card: QueueCard;
             <button type="button" aria-label="Hide message" onClick={() => setNotice("")} className="grid size-6 place-items-center rounded-md hover:bg-success/15">
               <X className="size-3.5" />
             </button>
+          </div>
+        ) : null}
+
+        {help.data?.voiceRx ? (
+          <div className="flex flex-col gap-2 rounded-xl bg-primary/5 px-3 py-2.5 ring-1 ring-primary/15">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="inline-flex items-center gap-1.5 text-[12.5px] font-semibold text-foreground">
+                <Sparkles className="size-3.5 text-primary" />
+                Speak the prescription
+              </span>
+              <span className="text-[11.5px] text-muted-foreground">e.g. “Viral fever. Dolo 650 one-zero-one after food, 5 days. Follow up 5 days.”</span>
+              <DictateButton className="ml-auto" onText={(words) => setSpoken((current) => (current ? `${current.replace(/\s+$/, "")} ${words}` : words))} />
+            </div>
+            {spoken ? (
+              <>
+                <textarea
+                  value={spoken}
+                  onChange={(e) => setSpoken(e.target.value)}
+                  rows={2}
+                  aria-label="What you said"
+                  className={cn(inputClass, "min-h-0 resize-y py-2 text-[13px]")}
+                />
+                <div className="flex items-center gap-2">
+                  <Button type="button" size="sm" className="h-8 gap-1.5 text-[12.5px]" onClick={() => voice.mutate()} disabled={voice.isPending || spoken.trim().length < 4}>
+                    <Sparkles className="size-3.5" />
+                    {voice.isPending ? "Filling…" : "Fill prescription"}
+                  </Button>
+                  <button type="button" onClick={() => setSpoken("")} className="h-8 px-2 text-[12px] font-medium text-muted-foreground hover:text-foreground">
+                    Clear
+                  </button>
+                  <span className="ml-auto text-[11px] text-muted-foreground">AI fills a draft. Check every dose before saving.</span>
+                </div>
+              </>
+            ) : null}
           </div>
         ) : null}
 

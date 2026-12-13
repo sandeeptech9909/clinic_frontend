@@ -142,7 +142,7 @@ export function AiCard() {
           <ul className="mt-3 divide-y divide-border/60 text-[12.5px]">
             {[
               ["frontDesk", "WhatsApp message understood", true],
-              ["voiceRx", "Voice prescription", false],
+              ["voiceRx", "Voice prescription", true],
               ["inboxTriage", "WhatsApp inbox message labelled", true],
               ["reportRead", "Lab report read", true],
               ["registerScan", "Paper register page imported", true],

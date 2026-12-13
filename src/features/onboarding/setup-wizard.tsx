@@ -56,10 +56,12 @@ export function SetupWizard() {
   // The hours Google has for the clinic, used on the hours step until the owner saves their own.
   const [hoursFromGoogle, setHoursFromGoogle] = useState(false);
   const [doctorName, setDoctorName] = useState("Dr. ");
+  // Most clinics that sign up are one doctor who is also the owner: one login does it all.
+  const [selfDoctor, setSelfDoctor] = useState(true);
   const [doctorEmail, setDoctorEmail] = useState("");
   const [specialty, setSpecialty] = useState("");
   const [fee, setFee] = useState("");
-  const [created, setCreated] = useState<{ id: string; email: string; password: string; emailed: boolean } | null>(null);
+  const [created, setCreated] = useState<{ id: string; email: string; password: string | null; emailed: boolean } | null>(null);
   const [saveSlot, setSaveSlot] = useState<HTMLDivElement | null>(null);
   const started = useRef(false);
 
@@ -94,6 +96,8 @@ export function SetupWizard() {
     setMapsUrl(clinic.googleMapsUrl ?? "");
     setHours(normalizeClinicWeeklyHours(clinic.clinicWeeklyHours, clinic.clinicOpenTime ?? "09:00", clinic.clinicCloseTime ?? "21:00"));
     setSpecialty(clinic.specialty?.split(",")[0]?.trim() ?? "");
+    // The owner as the doctor, until they say someone else sees the patients.
+    if (session.data.name) setDoctorName(`Dr. ${session.data.name.replace(/^dr\.?\s*/i, "").trim()}`);
     setStage(clinic.setupStep === "doctor" ? "doctor" : isLocationComplete(saved) ? "hours" : "address");
   }, [session.data, clinic, router]);
 
@@ -141,12 +145,12 @@ export function SetupWizard() {
   const addDoctor = useMutation({
     mutationFn: () => {
       if (!doctorFirstName(doctorName)) throw new ApiError("Enter the doctor's first name.", 400);
-      if (!/^\S+@\S+\.\S+$/.test(doctorEmail.trim())) throw new ApiError("Enter the doctor's email: their login goes there.", 400);
+      if (!selfDoctor && !/^\S+@\S+\.\S+$/.test(doctorEmail.trim())) throw new ApiError("Enter the doctor's email: their login goes there.", 400);
       const amount = fee.trim() ? Number(fee) : null;
       if (amount !== null && (!Number.isFinite(amount) || amount < 0)) throw new ApiError("Enter the fee in rupees, or leave it empty.", 400);
       return createDoctor({
         name: doctorName.trim(),
-        email: doctorEmail.trim().toLowerCase(),
+        ...(selfDoctor ? { self: true } : { email: doctorEmail.trim().toLowerCase() }),
         specialty: specialty.trim() || null,
         consultationFee: amount,
         followUpFee: amount,
@@ -155,6 +159,8 @@ export function SetupWizard() {
     onSuccess: async (result) => {
       setCreated({ id: result.id, email: result.loginEmail, password: result.temporaryPassword, emailed: result.passwordSent });
       await queryClient.invalidateQueries({ queryKey: doctorsQuery.queryKey });
+      // The owner's own login now opens this doctor's screen.
+      if (selfDoctor) await queryClient.invalidateQueries({ queryKey: sessionQuery.queryKey });
       setStage("doctorHours");
     },
     onError: (reason) => toast.error(reason),
@@ -328,12 +334,31 @@ export function SetupWizard() {
                     addDoctor.mutate();
                   }}
                 >
+                  <fieldset className="sm:col-span-2">
+                    <legend className="mb-2 text-sm font-semibold">Who sees the patients?</legend>
+                    <div className="grid grid-cols-1 gap-2 sm:grid-cols-2" role="radiogroup">
+                      <WhoChoice
+                        checked={selfDoctor}
+                        onSelect={() => setSelfDoctor(true)}
+                        title="I do"
+                        detail="One login for everything: patients, prescriptions, fees and settings."
+                      />
+                      <WhoChoice
+                        checked={!selfDoctor}
+                        onSelect={() => setSelfDoctor(false)}
+                        title="Another doctor"
+                        detail="They get their own login by email."
+                      />
+                    </div>
+                  </fieldset>
                   <DoctorNameFields value={doctorName} onChange={setDoctorName} />
-                  <label className={labelClass}>
-                    Doctor&apos;s email *
-                    <Input  type="email" autoComplete="off" placeholder="doctor@example.com" value={doctorEmail} onChange={(event) => setDoctorEmail(event.target.value)} required />
-                    <span className="text-[11px] font-normal text-muted-foreground">Their login is sent here. If you are the doctor, use another email.</span>
-                  </label>
+                  {selfDoctor ? null : (
+                    <label className={labelClass}>
+                      Doctor&apos;s email *
+                      <Input  type="email" autoComplete="off" placeholder="doctor@example.com" value={doctorEmail} onChange={(event) => setDoctorEmail(event.target.value)} required />
+                      <span className="text-[11px] font-normal text-muted-foreground">Their login is sent here. It cannot be the email you sign in with.</span>
+                    </label>
+                  )}
                   <label className={labelClass}>
                     Speciality
                     <Input  placeholder="General Physician" value={specialty} onChange={(event) => setSpecialty(event.target.value)} />
@@ -351,7 +376,13 @@ export function SetupWizard() {
 
               {stage === "doctorHours" && created ? (
                 <div className="flex flex-col gap-4">
-                  <LoginCard created={created} />
+                  {created.password ? (
+                    <LoginCard created={{ ...created, password: created.password }} />
+                  ) : (
+                    <p className="flex items-center gap-2 rounded-2xl border border-success/30 bg-success/5 p-4 text-sm font-semibold">
+                      <Check className="size-4 text-success" /> You are on the roster. Your own login opens your patients, prescriptions and fees.
+                    </p>
+                  )}
                   <WeeklyScheduleEditor
                     doctorId={created.id}
                     schedules={startingSchedule}
@@ -401,7 +432,7 @@ export function SetupWizard() {
 const HEADINGS: Record<Stage, { title: string; detail: string }> = {
   address: { title: "Where is the clinic?", detail: "Search it on Google, or type it in. It goes on the token slip and every WhatsApp booking." },
   hours: { title: "When is the clinic open?", detail: "Tap a day to change it. Doctors' hours stay inside these, and patients book only inside them." },
-  doctor: { title: "Add your first doctor", detail: "They get their own login. You can add more doctors and reception later." },
+  doctor: { title: "Add your first doctor", detail: "If you see the patients yourself, choose \"I do\": no second login. You can add more doctors and reception later." },
   doctorHours: { title: "When does the doctor see patients?", detail: "Filled in from the clinic's hours. Turn off the days they do not come, then save." },
 };
 
@@ -426,6 +457,29 @@ function ActionBar({ children }: { children: ReactNode }) {
     <div className="sticky bottom-0 z-20 -mx-4 mt-auto -mb-12 border-t border-border bg-card/95 backdrop-blur supports-[backdrop-filter]:bg-card/80 sm:-mx-8">
       <div className="mx-auto flex w-full max-w-5xl items-center justify-between gap-3 px-4 py-3 sm:px-8 lg:pl-[calc(240px+1.5rem+2rem)]">{children}</div>
     </div>
+  );
+}
+
+function WhoChoice({ checked, onSelect, title, detail }: { checked: boolean; onSelect: () => void; title: string; detail: string }) {
+  return (
+    <button
+      type="button"
+      role="radio"
+      aria-checked={checked}
+      onClick={onSelect}
+      className={cn(
+        "flex items-start gap-3 rounded-xl border px-3 py-2.5 text-left transition-colors",
+        checked ? "border-primary bg-primary/5 ring-1 ring-primary" : "border-border hover:bg-muted/50",
+      )}
+    >
+      <span className={cn("mt-0.5 grid size-4 shrink-0 place-items-center rounded-full border", checked ? "border-primary bg-primary" : "border-muted-foreground/40")}>
+        {checked ? <span className="size-1.5 rounded-full bg-primary-foreground" /> : null}
+      </span>
+      <span className="min-w-0">
+        <span className="block text-sm font-semibold">{title}</span>
+        <span className="block text-xs text-muted-foreground">{detail}</span>
+      </span>
+    </button>
   );
 }
 

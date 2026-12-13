@@ -150,7 +150,8 @@ export function DoctorScreen() {
   const currencySymbol = "₹";
   const allowDigitalRx = clinic?.allowDigitalRx !== false;
   const locked = session.data?.role === "doctor" ? session.data.doctorId : null;
-  const { doctorId, setDoctorId } = useSelectedDoctor(locked, doctors.data?.[0]?.id ?? "", timezone);
+  // An owner who is also a doctor opens on their own queue first.
+  const { doctorId, setDoctorId } = useSelectedDoctor(locked, session.data?.doctorId ?? doctors.data?.[0]?.id ?? "", timezone);
   const today = useClinicToday(timezone);
   const activeDoctors = (doctors.data ?? []).filter((d) => d.isActive || d.id === doctorId);
   const queue = useQuery({

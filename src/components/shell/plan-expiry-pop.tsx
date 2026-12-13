@@ -10,7 +10,7 @@ import { useRouter } from "next/navigation";
 type ClinicNotice = {
   id: string;
   name: string;
-  plan: "starter" | "pro" | "enterprise";
+  plan: "solo" | "starter" | "pro" | "enterprise";
   timezone?: string;
   subscriptionStatus?: string;
   isTrialExpired?: boolean;

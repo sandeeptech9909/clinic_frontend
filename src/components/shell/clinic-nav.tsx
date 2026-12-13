@@ -91,6 +91,13 @@ type NavLink = {
    * `roles` (the owner can give a page the role lacks); any one of several is enough.
    */
   permission?: Permission | Permission[];
+  /**
+   * Hide from these roles in the sidebar even when they have permission — they use another
+   * page for the same job (e.g. doctor uses Doctor Desk instead of Queue + Walk-in).
+   */
+  excludeRoles?: Role[];
+  /** Keep the route, but do not list it in the sidebar (header / in-page CTA is enough). */
+  hideInSidebar?: boolean;
 };
 
 const GROUPS: Record<
@@ -268,11 +275,13 @@ const links: NavLink[] = [
     kind: "clinic",
     group: "money",
     permission: "reports",
+    // Same job as Recall — open from Recall ("Ask back"); one Revenue nav item only.
+    hideInSidebar: true,
   },
   {
     section: "business",
     href: "/app/recall",
-    label: "Recall",
+    label: "Recall & ask-back",
     icon: RotateCcw,
     roles: ["owner"],
     kind: "clinic",
@@ -445,6 +454,8 @@ export function ClinicNav({
       : null;
   const visible = deskRole
     ? links.filter((link) => {
+        if (link.hideInSidebar) return false;
+        if (link.excludeRoles?.includes(deskRole)) return false;
         if (link.prescriberOnly && deskRole === "receptionist") return false;
         if (link.permission && deskRole !== "owner") {
           // The owner's switches decide for reception and doctor logins.
@@ -703,7 +714,7 @@ export function ClinicNav({
           {myHoursHref ? (
             <NavItem
               href={myHoursHref}
-              label="Settings"
+              label="My profile"
               icon={Settings}
               active={myHoursActive}
               collapsed={collapsed}

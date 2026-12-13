@@ -37,9 +37,11 @@ const sessionSchema = z.object({
       bookingLink: z.string(),
       /** The page the QR stand opens: book in the browser, confirmation on WhatsApp. */
       bookingPageUrl: z.string().optional(),
+      /** Waiting-room QR: opens WhatsApp with "HERE <code>" so a patient checks themself in. */
+      checkInLink: z.string().optional(),
       /** Digits for the WhatsApp line in bookingLink (shared platform or dedicated). */
       bookingWhatsAppPhone: z.string().nullable().optional(),
-      plan: z.enum(["starter", "pro", "enterprise"]).default("starter"),
+      plan: z.enum(["solo", "starter", "pro", "enterprise"]).default("starter"),
       status: z.enum(["active", "inactive", "suspended"]).default("active"),
       statusReason: z.string().nullable().optional(),
       maxDoctors: z.number().default(1),
@@ -139,7 +141,7 @@ const sessionSchema = z.object({
       onlinePaymentAvailable: z.boolean().default(false),
       planRequest: z
         .object({
-          plan: z.enum(["starter", "pro", "enterprise"]),
+          plan: z.enum(["solo", "starter", "pro", "enterprise"]),
           requestedAt: z.string(),
           requestedByName: z.string(),
           requestedByEmail: z.string().optional(),
@@ -163,18 +165,19 @@ const sessionSchema = z.object({
       maxReceptionists: z.number().default(1),
       customSeats: z.boolean().default(false),
       monthlyPrice: z.number().default(1999),
-      planSeats: z.object({ starter: z.object({ doctors: z.number(), reception: z.number(), collectors: z.number(), branches: z.number() }), pro: z.object({ doctors: z.number(), reception: z.number(), collectors: z.number(), branches: z.number() }), enterprise: z.object({ doctors: z.number(), reception: z.number(), collectors: z.number(), branches: z.number() }) }).optional(),
-      planMessages: z.object({ starter: z.number(), pro: z.number(), enterprise: z.number() }).optional(),
-      planAnnualPrices: z.object({ starter: z.number(), pro: z.number(), enterprise: z.number() }).optional(),
+      planSeats: z.object({ solo: z.object({ doctors: z.number(), reception: z.number(), collectors: z.number(), branches: z.number() }), starter: z.object({ doctors: z.number(), reception: z.number(), collectors: z.number(), branches: z.number() }), pro: z.object({ doctors: z.number(), reception: z.number(), collectors: z.number(), branches: z.number() }), enterprise: z.object({ doctors: z.number(), reception: z.number(), collectors: z.number(), branches: z.number() }) }).optional(),
+      planMessages: z.object({ solo: z.number(), starter: z.number(), pro: z.number(), enterprise: z.number() }).optional(),
+      planAnnualPrices: z.object({ solo: z.number(), starter: z.number(), pro: z.number(), enterprise: z.number() }).optional(),
       planPrices: z
         .object({
+          solo: z.number(),
           starter: z.number(),
           pro: z.number(),
           enterprise: z.number(),
         })
         .optional(),
       lastPaymentAt: z.string().nullable().optional(),
-      lastPaymentPlan: z.enum(["starter", "pro", "enterprise"]).nullable().optional(),
+      lastPaymentPlan: z.enum(["solo", "starter", "pro", "enterprise"]).nullable().optional(),
       lastPaymentAmount: z.number().nullable().optional(),
       lastPaymentRef: z.string().nullable().optional(),
     })
@@ -206,7 +209,7 @@ export const registerResponseSchema = z.object({
   email: z.string(),
   clinicName: z.string(),
   verificationEmailSent: z.boolean(),
-  plan: z.enum(["starter", "pro", "enterprise"]).optional(),
+  plan: z.enum(["solo", "starter", "pro", "enterprise"]).optional(),
   slug: z.string().optional(),
   /** Undoes this browser's own unverified signup when the email was typed wrong. */
   cancelToken: z.string().optional(),
@@ -276,11 +279,11 @@ export function resetPassword(token: string, nextPassword: string) {
   return apiRequest({ method: "POST", url: "/auth/reset-password", data: { token, nextPassword } }, loginSchema);
 }
 
-export function requestPlanChange(plan: "starter" | "pro" | "enterprise") {
+export function requestPlanChange(plan: "solo" | "starter" | "pro" | "enterprise") {
   return apiRequest({ method: "POST", url: "/settings/plan-request", data: { plan } }, sessionSchema);
 }
 
-export function choosePlan(plan: "starter" | "pro" | "enterprise") {
+export function choosePlan(plan: "solo" | "starter" | "pro" | "enterprise") {
   return apiRequest({ method: "POST", url: "/settings/choose-plan", data: { plan } }, sessionSchema);
 }
 

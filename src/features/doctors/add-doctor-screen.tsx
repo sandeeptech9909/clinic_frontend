@@ -105,6 +105,10 @@ export function AddDoctorScreen() {
 
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
+  // The owner can be this doctor (no second login) while they are not on the roster yet.
+  const canBeSelf = session.data?.role === "owner" && !session.data?.doctorId;
+  const [isSelf, setIsSelf] = useState(false);
+  const self = canBeSelf && isSelf;
   const [specialty, setSpecialty] = useState("General Physician / Internal Medicine");
   const [customSpecialty, setCustomSpecialty] = useState("");
   const [whatsappPhone, setWhatsappPhone] = useState("");
@@ -122,7 +126,8 @@ export function AddDoctorScreen() {
   const [createdLogin, setCreatedLogin] = useState<{
     id?: string;
     email: string;
-    password: string;
+    /** Null when the owner added themself: their own login is the doctor's. */
+    password: string | null;
     passwordSent: boolean;
     scheduleWarning?: string;
   } | null>(null);
@@ -180,7 +185,7 @@ export function AddDoctorScreen() {
   const create = useMutation({
     mutationFn: async () => {
       if (!doctorFirstName(name)) throw new Error("Enter the doctor's first name.");
-      if (!email.trim() || !email.includes("@")) throw new Error("Enter the doctor's own email.");
+      if (!self && (!email.trim() || !email.includes("@"))) throw new Error("Enter the doctor's own email.");
       if (isLimitReached) {
         throw new Error(`This ${clinicPlan} plan allows ${maxDoctors} doctor seat${maxDoctors === 1 ? "" : "s"}.`);
       }
@@ -205,7 +210,7 @@ export function AddDoctorScreen() {
 
       const created = await createDoctor({
         name: name.trim(),
-        email: email.trim().toLowerCase(),
+        ...(self ? { self: true } : { email: email.trim().toLowerCase() }),
         specialty: (customSpecialty.trim() || specialty) || null,
         avgConsultMinutes: Math.max(3, Math.min(60, Number(slotMinutes) || 15)),
         whatsappPhone: allowDedicatedWhatsApp ? whatsappPhone.trim() || null : null,
@@ -264,6 +269,8 @@ export function AddDoctorScreen() {
     },
     onSuccess: async (result) => {
       await invalidateDoctorRosterQueries(queryClient);
+      // The owner's own login now opens this doctor's screen.
+      if (self) await queryClient.invalidateQueries({ queryKey: sessionQuery.queryKey });
       const created = result.created;
       setError("");
       setCreatedLogin({
@@ -278,11 +285,12 @@ export function AddDoctorScreen() {
       setError(reason instanceof ApiError ? reason.message : reason instanceof Error ? reason.message : "Could not add the doctor."),
   });
 
-  const saveDisabled = create.isPending || isLimitReached || !doctorFirstName(name) || !email.includes("@") || Boolean(createdLogin);
+  const saveDisabled = create.isPending || isLimitReached || !doctorFirstName(name) || (!self && !email.includes("@")) || Boolean(createdLogin);
 
   async function copyLogin(field: "email" | "password") {
     if (!createdLogin) return;
     const value = field === "email" ? createdLogin.email : createdLogin.password;
+    if (!value) return;
     await navigator.clipboard.writeText(value);
     setCopiedField(field);
     setTimeout(() => setCopiedField(null), 2000);
@@ -327,12 +335,15 @@ export function AddDoctorScreen() {
               <KeyRound className="size-5" />
             </span>
             <div className="min-w-0 flex-1">
-              <h2 className="text-base font-bold text-foreground">Doctor login created</h2>
+              <h2 className="text-base font-bold text-foreground">{createdLogin.password ? "Doctor login created" : "You are on the roster"}</h2>
               <p className="mt-1 text-sm text-muted-foreground">
-                {createdLogin.passwordSent
+                {!createdLogin.password
+                  ? "No new login: your own login now opens your patients, prescriptions and fees."
+                  : createdLogin.passwordSent
                   ? "Password email was sent. Also copy these details and share with the doctor once."
                   : "Email could not be sent from this server. Copy and share this login with the doctor now."}
               </p>
+              {createdLogin.password ? (
               <div className="mt-4 grid gap-2 sm:grid-cols-2">
                 <div className="rounded-xl border border-border/70 bg-card px-3 py-2.5">
                   <p className="text-[11.5px] font-medium text-muted-foreground">Email</p>
@@ -353,6 +364,7 @@ export function AddDoctorScreen() {
                   </div>
                 </div>
               </div>
+              ) : null}
               {createdLogin.scheduleWarning ? (
                 <p className="mt-3 text-xs font-medium text-warning">{createdLogin.scheduleWarning}</p>
               ) : null}
@@ -365,6 +377,7 @@ export function AddDoctorScreen() {
                 <Button type="button" variant="outline" className="h-9 px-3 text-xs font-semibold" onClick={() => router.push("/app/doctors")}>
                   Open doctors roster
                 </Button>
+                {createdLogin.password ? (
                 <a
                   href="/login"
                   target="_blank"
@@ -373,6 +386,7 @@ export function AddDoctorScreen() {
                 >
                   Open login page
                 </a>
+                ) : null}
               </div>
             </div>
           </div>
@@ -409,7 +423,17 @@ export function AddDoctorScreen() {
           <Panel>
             <SectionTitle icon={<Stethoscope className="size-4 text-primary" />} title="Identity" detail="Name and credentials" />
             <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
+              {canBeSelf ? (
+                <label className="flex items-start gap-2.5 rounded-xl border border-border px-3 py-2.5 text-sm sm:col-span-2">
+                  <input type="checkbox" className="mt-0.5 size-4 accent-primary" checked={isSelf} onChange={(event) => setIsSelf(event.target.checked)} />
+                  <span>
+                    <span className="block font-semibold">This doctor is me</span>
+                    <span className="block text-xs text-muted-foreground">No second login or email: your own login opens your patients, prescriptions and fees.</span>
+                  </span>
+                </label>
+              ) : null}
               <DoctorNameFields value={name} onChange={setName} />
+              {self ? null : (
               <label className={cn(labelClass, "sm:col-span-2")}>
                 Doctor email *
                 <Input
@@ -423,6 +447,7 @@ export function AddDoctorScreen() {
                 />
                 <span className="mt-1 block text-xs font-normal text-muted-foreground">Their login password is emailed here. This is not the clinic email.</span>
               </label>
+              )}
               <label className={labelClass}>
                 Specialty
                 <Select
