@@ -65,13 +65,13 @@ const settingsSchema = z.object({
 });
 
 export function updateSettings(body: {
-  name: string;
-  address: string | null;
+  name?: string;
+  address?: string | null;
   /** Structured address; the API checks it and builds `address` from it. */
   location?: { addressLine: string; city: string; state: string; pincode: string };
-  phone: string | null;
+  phone?: string | null;
   specialty?: string | null;
-  turnAlertAhead: number;
+  turnAlertAhead?: number;
   googleMapsUrl?: string | null;
   googleReviewUrl?: string | null;
   deskUpiVpa?: string | null;

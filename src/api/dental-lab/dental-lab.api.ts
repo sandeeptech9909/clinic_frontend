@@ -37,6 +37,7 @@ const orderItemSchema = z.object({
 });
 
 const caseSchema = z.object({
+  agreedRate:z.number().nullish(), work:z.object({stage:z.string(),paused:z.boolean().optional()}).nullish(),
   id: z.string(),
   /** "CDL-0042" when this item is one of a bigger order; null on a one-item order. */
   groupId: z.string().nullable().optional().catch(null),
@@ -118,6 +119,7 @@ const caseSchema = z.object({
 export type DentalCase = z.infer<typeof caseSchema>;
 
 const invoiceSchema = z.object({
+  channel:z.string().nullish(),
   id: z.string(),
   labId: z.string(),
   clientId: z.string(),
@@ -148,7 +150,7 @@ const invoiceSchema = z.object({
   sgst: z.number(),
   igst: z.number(),
   total: z.number(),
-  payments: z.array(z.object({ id: z.string(), date: z.string(), amount: z.number(), mode: z.string(), ref: z.string().nullable(), recordedBy: z.string(), recordedByName: z.string() })).catch([]),
+  payments: z.array(z.object({ id: z.string(), nonCash:z.boolean().optional(), date: z.string(), amount: z.number(), mode: z.string(), ref: z.string().nullable(), recordedBy: z.string(), recordedByName: z.string() })).catch([]),
   paid: z.number(),
   balance: z.number(),
   status: z.enum(["draft", "sent", "partially_paid", "paid", "cancelled"]),
@@ -202,7 +204,7 @@ export type CaseInput = {
 /** One more item of an order: what to make, for which teeth. */
 export type OrderItemInput = { rateId?: string | null; workName?: string | null; material?: string | null; teeth: number[]; shade?: string | null; units?: number | null };
 
-export type PaymentInput = { amount: number; date?: string | null; mode: PaymentMode; ref?: string | null };
+export type PaymentInput = { key?:string;amount: number; date?: string | null; mode: PaymentMode; ref?: string | null };
 
 // ——— Lab desk ———
 
@@ -313,7 +315,7 @@ export function setCaseStatus(caseId: string, next: CaseStatus, note: string | n
 
 export const labInvoicesQuery = queryOptions({
   queryKey: ["dental-lab", "invoices"],
-  queryFn: () => apiRequest({ url: "/dental-lab/invoices" }, z.object({ invoices: z.array(invoiceSchema) })),
+  queryFn: () => apiRequest({ url: "/dental-lab/invoices" }, z.object({ deposits:z.array(z.object({clientId:z.string(),date:z.string(),delta:z.number()})).optional(), invoices: z.array(invoiceSchema) })),
 });
 
 export function labInvoiceQuery(invoiceId: string) {
@@ -352,7 +354,7 @@ export function clientStatementPdf(clientId: string, from: string, to: string, d
 }
 
 export function recordLabPayment(invoiceId: string, body: PaymentInput) {
-  return apiRequest({ method: "POST", url: `/dental-lab/invoices/${invoiceId}/payments`, data: body }, invoiceSchema);
+  return apiRequest({ method: "POST", url: `/dental-lab/invoices/${invoiceId}/payments`, data: {...body,key:body.key??crypto.randomUUID()} }, invoiceSchema);
 }
 
 export function cancelLabInvoice(invoiceId: string) {
@@ -593,7 +595,7 @@ const dashboardSchema = z.object({
   whatsappLive: z.boolean(),
   owner: z.boolean(),
   setup: z.array(z.object({ key: z.string(), label: z.string(), done: z.boolean(), href: z.string() })).catch([]),
-  now: z.object({ newOrders: z.number(), dueToday: z.number(), late: z.number(), urgent: z.number(), readyToBill: z.number(), overdueAmount: z.number(), overdueInvoices: z.number() }),
+  now: z.object({ expected:z.number().nullish(),qc:z.number().optional(),trial:z.number().optional(),pickups:z.number().optional(),unassigned:z.number().optional(),held:z.number().optional(), newOrders: z.number(), dueToday: z.number(), late: z.number(), urgent: z.number(), readyToBill: z.number(), overdueAmount: z.number(), overdueInvoices: z.number() }),
   bench: z.array(z.object({ status: z.enum(CASE_STATUSES), label: z.string(), count: z.number() })),
   month: z.object({
     received: z.number(),
@@ -624,7 +626,7 @@ export const labDashboardQuery = queryOptions({
 // ——— Delivery: trips (challans) to clinics ———
 
 export type DispatchMode = "own" | "courier" | "pickup";
-export type DispatchInput = { caseIds: string[]; mode: DispatchMode; carrier?: string | null; trackingNo?: string | null; handedTo?: string | null; note?: string | null };
+export type DispatchInput = { qualityChecked:boolean; caseIds: string[]; mode: DispatchMode; carrier?: string | null; trackingNo?: string | null; handedTo?: string | null; note?: string | null };
 
 const deliveryItemSchema = z.object({
   id: z.string(),

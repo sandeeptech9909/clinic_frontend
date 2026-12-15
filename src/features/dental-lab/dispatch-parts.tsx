@@ -108,11 +108,12 @@ export function DispatchModal({ clientName, items, preselected, onClose }: { cli
   const [mode, setMode] = useState<DispatchMode>(last.mode);
   const [carrier, setCarrier] = useState(last.carrier);
   const [trackingNo, setTrackingNo] = useState("");
+  const [qualityChecked,check]=useState(false);
   const [handedTo, setHandedTo] = useState(last.mode === "pickup" ? "" : last.handedTo);
   const [note, setNote] = useState("");
   const [error, setError] = useState("");
   const send = useMutation({
-    mutationFn: () => dispatchItems({ caseIds: picked, mode, carrier: carrier.trim() || null, trackingNo: trackingNo.trim() || null, handedTo: handedTo.trim() || null, note: note.trim() || null }),
+    mutationFn: () => dispatchItems({ qualityChecked,caseIds: picked, mode, carrier: carrier.trim() || null, trackingNo: trackingNo.trim() || null, handedTo: handedTo.trim() || null, note: note.trim() || null }),
     onSuccess: () => {
       saveLastTrip({ mode, carrier: carrier.trim(), handedTo: mode === "pickup" ? last.handedTo : handedTo.trim() });
       void queryClient.invalidateQueries({ queryKey: ["dental-lab"] });
@@ -159,8 +160,9 @@ export function DispatchModal({ clientName, items, preselected, onClose }: { cli
               Cancel
             </Button>
             <Button
-              disabled={send.isPending || picked.length === 0}
+              disabled={!qualityChecked || send.isPending || picked.length === 0}
               onClick={() => {
+                if (mode==="pickup"&&!handedTo.trim())return setError("Enter who collected the items.");
                 if (mode === "courier" && !carrier.trim()) return setError("Write the courier's name.");
                 setError("");
                 send.mutate();
@@ -189,6 +191,7 @@ export function DispatchModal({ clientName, items, preselected, onClose }: { cli
             <Input value={handedTo} maxLength={60} placeholder={mode === "pickup" ? "e.g. Ramesh (clinic staff)" : "e.g. Suresh"} onChange={(event) => setHandedTo(event.target.value)} />
           </Field>
         )}
+        <label className="flex items-start gap-2 text-sm font-medium"><input className="mt-1" type="checkbox" checked={qualityChecked} onChange={e=>check(e.target.checked)}/>I checked the selected items and approve them for dispatch.</label>
         <Field label="Note for the clinic (optional)">
           <Input value={note} maxLength={300} onChange={(event) => setNote(event.target.value)} />
         </Field>
@@ -225,7 +228,7 @@ export function DeliverModal({ clientName, items, onClose, onDone }: { clientNam
             <Button variant="outline" onClick={onClose}>
               Cancel
             </Button>
-            <Button disabled={deliver.isPending || picked.length === 0} onClick={() => deliver.mutate()}>
+            <Button disabled={deliver.isPending || picked.length === 0 || !receivedBy.trim()} onClick={() => deliver.mutate()}>
               {deliver.isPending ? "Saving…" : `Mark ${picked.length} delivered`}
             </Button>
           </div>
@@ -234,7 +237,7 @@ export function DeliverModal({ clientName, items, onClose, onDone }: { clientNam
     >
       <div className="flex flex-col gap-4">
         <ItemPicker items={items} picked={picked} onChange={setPicked} />
-        <Field label="Received by (optional)" hint="Who took it at the clinic.">
+        <Field label="Received by" hint="Who took it at the clinic.">
           <Input value={receivedBy} maxLength={60} placeholder="e.g. Reception, Dr. Patel" onChange={(event) => setReceivedBy(event.target.value)} />
         </Field>
       </div>

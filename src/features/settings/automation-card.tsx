@@ -42,7 +42,7 @@ const GROUPS: Array<{ title: string; note?: string; items: Switch[] }> = [
     items: [
       { key: "reminderEvening", template: "reminder_tomorrow", title: "Evening reminder", detail: "6 pm the day before the visit." },
       { key: "reminderMorning", template: "reminder_today", title: "Reminder on the day", detail: "About an hour before the booked time, with the live queue link. Queue visits booked earlier get it before the doctor's first shift." },
-      { key: "turnAlert", template: "turn_alert", title: "Turn alert", detail: "When only a few patients are ahead. Set how many in Clinic profile." },
+      { key: "turnAlert", template: "turn_alert", title: "Turn alert", detail: "When only a few patients are ahead. Set how many in Settings → WhatsApp." },
       { key: "yourTurn", template: "your_turn", title: "It's your turn", detail: "When the patient is called into the room." },
       { key: "delayNotice", template: "delay_update", title: "Running late", detail: "When the desk marks the doctor late." },
       { key: "chamberHandoff", template: "chamber_refer", title: "Referred to another doctor", detail: "New doctor and queue number after a handoff." },
@@ -164,13 +164,7 @@ export function AutomationCard() {
   const save = useMutation({
     mutationFn: (change: Partial<ClinicAutomation>) => {
       if (!clinic) throw new Error("Clinic is still loading");
-      return updateSettings({
-        name: clinic.name,
-        address: clinic.address,
-        phone: clinic.phone,
-        turnAlertAhead: clinic.turnAlertAhead,
-        automation: change,
-      });
+      return updateSettings({ automation: change });
     },
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: sessionQuery.queryKey });

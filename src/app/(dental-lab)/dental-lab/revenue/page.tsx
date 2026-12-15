@@ -6,7 +6,7 @@ export const metadata: Metadata = { title: "Revenue" };
 
 export default function Page() {
   return (
-    <RoleGate allow={["owner"]}>
+    <RoleGate allow={["owner","receptionist"]}>
       <LabRevenueScreen />
     </RoleGate>
   );

@@ -1,5 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 
+import { API_URL } from "./helpers";
+
 function freshClinic() {
   const n = Date.now().toString().slice(-6);
   return {
@@ -37,7 +39,7 @@ async function readDevCode(page: Page) {
 }
 
 test.describe("clinic registration", () => {
-  test("clinic, owner, emailed code, password, then the desk opens @mobile", async ({ page }) => {
+  test("clinic, owner, emailed code, password, admin approval and desk access @mobile", async ({ page, request }) => {
     const clinic = freshClinic();
     await page.goto("/register");
     // The plan is not asked or shown up front: it is the last step, after the account exists.
@@ -94,6 +96,9 @@ test.describe("clinic registration", () => {
     await page.getByRole("button", { name: "Save hours" }).click();
 
     await expect(page.getByRole("heading", { name: "Add your first doctor" })).toBeVisible();
+    await expect(page.getByRole("radio", { name: /^I do/ })).toBeChecked();
+    await expect(page.getByLabel("Doctor's email *")).toHaveCount(0);
+    await page.getByRole("radio", { name: /^Another doctor/ }).click();
     await page.getByLabel("First name *").fill("Asha");
     await page.getByLabel("Doctor's email *").fill(`doc-${clinic.email}`);
     await page.getByLabel("Consultation fee (₹)").fill("400");
@@ -102,6 +107,19 @@ test.describe("clinic registration", () => {
     await page.getByRole("button", { name: "Save hours" }).click();
 
     await expect(page).toHaveURL(/\/app$/);
+    await expect(page.getByRole("heading", {name:"Waiting for ClinicTurn admin approval"})).toBeVisible();
+    // Only the throwaway E2E server has this seeded admin. Approve just the clinic registered above.
+    const session = await (await page.request.get("/backend/auth/me")).json();
+    expect(session.clinic.name).toBe(clinic.name);
+    const login = await request.post(API_URL + "/auth/login", {
+      data: { email: "admin@clinicqueue.test", password: "admin12345" },
+    });
+    expect(login.ok()).toBeTruthy();
+    const approval = await request.post(API_URL + "/admin/clinics/" + session.clinic.id + "/approve", {
+      headers: { Authorization: "Bearer " + (await login.json()).token },
+    });
+    expect(approval.ok()).toBeTruthy();
+    await page.reload();
     await expect(page.getByText("Patients today")).toBeVisible();
     await expect(page.getByText("Add your clinic's address")).toHaveCount(0);
     // Once chosen, the desk no longer sends the owner back to the plan step.

@@ -222,11 +222,6 @@ export const opsApi = {
     apiRequest({ method: "POST", url: "/memberships", data }, membershipSchema),
   useVisit: (id: string, memberName: string) => apiRequest({ method: "POST", url: `/memberships/${id}/use`, data: { memberName } }, membershipSchema),
   cancel: (id: string) => apiRequest({ method: "POST", url: `/memberships/${id}/cancel`, data: {} }, membershipSchema),
-  saveItem: (id: string | null, data: StockItemInput) =>
-    apiRequest({ method: id ? "PUT" : "POST", url: id ? `/pharmacy/items/${id}` : "/pharmacy/items", data }, stockItemSchema),
-  removeItem: (id: string) => apiRequest({ method: "DELETE", url: `/pharmacy/items/${id}` }, z.object({ ok: z.literal(true) })),
-  move: (id: string, data: { qty: number; reason: "purchase" | "sale" | "adjust" | "expired"; note?: string | null; patientName?: string | null; batch?: string | null; expiry?: string | null }) =>
-    apiRequest({ method: "POST", url: `/pharmacy/items/${id}/moves`, data }, stockItemSchema),
   punch: (action: "in" | "out") => apiRequest({ method: "POST", url: "/attendance/punch", data: { action } }, attendanceDaySchema),
   markDay: (data: { staffId: string; date: string; mark: "present" | "leave" | "absent" | "half"; note?: string | null }) =>
     apiRequest({ method: "PUT", url: "/attendance/mark", data }, attendanceDaySchema),
@@ -240,50 +235,6 @@ export function patientMembershipsQuery(patientId: string | null | undefined) {
     staleTime: 30_000,
   });
 }
-
-// --- Pharmacy -------------------------------------------------------------------------------
-
-export const stockItemSchema = z.object({
-  id: z.string(),
-  name: z.string(),
-  unit: z.string(),
-  stock: z.number(),
-  reorderAt: z.number(),
-  price: z.number(),
-  batch: z.string().nullable(),
-  expiry: z.string().nullable(),
-  low: z.boolean(),
-  expiring: z.boolean(),
-  expired: z.boolean(),
-});
-export type StockItem = z.infer<typeof stockItemSchema>;
-export type StockItemInput = { name: string; unit: string; reorderAt: number; price: number; batch?: string | null; expiry?: string | null; openingStock?: number };
-
-export const pharmacyQuery = queryOptions({
-  queryKey: ["pharmacy"] as const,
-  queryFn: () =>
-    apiRequest(
-      { url: "/pharmacy" },
-      z.object({
-        items: z.array(stockItemSchema),
-        moves: z.array(
-          z.object({
-            id: z.string(),
-            itemName: z.string(),
-            qty: z.number(),
-            reason: z.enum(["purchase", "sale", "adjust", "expired"]),
-            amount: z.number(),
-            note: z.string().nullable(),
-            patientName: z.string().nullable(),
-            at: z.string(),
-            byName: z.string(),
-          }),
-        ),
-        summary: z.object({ items: z.number(), low: z.number(), expiring: z.number(), stockValue: z.number(), salesThisMonth: z.number(), salesRecent: z.number() }),
-      }),
-    ),
-  staleTime: 15_000,
-});
 
 // --- Attendance -----------------------------------------------------------------------------
 

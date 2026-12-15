@@ -1,10 +1,8 @@
 "use client";
 
 import { sessionQuery } from "@/api/auth/auth.api";
-import { appointmentsQuery, doctorAvailableDaysQuery } from "@/api/appointments/appointments.api";
+import { doctorAvailableDaysQuery } from "@/api/appointments/appointments.api";
 import { doctorShiftRangesOnDate, isDoctorOnLeave, type Doctor } from "@/api/doctors/doctors.api";
-import { Select } from "@/components/ui/select";
-import { useClinicNow } from "@/lib/clinic-clock";
 import {
   clampRangesToClinicDay,
   effectiveClinicDayForDate,
@@ -17,15 +15,6 @@ import { cn } from "@/lib/utils";
 import { useQuery } from "@tanstack/react-query";
 import { AlertTriangle, CalendarDays, ChevronLeft, ChevronRight, Clock } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
-import {
-  TIME_OPTIONS,
-  clinicMinutesNow,
-  doctorSlotStartOptions,
-  formatMinutesToTime,
-  parseSlotRange,
-  parseTimeMinutes,
-  upcomingStartOptions,
-} from "../appointment-helpers";
 
 const WEEKDAYS = ["S", "M", "T", "W", "T", "F", "S"];
 const asDate = (iso: string) => new Date(`${iso}T00:00:00Z`);
@@ -41,51 +30,24 @@ function shiftMonth(month: string, by: number) {
 export const longDay = (iso: string) =>
   new Intl.DateTimeFormat("en-IN", { weekday: "short", day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }).format(asDate(iso));
 
-/** "10:30 AM - 10:40 AM" for a start time and the doctor's visit length. */
-export function slotLabel(start: string, minutes: number) {
-  const startMin = parseTimeMinutes(start) ?? 0;
-  return `${start} - ${formatMinutesToTime(startMin + minutes)}`;
-}
-
-/**
- * The desk's day and time picker, in one place for booking and rescheduling: a month calendar
- * where only the doctor's open days can be picked (with how many places are left), and the free
- * times of the chosen day, as a dropdown and as quick picks. Taken and past times never show.
- */
-export function SlotPicker({
-  doctor,
-  date,
-  onDateChange,
-  value,
-  onChange,
-  excludeAppointmentId,
-  minDate,
-}: {
-  doctor: Doctor | undefined;
+export function VisitDayPicker({ doctor, date, onDateChange, onAvailability, excludeDate }: {
+  doctor?: Doctor;
   date: string;
   onDateChange: (date: string) => void;
-  /** "10:30 AM - 10:40 AM", or null when no free time is chosen. */
-  value: string | null;
-  onChange: (slot: string | null) => void;
-  /** The visit being moved: its own time does not count as taken. */
-  excludeAppointmentId?: string;
-  /** The earliest day that can be picked (default today). */
-  minDate?: string;
+  onAvailability: (available: boolean) => void;
+  excludeDate?: string;
 }) {
   const session = useQuery(sessionQuery);
   const clinic = session.data?.clinic;
   const timezone = clinic?.timezone || "Asia/Kolkata";
   const today = getClinicToday(timezone);
-  const earliest = minDate && minDate > today ? minDate : today;
+  const earliest = today;
   const [month, setMonth] = useState(monthOf(date || earliest));
   // A day set from outside (a reset, a quick pick) brings its month into view.
   useEffect(() => {
     if (date) setMonth(monthOf(date));
   }, [date]);
-  const slotMinutes = doctor?.avgConsultMinutes || 15;
-  const remaining = useQuery(doctorAvailableDaysQuery(doctor?.id ?? ""));
-  const dayVisits = useQuery({ ...appointmentsQuery({ doctorId: doctor?.id, visitDate: date }), enabled: Boolean(doctor?.id && date) });
-  const nowMinutes = clinicMinutesNow(timezone, useClinicNow(60_000));
+  const remaining = useQuery({...doctorAvailableDaysQuery(doctor?.id ?? ""), refetchOnMount: "always", refetchInterval: 30000});
 
   const weekly = useMemo(
     () => normalizeClinicWeeklyHours(clinic?.clinicWeeklyHours, clinic?.clinicOpenTime || "09:00", clinic?.clinicCloseTime || "21:00"),
@@ -103,41 +65,16 @@ export function SlotPicker({
     if (isDoctorOnLeave(doctor, iso)) return "On leave";
     if (clampRangesToClinicDay(doctorShiftRangesOnDate(doctor, iso), effectiveClinicDayForDate(weekly, holidays, iso)).length === 0) return "No OPD";
     const left = remaining.data?.find((row) => row.date === iso)?.remaining;
-    if (left === 0) return "Full";
-    return null;
+    if (iso === excludeDate) return "Already booked";
+    if (remaining.isPending) return "Checking availability";
+    if (remaining.isError) return "Availability unavailable";
+    return left ? null : "No tokens available";
   };
-
-  // The free times of the chosen day: the doctor's slots, minus past and taken ones.
-  const freeSlots = useMemo(() => {
-    if (!doctor || !date) return [];
-    const shifts = clampRangesToClinicDay(doctorShiftRangesOnDate(doctor, date), effectiveClinicDayForDate(weekly, holidays, date));
-    const starts = upcomingStartOptions(doctorSlotStartOptions(shifts, slotMinutes, TIME_OPTIONS), date, today, nowMinutes);
-    const taken = (dayVisits.data ?? [])
-      .filter((row) => row.id !== excludeAppointmentId && row.timeSlot && !["cancelled", "rescheduled", "no_show"].includes(row.status))
-      .map((row) => parseSlotRange(row.timeSlot!))
-      .filter((range): range is [number, number] => Boolean(range));
-    return starts
-      .filter((start) => {
-        const from = parseTimeMinutes(start) ?? 0;
-        const to = from + slotMinutes;
-        return !taken.some(([a, b]) => from < b && to > a);
-      })
-      .map((start) => ({ start, slot: slotLabel(start, slotMinutes), minutes: parseTimeMinutes(start) ?? 0 }));
-  }, [doctor, date, weekly, holidays, slotMinutes, today, nowMinutes, dayVisits.data, excludeAppointmentId]);
-
   const dayClosed = date ? closedReason(date) : "Choose a day";
-  // Keep the chosen time valid: the first free one when the day changes or it is taken.
+  const places = remaining.data?.find(row => row.date === date)?.remaining;
   useEffect(() => {
-    if (dayVisits.isPending) return;
-    if (dayClosed || freeSlots.length === 0) {
-      if (value !== null) onChange(null);
-      return;
-    }
-    if (!value || !freeSlots.some((row) => row.slot === value)) onChange(freeSlots[0]!.slot);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [date, dayClosed, freeSlots.map((row) => row.slot).join("|"), dayVisits.isPending]);
-
-  // Calendar cells for the shown month, from the Sunday before the 1st.
+    onAvailability(!dayClosed);
+  }, [dayClosed, onAvailability]);
   const cells = useMemo(() => {
     const first = asDate(`${month}-01`);
     const start = new Date(first);
@@ -149,11 +86,6 @@ export function SlotPicker({
     });
   }, [month]);
   const monthTitle = new Intl.DateTimeFormat("en-IN", { month: "long", year: "numeric", timeZone: "UTC" }).format(asDate(`${month}-01`));
-  const groups = [
-    { label: "Morning", rows: freeSlots.filter((row) => row.minutes < 12 * 60) },
-    { label: "Afternoon", rows: freeSlots.filter((row) => row.minutes >= 12 * 60 && row.minutes < 17 * 60) },
-    { label: "Evening", rows: freeSlots.filter((row) => row.minutes >= 17 * 60) },
-  ].filter((group) => group.rows.length > 0);
   const quick = [today, addDays(today, 1)].filter((iso) => iso >= earliest);
 
   return (
@@ -244,14 +176,13 @@ export function SlotPicker({
         </div>
       </section>
 
-      {/* Times */}
-      <section className="flex flex-col rounded-2xl border border-border/70 bg-card p-3" aria-label="Choose a time">
+      <section className="flex flex-col rounded-2xl border border-border/70 bg-card p-3" aria-label="Queue details">
         <div className="mb-2 flex items-center justify-between gap-2">
           <p className="flex items-center gap-1.5 text-sm font-bold">
             <Clock className="size-4 text-primary" />
             {date ? longDay(date) : "Choose a day"}
           </p>
-          <span className="rounded-full bg-primary/10 px-2 py-0.5 text-[10px] font-bold text-primary">{slotMinutes} min / visit</span>
+          {places && !dayClosed ? <span className="rounded-full bg-primary/10 px-3 py-1 text-xs font-bold text-primary">{places} left</span> : null}
         </div>
         {doctor?.onDuty === false && date === today && !dayClosed ? (
           // Patients cannot book an off-duty doctor; the desk still can, so say so before it does.
@@ -266,46 +197,12 @@ export function SlotPicker({
           <p className="rounded-xl bg-muted/50 px-3 py-6 text-center text-xs text-muted-foreground">
             {dayClosed === "Past" ? "Pick today or a later day." : `${dayClosed} on this day. Pick another day.`}
           </p>
-        ) : dayVisits.isPending ? (
-          <div className="h-24 animate-pulse rounded-xl bg-muted/50" />
-        ) : freeSlots.length === 0 ? (
-          <p className="rounded-xl bg-muted/50 px-3 py-6 text-center text-xs text-muted-foreground">No free time left on this day. Pick another day.</p>
         ) : (
-          <>
-            <label className="block">
-              <span className="mb-1 block text-[11px] font-semibold text-muted-foreground">
-                Available time · {freeSlots.length} free
-              </span>
-              <Select value={value ?? ""} onChange={(event) => onChange(event.target.value || null)} aria-label="Available time" className="h-11 font-semibold">
-                {groups.map((group) => (
-                  <optgroup key={group.label} label={group.label}>
-                    {group.rows.map((row) => (
-                      <option key={row.slot} value={row.slot}>
-                        {row.slot.replace(" - ", " – ")}
-                      </option>
-                    ))}
-                  </optgroup>
-                ))}
-              </Select>
-            </label>
-            <p className="mt-3 mb-1.5 text-[11px] font-semibold text-muted-foreground">Next free times</p>
-            <div className="grid grid-cols-3 gap-1.5">
-              {freeSlots.slice(0, 9).map((row) => (
-                <button
-                  key={row.slot}
-                  type="button"
-                  aria-pressed={value === row.slot}
-                  onClick={() => onChange(row.slot)}
-                  className={cn(
-                    "h-9 rounded-lg border text-xs font-semibold tabular-nums transition-colors",
-                    value === row.slot ? "border-primary bg-primary text-primary-foreground" : "border-border bg-background hover:border-primary/50",
-                  )}
-                >
-                  {row.start}
-                </button>
-              ))}
-            </div>
-          </>
+          <div className="space-y-3 rounded-xl bg-primary/5 p-4 text-sm">
+            <strong>Daily token · No fixed time</strong>
+            <p>Check in at reception on arrival. Use the existing token instead of adding a walk-in.</p>
+            <p className="text-xs text-muted-foreground">Bookings and walk-ins share one queue. Urgent cases may go first.</p>
+          </div>
         )}
       </section>
     </div>

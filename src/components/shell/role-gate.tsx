@@ -39,10 +39,12 @@ export function RoleGate({
   children,
   fallbackHref = "/app",
   permission,
+  requireRole = false,
 }: {
   allow: readonly ClinicRole[];
   /** The owner's switch for this page. For reception and doctor logins it decides (the owner can give a page the role lacks). */
   permission?: Permission;
+  requireRole?: boolean;
   children: ReactNode;
   fallbackHref?: string;
 }) {
@@ -50,7 +52,8 @@ export function RoleGate({
   const router = useRouter();
   const role = session.data?.role;
   const deskLogin = role === "receptionist" || role === "doctor";
-  const allowed = permission && deskLogin ? canUse(session.data, permission) : canAccessRoles(role, allow, session.data?.soloDesk === true);
+  const roleAllowed = canAccessRoles(role, allow, session.data?.soloDesk === true);
+  const allowed = permission && deskLogin ? (!requireRole || roleAllowed) && canUse(session.data, permission) : roleAllowed;
   const ready = Boolean(session.data);
   // Keep SSR + first hydrate identical — session only exists in the browser cache.
   const mounted = useSyncExternalStore(emptySubscribe, () => true, () => false);

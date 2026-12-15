@@ -272,3 +272,44 @@ nextjs-portal { display: none !important; }
 ::-webkit-scrollbar-thumb:hover {
   background: oklch(0.7 0.02 250);
 }
+
+/* Clinic pages use the same compact surfaces as the dental desk. Keep
+   document previews, modal portals and printed prescriptions independent. */
+@media screen {
+  .clinic-content .clinic-page > :is(div, article, aside, form, section):is(.bg-card, .shadow-card):not(.rounded-full),
+  .clinic-content .clinic-page :is(div, article, section, aside).border.bg-card:is(.rounded-xl, .rounded-2xl, .rounded-3xl) {
+    border-radius: var(--radius-lg);
+  }
+
+  .clinic-content .clinic-page .shadow-card.bg-card:not(.ring-1) {
+    box-shadow: none;
+  }
+
+  .clinic-content .clinic-page :is(input, select, textarea):not([type=checkbox], [type=radio], [type=range], [type=color]) {
+    border-radius: var(--radius-lg);
+  }
+
+  .clinic-content .clinic-page table:not([data-rx-sheet] table) > thead:not(.sr-only) > tr > th {
+    padding-block: 0.5rem;
+    background-color: var(--muted);
+    color: var(--muted-foreground);
+    font-size: 0.6875rem;
+    font-weight: 600;
+    letter-spacing: 0.025em;
+    text-transform: uppercase;
+  }
+
+  .clinic-content .clinic-page table:not([data-rx-sheet] table) > tbody > tr:hover {
+    background-color: color-mix(in oklab, var(--muted) 45%, transparent);
+  }
+}
+
+/* Keep a scrollable list below the toolbar even on landscape phones. */
+@media screen and (max-height: 32rem) {
+  .clinic-content .directory-panel {
+    overflow-y: auto;
+  }
+  .clinic-content .directory-panel > div:has(> table) {
+    min-height: 12rem;
+  }
+}

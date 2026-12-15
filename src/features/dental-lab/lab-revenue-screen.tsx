@@ -33,7 +33,7 @@ export function LabRevenueScreen() {
         title="Revenue"
         action={
           data ? (
-            <div className="flex flex-wrap gap-2">
+            <div className="grid min-w-0 grid-cols-2 gap-2 max-sm:w-full lg:flex lg:flex-wrap [&_button]:px-2 [&_button]:text-xs">
               <Button variant="outline" onClick={() => downloadCsv(data)}>
                 <Download className="size-4" /> CSV
               </Button>
@@ -51,7 +51,7 @@ export function LabRevenueScreen() {
         }
       />
 
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-2 lg:grid-cols-4 [&>*]:min-w-0">
         <StatCard
           icon={ReceiptIndianRupee}
           label="Billed this month"
@@ -89,7 +89,7 @@ export function LabRevenueScreen() {
         {report.isLoading ? <Skeleton className="mt-4 h-56" /> : data ? <MonthlyChart data={data} /> : null}
       </Panel>
 
-      <div className="grid gap-4 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-3 lg:grid-cols-2 [&>*]:min-w-0">
         <Panel>
           <PanelHead icon={AlarmClock} title="What clinics owe, by how late" hint="Days past the invoice's due date." />
           {data ? <Ageing ageing={data.ageing} /> : <Skeleton className="mt-4 h-32" />}
@@ -108,7 +108,7 @@ export function LabRevenueScreen() {
         </Panel>
       </div>
 
-      <div className="grid gap-4 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-3 lg:grid-cols-2 [&>*]:min-w-0">
         <Panel>
           <PanelHead icon={Building2} title="Clinics" hint="All time, biggest first." />
           {data && !data.clients.length ? <EmptyNote icon={Building2} title="No invoices yet" hint="Clinics show here once you send them an invoice." /> : null}
@@ -262,7 +262,7 @@ function Remakes({ remakes }: { remakes: NonNullable<LabRevenue["remakes"]> }) {
         <Fact label="Lab / clinic / other" value={`${remakes.byFault.lab} / ${remakes.byFault.clinic} / ${remakes.byFault.other}`} />
         <Fact label="Free remakes given" value={inr(remakes.freeValue)} />
       </dl>
-      <div className="grid gap-4 md:grid-cols-3">
+      <div className="grid grid-cols-1 gap-3 lg:grid-cols-3 [&>*]:min-w-0">
         {lists.map(([title, rows]) => (
           <div key={title}>
             <p className="mb-1.5 text-xs font-semibold text-muted-foreground">{title}</p>

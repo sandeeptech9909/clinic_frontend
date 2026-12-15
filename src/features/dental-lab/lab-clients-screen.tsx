@@ -100,7 +100,7 @@ export function LabClientsScreen() {
                 <span className="grid size-5 place-items-center rounded-full bg-primary text-[10px] font-bold text-primary-foreground">{sheetFilters}</span>
               ) : null}
             </Button>
-            {owner ? (
+            {(owner||session.data?.role==="receptionist") ? (
               <Button type="button" className="h-9 shrink-0 gap-1.5 rounded-lg sm:h-9" onClick={() => setEditClient("new")}>
                 <Plus className="size-4" />
                 <span className="hidden sm:inline">Add clinic</span>

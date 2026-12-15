@@ -373,7 +373,7 @@ export function FilterBar({
   return (
     <div
       className={cn(
-        "flex shrink-0 flex-col gap-2 rounded-2xl bg-card p-2 ring-1 ring-border/60 lg:flex-row lg:items-center",
+        "flex shrink-0 flex-col gap-2 rounded-lg border border-border bg-card p-2 lg:flex-row lg:flex-wrap lg:items-center",
         className,
       )}
     >
@@ -405,7 +405,7 @@ export function FilterBar({
           aria-hidden
         />
       ) : null}
-      <div className="-mx-2 flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto px-2 [scrollbar-width:none] lg:mx-0 lg:flex-none lg:flex-wrap lg:overflow-visible lg:px-0">
+      <div className="-mx-2 flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto px-2 [scrollbar-width:none] sm:mx-0 sm:max-w-full sm:flex-none sm:flex-wrap sm:overflow-visible sm:px-0">
         {children}
       </div>
       {(onClear && active) || end ? (

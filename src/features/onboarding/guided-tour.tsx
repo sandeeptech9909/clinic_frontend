@@ -45,7 +45,7 @@ const STEPS: Step[] = [
   {
     href: "/app/appointments",
     title: "Appointments",
-    body: "Book or move future visits with time slots. Clinic closed / holiday days block booking; the patient gets every change on WhatsApp.",
+    body: "Choose a doctor and an open day. Check patients in with their existing token when they arrive. Walk-ins join the same queue.",
   },
   {
     href: "/app/doctor",

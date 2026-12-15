@@ -13,7 +13,7 @@ export function DetailHeader({ back, title, facts, badge, action }: { back: { hr
       <div className="flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
-            <h1 className="truncate text-2xl font-semibold tracking-[-0.02em]">{title}</h1>
+            <h1 className="wrap-anywhere text-lg sm:text-2xl font-semibold tracking-[-0.02em]">{title}</h1>
             {badge}
           </div>
           {facts ? <p className="mt-1 text-sm text-muted-foreground">{facts}</p> : null}

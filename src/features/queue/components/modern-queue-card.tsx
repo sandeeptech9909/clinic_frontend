@@ -159,7 +159,7 @@ export function ModernQueueCard({
         dragTriggered.current = false;
       }}
       className={cn(
-        "group relative flex cursor-grab items-start gap-3 rounded-xl border p-3 transition-[border-color,box-shadow,opacity,transform] duration-200 select-none touch-pan-y active:cursor-grabbing md:touch-none",
+        "group relative flex min-w-0 cursor-grab items-start gap-2 rounded-lg border p-2 sm:gap-2.5 sm:p-2.5 transition-[border-color,box-shadow,opacity,transform] duration-200 select-none touch-pan-y active:cursor-grabbing md:touch-none",
         isDragging
           ? "scale-95 border-dashed border-primary bg-primary/5 opacity-35"
           : card.priority === "emergency"
@@ -198,7 +198,7 @@ export function ModernQueueCard({
           <div className="flex min-w-0 flex-wrap items-center gap-1.5">
             <p className={cn("truncate font-semibold text-foreground", large ? "text-[19px]" : "text-[14px]")}>{card.patientName}</p>
             {card.priority === "emergency" ? <Flag className="bg-destructive/15 text-destructive">Emergency</Flag> : null}
-            {card.priority === "high" ? <Flag className="bg-purple-500/15 text-purple-700 dark:text-purple-300">VIP</Flag> : null}
+            {card.priority === "high" ? <Flag className="bg-purple-500/15 text-purple-700 dark:text-purple-300">High priority</Flag> : null}
             {/* Booked time now: goes ahead of walk-ins. Late: lost it. (A later time shows as "At …".) */}
             {card.timeSlot && (card.slotState === "due" || card.slotState === "late") && !isServing ? (
               <Flag className={card.slotState === "late" ? "bg-destructive/12 text-destructive" : "bg-primary/12 text-primary"}>
@@ -222,6 +222,7 @@ export function ModernQueueCard({
 
         {/* Who, how they booked, how long */}
         <p className={cn("mt-0.5 flex flex-wrap items-center gap-x-1.5 text-muted-foreground", large ? "text-[14px]" : "text-[12px]")}>
+          {card.caseId && <span className="font-medium tabular-nums">{card.caseId} ·</span>}
           {doctorLabel ? (
             <>
               <span className="font-medium text-foreground/80">{doctorLabel}</span>
@@ -312,7 +313,7 @@ function ActionButton({ className, children, onClick, disabled, title }: { class
         event.stopPropagation();
         onClick();
       }}
-      className={cn("inline-flex h-7 items-center gap-1 rounded-lg px-2 text-[12px] font-semibold ring-1 ring-border/70 transition-colors disabled:opacity-50", className)}
+      className={cn("inline-flex h-9 sm:h-8 items-center gap-1 rounded-lg px-2 text-[12px] font-semibold ring-1 ring-border/70 transition-colors disabled:opacity-50", className)}
     >
       {children}
     </button>

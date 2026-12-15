@@ -24,13 +24,15 @@ type StatusFilter = "all" | "serving" | "waiting" | "done" | "whatsapp" | "walki
 export function DashboardLiveTable({
   patients = [],
   doctors = [],
-  onOpenDesk,
+  openQueue,
+  openDoctor,
   statusFilter: controlledFilter,
   onStatusFilterChange,
 }: {
   patients: PatientRowItem[];
   doctors: Array<{ id: string; name: string }>;
-  onOpenDesk: (doctorId: string, stage: PatientRowItem["stage"]) => void;
+  openQueue?: (doctorId: string) => void;
+  openDoctor?: (doctorId: string) => void;
   statusFilter?: StatusFilter;
   onStatusFilterChange?: (next: StatusFilter) => void;
 }) {
@@ -52,6 +54,7 @@ export function DashboardLiveTable({
       const q = search.toLowerCase().trim();
       return (
         p.patientName.toLowerCase().includes(q) ||
+        p.caseId?.toLowerCase().includes(q) ||
         String(p.tokenNo).includes(q) ||
         p.doctor.name.toLowerCase().includes(q) ||
         (p.phoneMasked ? p.phoneMasked.toLowerCase().includes(q) : false) ||
@@ -71,11 +74,13 @@ export function DashboardLiveTable({
     };
   }, [patients]);
 
+  const showDoctor = doctors.length !== 1 || patients.some(row => row.doctor.id !== doctors[0]?.id);
   const pills: Array<{ key: StatusFilter; label: string; count: number }> = [
     { key: "all", label: "All", count: counts.all },
     { key: "waiting", label: "Waiting", count: counts.waiting },
     { key: "serving", label: "In room", count: counts.serving },
     { key: "done", label: "Checked", count: counts.done },
+    { key: "walkin", label: "Walk-in", count: counts.walkin },
     { key: "whatsapp", label: "WhatsApp", count: counts.whatsapp },
   ];
 
@@ -84,11 +89,11 @@ export function DashboardLiveTable({
       id="todays-patients"
       className="flex scroll-mt-24 flex-col overflow-hidden rounded-2xl border border-border/80 bg-card shadow-card"
     >
-      <div className="flex flex-col gap-3 border-b border-border/70 p-4 sm:p-5">
+      <div className="flex flex-col gap-2 border-b border-border/70 p-2 sm:p-2.5">
         <div className="flex items-center justify-between gap-2">
           <div>
             <h3 className="text-[15px] font-bold tracking-tight text-foreground sm:text-base">Today&apos;s Patients</h3>
-            <p className="mt-0.5 text-xs text-muted-foreground">Live real-time feed across all consultation lanes</p>
+            <p className="mt-0.5 text-xs text-muted-foreground">{doctors.length === 1 ? doctors[0]?.name : "Visits across all doctors"}</p>
           </div>
           <span className="rounded-full bg-primary/10 px-2.5 py-0.5 text-xs font-bold text-primary">
             {patients.length} total
@@ -98,7 +103,7 @@ export function DashboardLiveTable({
         <ListToolbar
           search={search}
           onSearch={setSearch}
-          placeholder="Search patient, token or phone…"
+          placeholder="Name, Case ID, token or phone…"
           filterTitle="Filter patients"
           activeCount={(statusFilter !== "all" ? 1 : 0) + (selectedDoctorId !== "all" ? 1 : 0)}
           onReset={() => {
@@ -148,43 +153,46 @@ export function DashboardLiveTable({
 
       {filteredPatients.length === 0 ? (
         <div className="px-4 py-12 text-center text-sm text-muted-foreground">
-          {search ? "No matching patients found." : "No patients in queue right now."}
+          {search ? "No matching patients found." : "No visits match this view."}
         </div>
       ) : (
-        <div className="overflow-x-auto">
-          <table className="w-full min-w-[720px] table-fixed border-collapse text-sm">
-            <thead>
+        <div className="@container">
+          <table className="w-full table-fixed border-collapse text-sm @max-[860px]:block">
+            <thead className="@max-[860px]:sr-only">
               <tr className="border-b border-border/70 bg-muted/20 text-left text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
                 <th className="w-20 px-4 py-3">Token</th>
                 <th className="px-4 py-3">Patient</th>
-                <th className="hidden w-[20%] px-4 py-3 sm:table-cell">Doctor</th>
+                {showDoctor && <th className="w-[20%] px-4 py-3">Doctor</th>}
                 <th className="hidden w-[12%] px-4 py-3 md:table-cell">Source</th>
                 <th className="hidden w-[14%] px-4 py-3 md:table-cell">Wait Time</th>
                 <th className="w-[16%] px-4 py-3">Stage</th>
                 <th className="w-[12%] px-4 py-3 text-right">Action</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-border/60">
+            <tbody className="divide-y divide-border/60 @max-[860px]:block">
               {filteredPatients.map((p) => {
                 const isServing = p.stage === "serving";
+                const open = isServing ? openDoctor ?? openQueue : openQueue ?? openDoctor;
+                const desk = open === openDoctor;
                 const isDone = p.stage === "done";
                 const isCancelled = p.stage === "cancelled";
                 const isNoShow = p.stage === "no_show";
                 return (
                   <tr
                     key={p.id}
-                    tabIndex={0}
-                    aria-label={isServing ? `Open doctor desk for token ${p.tokenNo}` : `Open queue for token ${p.tokenNo}`}
-                    onClick={() => onOpenDesk(p.doctor.id, p.stage)}
+                    tabIndex={open ? 0 : undefined}
+                    aria-label={!open ? undefined : desk ? `Open doctor desk for token ${p.tokenNo}` : `Open queue for token ${p.tokenNo}`}
+                    onClick={() => open?.(p.doctor.id)}
                     onKeyDown={(event) => {
                       if (event.target !== event.currentTarget) return;
                       if (event.key === "Enter" || event.key === " ") {
                         event.preventDefault();
-                        onOpenDesk(p.doctor.id, p.stage);
+                        open?.(p.doctor.id);
                       }
                     }}
                     className={cn(
-                      "cursor-pointer transition-colors hover:bg-muted/40",
+                      "@max-[860px]:grid @max-[860px]:grid-cols-[auto_minmax(0,1fr)_auto] @max-[860px]:items-center @max-[860px]:gap-x-2 @max-[860px]:p-3 @max-[860px]:[&>td]:p-0",
+                      open && "cursor-pointer transition-colors hover:bg-muted/40",
                       isServing && "bg-primary/[0.04]",
                     )}
                   >
@@ -193,11 +201,15 @@ export function DashboardLiveTable({
                         #{p.tokenNo}
                       </span>
                     </td>
-                    <td className="px-4 py-3 align-middle">
+                    <td className={cn("px-4 py-3 align-middle", !showDoctor && "@max-[860px]:row-span-2")}>
                       <div className="flex items-center gap-2.5">
-                        <AvatarMark name={p.patientName} tone="teal" className="size-8 rounded-lg text-xs" />
+                        <AvatarMark name={p.patientName} tone="teal" className="size-8 rounded-lg text-xs @max-[860px]:hidden" />
                         <div className="min-w-0">
                           <p className="truncate font-semibold text-foreground text-xs">{p.patientName}</p>
+                          <p className="truncate text-[11px] text-muted-foreground @min-[860px]:hidden">
+                            {bookingSourceLabel(p.source, (p as { online?: boolean }).online)}{p.waitLabel ? " · " + p.waitLabel : ""}
+                          </p>
+                          {p.caseId && <p className="text-[11px] tabular-nums text-muted-foreground">{p.caseId}</p>}
                           {p.phoneMasked ? (
                             <p className="mt-0.5 flex items-center gap-1 font-mono text-[11px] text-muted-foreground">
                               <Phone className="size-3" />
@@ -207,14 +219,14 @@ export function DashboardLiveTable({
                         </div>
                       </div>
                     </td>
-                    <td className="hidden px-4 py-3 align-middle sm:table-cell">
+                    {showDoctor && <td className="px-4 py-3 align-middle @max-[860px]:col-start-2 @max-[860px]:row-start-2">
                       <p className="truncate text-xs font-semibold text-foreground">{p.doctor.name}</p>
-                      <p className="mt-0.5 flex items-center gap-1 text-[11px] text-muted-foreground">
+                      <p className="mt-0.5 flex items-center gap-1 text-[11px] text-muted-foreground @max-[860px]:hidden">
                         <DoorOpen className="size-3" />
                         {p.doctor.roomNumber ? `Room ${p.doctor.roomNumber}` : "Main OPD"}
                       </p>
-                    </td>
-                    <td className="hidden px-4 py-3 align-middle text-xs md:table-cell">
+                    </td>}
+                    <td className="px-4 py-3 align-middle text-xs @max-[860px]:hidden">
                       {p.source === "whatsapp" ? (
                         <span className="inline-flex items-center gap-1 rounded-md bg-emerald-500/10 px-2 py-0.5 text-[11px] font-semibold text-emerald-700 dark:text-emerald-400">
                           <MessageSquare className="size-3" />
@@ -231,13 +243,13 @@ export function DashboardLiveTable({
                         </span>
                       )}
                     </td>
-                    <td className="hidden px-4 py-3 align-middle text-xs text-muted-foreground md:table-cell font-medium">
+                    <td className="px-4 py-3 align-middle text-xs text-muted-foreground font-medium @max-[860px]:hidden">
                       <span className="inline-flex items-center gap-1">
                         <Clock className="size-3 text-muted-foreground" />
                         {isServing ? "In consult" : p.waitLabel || "—"}
                       </span>
                     </td>
-                    <td className="px-4 py-3 align-middle">
+                    <td className="px-4 py-3 align-middle @max-[860px]:justify-self-end">
                       {isServing ? (
                         <StatusDot tone="ok" label="In Room" pulse />
                       ) : isDone ? (
@@ -252,20 +264,20 @@ export function DashboardLiveTable({
                         <StatusDot tone="warn" label={`Wait #${p.position + 1}`} />
                       )}
                     </td>
-                    <td className="px-4 py-3 text-right align-middle">
-                      <Button
+                    <td className="px-4 py-3 text-right align-middle @max-[860px]:col-start-3 @max-[860px]:row-start-2">
+                      {open && <Button
                         type="button"
                         variant="ghost"
                         size="sm"
                         onClick={(event) => {
                           event.stopPropagation();
-                          onOpenDesk(p.doctor.id, p.stage);
+                          open?.(p.doctor.id);
                         }}
-                        className="h-8 gap-1 px-2.5 text-xs font-semibold text-primary hover:bg-primary/10 hover:text-primary"
+                        className="h-8 gap-1 px-2.5 @max-[860px]:h-10 text-xs font-semibold text-primary hover:bg-primary/10 hover:text-primary"
                       >
-                        {isServing ? "Desk" : "Queue"}
+                        {desk ? "Desk" : "Queue"}
                         <ArrowRight className="size-3" />
-                      </Button>
+                      </Button>}
                     </td>
                   </tr>
                 );

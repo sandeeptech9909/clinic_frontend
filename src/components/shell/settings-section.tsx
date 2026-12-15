@@ -9,7 +9,7 @@ export function SettingsSection({
   action,
   footer,
   wide = false,
-  dense = false,
+  dense = true,
 }: {
   title: string;
   detail?: string;
@@ -26,11 +26,11 @@ export function SettingsSection({
     <section
       className={cn(
         "flex min-h-0 flex-1 flex-col overflow-hidden bg-card",
-        dense ? "rounded-lg border border-border shadow-card" : "rounded-xl ring-1 ring-border/60",
+        dense ? "rounded-lg border border-border" : "rounded-xl ring-1 ring-border/60",
       )}
     >
       <div className={cn("shrink-0 border-b border-border/60", dense ? "px-3 py-2.5 sm:px-4" : "px-4 py-3.5 sm:px-6 sm:py-4")}>
-        <div className={cn("flex items-start justify-between gap-3", width)}>
+        <div className={cn("flex flex-wrap items-start justify-between gap-2", width)}>
           <div className="min-w-0">
             <h2 className={cn("font-semibold tracking-[-0.01em] text-foreground", dense ? "text-[14px] sm:text-[15px]" : "text-[15.5px]")}>{title}</h2>
             {detail ? <p className={cn("mt-0.5 max-w-2xl leading-relaxed text-muted-foreground", dense ? "text-xs" : "text-[12.5px]")}>{detail}</p> : null}

@@ -42,12 +42,12 @@ export function WalkInModal({
         preferPatientId={preferPatientId}
         onCancel={onClose}
         onCreated={onCreated}
-        footer={({ issueLabel, canIssue, pending, nextTokenNo, estWait, collectingNow, submit }) => (
+        footer={({ priority, issueLabel, canIssue, pending, nextTokenNo, estWait, collectingNow, submit }) => (
           <div className="mt-4 flex items-center justify-between gap-3 border-t border-border/70 pt-3">
             <p className="hidden min-w-0 truncate text-[11px] text-muted-foreground sm:block">
               {collectingNow
                 ? "Issuing the token records the payment as received."
-                : `Token #${nextTokenNo} · about ${estWait} min wait`}
+                : priority === "emergency" ? "Emergency priority" : `Token #${nextTokenNo} · about ${estWait} min wait`}
             </p>
             <div className="flex w-full items-center justify-end gap-2 sm:w-auto">
               <Button type="button" variant="ghost" onClick={onClose} className="h-10 text-xs font-semibold">

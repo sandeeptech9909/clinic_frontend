@@ -12,7 +12,6 @@ export const CARE_TOOLS = [
   { key: "teleconsult", label: "Video consult", detail: "A video room for a visit in one tap; send the link to the patient on WhatsApp.", for: "Follow-ups: skin, mental health, diabetes, general" },
   { key: "insurance", label: "Insurance & claims", detail: "The patient's policy, TPA and cashless details, and each claim's status.", for: "Surgery, ortho, eye, gynae, cardio, ENT" },
   { key: "packages", label: "Packages & memberships", detail: "Sell a family health card or a course; the desk ticks off visits.", for: "Most clinics" },
-  { key: "pharmacy", label: "Pharmacy stock", detail: "Medicines at your own counter: stock, sales, low stock and expiry.", for: "GP, children, homeopathy, ayurveda" },
   { key: "attendance", label: "Staff attendance", detail: "Staff tap in and out; the owner sees the month and marks leave.", for: "Every clinic with staff" },
 ] as const;
 

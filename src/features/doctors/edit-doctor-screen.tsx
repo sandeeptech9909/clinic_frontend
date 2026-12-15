@@ -210,7 +210,7 @@ function Section({
         tone === "danger" ? "ring-destructive/25" : "ring-border/60",
       )}
     >
-      <header className="flex items-start gap-3 px-5 pt-5 pb-4 sm:px-6">
+      <header className="flex items-start gap-2.5 px-3 py-3 sm:px-4">
         <span
           className={cn(
             "grid size-9 shrink-0 place-items-center rounded-xl",
@@ -261,7 +261,7 @@ function Row({
   children: ReactNode;
 }) {
   return (
-    <div className="grid gap-2 px-5 py-4 sm:px-6 md:grid-cols-[13rem_minmax(0,1fr)] md:gap-6">
+    <div className="grid gap-2 px-3 py-3 sm:px-4 xl:grid-cols-[13rem_minmax(0,1fr)] xl:gap-4">
       <div className="min-w-0">
         <label
           htmlFor={htmlFor}
@@ -585,7 +585,7 @@ export function EditDoctorScreen({ doctorId }: { doctorId: string }) {
     return (
       <Page>
         <Skeleton className="h-16 rounded-xl" />
-        <div className="grid gap-4 lg:grid-cols-[15rem_minmax(0,1fr)]">
+        <div className="grid gap-2.5 lg:grid-cols-[13rem_minmax(0,1fr)]">
           <Skeleton className="hidden h-96 rounded-xl lg:block" />
           <div className="space-y-4">
             <Skeleton className="h-72 rounded-xl" />
@@ -631,7 +631,7 @@ export function EditDoctorScreen({ doctorId }: { doctorId: string }) {
   const today = getClinicToday(clinic?.timezone || "Asia/Kolkata");
 
   return (
-    <Page className="pb-32 lg:h-[calc(100dvh-4rem)] lg:overflow-hidden lg:pb-2">
+    <Page className="lg:h-full lg:min-h-0 lg:overflow-hidden">
       <h1 className="sr-only">
         {isOwnProfile ? "My profile" : `${shownName}: profile`}
       </h1>
@@ -653,7 +653,7 @@ export function EditDoctorScreen({ doctorId }: { doctorId: string }) {
       {/* Phone and tablet: the section menu as one row */}
       <nav
         aria-label="Profile sections"
-        className="sticky top-0 z-20 -mx-2 bg-background/85 px-2 py-1.5 backdrop-blur lg:hidden"
+        className="sticky top-0 z-20 bg-background/85 py-1.5 backdrop-blur lg:hidden"
       >
         <div
           role="tablist"
@@ -686,7 +686,7 @@ export function EditDoctorScreen({ doctorId }: { doctorId: string }) {
         </div>
       </nav>
 
-      <div className="grid gap-4 lg:min-h-0 lg:flex-1 lg:grid-cols-[15rem_minmax(0,1fr)]">
+      <div className="grid gap-2.5 lg:min-h-0 lg:flex-1 lg:grid-cols-[13rem_minmax(0,1fr)]">
         {/* Desktop: who, and the section menu, staying in view */}
         <aside className="hidden min-h-0 flex-col gap-3 lg:flex">
           <div className="flex flex-col items-center rounded-xl bg-card p-5 text-center ring-1 ring-border/60">
@@ -777,7 +777,7 @@ export function EditDoctorScreen({ doctorId }: { doctorId: string }) {
         <OpenSection.Provider value={active}>
           <div
             id="doc-scroll"
-            className="flex min-w-0 flex-col gap-4 lg:min-h-0 lg:overflow-y-auto lg:overscroll-contain lg:pr-1 lg:pb-24 [scrollbar-width:thin]"
+            className="flex min-w-0 flex-col gap-2.5 pb-28 lg:min-h-0 lg:overflow-y-auto lg:overscroll-contain lg:pr-1 lg:pb-24 [scrollbar-width:thin]"
           >
             <Section
               id="profile"
@@ -1217,7 +1217,7 @@ export function EditDoctorScreen({ doctorId }: { doctorId: string }) {
             : "pointer-events-none translate-y-4 opacity-0",
         )}
       >
-        <div className="flex items-center gap-3 rounded-2xl bg-foreground px-4 py-2.5 text-background shadow-pop">
+        <div className="flex items-center gap-2 rounded-lg bg-foreground px-3 py-2.5 text-background shadow-pop">
           <span className="size-2 shrink-0 rounded-full bg-warning" />
           <p className="min-w-0 flex-1 truncate text-[13px] font-medium">
             Unsaved changes

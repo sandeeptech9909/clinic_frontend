@@ -3,7 +3,6 @@
 import { bookingSourceLabel } from "@/lib/booking-source";
 import { type AppointmentItem } from "@/api/appointments/appointments.api";
 import { useRevealedPhone } from "@/api/patients/phone";
-import { formatTimeFromMinutes } from "@/lib/dates";
 import { cn } from "@/lib/utils";
 import {
   CalendarPlus,
@@ -50,33 +49,20 @@ export function statusMeta(status: string) {
   );
 }
 
-/**
- * When to expect the patient: the slot they booked, or, for a queue visit still to come, the
- * doctor's start that day plus the wait in front of them. Finished visits show no time.
- */
-export function visitTime(
-  appointment: AppointmentItem,
-  shiftStartMin?: number | null,
-) {
-  if (appointment.timeSlot)
-    return appointment.timeSlot.split(" - ")[0]?.toLowerCase() ?? null;
-  const upcoming =
-    appointment.status === "booked" || appointment.status === "arrived";
-  if (!upcoming || shiftStartMin == null) return null;
-  return `~${formatTimeFromMinutes(shiftStartMin + appointment.estWaitMinutes).toLowerCase()}`;
+/** A queue number does not promise a clock time. */
+function visitTime(appointment: AppointmentItem) {
+  return appointment.timeSlot?.split(" - ")[0]?.toLowerCase() || "Token only";
 }
 
 type RowProps = {
   appointment: AppointmentItem;
-  /** The doctor's first start that day, in minutes after midnight. */
-  shiftStartMin?: number | null;
   showDoctor?: boolean;
   /** The doctor is on leave that day: the patient was told on WhatsApp; the desk follows up. */
   doctorOnLeave?: boolean;
   onReschedule: () => void;
   /** Books a further visit for this patient; this one stays as it is. */
   onBookNext?: () => void;
-  onHistory: () => void;
+  onHistory?: () => void;
   onCancel: () => void;
 };
 
@@ -115,7 +101,7 @@ function useRowActions({
       title:
         appointment.status === "no_show"
           ? "Give this missed visit a new date"
-          : "Move to another day or time",
+          : "Move to another day",
       onClick: onReschedule,
     });
   }
@@ -188,15 +174,15 @@ function ageLine(appointment: AppointmentItem) {
 
 /** One visit as a table row, for a computer or tablet. */
 export function AppointmentTableRow(props: RowProps) {
-  const { appointment, shiftStartMin, showDoctor = true, onHistory } = props;
+  const { appointment, showDoctor = true, onHistory } = props;
   const revealed = useRevealedPhone(appointment.patientId);
   const actions = useRowActions(props);
-  const time = visitTime(appointment, shiftStartMin);
+  const time = visitTime(appointment);
   const faded =
     appointment.status === "cancelled" || appointment.status === "no_show";
 
   return (
-    <tr
+    <tr data-visit-id={appointment.id}
       className={cn(
         "group transition-colors hover:bg-muted/30",
         faded && "text-muted-foreground",
@@ -206,25 +192,26 @@ export function AppointmentTableRow(props: RowProps) {
         <div className="flex items-center gap-2.5">
           <QueueNumber tokenNo={appointment.tokenNo} />
           <span className="text-[12.5px] whitespace-nowrap text-muted-foreground tabular-nums">
-            {time ?? ""}
+            {time}
           </span>
         </div>
       </td>
       <td className="px-3 py-3">
         <button
           type="button"
+          disabled={!onHistory}
           onClick={onHistory}
           className="block max-w-[220px] truncate text-left text-[14px] font-semibold text-foreground hover:text-primary hover:underline"
-          title="See this patient's visits"
+          title={onHistory ? "See this patient’s visits" : undefined}
         >
           {appointment.patientName}
         </button>
         <p className="text-[12px] text-muted-foreground">
-          {ageLine(appointment) || "—"}
+          {[appointment.caseId, ageLine(appointment)].filter(Boolean).join(" · ") || "—"}
         </p>
       </td>
       <td className="hidden px-3 py-3 lg:table-cell">
-        {revealed.phone ? (
+        {!onHistory ? appointment.patientPhoneMasked || "—" : revealed.phone ? (
           <span className="inline-flex items-center gap-1.5">
             <span className="text-[13px] tabular-nums text-foreground">
               {revealed.phone}
@@ -280,12 +267,12 @@ export function AppointmentTableRow(props: RowProps) {
       </td>
       <td className="py-3 pr-4 pl-2 text-right">
         <div className="inline-flex items-center justify-end gap-1">
-          <IconAction
+          {onHistory && <IconAction
             icon={History}
             label="Visits"
             title="This patient's visits"
             onClick={onHistory}
-          />
+          />}
           {actions.map((action, index) => (
             <IconAction {...action} key={action.key} labelled={index === 0} />
           ))}
@@ -297,9 +284,9 @@ export function AppointmentTableRow(props: RowProps) {
 
 /** One visit as a card, for a phone. */
 export function AppointmentCardRow(props: RowProps) {
-  const { appointment, shiftStartMin, showDoctor = true, onHistory } = props;
+  const { appointment, showDoctor = true, onHistory } = props;
   const actions = useRowActions(props);
-  const time = visitTime(appointment, shiftStartMin);
+  const time = visitTime(appointment);
   const meta = [
     time,
     showDoctor ? appointment.doctorName : null,
@@ -309,26 +296,20 @@ export function AppointmentCardRow(props: RowProps) {
     .join(" · ");
 
   return (
-    <li className="flex items-start gap-3 px-4 py-3">
+    <li data-visit-id={appointment.id} className="flex items-start gap-3 px-4 py-3">
       <QueueNumber tokenNo={appointment.tokenNo} />
       <div className="min-w-0 flex-1">
         <div className="flex items-start justify-between gap-2">
-          <button
-            type="button"
-            onClick={onHistory}
-            className="min-w-0 truncate text-left text-[14.5px] font-semibold text-foreground"
-          >
-            {appointment.patientName}
-          </button>
+          <p className="min-w-0 break-words text-[14.5px] font-semibold text-foreground">{appointment.patientName}</p>
           <span className="flex shrink-0 items-center gap-1">
             {props.doctorOnLeave ? <LeaveTag /> : null}
             <StatusPill status={appointment.status} />
           </span>
         </div>
-        <p className="mt-0.5 truncate text-[12.5px] text-muted-foreground">
-          {[ageLine(appointment), meta].filter(Boolean).join(" · ")}
+        <p className="mt-0.5 break-words text-[12.5px] text-muted-foreground">
+          {[appointment.caseId, ageLine(appointment), meta].filter(Boolean).join(" · ")}
         </p>
-        <div className="mt-2 flex flex-wrap gap-1.5">
+        <div className="mt-2 grid grid-cols-2 gap-1.5 [&>button]:min-h-10 [&>button]:justify-center">
           {actions.map((action) => (
             <button
               key={action.key}
@@ -348,14 +329,14 @@ export function AppointmentCardRow(props: RowProps) {
               {action.label}
             </button>
           ))}
-          <button
+          {onHistory && <button
             type="button"
             onClick={onHistory}
             className="inline-flex h-8 items-center gap-1.5 rounded-lg px-2 text-[12.5px] font-semibold text-muted-foreground"
           >
             <History className="size-3.5" />
             Visits
-          </button>
+          </button>}
         </div>
       </div>
     </li>

@@ -27,7 +27,7 @@ export function LabInvoiceScreen({ invoiceId }: { invoiceId: string }) {
   const send = useMutation({
     mutationFn: () => sendLabInvoice(invoiceId),
     onSuccess: (row) => {
-      setMessage(row.notified && row.notified !== "none" ? `Sent ${told(row.notified)}.` : "Marked sent. The clinic has no phone or email.");
+      setMessage(row.notified && row.notified !== "none" ? `Sent ${told(row.notified)}.` : "Issued without notification. Check the clinic contact and messaging setup.");
       void refresh();
     },
     onError,
@@ -111,9 +111,9 @@ export function LabInvoiceScreen({ invoiceId }: { invoiceId: string }) {
         </p>
       ) : null}
 
-      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_320px]">
+      <div className="grid min-w-0 grid-cols-1 gap-3 lg:grid-cols-[minmax(0,1fr)_300px] [&>*]:min-w-0">
         <Panel>
-          <div className="grid gap-4 border-b border-border/60 pb-4 text-sm sm:grid-cols-4">
+          <div className="grid grid-cols-2 gap-2 border-b pb-3 text-sm wrap-anywhere lg:grid-cols-4">
             <Fact label="Billed to">
               <Link href={`/dental-lab/clinics/${row.clientId}`} className="font-medium text-primary hover:underline">
                 {row.clientName ?? "Clinic"}
@@ -123,10 +123,10 @@ export function LabInvoiceScreen({ invoiceId }: { invoiceId: string }) {
             <Fact label="Due date">
               <span className={overdue ? "font-semibold text-destructive" : undefined}>{formatDay(row.dueDate)}</span>
             </Fact>
-            <Fact label="Sent">{row.sentAt ? formatDay(row.sentAt) : "Not yet"}</Fact>
+            <Fact label="Issued">{row.sentAt ? formatDay(row.sentAt) : "Not yet"}{row.channel&&<span className="block text-xs">{row.channel==="whatsapp"?"WhatsApp queued":row.channel==="email"?"Email sent":"No notification"}</span>}</Fact>
           </div>
           <div className="overflow-x-auto">
-            <table className="mt-2 w-full min-w-[560px] text-sm">
+            <div className="divide-y xl:hidden">{row.items.map((item,i)=><div className="grid gap-1 py-3 text-sm wrap-anywhere" key={i}><b>{item.service} · {item.orderId}</b><span>{item.patientRef} {item.details}</span><span className="text-xs">{item.deliveryDate?"Delivered "+formatDay(item.deliveryDate):"No delivery recorded"}</span><div className="flex justify-between"><span>{item.units} × {inr(item.rate)}</span><strong>{inr(item.amount)}</strong></div></div>)}</div><table className="mt-2 hidden w-full text-sm xl:table">
               <thead className="text-left text-xs text-muted-foreground">
                 <tr>
                   <th className="w-10 py-2 font-medium">No.</th>

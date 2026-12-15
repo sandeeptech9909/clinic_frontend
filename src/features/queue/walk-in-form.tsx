@@ -17,6 +17,7 @@ import {
 import {
   addWalkIn,
   queueQuery,
+  updateAppointmentStatus,
   type ApptPriority,
   type PaymentMode,
   type PaymentStatus,
@@ -154,6 +155,7 @@ export function WalkInForm({
     pending: boolean;
     nextTokenNo: number;
     estWait: number;
+    priority: ApptPriority;
     collectingNow: boolean;
     submit: () => void;
   }) => ReactNode;
@@ -207,6 +209,7 @@ export function WalkInForm({
   const [age, setAge] = useState("");
   // Optional: picking the birth date fills the age (and keeps it right for a baby under a year).
   const [birthDate, setBirthDate] = useState("");
+  const [address, setAddress] = useState("");
   const [guardianName, setGuardianName] = useState("");
   const [selectedPatient, setSelectedPatient] = useState<PatientByPhone | null>(null);
   const selectedPatientId = selectedPatient?.id ?? null;
@@ -243,6 +246,7 @@ export function WalkInForm({
     setPhone((initialPhone ?? "").replace(/\D/g, "").slice(-10));
     setAge("");
     setBirthDate("");
+    setAddress("");
     setGuardianName("");
     setSelectedPatient(null);
     setForceNewPatient(false);
@@ -351,14 +355,18 @@ export function WalkInForm({
     currentDoctor?.followUpFee,
   ]);
 
-  // Fetch live queue for the selected doctor to coordinate slots and avoid conflicts
+  // Fetch live queue for the selected doctor to identify existing visits
   const todayQueue = useQuery({
     ...queueQuery(selectedDoctorId, today),
     enabled: active && Boolean(selectedDoctorId && today),
-    refetchInterval: false,
+    refetchInterval: 15000,
   });
   const waitingPatients = useMemo(() => todayQueue.data?.waiting ?? [], [todayQueue.data?.waiting]);
   const nowServing = todayQueue.data?.nowServing ?? null;
+  const ahead = waitingPatients.filter(row => !row.isHold && (
+    priority === "normal" || row.priority === "emergency" || (priority === "high" && row.priority === "high")
+  )).length;
+  const emergency = priority === "emergency";
   const queueStillActive = Boolean(nowServing) || waitingPatients.length > 0;
   const nowMinutes = getClinicNowMinutes(timezone);
   const doctorInOpd = currentDoctor ? isDoctorInOpdNow(currentDoctor, today, nowMinutes) : false;
@@ -405,6 +413,17 @@ export function WalkInForm({
       }),
     [nowServing, waitingPatients, selectedPatientId, cleanPhone, firstName, lastName],
   );
+
+  const checkIn = useMutation({
+    mutationFn: (card: QueueCard) => updateAppointmentStatus(card.id, "arrived", "booked"),
+    onSuccess: async (_, card) => {
+      setDesk({ doctorId: card.doctorId || selectedDoctorId, date: today });
+      await invalidateDeskQueries(queryClient);
+      onCancel?.();
+      onCreated?.({ ...card, status: "arrived" }, currentDoctor?.name || "Doctor");
+    },
+    onError: (reason) => setError(messageOf(reason)),
+  });
 
   const mutation = useMutation({
     mutationFn: () => {
@@ -462,6 +481,7 @@ export function WalkInForm({
         phone: clean,
         age: parseAgeYears(age),
         guardianName: guardianName.trim() || null,
+        address: address.trim() === (selectedPatient?.address ?? "") ? undefined : address.trim() || null,
         birthDate: birthDate && ageFromBirthDate(birthDate) ? birthDate : null,
         consent,
         priority,
@@ -507,8 +527,10 @@ export function WalkInForm({
           ? `+91 ${phone.slice(0, 2)}******${phone.slice(-2)}`
           : null,
         patientId: res.patientId,
-        position: waitingPatients.length + 1,
-        waitLabel: priority === "emergency" ? "⚡ Emergency" : null,
+        position: seeNow ? 0 : ahead + Number(Boolean(nowServing)),
+        caseId: res.caseId,
+        patientAddress: address.trim() || null,
+        waitLabel: null,
         priority,
         isHold: false,
         holdReason: null,
@@ -525,6 +547,7 @@ export function WalkInForm({
       setPhone("");
       setAge("");
     setBirthDate("");
+      setAddress("");
       setGuardianName("");
       setSelectedPatient(null);
       setForceNewPatient(false);
@@ -553,7 +576,7 @@ export function WalkInForm({
     onError: (reason) => setError(messageOf(reason)),
   });
 
-  const estWait = (waitingPatients.length + 1) * (currentDoctor?.avgConsultMinutes || 8);
+  const estWait = (ahead + Number(Boolean(nowServing))) * (currentDoctor?.avgConsultMinutes || 8);
   const feeAmount = Number(consultationFee);
   /** UPI ID lives in Settings — modal only reads it for the QR. */
   const upiVpa = clinic?.deskUpiVpa?.trim() || "";
@@ -573,7 +596,8 @@ export function WalkInForm({
         })
       : null;
   // "Paid now": the issue button itself says what was received ("Cash ₹200 received · Issue #4").
-  const canIssue = Boolean(selectedDoctorId) && bookableDoctors.length > 0 && walkInAllowed;
+  const roomBusy = seeNow && !!nowServing;
+  const canIssue = !duplicateWaiting && !checkIn.isPending && !roomBusy && Boolean(selectedDoctorId) && bookableDoctors.length > 0 && walkInAllowed;
 
   function validatePatientStep(): boolean {
     if (cleanPhone.length !== 10) {
@@ -621,7 +645,7 @@ export function WalkInForm({
     }
     if (duplicateWaiting) {
       setError(
-        `${duplicateWaiting.patientName} already has queue number #${duplicateWaiting.tokenNo} today — finish that visit first.`,
+        `${duplicateWaiting.patientName} already has queue number #${duplicateWaiting.tokenNo} today. Use the existing visit.`,
       );
       return false;
     }
@@ -638,6 +662,7 @@ export function WalkInForm({
       setForceNewPatient(false);
       setAge("");
     setBirthDate("");
+      setAddress("");
       setGuardianName("");
       setGender("male");
     }
@@ -654,6 +679,7 @@ export function WalkInForm({
       setForceNewPatient(false);
       setAge("");
     setBirthDate("");
+      setAddress("");
       setGuardianName("");
       setGender("male");
     }
@@ -669,6 +695,7 @@ export function WalkInForm({
         setGender("male");
         setAge("");
     setBirthDate("");
+        setAddress("");
         setGuardianName("");
       }
       setForceNewPatient(opts?.clearForm !== false);
@@ -683,17 +710,19 @@ export function WalkInForm({
     setGender(fields.gender);
     setAge(fields.age);
     setBirthDate(fields.birthDate);
+    setAddress(patient.address ?? "");
     setGuardianName(fields.guardianName);
   }
 
   function submitWalkIn() {
+    if (roomBusy) return;
     if (!validatePatientStep()) return;
     if (paymentStatus === "paid" && (!Number.isFinite(feeAmount) || feeAmount <= 0)) {
       setError("Enter the fee collected, or choose Pay later or Free.");
       return;
     }
     if (paymentMode === "upi" && paymentStatus === "paid" && !upiVpa) {
-      setError("Set the clinic UPI ID in Settings → Payments before collecting UPI.");
+      setError("The clinic owner needs to save a UPI ID before you can collect by UPI.");
       return;
     }
     mutation.mutate();
@@ -717,7 +746,7 @@ export function WalkInForm({
     setPaymentMode(mode);
   }
 
-  const issueLabel = seeNow
+  const regularLabel = seeNow
     ? `See now · #${nextTokenNo}`
     : collectingNow
     ? `${paymentMode === "upi" ? "UPI" : "Cash"} ${currencySymbol}${feeAmount} received · Issue #${nextTokenNo}`
@@ -727,7 +756,11 @@ export function WalkInForm({
         ? `Add to queue · #${nextTokenNo} · Free`
         : `Add to queue · #${nextTokenNo}`;
 
+  const issueLabel = priority === "normal" ? regularLabel
+    : (emergency ? "Emergency" : "High priority") + " · " +
+      (collectingNow ? regularLabel : (seeNow ? "See now" : "Add to queue") + " · #" + nextTokenNo);
   const footerNode = footer?.({
+    priority,
     issueLabel,
     canIssue,
     pending: mutation.isPending,
@@ -793,6 +826,10 @@ export function WalkInForm({
           }}
           required
         />
+      </label>
+      <label className={cn(labelClass, "col-span-full")}>
+        Patient address (optional)
+        <Input className="h-10 text-sm" value={address} onChange={e => setAddress(e.target.value)} maxLength={240} placeholder="House, street, area, city and PIN code" />
       </label>
       {isMinorAge(age) ? (
         <label className={cn(labelClass, wide ? "col-span-2 md:col-span-4" : "col-span-2")}>
@@ -906,9 +943,9 @@ export function WalkInForm({
             <div className="rounded-xl border border-border/60 bg-muted/30 px-2.5 py-2 text-center">
               <p className="inline-flex items-center justify-center gap-1 text-[10px] font-medium text-muted-foreground">
                 <Clock className="size-3" />
-                Wait
+                {priority === "normal" ? "Wait" : "Priority"}
               </p>
-              <p className="mt-0.5 text-[13px] font-semibold tabular-nums text-foreground">~{estWait} min</p>
+              <p className="mt-0.5 text-[13px] font-semibold tabular-nums text-foreground">{emergency ? "Emergency" : priority === "high" ? "High" : `~${estWait} min`}</p>
             </div>
           </div>
 
@@ -960,6 +997,14 @@ export function WalkInForm({
             {duplicateWaiting.status === "in_consultation"
               ? `is with the doctor now (queue number #${duplicateWaiting.tokenNo}).`
               : `already has queue number #${duplicateWaiting.tokenNo} today.`}
+            {duplicateWaiting.status === "booked" && !seeNow && !duplicateWaiting.isHold ? (
+              selectedPatientId === duplicateWaiting.patientId ? (
+                <Button type="button" className="mt-2 block" disabled={mutation.isPending || checkIn.isPending}
+                  onClick={() => checkIn.mutate(duplicateWaiting)}>
+                  Check in existing token #{duplicateWaiting.tokenNo}
+                </Button>
+              ) : " Select the matching patient to check in."
+            ) : null}
           </span>
         </p>
       ) : null}
@@ -1108,16 +1153,36 @@ export function WalkInForm({
     </section>
   );
 
+  const priorityPicker = (
+    <fieldset className="min-w-0 space-y-2" disabled={mutation.isPending}>
+      <legend className="text-xs font-semibold">Queue priority</legend>
+      <div className="grid grid-cols-3 gap-1 rounded-xl bg-muted/70 p-1">
+        {(["normal", "high", "emergency"] as const).map(level => (
+          <label key={level} className={cn(
+            "flex min-h-10 cursor-pointer items-center justify-center gap-1 rounded-lg px-1 text-center text-xs font-semibold has-[:focus-visible]:ring-2",
+            priority !== level ? "text-muted-foreground hover:bg-card/70" :
+              level === "emergency" ? "bg-destructive text-white" : level === "high" ? "bg-warning/20 text-foreground" : "bg-card text-primary shadow-sm",
+          )}>
+            <input className="sr-only" type="radio" name="walk-in-priority" value={level}
+              checked={priority === level} onChange={() => setPriority(level)} />
+            {level === "emergency" && <Siren aria-hidden className="hidden size-4 sm:block" />}
+            {level === "normal" ? "Normal" : level === "high" ? "High" : "Emergency"}
+          </label>
+        ))}
+      </div>
+      {priority !== "normal" && (
+        <p role="status" className={cn("rounded-lg px-3 py-2 text-xs font-medium",
+          emergency ? "bg-destructive/10 text-destructive" : "bg-warning/10 text-foreground")}>
+          {emergency ? "Alert the doctor directly. This patient goes ahead of normal and high-priority visits."
+            : "Ahead of normal visits, after emergencies."}
+          {nowServing && !seeNow ? " The current consultation continues." : ""}
+        </p>
+      )}
+    </fieldset>
+  );
+
   const optionsBlock = (
     <section className="flex flex-col divide-y divide-border/70 rounded-2xl border border-border/80">
-      <Toggle
-        icon={<Siren className={cn("size-4", priority === "emergency" ? "text-destructive" : "text-muted-foreground")} />}
-        title="Emergency"
-        detail="Goes to the front of the line"
-        checked={priority === "emergency"}
-        onChange={(checked) => setPriority(checked ? "emergency" : "normal")}
-        danger
-      />
       <Toggle
         icon={<MessageCircle className={cn("size-4", consent ? "text-success" : "text-muted-foreground")} />}
         title="Send queue number on WhatsApp"
@@ -1173,9 +1238,10 @@ export function WalkInForm({
       )}
     >
       <p className="text-[11px] text-muted-foreground">
-        {collectingNow
+        {wide && currentDoctor ? <strong className="text-foreground">{currentDoctor.name} · </strong> : null}
+        {roomBusy ? "The doctor is with a patient. Finish that visit first." : collectingNow
           ? "Issuing the token records the payment as received."
-          : `Queue number #${nextTokenNo} · about ${estWait} min wait`}
+          : emergency ? "Emergency priority" : `Queue number #${nextTokenNo} · about ${estWait} min wait`}
       </p>
       <div className={cn("flex w-full items-center justify-end gap-2", wide && "sm:w-auto")}>
         {onCancel ? (
@@ -1189,7 +1255,7 @@ export function WalkInForm({
           disabled={mutation.isPending || !canIssue}
           loading={mutation.isPending}
           loadingText={`Issuing #${nextTokenNo}…`}
-          className={cn("h-11 px-4 text-sm font-semibold", wide ? "min-w-[14rem]" : "min-w-0 flex-1 sm:min-w-[12rem] sm:flex-none")}
+          className={cn("h-11 px-4 text-sm font-semibold", emergency && "bg-destructive text-white hover:bg-destructive/90", wide ? "w-full min-w-0 sm:w-auto sm:min-w-[14rem]" : "min-w-0 flex-1 sm:min-w-[12rem] sm:flex-none")}
         >
           {issueLabel}
         </Button>
@@ -1230,12 +1296,13 @@ export function WalkInForm({
       >
         <div className="grid min-h-0 flex-1 grid-cols-1 content-start overflow-y-auto lg:content-stretch lg:grid-cols-[minmax(0,1.15fr)_minmax(320px,0.85fr)] lg:overflow-hidden">
           {/* Left — patient information */}
-          <section className="flex flex-col gap-4 lg:min-h-0 border-b border-border/60 p-4 sm:p-5 lg:overflow-y-auto lg:border-r lg:border-b-0">
+          <section className="flex flex-col gap-4 lg:min-h-0 border-b border-border/60 p-3 sm:p-3.5 lg:overflow-y-auto lg:border-r lg:border-b-0">
             <div>
-              <h2 className="text-[15px] font-semibold text-foreground">New walk-in</h2>
-              <p className="mt-0.5 text-[12.5px] text-muted-foreground">Type the mobile first: a returning patient fills in by themselves.</p>
+              <h2 className="text-[15px] font-semibold text-foreground">{seeNow ? "Start a consultation" : "New walk-in"}</h2>
+              <p className="mt-0.5 text-[12.5px] text-muted-foreground">Enter a mobile number to find a returning patient.</p>
             </div>
 
+            {priorityPicker}
             <div className="flex flex-col gap-2">
               <label htmlFor="walk-in-phone" className="flex items-center gap-1.5 text-xs font-semibold text-foreground">
                 <MessageCircle className="size-3.5 text-success" />
@@ -1314,6 +1381,10 @@ export function WalkInForm({
                   required
                 />
               </label>
+              <label className={cn(labelClass, "col-span-full")}>
+                Patient address (optional)
+                <Input className="h-11 text-sm" value={address} onChange={e => setAddress(e.target.value)} maxLength={240} placeholder="House, street, area, city and PIN code" />
+              </label>
               {isMinorAge(age) ? (
                 <label className={cn(labelClass, "col-span-2")}>
                   Parent or guardian (under 18) *
@@ -1335,15 +1406,13 @@ export function WalkInForm({
 
           {/* Right — doctor + payment */}
           <aside className="flex flex-col bg-muted/15 lg:min-h-0 lg:overflow-hidden">
-            <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4 sm:p-5">
+            <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-3 sm:p-3.5">
               {doctorBlock}
               {paymentBlock}
             </div>
-            <div className="shrink-0 border-t border-border/70 bg-card/90 px-4 py-3 sm:px-5">
-              {issueBar}
-            </div>
           </aside>
         </div>
+        <div className="shrink-0 border-t border-border bg-card px-4 py-2 sm:px-5 sm:py-3">{issueBar}</div>
       </form>
     );
   }
@@ -1358,6 +1427,7 @@ export function WalkInForm({
           submitWalkIn();
         }}
       >
+        {priorityPicker}
         <section className="flex flex-col gap-2">
           <label htmlFor="walk-in-phone" className="flex items-center gap-1.5 text-xs font-semibold text-foreground">
             <MessageCircle className="size-3.5 text-success" />

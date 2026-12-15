@@ -45,7 +45,7 @@ function tenure(joinedOn: string, today: string) {
 function PersonCard({ person, today, onEdit, onDelete }: { person: Receptionist; today: string; onEdit: () => void; onDelete: () => void }) {
   const profile = person.profile ?? null;
   return (
-    <li className="flex flex-col gap-3 rounded-2xl p-4 ring-1 ring-border/70">
+    <li className="flex flex-col gap-3 rounded-lg border border-border p-3">
       <div className="flex items-start gap-3">
         <span className="grid size-12 shrink-0 place-items-center overflow-hidden rounded-xl bg-primary/10 text-[14px] font-semibold text-primary">
           {profile?.photoUrl ? <img src={profile.photoUrl} alt="" className="size-full object-cover" /> : initials(person.name)}
@@ -181,7 +181,7 @@ export function TeamScreen() {
           </div>
         </Card>
       ) : (
-        <Card className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:p-5">
+        <Card className="flex flex-col gap-2 p-2.5 sm:flex-row sm:items-center sm:p-3">
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-baseline gap-x-2">
               <p className="text-[22px] font-semibold tracking-[-0.03em] tabular-nums">
@@ -256,7 +256,7 @@ export function TeamScreen() {
         <ul className="mt-4 grid grid-cols-1 gap-3 lg:grid-cols-2 2xl:grid-cols-3">
           {people.isLoading
             ? [0, 1].map((row) => (
-                <li key={row} className="flex items-center gap-3 rounded-2xl p-4 ring-1 ring-border/70">
+                <li key={row} className="flex items-center gap-3 rounded-lg border border-border p-3">
                   <Skeleton className="size-12 rounded-xl" />
                   <div className="flex-1 space-y-1.5">
                     <Skeleton className="h-4 w-28" />

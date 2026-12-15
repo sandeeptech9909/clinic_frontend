@@ -135,7 +135,9 @@ export function AuthShell({
               free to use, no credit required. Saved here as a 34 KB WebP, never hotlinked.
               The green wash keeps white text above 4.5:1 on the photo's white coat and wall.
             */}
-            <Image src={doctorPhoto} alt="" fill priority unoptimized placeholder="blur" sizes="540px" className="pointer-events-none object-cover object-[30%_40%]" />
+            <div className="pointer-events-none absolute inset-0">
+              <Image src={doctorPhoto} alt="" fill priority unoptimized placeholder="blur" sizes="540px" className="object-cover object-[30%_40%]" />
+            </div>
             <div
               aria-hidden="true"
               className={cn(

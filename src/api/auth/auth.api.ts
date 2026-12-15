@@ -11,6 +11,7 @@ const sessionSchema = z.object({
   clinicId: z.string().nullable(),
   doctorId: z.string().nullable(),
   /** A doctor with no reception login who is the only doctor: they also run the desk. */
+  dentalRole:z.string().optional(),
   soloDesk: z.boolean().optional(),
   /** Pages this login may open (the owner's choice, or the role's defaults). Null: everything. */
   permissions: z.array(z.string()).nullable().optional(),
@@ -28,7 +29,7 @@ const sessionSchema = z.object({
       specialty: z.string().nullable().optional(),
       googleMapsUrl: z.string().nullable().optional(),
       facilities: z.string().nullable().optional(),
-      /** Specialty tools this clinic shows (vaccines, pregnancy, plans, readings, packages, pharmacy, attendance). */
+      /** Specialty tools this clinic shows (vaccines, pregnancy, plans, readings, packages, attendance). */
       careTools: z.array(z.string()).optional().default([]),
       careToolsRecommended: z.array(z.string()).optional().default([]),
       careToolsCustom: z.boolean().optional().default(false),
@@ -238,7 +239,7 @@ export type Session = z.infer<typeof sessionSchema>;
 
 /** Desk only after signup’s last step (plan). Until then owners stay on /onboarding/plan. */
 export function deskEntryPath(
-  session: Pick<Session, "role"> & { clinic?: { kind?: string; needsPlanChoice?: boolean; setupStep?: "clinic" | "doctor" | null } | null },
+  session: Pick<Session, "role" | "dentalRole"> & { clinic?: { kind?: string; needsPlanChoice?: boolean; setupStep?: "clinic" | "doctor" | null } | null },
 ) {
   // A lab's collector has one screen: the home visits it is sent on.
   if (session.role === "collector") return "/collect";
@@ -246,7 +247,7 @@ export function deskEntryPath(
   // A new clinic sets its address, hours, and first doctor before the desk opens.
   if (session.role === "owner" && session.clinic?.setupStep) return "/onboarding/setup";
   // A dental lab has its own desk, apart from a clinic's.
-  if (session.clinic?.kind === "dental_lab") return "/dental-lab/dashboard";
+  if (session.clinic?.kind === "dental_lab") return ["technician","delivery","accounts"].includes(session.dentalRole??"") ? "/dental-lab/work" : "/dental-lab/dashboard";
   return "/app";
 }
 

@@ -8,7 +8,7 @@ import { toast } from "@/components/ui/toaster";
 import { CARE_TOOLS, type CareToolKey } from "@/lib/care-tools";
 import { cn } from "@/lib/utils";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Baby, Boxes, CalendarCheck2, HeartPulse, Pill, RotateCcw, ShieldCheck, Sparkles, Stethoscope, UserCheck, Video, type LucideIcon } from "lucide-react";
+import { Baby, Boxes, CalendarCheck2, HeartPulse, RotateCcw, ShieldCheck, Sparkles, Stethoscope, UserCheck, Video, type LucideIcon } from "lucide-react";
 import { useState } from "react";
 import { z } from "zod";
 
@@ -20,7 +20,6 @@ const ICONS: Record<CareToolKey, LucideIcon> = {
   teleconsult: Video,
   insurance: ShieldCheck,
   packages: Boxes,
-  pharmacy: Pill,
   attendance: UserCheck,
 };
 

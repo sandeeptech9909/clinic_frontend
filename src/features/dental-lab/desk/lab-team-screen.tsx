@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { ApiError } from "@/api/client";
 import { createReceptionist, receptionistsQuery, removeReceptionist, type Receptionist } from "@/api/staff/staff.api";
 import { Page, Panel } from "@/components/shell/page";
@@ -39,7 +40,7 @@ export function LabTeamScreen() {
 
   return (
     <Page className="min-h-0 gap-0 p-0">
-      <h1 className="sr-only">Team</h1>
+      <h1 className="sr-only">Team</h1><Link className="shrink-0 rounded-lg border bg-card px-3 py-2 text-sm font-semibold text-primary" href="/dental-lab/work?view=Roles">Manage staff roles →</Link>
 
       <Panel className="flex min-h-0 flex-1 flex-col gap-2 overflow-hidden bg-card">
         <div className="flex min-w-0 shrink-0 items-center gap-1.5 sm:gap-2">

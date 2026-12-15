@@ -50,3 +50,13 @@ export function canAccessRoles(
   // A solo doctor gets the desk's pages; the clinic inbox stays the desk's (they get their own alerts).
   return role === "doctor" && soloDesk && allowed.includes("receptionist") && allowed !== ROUTE_ROLES.inbox;
 }
+
+/** True when the owner is also the clinic's only doctor: one login runs the whole clinic. */
+export function isSoloOwner(
+  session: { role?: string; doctorId?: string | null } | undefined,
+  doctors: Array<{ id: string; isActive: boolean }> | undefined,
+): boolean {
+  if (session?.role !== "owner" || !session.doctorId) return false;
+  const active = (doctors ?? []).filter((doctor) => doctor.isActive);
+  return active.length === 1 && active[0]?.id === session.doctorId;
+}

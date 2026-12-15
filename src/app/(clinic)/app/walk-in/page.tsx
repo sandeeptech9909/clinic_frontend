@@ -11,10 +11,10 @@ export const metadata: Metadata = {
 
 export default function WalkInPage() {
   return (
-    <RoleGate allow={ROUTE_ROLES.walkIn} permission="queue">
-      <Suspense fallback={<PageSkeleton />}>
+    <Suspense fallback={<PageSkeleton />}>
+      <RoleGate allow={ROUTE_ROLES.walkIn} permission="queue">
         <WalkInScreen />
-      </Suspense>
-    </RoleGate>
+      </RoleGate>
+    </Suspense>
   );
 }

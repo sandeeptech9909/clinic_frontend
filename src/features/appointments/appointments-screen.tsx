@@ -4,6 +4,7 @@ import { Select } from "@/components/ui/select";
 import dynamic from "next/dynamic";
 
 import { sessionQuery } from "@/api/auth/auth.api";
+import { canUse } from "@/lib/permissions";
 import { useDesk } from "@/api/desk/desk";
 import { invalidateDeskQueries } from "@/api/desk/invalidate";
 import { doctorsQuery } from "@/api/doctors/doctors.api";
@@ -59,7 +60,12 @@ export function AppointmentsScreen() {
     const [y, m] = todayStr.split("-").map(Number);
     return { year: y || 2026, month: m || 10 };
   });
-  const [selectedDoctorId, setSelectedDoctorId] = useState<string>("all");
+  const [doctorFilter, setSelectedDoctorId] = useState("all");
+  const ownDoctor = session.data?.role === "doctor";
+  const ownId = ownDoctor ? session.data?.doctorId : undefined;
+  const selectedDoctorId = ownDoctor ? ownId || "none" : doctorFilter;
+  const filteredByDoctor = !ownDoctor && doctorFilter !== "all";
+  const canViewHistory = canUse(session.data, "patients");
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
   // How the visit was booked: walk-in at the desk, WhatsApp, or the QR / online page.
   const [sourceFilter, setSourceFilter] = useState<"all" | "walkin" | "whatsapp" | "web">("all");
@@ -198,6 +204,7 @@ export function AppointmentsScreen() {
       result = result.filter(
         (a) =>
           a.patientName.toLowerCase().includes(q) ||
+          a.caseId?.toLowerCase().includes(q) ||
           (a.patientPhoneMasked ? a.patientPhoneMasked.toLowerCase().includes(q) : false) ||
           String(a.tokenNo).includes(q) ||
           a.doctorName.toLowerCase().includes(q),
@@ -226,17 +233,39 @@ export function AppointmentsScreen() {
   }, [searchQuery, statusFilter, sourceFilter, selectedDate, selectedDoctorId, pageSize]);
 
   // Active doctors list
-  const activeDoctors = useMemo(() => (doctors.data ?? []).filter((d) => d.isActive), [doctors.data]);
+  const activeDoctors = useMemo(() => (doctors.data ?? []).filter(d =>
+    d.isActive && (!ownDoctor || d.id === ownId)), [doctors.data, ownDoctor, ownId]);
 
   // Pagination calculation
   const totalFiltered = filteredAppointments.length;
   const totalPages = Math.max(1, Math.ceil(totalFiltered / pageSize));
-  const startIndex = (currentPage - 1) * pageSize;
+  const page = Math.min(currentPage, totalPages);
+  const startIndex = (page - 1) * pageSize;
   const endIndex = Math.min(startIndex + pageSize, totalFiltered);
 
   const paginatedAppointments = useMemo(() => {
     return filteredAppointments.slice(startIndex, endIndex);
   }, [filteredAppointments, startIndex, endIndex]);
+
+  // A new or moved token may be several pages into the day. Wait for the
+  // refreshed list and navigate by visit id, since each doctor has a token #1.
+  const [revealId, setRevealId] = useState<string | null>(null);
+  const directory = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!revealId) return;
+    const index = filteredAppointments.findIndex(row => row.id === revealId);
+    if (index < 0) return;
+    const target = Math.floor(index / pageSize) + 1;
+    if (page !== target) {
+      setCurrentPage(target);
+      return;
+    }
+    const row = Array.from(directory.current?.querySelectorAll<HTMLElement>("[data-visit-id]") ?? [])
+      .find(item => item.dataset.visitId === revealId && item.getClientRects().length);
+    if (!row) return;
+    row.scrollIntoView({ block: "center", inline: "nearest" });
+    setRevealId(null);
+  }, [revealId, filteredAppointments, page, pageSize, appointments.isFetching]);
 
   const rowHandlers = (appt: AppointmentItem) => ({
     onReschedule: () => setRescheduleItem(appt),
@@ -244,14 +273,14 @@ export function AppointmentsScreen() {
       setBookNextFor(true);
       setRescheduleItem(appt);
     },
-    onHistory: () => setHistoryItem(appt),
+    onHistory: canViewHistory ? () => setHistoryItem(appt) : undefined,
     onCancel: () => setCancelItem(appt),
   });
 
   const pageNumbers = useMemo(() => {
     const pages: number[] = [];
     const maxButtons = 5;
-    let startPage = Math.max(1, currentPage - 2);
+    let startPage = Math.max(1, page - 2);
     const endPage = Math.min(totalPages, startPage + maxButtons - 1);
     if (endPage - startPage < maxButtons - 1) {
       startPage = Math.max(1, endPage - maxButtons + 1);
@@ -260,30 +289,14 @@ export function AppointmentsScreen() {
       pages.push(p);
     }
     return pages;
-  }, [currentPage, totalPages]);
-
-  // When each doctor starts on the chosen day, so a queue visit can show a rough time.
-  const shiftStartByDoctor = useMemo(() => {
-    const [y, m, d] = selectedDate.split("-").map(Number);
-    const weekday = new Date(Date.UTC(y ?? 0, (m ?? 1) - 1, d ?? 1)).getUTCDay();
-    const map: Record<string, number> = {};
-    for (const doctor of doctors.data ?? []) {
-      const starts = doctor.schedules
-        .filter((row) => row.weekday === weekday)
-        .map((row) => row.startTime.match(/^(\d{1,2}):(\d{2})/))
-        .filter((match): match is RegExpMatchArray => Boolean(match))
-        .map((match) => Number(match[1]) * 60 + Number(match[2]));
-      if (starts.length) map[doctor.id] = Math.min(...starts);
-    }
-    return map;
-  }, [doctors.data, selectedDate]);
+  }, [page, totalPages]);
 
   const dayWord = selectedDate === todayStr ? "Today" : selectedDate === addDays(todayStr, 1) ? "Tomorrow" : selectedDate === addDays(todayStr, -1) ? "Yesterday" : null;
   const dayLabel = formatDateLabel(selectedDate, dateFormat);
   const dateInput = useRef<HTMLInputElement>(null);
   const mobile = useIsMobile();
   const oneDoctor = selectedDoctorId !== "all" || activeDoctors.length <= 1;
-  const filtersOn = (statusFilter !== "all" ? 1 : 0) + (sourceFilter !== "all" ? 1 : 0) + (selectedDoctorId !== "all" ? 1 : 0) + (searchQuery.trim() ? 1 : 0);
+  const filtersOn = (statusFilter !== "all" ? 1 : 0) + (sourceFilter !== "all" ? 1 : 0) + (filteredByDoctor ? 1 : 0) + (searchQuery.trim() ? 1 : 0);
   const clearFilters = () => {
     setStatusFilter("all");
     setSourceFilter("all");
@@ -292,6 +305,7 @@ export function AppointmentsScreen() {
   };
   const openDay = (dateStr: string) => {
     setSelectedDate(dateStr);
+    setViewYearMonth({year: Number(dateStr.slice(0, 4)), month: Number(dateStr.slice(5, 7))});
     setViewMode("table");
   };
 
@@ -389,6 +403,7 @@ export function AppointmentsScreen() {
       size="sm"
       onClick={() => setIsBookModalOpen(true)}
       aria-label="Book appointment"
+      disabled={!activeDoctors.length}
       className={cn(
         "h-9 shrink-0 gap-1.5 rounded-lg px-2.5 text-[13px] font-semibold shadow-brand lg:px-3",
         // On a phone the day list puts it beside the search, so the header stays one line.
@@ -416,9 +431,9 @@ export function AppointmentsScreen() {
     <Page className="h-full max-h-full flex flex-col min-h-0 overflow-hidden">
       <h1 className="sr-only">Appointments</h1>
 
-      <Panel className="flex min-h-0 flex-1 flex-col overflow-hidden p-0 sm:p-0 lg:p-0">
+      <Panel className="directory-panel flex min-h-0 flex-1 flex-col gap-2 overflow-hidden">
         {/* The day (or month) on the left; switching view and booking on the right. */}
-        <div className="flex shrink-0 items-center justify-between gap-2 border-b border-border/60 px-3 py-2.5 sm:px-4">
+        <div className="flex shrink-0 items-center justify-between gap-2 border-b border-border/60 pb-2">
           {viewMode === "table" ? (
             dayNavigator
           ) : (
@@ -447,20 +462,20 @@ export function AppointmentsScreen() {
         {viewMode === "table" ? (
           <>
             <ListToolbar
-              className="shrink-0 border-b border-border/60 px-3 py-2.5 sm:px-4"
+              className="shrink-0"
               search={searchQuery}
               onSearch={setSearchQuery}
-              placeholder="Name, mobile or queue number"
+              placeholder="Name, Case ID, mobile or token"
               filterTitle="Filter appointments"
               primary={mobile ? bookButton("toolbar") : undefined}
-              activeCount={(sourceFilter !== "all" ? 1 : 0) + (selectedDoctorId !== "all" ? 1 : 0)}
+              activeCount={(sourceFilter !== "all" ? 1 : 0) + (filteredByDoctor ? 1 : 0)}
               onReset={() => {
                 setSourceFilter("all");
                 setSelectedDoctorId("all");
               }}
               filters={
                 <>
-                  {doctorSelect}
+                  {activeDoctors.length > 1 ? doctorSelect : null}
                   <Select variant="pill" value={sourceFilter} onChange={(e) => setSourceFilter(e.target.value as typeof sourceFilter)} aria-label="Filter appointments by how they were booked">
                     <option value="all">Booked any way</option>
                     <option value="walkin">Walk-in ({stats.walkin})</option>
@@ -524,10 +539,6 @@ export function AppointmentsScreen() {
                       {liveMonthAppointments.length > 0 ? "Other days this month have bookings. Open the month to see them." : "Book one here; WhatsApp and online bookings show up by themselves."}
                     </p>
                     <div className="mt-4 flex flex-wrap justify-center gap-2">
-                      <Button size="sm" onClick={() => setIsBookModalOpen(true)} className="rounded-lg text-[13px] font-semibold">
-                        <CalendarPlus className="mr-1 size-3.5" />
-                        Book appointment
-                      </Button>
                       <Button size="sm" variant="outline" onClick={() => setViewMode("calendar")} className="rounded-lg text-[13px] font-semibold">
                         See the month
                       </Button>
@@ -536,17 +547,17 @@ export function AppointmentsScreen() {
                 )}
               </div>
             ) : (
-              <div className="min-h-0 flex-1 overflow-y-auto">
+              <div ref={directory} className="@container/directory min-h-0 flex-1 overflow-auto rounded-lg border border-border">
                 {/* Phone: one card per visit. */}
-                <ul className="divide-y divide-border/50 sm:hidden">
+                <ul className="divide-y divide-border/60 @min-[46rem]/directory:hidden">
                   {paginatedAppointments.map((appt) => (
-                    <AppointmentCardRow key={appt.id} appointment={appt} shiftStartMin={shiftStartByDoctor[appt.doctorId]} showDoctor={!oneDoctor} doctorOnLeave={onLeave(appt)} {...rowHandlers(appt)} />
+                    <AppointmentCardRow key={appt.id} appointment={appt} showDoctor={!oneDoctor} doctorOnLeave={onLeave(appt)} {...rowHandlers(appt)} />
                   ))}
                 </ul>
-                <table className="hidden w-full border-collapse text-left sm:table">
-                  <thead className="sticky top-0 z-10 bg-card/95 backdrop-blur-xs">
+                <table className="hidden w-full border-collapse text-left @min-[46rem]/directory:table">
+                  <thead className="sticky top-0 z-10 bg-muted text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">
                     <tr className="border-b border-border/60 text-[12px] font-medium text-muted-foreground">
-                      <th className="py-2.5 pr-2 pl-4 font-medium">Queue · time</th>
+                      <th className="py-2.5 pr-2 pl-4 font-medium">Token</th>
                       <th className="px-3 py-2.5 font-medium">Patient</th>
                       <th className="hidden px-3 py-2.5 font-medium lg:table-cell">Mobile</th>
                       {!oneDoctor ? <th className="hidden px-3 py-2.5 font-medium md:table-cell">Doctor</th> : null}
@@ -559,7 +570,7 @@ export function AppointmentsScreen() {
                   </thead>
                   <tbody className="divide-y divide-border/50">
                     {paginatedAppointments.map((appt) => (
-                      <AppointmentTableRow key={appt.id} appointment={appt} shiftStartMin={shiftStartByDoctor[appt.doctorId]} showDoctor={!oneDoctor} doctorOnLeave={onLeave(appt)} {...rowHandlers(appt)} />
+                      <AppointmentTableRow key={appt.id} appointment={appt} showDoctor={!oneDoctor} doctorOnLeave={onLeave(appt)} {...rowHandlers(appt)} />
                     ))}
                   </tbody>
                 </table>
@@ -572,7 +583,7 @@ export function AppointmentsScreen() {
                 total={totalFiltered}
                 startIndex={startIndex}
                 endIndex={endIndex}
-                currentPage={currentPage}
+                currentPage={page}
                 totalPages={totalPages}
                 pageNumbers={pageNumbers}
                 pageSize={pageSize}
@@ -655,10 +666,15 @@ export function AppointmentsScreen() {
         initialDoctorId={selectedDoctorId !== "all" ? selectedDoctorId : activeDoctors[0]?.id}
         doctors={activeDoctors}
         onClose={() => setIsBookModalOpen(false)}
-        onSuccess={(tokenNo, docName, date, doctorId) => {
+        onSuccess={(tokenNo, docName, date, doctorId, visitId) => {
+          setRevealId(visitId);
           setIsBookModalOpen(false);
-          setSelectedDate(date);
-          if (doctorId) setDesk({ doctorId, date });
+          openDay(date);
+          clearFilters();
+          if (doctorId) {
+            setDesk({ doctorId, date });
+            if (!ownDoctor && activeDoctors.length > 1) setSelectedDoctorId(doctorId);
+          }
           queryClient.invalidateQueries({ queryKey: ["appointments"] });
           void invalidateDeskQueries(queryClient);
           showToast(`Booked: #${tokenNo} with ${docName} on ${formatDateLabel(date, dateFormat)}`);
@@ -675,10 +691,14 @@ export function AppointmentsScreen() {
             setRescheduleItem(null);
             setBookNextFor(false);
           }}
-          onSuccess={(newDate, mode) => {
+          onSuccess={(newDate, mode, visitId) => {
+            setRevealId(visitId);
             setRescheduleItem(null);
             setBookNextFor(false);
-            setSelectedDate(newDate);
+            openDay(newDate);
+            clearFilters();
+            setDesk({ doctorId: rescheduleItem.doctorId, date: newDate });
+            if (!ownDoctor && activeDoctors.length > 1) setSelectedDoctorId(rescheduleItem.doctorId);
             queryClient.invalidateQueries({ queryKey: ["appointments"] });
             void invalidateDeskQueries(queryClient);
             queryClient.invalidateQueries({ queryKey: ["patient-detail"] });

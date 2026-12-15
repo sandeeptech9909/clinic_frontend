@@ -22,6 +22,7 @@ export const prescriptionItemSchema = z.object({
 });
 
 export const digitalRxSchema = z.object({
+  accentColor: z.string().optional(),
   rxId: z.string().optional(),
   doseReminders: z.boolean().optional(),
   doctorId: z.string().optional(),
@@ -37,6 +38,10 @@ export const digitalRxSchema = z.object({
 });
 
 export const cardSchema = z.object({
+  caseId: z.string().optional(),
+  patientAddress: z.string().nullable().optional(),
+  patientBirthDate: z.string().nullable().optional(),
+  patientGuardian: z.string().nullable().optional(),
   id: z.string(),
   tokenNo: z.number(),
   patientName: z.string(),
@@ -48,6 +53,7 @@ export const cardSchema = z.object({
   status: z.string(),
   /** Present when the card is built locally (e.g. walk-in receipt) or returned by some queue payloads. */
   doctorId: z.string().optional(),
+  visitDate: z.string().optional(),
   phoneMasked: z.string().nullable().optional(),
   patientId: z.string(),
   position: z.number().catch(0),
@@ -501,8 +507,8 @@ export async function downloadSettlementPdf(date: string) {
   window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
 }
 
-export function updateAppointmentStatus(appointmentId: string, status: VisitStatus) {
-  return apiRequest({ method: "PATCH", url: `/appointments/${appointmentId}/status`, data: { status } }, okSchema);
+export function updateAppointmentStatus(appointmentId: string, status: VisitStatus, expectedStatus?: "booked") {
+  return apiRequest({ method: "PATCH", url: `/appointments/${appointmentId}/status`, data: { status, expectedStatus } }, okSchema);
 }
 
 export function rescheduleAppointment(
@@ -532,6 +538,7 @@ export function addWalkIn(body: {
   gender?: "male" | "female" | "other" | null;
   phone: string;
   age: number | null;
+  address?: string | null;
   guardianName?: string | null;
   birthDate?: string | null;
   consent: boolean;
@@ -546,7 +553,7 @@ export function addWalkIn(body: {
   const data = Object.fromEntries(Object.entries(body).filter(([, value]) => value !== null && value !== undefined));
   return apiRequest(
     { method: "POST", url: "/walk-ins", data },
-    z.object({ id: z.string(), tokenNo: z.number(), patientId: z.string(), status: z.string() }),
+    z.object({ id: z.string(), caseId: z.string().optional(), tokenNo: z.number(), patientId: z.string(), status: z.string() }),
   );
 }
 
@@ -655,7 +662,7 @@ export function clinicReferralsQuery(month: string) {
 
 export function saveAppointmentPrescription(
   appointmentId: string,
-  rx: { diagnosis?: string; advice?: string; followUpDays?: number; medicines: PrescriptionItem[]; language?: "en" | "hi" | "gu"; doseReminders?: boolean },
+  rx: { accentColor?: string; complaints?: string; diagnosis?: string; advice?: string; followUpDays?: number; medicines: PrescriptionItem[]; language?: "en" | "hi" | "gu"; doseReminders?: boolean },
 ) {
   return apiRequest(
     { method: "POST", url: `/appointments/${appointmentId}/prescription`, data: rx },

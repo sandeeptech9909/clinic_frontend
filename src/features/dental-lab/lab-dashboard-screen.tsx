@@ -99,6 +99,11 @@ export function LabDashboardScreen() {
         <div className="flex flex-col gap-2.5">
           <GetStarted data={data} />
           <NeedsYou data={data} />
+          <section aria-label="Workshop" className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-6">
+           {([["Pickup",data.now.pickups],["Unassigned",data.now.unassigned],["Trial",data.now.trial],["Held",data.now.held],["QC",data.now.qc]] as const).map(([title,count])=>
+             <Link key={title} href={"/dental-lab/work?filter="+title} className="rounded-lg border bg-card p-3 text-xs hover:border-primary"><span>{title}</span><strong className="mt-1 block text-lg">{count??0}</strong></Link>)}
+           {data.now.expected!=null&&<Link href="/dental-lab/invoices" className="rounded-lg border bg-card p-3 text-xs hover:border-primary">Due for collection today<strong className="mt-1 block text-lg">{inr(data.now.expected)}</strong></Link>}
+          </section>
           <ThisMonth data={data} />
           <div className="grid gap-2.5 lg:grid-cols-12">
             <Bench data={data} className="lg:col-span-7" />

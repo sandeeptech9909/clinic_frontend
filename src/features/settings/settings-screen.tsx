@@ -49,6 +49,7 @@ const ReferralsScreen = dynamic(() => import("@/features/referrals/referrals-scr
 const PackagesScreen = dynamic(() => import("@/features/care/packages-screen").then((mod) => mod.PackagesScreen), { ssr: false });
 import { CareToolsCard } from "./care-tools-card";
 import { CreditsCard } from "./credits-card";
+import { useBookingQr } from "./use-booking-qr";
 import { ExtraSeatsCard } from "./extra-seats-card";
 import { BranchesPanel } from "@/features/org/branches-panel";
 import { ErrorText, Page } from "@/components/shell/page";
@@ -77,10 +78,8 @@ import {
   Download,
   ExternalLink,
   Image as ImageIcon,
-  Info,
   KeyRound,
   Loader2,
-  Phone,
   Printer,
   QrCode,
   Save,
@@ -152,58 +151,6 @@ type SettingsTab =
   | "password"
   | "branches"
   | "plan";
-
-function parsePhoneInput(raw: string) {
-  const trimmed = raw.trim();
-  if (!trimmed) {
-    return { formatted: "", rawDigits: "", isValid: false, message: "Enter 10-digit mobile number" };
-  }
-
-  if (trimmed.startsWith("+")) {
-    const digits = trimmed.slice(1).replace(/\D/g, "");
-    if (digits.length >= 10 && digits.length <= 15) {
-      return {
-        formatted: `+${digits}`,
-        rawDigits: digits,
-        isValid: true,
-        message: `Valid international number (+${digits})`,
-      };
-    }
-    return {
-      formatted: trimmed,
-      rawDigits: digits,
-      isValid: false,
-      message: "International number must have 10–15 digits",
-    };
-  }
-
-  const digits = trimmed.replace(/\D/g, "");
-  if (digits.length === 10) {
-    return {
-      formatted: `+91 ${digits.slice(0, 5)} ${digits.slice(5)}`,
-      rawDigits: `91${digits}`,
-      isValid: true,
-      message: `Valid Indian mobile: +91 ${digits.slice(0, 5)} ${digits.slice(5)}`,
-    };
-  }
-
-  if (digits.length === 12 && digits.startsWith("91")) {
-    const local = digits.slice(2);
-    return {
-      formatted: `+91 ${local.slice(0, 5)} ${local.slice(5)}`,
-      rawDigits: digits,
-      isValid: true,
-      message: `Valid Indian mobile: +91 ${local.slice(0, 5)} ${local.slice(5)}`,
-    };
-  }
-
-  return {
-    formatted: trimmed,
-    rawDigits: digits,
-    isValid: false,
-    message: `Entered ${digits.length} digits. Indian mobile must have 10 digits (e.g. 98765 43210)`,
-  };
-}
 
 function DeskUpiSettingsCard({
   clinicName,
@@ -738,82 +685,70 @@ export function SettingsScreen() {
     return all.filter((item) => item.toLowerCase().includes(q));
   }, [specialties, specialtyQuery]);
 
-  const phoneInfo = useMemo(() => parsePhoneInput(phone), [phone]);
-
   const [error, setError] = useState("");
   const save = useMutation({
     mutationFn: () => {
-      // An address is optional, but a started one must be complete so patients can find the clinic.
-      const empty = isLocationEmpty(location);
-      const problem = empty ? null : locationProblem(location);
+      if (activeTab === "hours") {
+        const problem = clinicHoursProblem(clinicWeeklyHours);
+        if (problem) throw new ApiError(problem, 400);
+        const hours = clinicHoursWindow(clinicWeeklyHours);
+        return updateSettings({
+          clinicOpenTime: hours.openTime,
+          clinicCloseTime: hours.closeTime,
+          clinicWeeklyHours: serializeClinicWeeklyHours(clinicWeeklyHours),
+        });
+      }
+      if (activeTab === "holidays") {
+        const today = getClinicToday(timezone);
+        const problem = clinicHolidayProblem(clinicHolidays, today);
+        if (problem) throw new ApiError(problem, 400);
+        return updateSettings({ clinicHolidays: serializeClinicHolidays(clinicHolidays, today) });
+      }
+      if (activeTab === "whatsapp") {
+        return updateSettings({
+          turnAlertAhead: ahead,
+          ...(clinic?.allowDedicatedWhatsApp ? {
+            whatsappDisplayPhone: whatsappDisplayPhone || null,
+            whatsappPhoneNumberId: whatsappPhoneNumberId || null,
+            whatsappBusinessAccountId: whatsappBusinessAccountId || null,
+          } : {}),
+          ...(clinic?.allowGoogleReview ? { googleReviewUrl: googleReviewUrl || null } : {}),
+        });
+      }
+      if (activeTab === "payments") {
+        if (clinic?.allowDeskUpi && deskUpiVpa.trim() && !isValidUpiVpa(deskUpiVpa)) {
+          throw new ApiError("Enter a valid UPI ID like yourclinic@oksbi or name@paytm", 400);
+        }
+        if (clinic?.allowDeskUpi && webBookingHoldEnabled && !deskUpiVpa.trim() && !clinic.razorpayConnected) {
+          throw new ApiError("Save a UPI ID or connect Razorpay before enabling online advances.", 400);
+        }
+        if (gstEnabled && gstin.trim().length !== 15) throw new ApiError("Enter a valid 15-character GSTIN, or turn off Use GST.", 400);
+        return updateSettings({
+          ...(clinic?.allowDeskUpi ? {
+            deskUpiVpa: deskUpiVpa.trim() || null,
+            webBookingHoldEnabled,
+            webBookingHoldAmountInr: webBookingHoldAmountInr.trim() ? Number(webBookingHoldAmountInr) : null,
+          } : {}),
+          defaultWalkInPaymentStatus,
+          gstin: gstEnabled ? gstin.trim().toUpperCase() || null : null,
+          legalName: gstEnabled ? legalName.trim() || null : null,
+          invoicePrefix: gstEnabled ? invoicePrefix.trim() || null : null,
+          gstRatePercent: gstEnabled ? Number(gstRatePercent) || 0 : 0,
+        });
+      }
+      if (activeTab !== "profile") throw new ApiError("Select a settings section.", 400);
+      const problem = isLocationEmpty(location) ? null : locationProblem(location);
       if (problem) throw new ApiError(problem, 400);
-      if (clinic?.allowDeskUpi && deskUpiVpa.trim() && !isValidUpiVpa(deskUpiVpa)) {
-        throw new ApiError("Enter a valid UPI ID like yourclinic@oksbi or name@paytm", 400);
-      }
-      if (
-        clinic?.allowDeskUpi &&
-        webBookingHoldEnabled &&
-        !deskUpiVpa.trim() &&
-        !clinic.razorpayConnected
-      ) {
-        throw new ApiError("Turn on online advance only after saving a UPI ID or connecting Razorpay.", 400);
-      }
-      const hoursIssue = clinicHoursProblem(clinicWeeklyHours);
-      if (activeTab === "hours" && hoursIssue) throw new ApiError(hoursIssue, 400);
-      const holidayIssue = clinicHolidayProblem(clinicHolidays, getClinicToday(timezone));
-      if (activeTab === "holidays" && holidayIssue) throw new ApiError(holidayIssue, 400);
-      if (activeTab === "profile" && specialties.map((item) => item.trim()).filter(Boolean).length === 0) {
-        throw new ApiError("Pick at least one specialty.", 400);
-      }
-      if (gstEnabled && gstin.trim().length !== 15) {
-        throw new ApiError("Enter a valid 15-character GSTIN, or turn off Use GST.", 400);
-      }
-      const window = clinicHoursWindow(clinicWeeklyHours);
+      const specialty = specialties.map(item => item.trim()).filter(Boolean).join(", ");
+      if (!specialty) throw new ApiError("Pick at least one specialty.", 400);
       return updateSettings({
-        name,
-        address: empty ? null : clinic?.address ?? null,
-        ...(empty ? {} : { location }),
-        phone: phone || null,
-        turnAlertAhead: ahead,
-        whatsappDisplayPhone: clinic?.allowDedicatedWhatsApp ? whatsappDisplayPhone || null : null,
-        whatsappPhoneNumberId: clinic?.allowDedicatedWhatsApp ? whatsappPhoneNumberId || null : null,
-        whatsappBusinessAccountId: clinic?.allowDedicatedWhatsApp ? whatsappBusinessAccountId || null : null,
-        specialty: specialties.map((item) => item.trim()).filter(Boolean).join(", ") || null,
+        name, specialty, phone: phone || null,
+        ...(isLocationEmpty(location) ? { address: null } : { location }),
         googleMapsUrl: googleMapsUrl.trim() || null,
-        facilities: selectedFacilities.map((item) => item.trim()).filter(Boolean).join(", ") || null,
+        facilities: selectedFacilities.map(item => item.trim()).filter(Boolean).join(", ") || null,
         emergencyPhone: emergencyPhone.trim() || null,
-        googleReviewUrl: clinic?.allowGoogleReview ? googleReviewUrl || null : null,
-        deskUpiVpa: clinic?.allowDeskUpi ? deskUpiVpa.trim() || null : null,
-        webBookingHoldEnabled: clinic?.allowDeskUpi ? webBookingHoldEnabled : false,
-        webBookingHoldAmountInr: clinic?.allowDeskUpi
-          ? webBookingHoldAmountInr.trim()
-            ? Number(webBookingHoldAmountInr)
-            : null
-          : null,
-        defaultWalkInPaymentStatus,
-        gstin: gstEnabled ? gstin.trim().toUpperCase() || null : null,
-        legalName: gstEnabled ? legalName.trim() || null : null,
-        invoicePrefix: gstEnabled ? invoicePrefix.trim() || null : null,
-        gstRatePercent: gstEnabled ? Number(gstRatePercent) || 0 : 0,
-        ...(activeTab === "hours"
-          ? {
-              clinicOpenTime: window.openTime,
-              clinicCloseTime: window.closeTime,
-              clinicWeeklyHours: serializeClinicWeeklyHours(clinicWeeklyHours),
-            }
-          : {}),
-        ...(activeTab === "holidays"
-          ? {
-              clinicHolidays: serializeClinicHolidays(clinicHolidays, getClinicToday(timezone)),
-            }
-          : {}),
         logoUrl: logoUrl || null,
-        country,
-        currency,
-        currencySymbol,
-        dateFormat,
-        timezone,
-        phoneCountryCode,
+        country, currency, currencySymbol, dateFormat, timezone, phoneCountryCode,
       });
     },
     onSuccess: async () => {
@@ -826,23 +761,10 @@ export function SettingsScreen() {
     onError: (reason) => setError(reason instanceof ApiError ? reason.message : "Could not save settings"),
   });
 
-  const testWaUrl = phoneInfo.isValid
-    ? `https://wa.me/${phoneInfo.rawDigits}?text=${encodeURIComponent(`Test message to ${name || "Clinic"}`)}`
-    : null;
-
   // The QR opens the clinic's booking page: the patient books in the browser and gets the
   // confirmation on WhatsApp, so it works even when the WhatsApp chat is not answering.
   const currentBookingUrl = clinic?.bookingPageUrl || clinic?.bookingLink || null;
-  // Drawn here, not by a third-party QR service, so the stand always prints and the link is not shared.
-  const bookingQr = useQuery({
-    queryKey: ["booking-qr", currentBookingUrl],
-    enabled: Boolean(currentBookingUrl),
-    staleTime: Infinity,
-    queryFn: async () => {
-      const QRCode = (await import("qrcode")).default;
-      return QRCode.toDataURL(currentBookingUrl ?? "", { width: 640, margin: 1, errorCorrectionLevel: "M", color: { dark: "#0f3d3a", light: "#ffffff" } });
-    },
-  });
+  const bookingQr = useBookingQr(activeTab === "booking" ? currentBookingUrl : null);
   const qrCodeApiUrl = bookingQr.data ?? null;
 
   const bookingWaDigits =
@@ -1224,7 +1146,7 @@ export function SettingsScreen() {
       ) : (
         <div className="flex h-full min-h-0 flex-1 flex-col gap-2 overflow-hidden lg:flex-row lg:gap-3">
           {/* Desktop: the sections as a card of their own */}
-          <aside className="hidden h-full w-[224px] shrink-0 flex-col overflow-hidden rounded-xl bg-card ring-1 ring-border/60 lg:flex">
+          <aside className="hidden h-full w-[224px] shrink-0 flex-col overflow-hidden rounded-lg border border-border bg-card lg:flex">
             <nav aria-label="Settings sections" className="flex min-h-0 flex-1 flex-col gap-3.5 overflow-y-auto px-2.5 py-3 [scrollbar-width:thin]">
               {settingsNav.filter((group) => group.items.length > 0).map((group) => (
                 <div key={group.group} className="flex flex-col gap-0.5">
@@ -1251,7 +1173,7 @@ export function SettingsScreen() {
                     type="button"
                     onClick={() => setSectionsOpen(true)}
                     aria-haspopup="dialog"
-                    className="flex w-full items-center gap-3 rounded-2xl bg-card px-3.5 py-2.5 text-left ring-1 ring-border/70 hover:bg-muted/40"
+                    className="flex w-full items-center gap-3 rounded-lg border border-border bg-card px-3 py-2 text-left hover:bg-muted/40"
                   >
                     <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-primary/10 text-primary">
                       <Icon className="size-4" />
@@ -1758,67 +1680,15 @@ export function SettingsScreen() {
                     footer={saveFooter}
                   >
                 <div className="flex flex-col gap-4">
-                  <div className="flex flex-col gap-2">
-                    <span className="text-xs font-semibold text-foreground">Official WhatsApp number</span>
-                    <div className="flex items-stretch gap-2">
-                      <div className="flex items-center gap-1.5 rounded-xl border border-border/80 bg-muted/30 px-3 py-2 text-xs font-semibold text-foreground select-none">
-                        <span>{phoneCountryCode}</span>
-                      </div>
-                      <div className="relative flex-1">
-                        <Phone className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-muted-foreground" />
-                        <input
-                          className={cn(inputClass, "pl-10 pr-4 font-mono font-medium",
-                            phoneInfo.isValid
-                              ? "border-success/50 focus:border-success"
-                              : phone.length > 0
-                                ? "border-warning/50 focus:border-warning"
-                                : "",
-                          )}
-                          placeholder="9876543210"
-                          aria-label="Official clinic WhatsApp number"
-                          value={phone}
-                          onChange={(event) => setPhone(event.target.value)}
-                        />
-                      </div>
-                      {testWaUrl ? (
-                        <a
-                          href={testWaUrl}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="flex shrink-0 items-center gap-1.5 rounded-xl bg-success px-3.5 py-2 text-xs font-semibold text-white hover:bg-success/90"
-                        >
-                          <ExternalLink className="size-3.5" />
-                          <span className="hidden sm:inline">Test</span>
-                        </a>
-                      ) : null}
+                  <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border p-3.5">
+                    <div>
+                      <p className="text-xs font-medium text-muted-foreground">Current WhatsApp booking number</p>
+                      <p className="mt-1 font-semibold tabular-nums">{bookingPhoneLabel || "Not connected"}</p>
                     </div>
-                    <p
-                      className={cn(
-                        "flex items-center gap-1.5 px-1 text-[11px] font-medium",
-                        phoneInfo.isValid
-                          ? "text-success"
-                          : phone.length > 0
-                            ? "text-warning"
-                            : "text-muted-foreground",
-                      )}
-                    >
-                      {phoneInfo.isValid ? (
-                        <>
-                          <CheckCircle2 className="size-3.5" />
-                          {phoneInfo.message}
-                        </>
-                      ) : phone.length > 0 ? (
-                        <>
-                          <AlertCircle className="size-3.5" />
-                          {phoneInfo.message}
-                        </>
-                      ) : (
-                        <>
-                          <Info className="size-3.5" />
-                          Enter a 10-digit Indian mobile number
-                        </>
-                      )}
-                    </p>
+                    {bookingPhoneLabel && <a href={`https://wa.me/${bookingWaDigits}`} target="_blank" rel="noreferrer"
+                      className="inline-flex items-center gap-1.5 text-sm font-medium text-primary">
+                      Open WhatsApp <ExternalLink className="size-3.5" />
+                    </a>}
                   </div>
 
                   <OwnWhatsAppSetup

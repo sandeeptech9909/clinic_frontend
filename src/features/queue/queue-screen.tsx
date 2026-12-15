@@ -4,6 +4,9 @@ import { Select } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
 import dynamic from "next/dynamic";
 
+import { mobileLinks } from "@/components/shell/clinic-mobile-nav";
+import { isSoloOwner } from "@/lib/roles";
+import { canUse } from "@/lib/permissions";
 import { sessionQuery } from "@/api/auth/auth.api";
 import { useSelectedDoctor } from "@/api/desk/desk";
 import { invalidateDeskQueries } from "@/api/desk/invalidate";
@@ -40,6 +43,7 @@ import {
   Tv,
 } from "lucide-react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import {
   DragState,
@@ -135,6 +139,8 @@ export function QueueScreen() {
     useState<QueueCard | null>(null);
   const [drag, setDrag] = useState<DragState | null>(null);
   const [boardError, setBoardError] = useState("");
+  const router = useRouter();
+  const [mobileLane, setMobileLane] = useState<"all" | "waiting" | "serving" | "done">("all");
   const [searchQuery, setSearchQuery] = useState("");
   const [filterType, setFilterType] = useState<QueueFilter>("all");
 
@@ -218,6 +224,7 @@ export function QueueScreen() {
     const textMatch =
       !queryLower ||
       card.patientName.toLowerCase().includes(queryLower) ||
+      card.caseId?.toLowerCase().includes(queryLower) ||
       String(card.tokenNo).includes(queryLower) ||
       phoneMatches(card.phoneMasked, queryLower);
     if (!textMatch) return false;
@@ -225,10 +232,10 @@ export function QueueScreen() {
     if (filterType === "waiting")
       return card.status === "booked" || card.status === "arrived";
     if (filterType === "emergency")
-      return card.priority === "emergency" || card.priority === "high";
+      return card.priority === "emergency";
     if (filterType === "hold") return Boolean(card.isHold);
     if (filterType === "whatsapp") return card.source === "whatsapp";
-    if (filterType === "walkin") return card.source !== "whatsapp";
+    if (filterType === "walkin" || filterType === "web") return card.source === filterType;
     return true;
   };
 
@@ -367,7 +374,10 @@ export function QueueScreen() {
     clinic?.allowTvDisplay && selected && !allDoctors
       ? `${landingUrl()}/tv/${clinicSlug}/${selected}`
       : null;
-  const allowDigitalRx = clinic?.allowDigitalRx !== false;
+  const canDesk = canUse(session.data, "doctorDesk");
+  const walkInInBar = session.data && mobileLinks(session.data, isSoloOwner(session.data, doctors.data))
+    .some(link => link.href === "/app/walk-in");
+  const allowDigitalRx = canDesk && clinic?.allowDigitalRx !== false;
   return (
     <Page className="flex h-full min-h-0 flex-1 flex-col overflow-y-auto overflow-x-hidden lg:overflow-hidden">
       <h1 className="sr-only">Queue</h1>
@@ -375,22 +385,27 @@ export function QueueScreen() {
       <ListToolbar
         className="shrink-0 rounded-xl border border-border bg-card p-2 sm:p-2.5"
         search={searchQuery}
-        onSearch={setSearchQuery}
-        placeholder="Name, number or mobile"
+        onSearch={(value) => { setSearchQuery(value); setMobileLane("all"); }}
+        placeholder="Name, Case ID, token or mobile"
         filterTitle="Filter queue"
         activeCount={filterType !== "all" ? 1 : 0}
-        onReset={() => setFilterType("all")}
+        onReset={() => { setFilterType("all"); setMobileLane("all"); }}
         quick={
           <>
-            <Select
+            {lockedDoctor ? (
+              <span className="inline-flex h-9 max-w-[48%] items-center gap-1.5 rounded-full bg-muted px-3 text-xs font-semibold">
+                <Stethoscope className="size-3.5 shrink-0 text-primary" />
+                <span className="truncate">{doctorList.find(d => d.id === lockedDoctor)?.name || "My queue"}</span>
+              </span>
+            ) : <Select
               variant="pill"
               icon={<Stethoscope className="size-3.5 shrink-0" />}
               // The doctor is whose queue this is, not a filter: same look as the other controls.
               wrapperClassName="min-w-0 border-border bg-card text-foreground/85"
               className="min-w-0"
               value={allDoctors ? "all" : selected}
-                disabled={Boolean(lockedDoctor)}
               onChange={(event) => {
+                setMobileLane("all");
                 if (event.target.value === "all") return setAllDoctors(true);
                 setAllDoctors(false);
                 setDoctorId(event.target.value);
@@ -408,7 +423,7 @@ export function QueueScreen() {
                     : ""}
                   </option>
                 ))}
-            </Select>
+            </Select>}
 
             <div className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full border border-border bg-card px-3 text-[12.5px] font-medium text-foreground/85 transition-colors hover:border-foreground/25 focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/15">
               <Calendar className="size-3.5 shrink-0 opacity-80" />
@@ -416,7 +431,7 @@ export function QueueScreen() {
                 className="cursor-pointer bg-transparent text-[12.5px] font-medium text-current outline-none"
                 type="date"
                 value={date}
-                onChange={(event) => setDate(event.target.value)}
+                onChange={(event) => { setDate(event.target.value); setMobileLane("all"); }}
                 aria-label="Select date"
               />
             </div>
@@ -438,7 +453,7 @@ export function QueueScreen() {
             variant="pill"
             icon={<Filter className="size-3 shrink-0 text-muted-foreground" />}
               value={filterType}
-              onChange={(e) => setFilterType(e.target.value as QueueFilter)}
+              onChange={(e) => { setFilterType(e.target.value as QueueFilter); setMobileLane("all"); }}
               aria-label="Filter queue"
             >
               <option value="all">All ({cards.length})</option>
@@ -454,7 +469,10 @@ export function QueueScreen() {
               WhatsApp ({cards.filter((c) => c.source === "whatsapp").length})
             </option>
             <option value="walkin">
-              Walk-in ({cards.filter((c) => c.source !== "whatsapp").length})
+              Walk-in ({cards.filter((c) => c.source === "walkin").length})
+            </option>
+            <option value="web">
+              Web ({cards.filter((c) => c.source === "web").length})
             </option>
           </Select>
         }
@@ -488,7 +506,7 @@ export function QueueScreen() {
         }
         primary={
           // Phones only: on larger screens the header's Walk-in button is on every page.
-          desk || lockedDoctor ? (
+          !walkInInBar && clinic?.kind !== "lab" && (desk || lockedDoctor) ? (
             <Link
               href={
                 selected && !allDoctors
@@ -583,9 +601,25 @@ export function QueueScreen() {
               ) : null}
             </div>
           ) : null}
+          <div role="group" aria-label="Queue stage" className="grid shrink-0 grid-cols-4 gap-1 rounded-xl border border-border bg-card p-1 lg:hidden">
+            {([
+              ["all", "All", filteredWaiting.length + filteredServing.length + filteredDone.length],
+              ["waiting", "Waiting", filteredWaiting.length],
+              ["serving", "In room", filteredServing.length],
+              ["done", "Closed", filteredDone.length],
+            ] as const).map(([id, label, count]) => (
+              <button type="button" key={id} aria-pressed={mobileLane === id} onClick={() => setMobileLane(id)}
+                className="min-h-10 rounded-lg px-0.5 text-[11px] font-semibold text-muted-foreground aria-pressed:bg-primary aria-pressed:text-primary-foreground">
+                {label} <span className="tabular-nums">{count}</span>
+              </button>
+            ))}
+          </div>
           <div
             className={cn(
-              "grid shrink-0 items-stretch gap-3 lg:min-h-0 lg:flex-1 lg:shrink",
+              "grid min-w-0 shrink-0 grid-cols-1 items-stretch gap-2.5 lg:min-h-0 lg:flex-1 lg:shrink",
+              mobileLane === "waiting" && "max-lg:[&>section:not([data-lane=waiting])]:hidden",
+              mobileLane === "serving" && "max-lg:[&>section:not([data-lane=serving])]:hidden",
+              mobileLane === "done" && "max-lg:[&>section:not([data-lane=done])]:hidden",
               // Waiting gets the most room; the room itself holds one patient.
               "lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_minmax(0,1fr)]",
             )}
@@ -593,7 +627,7 @@ export function QueueScreen() {
           {/* Waiting Column */}
           <Column
             title="Waiting"
-              emptyText="Nobody waiting"
+              emptyText={waiting.length ? "No matching patients" : "Nobody waiting"}
               emptyHint="New walk-ins and bookings for this doctor show here."
               subtitle="Booked and arrived"
               badgeColor="bg-warning/10 text-warning border-warning/25"
@@ -632,8 +666,8 @@ export function QueueScreen() {
           {/* Active Consultation Column */}
           <Column
             title="Now"
-              emptyText="Room is free"
-              emptyHint="Drag a waiting patient here, or open them and call them in."
+              emptyText={serving.length ? "No matching patients" : "Room is free"}
+              emptyHint="Choose Call in on a waiting patient to start."
             subtitle="In consultation"
               badgeColor="bg-primary/15 text-primary border-primary/30"
               topBorder="border-t(-4) border-t-primary"
@@ -708,6 +742,11 @@ export function QueueScreen() {
       ) : null}
       <CardModal
         card={detail}
+        onOpenDesk={canDesk && date === today && clinic?.kind !== "lab" ? (card) => {
+          setDoctorId(card.doctorId || selected);
+          setDetailId(null);
+          router.push("/app/doctor");
+        } : undefined}
         canReschedule={desk}
         onClose={() => setDetailId(null)}
         onOpenHandoff={(c) => {
@@ -718,10 +757,10 @@ export function QueueScreen() {
           setDetailId(null);
           setFinishModalCard(c);
         }}
-        onOpenVitals={(c) => {
+        onOpenVitals={canDesk ? (c) => {
           setDetailId(null);
           setVitalsModalCard(c);
-        }}
+        } : undefined}
         onOpenPayment={(c) => {
           setDetailId(null);
           setPaymentModalCard(c);

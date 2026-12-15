@@ -98,7 +98,7 @@ export function MessagesScreen() {
     return (
       <Page className="h-full max-h-full min-h-0 overflow-hidden">
         <h1 className="sr-only">WhatsApp messages</h1>
-        <div className="flex min-h-0 flex-1 flex-col items-center justify-center rounded-xl border border-border bg-card px-6 py-16 text-center">
+        <div className="flex min-h-0 flex-1 flex-col items-center justify-center-safe overflow-y-auto [&>*]:shrink-0 rounded-xl border border-border bg-card px-4 py-6 text-center">
           <span className="mb-3 grid size-12 place-items-center rounded-2xl bg-[#25D366]/12 text-[#25D366]">
             <WhatsAppIcon className="size-6" />
           </span>

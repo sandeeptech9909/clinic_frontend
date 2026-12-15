@@ -113,7 +113,7 @@ export function SupportScreen() {
     return (
       <Page className="h-full max-h-full min-h-0 overflow-hidden">
       <h1 className="sr-only">Clinic support</h1>
-        <div className="flex min-h-0 flex-1 flex-col items-center justify-center rounded-xl border border-border bg-card px-6 py-16 text-center">
+        <div className="flex min-h-0 flex-1 flex-col items-center justify-center-safe overflow-y-auto [&>*]:shrink-0 rounded-xl border border-border bg-card px-4 py-6 text-center">
           <span className="mb-3 grid size-12 place-items-center rounded-2xl bg-purple-500/10 text-purple-600 dark:text-purple-400">
             <Lock className="size-5" />
           </span>

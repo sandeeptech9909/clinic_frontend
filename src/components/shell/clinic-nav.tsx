@@ -3,15 +3,13 @@
 import { ClinicTurnLogo } from "@/components/brand/logo";
 import { WhatsAppIcon } from "@/components/brand/whatsapp-icon";
 import { sessionQuery } from "@/api/auth/auth.api";
-import { ApiError, SIGN_OUT_FAILED, signOutOnServer } from "@/api/client";
-import { toast } from "@/components/ui/toaster";
+import { ApiError } from "@/api/client";
 import { doctorShiftRangesOnDate, doctorsQuery, isDoctorOnLeave, setDoctorDuty } from "@/api/doctors/doctors.api";
 import { useClinicToday } from "@/lib/clinic-clock";
 import { invalidateDoctorRosterQueries } from "@/api/desk/invalidate";
 import { useShell } from "@/components/shell/use-shell";
-import { Button } from "@/components/ui/button";
-import { Modal } from "@/components/ui/modal";
 import { cn } from "@/lib/utils";
+import { isSoloOwner } from "@/lib/roles";
 import { canUse, type Permission } from "@/lib/permissions";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -25,10 +23,8 @@ import {
   LayoutDashboard,
   LayoutList,
   LifeBuoy,
-  LogOut,
   PanelLeftClose,
   PanelLeftOpen,
-  Pill,
   Settings,
   Star,
   Stethoscope,
@@ -47,17 +43,13 @@ import {
   X,
 } from "lucide-react";
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname } from "next/navigation";
 import {
   useEffect,
-  useRef,
   useState,
   useSyncExternalStore,
   type ComponentType,
 } from "react";
-
-/** Ignore leftover Enter / ghost clicks right after login lands on the desk. */
-const SIGN_OUT_ARM_MS = 800;
 
 const emptySubscribe = () => () => {};
 
@@ -72,14 +64,14 @@ type NavLink = {
   roles: Role[];
   /** When set, link only shows if that clinic plan flag is true (PLAN_LIMITS). */
   require?:
-    "dedicatedWhatsApp" | "staffInbox" | "prioritySupport" | "googleReview";
+    "dedicatedWhatsApp" | "staffInbox" | "googleReview";
   section: "today" | "patients" | "business";
   /** Only for clinics, or only for labs. Unset: both. */
   kind?: "clinic" | "lab";
   /** The name a lab sees for the same page. */
   labLabel?: string;
   /** Only when this specialty tool is on for the clinic (Settings → Care tools). */
-  tool?: "plans" | "packages" | "pharmacy" | "attendance";
+  tool?: "plans" | "packages" | "attendance";
   /** The owner finds this page in Settings; other roles (who have no Settings) keep it here. */
   ownerInSettings?: boolean;
   /** Only for logins that write prescriptions (owner, doctor); no owner switch opens it to reception. */
@@ -91,11 +83,6 @@ type NavLink = {
    * `roles` (the owner can give a page the role lacks); any one of several is enough.
    */
   permission?: Permission | Permission[];
-  /**
-   * Hide from these roles in the sidebar even when they have permission — they use another
-   * page for the same job (e.g. doctor uses Doctor Desk instead of Queue + Walk-in).
-   */
-  excludeRoles?: Role[];
   /** Keep the route, but do not list it in the sidebar (header / in-page CTA is enough). */
   hideInSidebar?: boolean;
 };
@@ -172,7 +159,7 @@ const links: NavLink[] = [
     permission: "doctorDesk",
   },
   {
-    section: "today",
+    section: "patients",
     href: "/app/rx-library",
     label: "Medicines & diagnoses",
     icon: BookMarked,
@@ -182,7 +169,7 @@ const links: NavLink[] = [
     prescriberOnly: true,
   },
   {
-    section: "today",
+    section: "patients",
     href: "/app/plans",
     label: "Treatment plans",
     icon: ClipboardCheck,
@@ -299,16 +286,6 @@ const links: NavLink[] = [
   },
   {
     section: "business",
-    href: "/app/pharmacy",
-    label: "Pharmacy",
-    icon: Pill,
-    roles: ["owner", "receptionist", "doctor"],
-    kind: "clinic",
-    tool: "pharmacy",
-    permission: "pharmacy",
-  },
-  {
-    section: "business",
     href: "/app/packages",
     label: "Packages",
     icon: Boxes,
@@ -362,16 +339,11 @@ const STAFF_LINKS = [
 ];
 
 function planLabel(plan?: string) {
+  if (plan === "solo") return "Solo";
   if (plan === "enterprise") return "Enterprise";
   if (plan === "pro") return "Pro";
   return "Starter";
 }
-
-const roleLabel: Record<string, string> = {
-  owner: "Owner",
-  receptionist: "Reception",
-  doctor: "Doctor",
-};
 
 export function ClinicNav({
   open,
@@ -383,20 +355,16 @@ export function ClinicNav({
   const session = useQuery(sessionQuery);
   const doctors = useQuery(doctorsQuery);
   const pathname = usePathname();
-  const router = useRouter();
   const queryClient = useQueryClient();
   const { collapsed, toggle } = useShell();
-  const [confirming, setConfirming] = useState(false);
   const [dutyError, setDutyError] = useState("");
-  const deskArmedAt = useRef(0);
   const role = session.data?.role;
   const clinic = session.data?.clinic;
   const isLab = clinic?.kind === "lab";
   const plan = clinic?.plan ?? "starter";
-  const staffId = session.data?.id;
-  const staffName = session.data?.name ?? "Staff";
   const myDoctor = doctors.data?.find((d) => d.id === session.data?.doctorId);
-  const showDuty = role === "doctor" && Boolean(myDoctor);
+  const soloOwner = isSoloOwner(session.data, doctors.data);
+  const showDuty = (role === "doctor" || soloOwner) && Boolean(myDoctor);
   const onDuty = myDoctor?.onDuty !== false;
   // Today's OPD from the doctor's weekly hours and leave, under the duty switch.
   const clinicToday = useClinicToday(session.data?.clinic?.timezone ?? "Asia/Kolkata");
@@ -441,13 +409,6 @@ export function ClinicNav({
       ),
   });
 
-  // Fresh login remounts the desk: never keep a confirm dialog, and block accidental open
-  // from the Enter key that submitted the login form a moment earlier.
-  useEffect(() => {
-    setConfirming(false);
-    deskArmedAt.current = Date.now() + SIGN_OUT_ARM_MS;
-  }, [staffId]);
-
   const deskRole =
     mounted && role && role !== "superadmin" && role !== "collector"
       ? (role as Role)
@@ -455,7 +416,6 @@ export function ClinicNav({
   const visible = deskRole
     ? links.filter((link) => {
         if (link.hideInSidebar) return false;
-        if (link.excludeRoles?.includes(deskRole)) return false;
         if (link.prescriberOnly && deskRole === "receptionist") return false;
         if (link.permission && deskRole !== "owner") {
           // The owner's switches decide for reception and doctor logins.
@@ -479,24 +439,20 @@ export function ClinicNav({
           return clinic?.allowDedicatedWhatsApp === true;
         if (link.require === "staffInbox")
           return clinic?.allowStaffInbox === true;
-        if (link.require === "prioritySupport")
-          return clinic?.allowPrioritySupport === true;
         if (link.require === "googleReview")
           return clinic?.allowGoogleReview === true;
         return true;
       })
     : [];
-  // A doctor's day starts at their own desk: put it first for them.
-  if (deskRole === "doctor") {
-    const desk = visible.findIndex((link) => link.href === "/app/doctor");
-    if (desk > 0) visible.unshift(...visible.splice(desk, 1));
-  }
+  // Keep the dashboard first and group the day’s work by role.
+  const order = deskRole === "doctor" || soloOwner
+    ? ["/app", "/app/doctor", "/app/queue", "/app/walk-in", "/app/appointments", "/app/patients", "/app/history", "/app/rx-library"]
+    : ["/app", "/app/queue", "/app/walk-in", "/app/appointments", "/app/doctor", "/app/patients", "/app/history"];
+  const rank = (link: NavLink) => order.includes(link.href) ? order.indexOf(link.href) : order.length;
+  if (clinic?.kind !== "lab") visible.sort((a,b) => rank(a) - rank(b));
   const clinicName = clinic?.name ?? "Clinic";
   const logoUrl = clinic?.logoUrl;
   const showSettings = deskRole === "owner";
-  // A doctor's own settings: weekly hours, leave and profile.
-  const myHoursHref = deskRole === "doctor" && session.data?.doctorId ? "/app/doctors/me" : null;
-  const myHoursActive = Boolean(session.data?.doctorId && (pathname === "/app/doctors/me" || pathname.startsWith(`/app/doctors/${session.data.doctorId}/`)));
   const showSupport = Boolean(
     deskRole && deskRole !== "doctor" && clinic?.allowPrioritySupport,
   );
@@ -519,29 +475,15 @@ export function ClinicNav({
   }, [activeGroup]);
   const toggleGroup = (id: string) => setOpenGroup((current) => (current === id ? null : id));
 
-  function requestSignOut() {
-    if (Date.now() < deskArmedAt.current) return;
-    setConfirming(true);
-  }
-
-  async function signOut() {
-    setConfirming(false);
-    try {
-      await signOutOnServer();
-    } catch {
-      toast.error(SIGN_OUT_FAILED);
-      return;
-    }
-    queryClient.clear();
-    router.replace("/login");
-  }
-
   return (
     <>
       <aside
         data-clinic-nav
         data-open={open}
         aria-label="Clinic navigation"
+        onClick={(event) => {
+          if (open && event.target instanceof Element && event.target.closest("a")) onClose();
+        }}
         className={cn(
           "clinic-sidebar fixed inset-y-0 left-0 z-50 flex h-dvh w-[min(272px,calc(100vw-44px))] flex-col overflow-hidden border-r border-sidebar-border bg-sidebar pb-[env(safe-area-inset-bottom)] text-sidebar-foreground transition-[transform,width] duration-200 ease-out md:visible md:static md:z-auto md:translate-x-0 md:pb-0 print:hidden",
           open ? "visible translate-x-0" : "invisible -translate-x-full",
@@ -710,16 +652,7 @@ export function ClinicNav({
           ) : null}
         </nav>
 
-        <div className="shrink-0 border-t border-sidebar-border px-2.5 py-2">
-          {myHoursHref ? (
-            <NavItem
-              href={myHoursHref}
-              label="My profile"
-              icon={Settings}
-              active={myHoursActive}
-              collapsed={collapsed}
-            />
-          ) : null}
+        <div className="shrink-0 border-t border-sidebar-border px-2.5 py-2 empty:hidden">
           {showSupport || showSettings ? (
             <div className="flex flex-col gap-px">
               {showSupport ? (
@@ -789,65 +722,9 @@ export function ClinicNav({
             </div>
           ) : null}
 
-          {/* Who is signed in, and sign out */}
-          <div
-            className={cn(
-              "mt-1.5 flex items-center gap-2.5 rounded-xl px-1.5 py-1",
-              collapsed && "md:flex-col md:gap-1 md:px-0",
-            )}
-          >
-            <span
-              className="grid size-8 shrink-0 place-items-center rounded-full bg-linear-to-br from-primary to-[oklch(0.42_0.08_195)] text-[12px] font-bold text-primary-foreground"
-              aria-hidden
-              suppressHydrationWarning
-            >
-              {staffName.slice(0, 1).toUpperCase()}
-            </span>
-            <span className={cn("min-w-0 flex-1", collapsed && "md:hidden")}>
-              <span
-                className="block truncate text-[12.5px] leading-tight font-semibold"
-                suppressHydrationWarning
-              >
-                {staffName}
-              </span>
-              <span
-                className="block truncate text-[11px] text-muted-foreground"
-                suppressHydrationWarning
-              >
-                {role ? (roleLabel[role] ?? role) : ""}
-              </span>
-            </span>
-            <button
-              type="button"
-              aria-label="Sign out"
-              title="Sign out"
-              onClick={requestSignOut}
-              className="grid size-8 shrink-0 place-items-center rounded-lg text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive"
-            >
-              <LogOut className="size-4" />
-            </button>
-          </div>
+          {dutyError && <p role="alert" className="mt-1 text-xs text-destructive">{dutyError}</p>}
         </div>
       </aside>
-      <Modal
-        open={confirming}
-        title="Sign out of desk?"
-        description={`Leave ${clinicName}? The queue keeps running. You can sign back in anytime.`}
-        onClose={() => setConfirming(false)}
-      >
-        <div className="mt-2 flex flex-col gap-2.5 sm:flex-row sm:justify-end">
-          <Button
-            variant="outline"
-            type="button"
-            onClick={() => setConfirming(false)}
-          >
-            Stay signed in
-          </Button>
-          <Button variant="destructive" type="button" onClick={signOut}>
-            Sign out
-          </Button>
-        </div>
-      </Modal>
     </>
   );
 }
@@ -876,18 +753,16 @@ function NavGroup({
   active: boolean;
   collapsed: boolean;
 }) {
-  const router = useRouter();
   return (
     <>
       <button
         type="button"
-        onClick={() =>
-          collapsed ? router.push(links[0]!.href) : onToggle()
-        }
+        onClick={onToggle}
+        aria-label={label}
         aria-expanded={open}
         title={label}
         className={cn(
-          "group/nav flex min-h-10 items-center gap-2.5 rounded-lg px-2.5 text-[13.5px] font-medium transition-colors md:min-h-8 md:text-[13px]",
+          "group/nav flex min-h-11 items-center gap-2.5 rounded-lg px-2.5 text-[13.5px] font-medium transition-colors md:min-h-8 md:text-[13px]",
           collapsed && "md:justify-center md:px-0",
           active && !open
             ? "bg-primary/10 font-semibold text-primary"
@@ -959,10 +834,11 @@ function NavItem({
     <Link
       href={href}
       prefetch={prefetch}
+      aria-label={label}
       aria-current={active ? "page" : undefined}
       title={label}
       className={cn(
-        "group/nav relative flex min-h-10 items-center gap-2.5 rounded-lg px-2.5 text-[13.5px] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring md:min-h-8 md:text-[13px]",
+        "group/nav relative flex min-h-11 items-center gap-2.5 rounded-lg px-2.5 text-[13.5px] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring md:min-h-8 md:text-[13px]",
         collapsed && "md:justify-center md:px-0",
         active
           ? "bg-primary/10 font-semibold text-primary"

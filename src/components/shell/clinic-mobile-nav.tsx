@@ -1,9 +1,11 @@
 "use client";
 
-import { sessionQuery } from "@/api/auth/auth.api";
+import { sessionQuery, type Session } from "@/api/auth/auth.api";
+import { isSoloOwner } from "@/lib/roles";
+import { doctorsQuery } from "@/api/doctors/doctors.api";
 import { canUse, type Permission } from "@/lib/permissions";
 import { useQuery } from "@tanstack/react-query";
-import { CalendarDays, LayoutDashboard, LayoutList, Menu, Stethoscope, Users, type LucideIcon } from "lucide-react";
+import { CalendarDays, LayoutDashboard, LayoutList, Menu, Stethoscope, Users, UserPlus, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
@@ -12,19 +14,26 @@ const itemClass =
 
 type Item = { href: string; label: string; icon: LucideIcon; permission?: Permission };
 
-/** A doctor's day starts at their desk; Queue is front-desk work (same board lives inside the desk). */
-const DOCTOR: Item[] = [
-  { href: "/app/doctor", label: "My desk", icon: Stethoscope, permission: "doctorDesk" },
-  { href: "/app/patients", label: "Patients", icon: Users, permission: "patients" },
-  { href: "/app/appointments", label: "Bookings", icon: CalendarDays, permission: "queue" },
-];
+const queue: Item = { href: "/app/queue", label: "Queue", icon: LayoutList, permission: "queue" };
+const patients: Item = { href: "/app/patients", label: "Patients", icon: Users, permission: "patients" };
+const bookings: Item = { href: "/app/appointments", label: "Bookings", icon: CalendarDays, permission: "queue" };
+const desk: Item = { href: "/app/doctor", label: "Doctor desk", icon: Stethoscope, permission: "doctorDesk" };
+const walkIn: Item = { href: "/app/walk-in", label: "Walk-in", icon: UserPlus, permission: "queue" };
 
-const DESK: Item[] = [
-  { href: "/app/queue", label: "Queue", icon: LayoutList, permission: "queue" },
-  { href: "/app/appointments", label: "Bookings", icon: CalendarDays, permission: "queue" },
-  { href: "/app/patients", label: "Patients", icon: Users, permission: "patients" },
-  { href: "/app/doctor", label: "Doctor desk", icon: Stethoscope, permission: "doctorDesk" },
-];
+export function mobileLinks(session: Session, soloOwner: boolean) {
+  const isLab = session.clinic?.kind === "lab";
+  const { role, soloDesk } = session;
+  const solo = role === "doctor" ? soloDesk : soloOwner;
+  const myDesk = { ...desk, label: "My desk" };
+  const candidates = isLab ? [queue, bookings, patients]
+    : solo ? [myDesk, walkIn, queue, patients]
+    : role === "doctor" ? [myDesk, queue, patients, bookings]
+    : role === "receptionist" ? [queue, walkIn, bookings, patients, desk]
+    : [queue, bookings, patients, desk];
+  const allowed = candidates.filter((item) => !item.permission || canUse(session, item.permission));
+  const links: Item[] = [{ href: "/app", label: "Dashboard", icon: LayoutDashboard }, ...allowed.slice(0, 3)];
+  return links;
+}
 
 /**
  * The phone's bottom bar: home, the three most used pages this login may open (the owner's
@@ -33,11 +42,9 @@ const DESK: Item[] = [
 export function ClinicMobileNav({ onMenu }: { onMenu: () => void }) {
   const pathname = usePathname();
   const session = useQuery(sessionQuery);
+  const doctors = useQuery(doctorsQuery);
   if (!session.data) return null;
-  const isLab = session.data.clinic?.kind === "lab";
-  const candidates = (session.data.role === "doctor" ? DOCTOR : DESK).filter((item) => !(isLab && item.href === "/app/doctor"));
-  const allowed = candidates.filter((item) => !item.permission || canUse(session.data, item.permission));
-  const links: Item[] = [{ href: "/app", label: "Overview", icon: LayoutDashboard }, ...allowed.slice(0, 3)];
+  const links = mobileLinks(session.data, isSoloOwner(session.data, doctors.data));
   return (
     <nav
       className="relative z-30 grid shrink-0 border-t border-border bg-card px-2.5 pt-2 pb-[max(7px,env(safe-area-inset-bottom))] md:hidden print:hidden"
@@ -45,9 +52,9 @@ export function ClinicMobileNav({ onMenu }: { onMenu: () => void }) {
       aria-label="Quick clinic navigation"
     >
       {links.map((link) => {
-        const selected = link.href === "/app" ? pathname === "/app" : pathname.startsWith(link.href);
+        const selected = link.href === "/app" ? pathname === "/app" : pathname === link.href || pathname.startsWith(link.href + "/");
         return (
-          <Link className={itemClass} href={link.href} key={link.href} aria-current={selected ? "page" : undefined}>
+          <Link className={itemClass} href={link.href} key={link.href} aria-label={pathname === "/app/queue" && link.href === "/app/walk-in" ? "Add walk-in patient" : undefined} aria-current={selected ? "page" : undefined}>
             <link.icon size={18} />
             <span className="truncate">{link.label}</span>
           </Link>

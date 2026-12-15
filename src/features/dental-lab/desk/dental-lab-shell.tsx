@@ -1,5 +1,8 @@
 "use client";
 
+import { compactPanels, fixedWorkspace, scrollingWorkspace, workspaceFrame } from "@/components/shell/workspace-layout";
+import {apiRequest} from "@/api/client";
+import {z} from "zod";
 import { sessionQuery } from "@/api/auth/auth.api";
 import { SIGN_OUT_FAILED, signOutOnServer } from "@/api/client";
 import { toast } from "@/components/ui/toaster";
@@ -44,6 +47,7 @@ const SECTIONS: Array<{ label: string; links: LabLink[] }> = [
     label: "Orders",
     links: [
       { href: "/dental-lab/dashboard", label: "Dashboard", icon: LayoutDashboard, owner: false },
+      { href: "/dental-lab/work", label: "Work board", icon: ClipboardList, owner:false },
       { href: "/dental-lab/cases", label: "Orders", icon: ClipboardList, owner: false },
       { href: "/dental-lab/deliveries", label: "Deliveries", icon: Truck, owner: false },
       { href: "/dental-lab/clinics", label: "Clinics", icon: Building2, owner: false },
@@ -76,11 +80,20 @@ export function DentalLabShell({ children }: { children: ReactNode }) {
   const kind = clinic?.kind;
   const owner = session.data?.role === "owner";
   const timezone = clinic?.timezone || "Asia/Kolkata";
+  const [clockReady,setClockReady]=useState(false);
+  useEffect(()=>setClockReady(true),[]);
   const clock = useClinicClockLabel(timezone, clinic?.dateFormat || "DD/MM/YYYY");
   // Only a dental lab opens these pages: a clinic or a diagnostic lab goes back to its own desk.
   const notHere = Boolean(kind) && !mayOpenPage(kind, pathname);
   const labName = clinic?.name ?? "Dental lab";
   const staffName = session.data?.name ?? "";
+  const roleQuery=useQuery({queryKey:["dental-lab","my-role",session.data?.email],enabled:kind==="dental_lab"&&!owner,queryFn:()=>apiRequest({url:"/dental-lab/my-role"},z.object({role:z.string()})),refetchInterval:30000});
+  const role=owner?"owner":roleQuery.data?.role??session.data?.dentalRole;
+  const visible=(href:string)=>owner || href==="/dental-lab/work" || (role==="accounts"
+    ? /^\/dental-lab\/(invoices|revenue)(\/|$)/.test(href)
+    : (role==="manager"||role==="reception"&&!href.startsWith("/dental-lab/deliveries"))&&!/^\/dental-lab\/(invoices|revenue|settings|team)(\/|$)/.test(href));
+  const denied=role && !visible(pathname);
+  useEffect(()=>{if(denied&&!notHere)router.replace("/dental-lab/work")},[denied,notHere,router]);
   const pageTitle = [...ALL].sort((x, y) => y.href.length - x.href.length).find((link) => isActive(link.href, pathname))?.label ?? "Dental lab";
   const plan = clinic?.subscriptionStatus === "trialing" ? "Free trial" : clinic?.subscriptionStatus === "active" ? "Dental Lab plan" : "Plan ended";
   const waitingApproval = clinic?.requiresAdminApproval === true;
@@ -172,7 +185,7 @@ export function DentalLabShell({ children }: { children: ReactNode }) {
 
         <nav aria-label="Dental lab pages" className="flex min-h-0 flex-1 flex-col gap-2.5 overflow-y-auto px-2.5 py-2.5 [scrollbar-width:thin]">
           {SECTIONS.map((section) => {
-            const links = section.links.filter((link) => owner || !link.owner);
+            const links = section.links.filter((link) => visible(link.href));
             if (!links.length) return null;
             return (
               <div key={section.label} className="flex flex-col gap-px">
@@ -196,7 +209,7 @@ export function DentalLabShell({ children }: { children: ReactNode }) {
             </span>
             <span className={cn("min-w-0 flex-1", collapsed && "md:hidden")}>
               <span className="block truncate text-[12.5px] leading-tight font-semibold">{staffName}</span>
-              <span className="block truncate text-[11px] text-muted-foreground">{owner ? "Owner" : "Lab staff"}</span>
+              <span className="block truncate text-[11px] text-muted-foreground">{owner ? "Owner" : role}</span>
             </span>
           </div>
         </div>
@@ -222,14 +235,14 @@ export function DentalLabShell({ children }: { children: ReactNode }) {
               <div className="hidden items-center gap-2 rounded-xl border border-border/70 bg-background px-3 py-2 lg:flex" title={`Lab time (${timezone})`}>
                 <Clock3 className="size-3.5 text-primary" />
                 <p className="text-xs tabular-nums text-foreground">
-                  <span className="font-semibold">{clock.time}</span>
+                  <span className="font-semibold">{clockReady?clock.time:"—"}</span>
                   <span className="text-muted-foreground">
                     {" · "}
-                    {clock.date}
+                    {clockReady?clock.date:"—"}
                   </span>
                 </p>
               </div>
-              <LabOrdersBell />
+              {(owner||role==="manager"||role==="reception")&&<LabOrdersBell />}
               <LabProfileMenu staffName={staffName} owner={owner} labName={labName} onSignOut={signOut} />
             </div>
           </div>
@@ -237,12 +250,8 @@ export function DentalLabShell({ children }: { children: ReactNode }) {
         <div
           data-app-scroll
           className={cn(
-            // Same outer padding on every lab page; slight bottom inset on phones for the home indicator.
-            "flex min-h-0 flex-1 flex-col px-2 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] sm:pb-2 print:h-auto print:overflow-visible",
-            "[&_.clinic-page]:!p-0",
-            // Sharp, compact panels — same small padding on every lab table/card screen.
-            "[&_section.shadow-card]:!rounded-lg [&_section.shadow-card]:!border-border [&_section.shadow-card]:!shadow-none",
-            "[&_section.shadow-card]:!p-2 sm:[&_section.shadow-card]:!p-2.5 lg:[&_section.shadow-card]:!p-2.5",
+            workspaceFrame,
+            compactPanels,
             pathname === "/dental-lab/cases" ||
             pathname === "/dental-lab/deliveries" ||
             pathname === "/dental-lab/search" ||
@@ -251,11 +260,11 @@ export function DentalLabShell({ children }: { children: ReactNode }) {
             pathname === "/dental-lab/invoices" ||
             pathname === "/dental-lab/team" ||
             pathname.startsWith("/dental-lab/settings")
-              ? "overflow-hidden [&_.clinic-page]:h-full [&_.clinic-page]:min-h-0 [&_.clinic-page]:flex-1 [&_.clinic-page]:overflow-hidden [&_.clinic-page]:!gap-0"
-              : "overflow-x-clip overflow-y-auto overscroll-contain md:[scrollbar-gutter:stable] [&_.clinic-page]:!gap-2.5",
+              ? fixedWorkspace
+              : scrollingWorkspace,
           )}
         >
-          {children}
+          {roleQuery.isError&&!owner?<Button onClick={()=>void roleQuery.refetch()}>Retry opening desk</Button>:role&&!denied?children:null}
         </div>
       </div>
     </div>

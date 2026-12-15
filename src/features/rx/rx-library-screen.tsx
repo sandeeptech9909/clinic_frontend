@@ -4,7 +4,7 @@ import { sessionQuery } from "@/api/auth/auth.api";
 import { ApiError } from "@/api/client";
 import { doctorsQuery } from "@/api/doctors/doctors.api";
 import type { PrescriptionItem } from "@/api/queue/queue.api";
-import { deleteRxLibraryEntry, rxLibraryQuery, saveRxDiagnosis, saveRxMedicine, type RxLibraryEntry } from "@/api/rx/rx.api";
+import { deleteRxLibraryEntry, rxLibraryQuery, rxTemplatesQuery, saveRxDiagnosis, saveRxMedicine, type RxLibraryEntry } from "@/api/rx/rx.api";
 import { MedicineComposer, itemToDraft } from "@/components/queue/medicine-composer";
 import { Page } from "@/components/shell/page";
 import { Button } from "@/components/ui/button";
@@ -13,19 +13,20 @@ import { Modal } from "@/components/ui/modal";
 import { SearchInput } from "@/components/ui/search-input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { toast } from "@/components/ui/toaster";
+import { RxPresetsSection } from "@/features/rx/rx-presets-section";
 import { COMMON_DIAGNOSES } from "@/lib/diagnoses";
 import { cn } from "@/lib/utils";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, ClipboardList, Pencil, Pill, Plus, Trash2, Users, X } from "lucide-react";
+import { Check, ClipboardList, FileStack, Pencil, Pill, Plus, Trash2, Users, X } from "lucide-react";
 import { useState } from "react";
 
-type Tab = "medicines" | "diagnoses";
-type Doctor = { id: string; name: string };
+type Tab = "medicines" | "diagnoses" | "prescriptions";
+type Doctor = { id: string; name: string; qualification?: string | null; registrationNumber?: string | null };
 
 /**
- * The doctor's own list: medicines with the usual dose, and diagnoses. Saved once here; while writing
- * a prescription a few letters find them first. A doctor keeps their own list; the owner can share
- * entries with every doctor or keep one for a single doctor.
+ * The doctor's own list: medicines with the usual dose, diagnoses, and named full prescriptions
+ * (presets). Saved once here; while writing a prescription a few letters find them first, and
+ * presets fill a whole visit in one tap. A doctor keeps their own list; the owner can share.
  */
 export function RxLibraryScreen() {
   const queryClient = useQueryClient();
@@ -33,11 +34,12 @@ export function RxLibraryScreen() {
   const isOwner = session.data?.role === "owner";
   const myDoctorId = session.data?.doctorId ?? null;
   const doctors = useQuery({ ...doctorsQuery, enabled: isOwner });
-  const activeDoctors: Doctor[] = (doctors.data ?? []).filter((d) => d.isActive).map((d) => ({ id: d.id, name: d.name }));
+  const activeDoctors: Doctor[] = (doctors.data ?? []).filter((d) => d.isActive).map(({ id, name, qualification, registrationNumber }) => ({ id, name, qualification, registrationNumber }));
   // Reception does not write prescriptions, so the server refuses this list for them.
   const prescriber = session.data?.role === "owner" || session.data?.role === "doctor";
   const library = useQuery({ ...rxLibraryQuery(), enabled: prescriber });
-  const [tab, setTab] = useState<Tab>("medicines");
+  const templates = useQuery({ ...rxTemplatesQuery(), enabled: prescriber });
+  const [tab, setTab] = useState<Tab>("prescriptions");
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState("all");
   const [editingMedicine, setEditingMedicine] = useState<RxLibraryEntry | "new" | null>(null);
@@ -71,7 +73,7 @@ export function RxLibraryScreen() {
     ? [
         { value: "all", label: "All" },
         { value: "shared", label: "All doctors" },
-        ...activeDoctors.filter((d) => both.some((entry) => entry.doctorId === d.id)).map((d) => ({ value: d.id, label: d.name })),
+        ...activeDoctors.map((d) => ({ value: d.id, label: d.name })),
       ]
     : [
         { value: "all", label: "All" },
@@ -87,7 +89,7 @@ export function RxLibraryScreen() {
             <Pill className="size-5" />
           </span>
           <p className="text-[15px] font-semibold">For doctors</p>
-          <p className="max-w-md text-[13px] text-muted-foreground">Doctors and the owner keep the saved medicines and diagnoses they use when writing a prescription.</p>
+          <p className="max-w-md text-[13px] text-muted-foreground">Doctors and the owner keep saved medicines, diagnoses and regular prescriptions they reuse on Doctor Desk.</p>
         </section>
       </Page>
     );
@@ -96,14 +98,15 @@ export function RxLibraryScreen() {
   return (
     <Page>
       <section className="overflow-hidden rounded-2xl bg-card shadow-card ring-1 ring-border/70">
-        {/* One header: which list, search, whose, and add */}
-        <div className="flex flex-wrap items-center gap-2 border-b border-border/70 px-3 py-3 sm:px-4">
-          <div role="tablist" aria-label="List" className="inline-flex rounded-lg bg-muted/70 p-1">
+        {/* Tabs always visible; search / add live in each tab's own toolbar */}
+        <div className="flex flex-wrap items-center gap-2 border-b border-border/70 pb-2">
+          <div role="tablist" aria-label="List" className="inline-flex flex-wrap rounded-lg bg-muted/70 p-1 max-sm:w-full max-sm:[&>button]:flex-1">
             {(
               [
-                { value: "medicines", label: "Medicines", icon: Pill, count: library.data?.medicines.length },
-                { value: "diagnoses", label: "Diagnoses", icon: ClipboardList, count: library.data?.diagnoses.length },
-              ] as const
+                { value: "prescriptions" as const, label: "My prescriptions", icon: FileStack, count: templates.data?.templates.length },
+                { value: "medicines" as const, label: "Medicines", icon: Pill, count: library.data?.medicines.length },
+                { value: "diagnoses" as const, label: "Diagnoses", icon: ClipboardList, count: library.data?.diagnoses.length },
+              ]
             ).map((option) => (
               <button
                 key={option.value}
@@ -127,14 +130,11 @@ export function RxLibraryScreen() {
               </button>
             ))}
           </div>
-          <SearchInput
-            value={search}
-            onChange={setSearch}
-            placeholder={tab === "medicines" ? "Search saved medicines" : "Search saved diagnoses"}
-            className="basis-full sm:basis-0"
-          />
-          {(isOwner ? filters.length > 2 : both.some((entry) => entry.doctorId === null) && both.some((entry) => entry.doctorId !== null)) ? (
-            <select value={filter} onChange={(e) => setFilter(e.target.value)} aria-label="Whose entries" className={cn(inputClass, "h-[38px] w-auto min-w-36 text-[13px]")}>
+          {(isOwner
+            ? filters.length > 2
+            : (both.some((entry) => entry.doctorId === null) && both.some((entry) => entry.doctorId !== null)) ||
+              (templates.data?.templates ?? []).some((row) => row.doctorId === null)) ? (
+            <select value={filter} onChange={(e) => setFilter(e.target.value)} aria-label="Whose entries" className={cn(inputClass, "ml-auto h-[38px] w-auto min-w-36 text-[13px]")}>
               {filters.map((option) => (
                 <option key={option.value} value={option.value}>
                   {option.value === "all" ? "Everyone's" : option.label}
@@ -142,67 +142,82 @@ export function RxLibraryScreen() {
               ))}
             </select>
           ) : null}
-          <Button type="button" className="h-[38px] gap-1.5 rounded-lg max-sm:ml-auto" onClick={() => (tab === "medicines" ? setEditingMedicine("new") : setAddingDiagnoses(true))}>
-            <Plus className="size-4" />
-            {tab === "medicines" ? "Add medicine" : "Add diagnosis"}
-          </Button>
         </div>
 
-        {library.isPending ? (
-          <div className="space-y-2 p-4">
-            {[0, 1, 2, 3].map((row) => (
-              <Skeleton key={row} className="h-12 rounded-lg" />
-            ))}
-          </div>
-        ) : library.isError ? (
-          <p className="p-6 text-sm text-muted-foreground">{library.error instanceof ApiError ? library.error.message : "Could not load your list."}</p>
-        ) : !all.length ? (
-          <div className="flex flex-col items-center gap-2 px-4 py-14 text-center">
-            <span className="grid size-11 place-items-center rounded-xl bg-primary/10 text-primary">
-              {tab === "medicines" ? <Pill className="size-5" /> : <ClipboardList className="size-5" />}
-            </span>
-            <p className="text-[15px] font-semibold">{tab === "medicines" ? "Common medicines are already built in" : "Common diagnoses are already built in"}</p>
-            <p className="max-w-md text-[13px] text-muted-foreground">
-              {tab === "medicines"
-                ? "Search in the prescription works right away. Add a medicine here only if it is missing; saved ones come first."
-                : "Viral fever, Hypertension, Type 2 diabetes and many more show in the prescription already. Add only what is missing."}
-            </p>
-          </div>
-        ) : !shown.length ? (
-          <p className="px-4 py-10 text-center text-[13px] text-muted-foreground">Nothing matches.</p>
+        {tab === "prescriptions" ? (
+          <RxPresetsSection clinicName={session.data?.clinic?.name} isOwner={isOwner} myDoctorId={myDoctorId} doctors={activeDoctors} filterDoctorId={filter} />
         ) : (
-          <ul className="divide-y divide-border/60">
-            <li aria-hidden className={cn(GRID[tab], "hidden bg-muted/40 py-2 text-[11.5px] font-semibold tracking-wide text-muted-foreground uppercase sm:grid")}>
-              <span className="text-center">No.</span>
-              <span>{tab === "medicines" ? "Medicine" : "Diagnosis"}</span>
-              {tab === "medicines" ? <span>Usual dose</span> : null}
-              <span>Who uses it</span>
-              <span className="text-right">Actions</span>
-            </li>
-            {shown.map((entry, index) =>
-              tab === "medicines" ? (
-                <MedicineRow
-                  no={index + 1}
-                  key={entry.id}
-                  entry={entry}
-                  owner={ownerLabel(entry)}
-                  canChange={canChange(entry)}
-                  onEdit={() => setEditingMedicine(entry)}
-                  onDelete={() => setDeleting(entry)}
-                />
-              ) : (
-                <DiagnosisRow
-                  no={index + 1}
-                  key={entry.id}
-                  entry={entry}
-                  owner={ownerLabel(entry)}
-                  canChange={canChange(entry)}
-                  isOwner={isOwner}
-                  onDelete={() => setDeleting(entry)}
-                />
-              ),
+          <>
+            <div className="flex flex-wrap items-center gap-2 border-b border-border/70 pb-2">
+              <SearchInput
+                value={search}
+                onChange={setSearch}
+                placeholder={tab === "medicines" ? "Search saved medicines" : "Search saved diagnoses"}
+                className="basis-full sm:basis-0"
+              />
+              <Button type="button" className="h-[38px] gap-1.5 rounded-lg max-sm:ml-auto" onClick={() => (tab === "medicines" ? setEditingMedicine("new") : setAddingDiagnoses(true))}>
+                <Plus className="size-4" />
+                {tab === "medicines" ? "Add medicine" : "Add diagnosis"}
+              </Button>
+            </div>
+
+            {library.isPending ? (
+              <div className="space-y-2 p-4">
+                {[0, 1, 2, 3].map((row) => (
+                  <Skeleton key={row} className="h-12 rounded-lg" />
+                ))}
+              </div>
+            ) : library.isError ? (
+              <p className="p-6 text-sm text-muted-foreground">{library.error instanceof ApiError ? library.error.message : "Could not load your list."}</p>
+            ) : !all.length ? (
+              <div className="flex flex-col items-center gap-2 px-4 py-14 text-center">
+                <span className="grid size-11 place-items-center rounded-xl bg-primary/10 text-primary">
+                  {tab === "medicines" ? <Pill className="size-5" /> : <ClipboardList className="size-5" />}
+                </span>
+                <p className="text-[15px] font-semibold">{tab === "medicines" ? "Common medicines are already built in" : "Common diagnoses are already built in"}</p>
+                <p className="max-w-md text-[13px] text-muted-foreground">
+                  {tab === "medicines"
+                    ? "Search in the prescription works right away. Add a medicine here only if it is missing; saved ones come first."
+                    : "Viral fever, Hypertension, Type 2 diabetes and many more show in the prescription already. Add only what is missing."}
+                </p>
+              </div>
+            ) : !shown.length ? (
+              <p className="px-4 py-10 text-center text-[13px] text-muted-foreground">Nothing matches.</p>
+            ) : (
+              <ul className="divide-y divide-border/60">
+                <li aria-hidden className={cn(GRID[tab === "diagnoses" ? "diagnoses" : "medicines"], "hidden bg-muted/40 py-2 text-[11.5px] font-semibold tracking-wide text-muted-foreground uppercase sm:grid")}>
+                  <span className="text-center">No.</span>
+                  <span>{tab === "medicines" ? "Medicine" : "Diagnosis"}</span>
+                  {tab === "medicines" ? <span>Usual dose</span> : null}
+                  <span>Who uses it</span>
+                  <span className="text-right">Actions</span>
+                </li>
+                {shown.map((entry, index) =>
+                  tab === "medicines" ? (
+                    <MedicineRow
+                      no={index + 1}
+                      key={entry.id}
+                      entry={entry}
+                      owner={ownerLabel(entry)}
+                      canChange={canChange(entry)}
+                      onEdit={() => setEditingMedicine(entry)}
+                      onDelete={() => setDeleting(entry)}
+                    />
+                  ) : (
+                    <DiagnosisRow
+                      no={index + 1}
+                      key={entry.id}
+                      entry={entry}
+                      owner={ownerLabel(entry)}
+                      canChange={canChange(entry)}
+                      isOwner={isOwner}
+                      onDelete={() => setDeleting(entry)}
+                    />
+                  ),
+                )}
+              </ul>
             )}
-          </ul>
+          </>
         )}
       </section>
 

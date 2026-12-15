@@ -123,9 +123,9 @@ export function DoctorSetupScreen({ doctorId }: { doctorId: string }) {
   }
 
   return (
-    <Page className="pb-24 sm:pb-2">
+    <Page>
       {/* Who, and where they are in the setup */}
-      <Card className="flex flex-col gap-4 p-4 sm:p-5">
+      <Card className="flex flex-col gap-3 p-3">
         <div className="flex items-center gap-3">
           <Link href="/app/doctors" aria-label="Back to doctors" className="grid size-9 shrink-0 place-items-center rounded-xl ring-1 ring-border hover:bg-muted">
             <ArrowLeft className="size-4" />
@@ -150,12 +150,12 @@ export function DoctorSetupScreen({ doctorId }: { doctorId: string }) {
                 <button
                   type="button"
                   onClick={() => setStep(row.key)}
-                  className={cn("flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left ring-1 transition-colors", current ? "bg-primary/8 ring-primary/40" : "ring-border/70 hover:bg-muted/50")}
+                  className={cn("flex w-full min-w-0 flex-col items-center gap-1 rounded-lg px-1 py-2 text-left sm:flex-row sm:gap-2 sm:px-2 ring-1 transition-colors", current ? "bg-primary/8 ring-primary/40" : "ring-border/70 hover:bg-muted/50")}
                 >
                   <span className={cn("grid size-8 shrink-0 place-items-center rounded-lg text-[12.5px] font-semibold", finished ? "bg-success text-white" : current ? "bg-primary text-primary-foreground" : "bg-muted text-foreground/70")}>
                     {finished ? <Check className="size-4" /> : position + 1}
                   </span>
-                  <span className="min-w-0">
+                  <span className="min-w-0 max-w-full">
                     <span className="block truncate text-[13px] font-semibold">{row.label}</span>
                     <span className="hidden truncate text-[11px] text-muted-foreground sm:block">{row.hint}</span>
                   </span>
@@ -170,7 +170,7 @@ export function DoctorSetupScreen({ doctorId }: { doctorId: string }) {
       </Card>
 
       {step === "hours" ? (
-        <Card className="flex flex-col gap-4 p-4 sm:p-5">
+        <Card className="flex flex-col gap-3 p-3">
           <div>
             <h2 className="text-[15.5px] font-semibold">Step 1 · Weekly hours</h2>
             <p className="text-[12.5px] text-muted-foreground">Pick the days and times {doctor.name} sees patients. Bookings open only inside these hours.</p>

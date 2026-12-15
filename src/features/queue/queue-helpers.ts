@@ -15,7 +15,7 @@ export type DragState = {
   over: DropLane | null;
 };
 
-export type QueueFilter = "all" | "waiting" | "emergency" | "hold" | "whatsapp" | "walkin";
+export type QueueFilter = "all" | "waiting" | "emergency" | "hold" | "whatsapp" | "walkin" | "web";
 
 export function playCallingChime() {
   if (typeof window === "undefined") return;

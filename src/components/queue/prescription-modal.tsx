@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import type { PrescriptionItem, QueueCard } from "@/api/queue/queue.api";
 import { saveAppointmentPrescription } from "@/api/queue/queue.api";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Trash2, Send, Check, BookmarkPlus, History, X, AlertTriangle, BellRing, Sparkles, Pill, Plus, Star } from "lucide-react";
+import { Trash2, Send, Check, BookmarkPlus, History, X, AlertTriangle, BellRing, Sparkles, Pill, Plus, Star, FileStack } from "lucide-react";
 import { inputClass } from "@/components/ui/field";
 import { DOSE_TIMES, dosePlan } from "@/lib/dose-schedule";
 import { patientHistoryQuery } from "@/api/patients/patients.api";
@@ -16,11 +16,25 @@ import { medKey } from "@/lib/medicines";
 import { cn } from "@/lib/utils";
 import { MedicineComposer, itemToDraft } from "./medicine-composer";
 import { sessionQuery } from "@/api/auth/auth.api";
-import { draftRxFromSpeech, rxHelpQuery, rxLibraryQuery, saveRxDiagnosis, saveRxMedicine } from "@/api/rx/rx.api";
-import { useCallback, useRef, useState, type ReactNode } from "react";
+import {
+  createRxTemplate,
+  draftRxFromSpeech,
+  markRxTemplateUsed,
+  rxHelpQuery,
+  rxLibraryQuery,
+  rxTemplatesQuery,
+  saveRxDiagnosis,
+  saveRxMedicine,
+  type RxTemplate,
+} from "@/api/rx/rx.api";
+import { useState, type ReactNode } from "react";
 import { ApiError } from "@/api/client";
 import { toast } from "@/components/ui/toaster";
 import { invalidateDeskQueries } from "@/api/desk/invalidate";
+import { PresetEditor } from "@/features/rx/rx-presets-section";
+import { doctorsQuery } from "@/api/doctors/doctors.api";
+import { DEFAULT_RX_COLOR, RxColor } from "@/features/rx/rx-color";
+import { PrescriptionSheet, RxPresetPreview, rxPresetSummary } from "@/features/rx/rx-preset-preview";
 
 type PrescriptionModalProps = {
   card: QueueCard | null;
@@ -42,6 +56,8 @@ function PrescriptionEditor({ card, onClose, focusMedicine }: { card: QueueCard;
   // Changing a prescription that was already saved (a medicine remembered late).
   const editingSaved = Boolean(card.digitalRx);
   const queryClient = useQueryClient();
+  const [accentColor, setAccentColor] = useState(card.digitalRx?.accentColor ?? DEFAULT_RX_COLOR);
+  const [complaints, setComplaints] = useState(card.digitalRx?.complaints ?? "");
   const [diagnosis, setDiagnosis] = useState(card?.digitalRx?.diagnosis || "");
   const [advice, setAdvice] = useState(card?.digitalRx?.advice || "");
   // undefined: not chosen yet, so the doctor's usual follow-up is offered; null: "no follow-up".
@@ -67,20 +83,34 @@ function PrescriptionEditor({ card, onClose, focusMedicine }: { card: QueueCard;
   const patientHistory = useQuery(patientHistoryQuery(card?.patientId));
   const allergies = patientHistory.data?.medical.allergies ?? [];
   const clashes = medicines.map((med) => allergyClashes(med.medicineName, allergies));
-  const clashCount = clashes.filter((list) => list.length > 0).length;
   // The dose lines on the PDF also in the patient's language; Hindi if they chose Hindi on WhatsApp.
   const [language, setLanguage] = useState<"en" | "hi" | "gu" | null>(card?.digitalRx?.language ?? null);
   const rxLanguage = language ?? (patientHistory.data?.patient.language === "hi" ? "hi" : "en");
-  const [clashOk, setClashOk] = useState(false);
+  const [reviewedClashes, setReviewedClashes] = useState<string | null>(null);
 
-  // The doctor's saved medicines and diagnoses (Medicines & diagnoses page), and "repeat last Rx".
+  // The doctor's saved medicines, diagnoses and named prescription presets.
   const session = useQuery(sessionQuery);
+  const doctors = useQuery(doctorsQuery);
+  const prescriber = doctors.data?.find(row => row.id === (card.doctorId || session.data?.doctorId));
   const isOwner = session.data?.role === "owner";
   const library = useQuery({ ...rxLibraryQuery(isOwner ? (card?.doctorId ?? undefined) : undefined), enabled: Boolean(card) });
   const savedMedicines = (library.data?.medicines ?? []).flatMap((row) => (row.item ? [row.item] : []));
   const savedDiagnoses = (library.data?.diagnoses ?? []).map((row) => row.name);
+  const presets = useQuery({
+    ...rxTemplatesQuery(isOwner ? (card?.doctorId ?? undefined) : undefined),
+    enabled: Boolean(card),
+  });
   const help = useQuery({ ...rxHelpQuery(card?.id ?? ""), enabled: Boolean(card?.id) });
   const quickDrugs = help.data?.frequent ?? [];
+  const [editingPreset, setEditingPreset] = useState<RxTemplate | "new" | null>(null);
+  const [review, setReview] = useState<{ next: RxTemplate; previous: RxTemplate; lastVisit: boolean } | null>(null);
+  const [sharePreset, setSharePreset] = useState(false);
+  const [composerVersion, setComposerVersion] = useState(0);
+  const [savingPreset, setSavingPreset] = useState(false);
+  const [presetName, setPresetName] = useState("");
+  const [presetPickerOpen, setPresetPickerOpen] = useState(false);
+  const [presetSearch, setPresetSearch] = useState("");
+  const [previewPresetId, setPreviewPresetId] = useState<string | null>(null);
   // Medicine-time reminders on WhatsApp: only when the clinic has the add-on on.
   const doseAddOn = session.data?.clinic?.automation?.doseReminders === true;
   // Not chosen: on by itself for a course of a week or more, where missed doses matter most.
@@ -98,18 +128,21 @@ function PrescriptionEditor({ card, onClose, focusMedicine }: { card: QueueCard;
 
   // A medicine picked in the box above the list but not added with "Add": saving includes it,
   // so a doctor who picks a medicine and taps Save does not lose it.
-  const pending = useRef<PrescriptionItem | null>(null);
-  const onPending = useCallback((item: PrescriptionItem | null) => {
-    pending.current = item;
-  }, []);
+  const [pending, onPending] = useState<PrescriptionItem | null>(null);
   const withPending = () => {
-    const item = pending.current;
+    const item = pending;
     if (!item) return medicines;
     if (editingIndex !== null && medicines[editingIndex]) return medicines.map((row, index) => (index === editingIndex ? item : row));
     // Left in the box but already listed: saving does not add it twice.
     if (medicines.some((row) => medKey(row.medicineName) === medKey(item.medicineName))) return medicines;
     return [...medicines, item];
   };
+
+  // The acknowledgement applies only to the matching lines in the actual outgoing draft.
+  const flagged = withPending().filter(item => allergyClashes(item.medicineName, allergies).length > 0);
+  const clashCount = flagged.length;
+  const clashKey = JSON.stringify([allergies, flagged]);
+  const clashOk = reviewedClashes === clashKey;
 
   const sameName = (a: string, b: string) => medKey(a) === medKey(b);
   /** Adds a medicine once: the same medicine twice is almost always a slip (a brand and its generic). */
@@ -122,8 +155,29 @@ function PrescriptionEditor({ card, onClose, focusMedicine }: { card: QueueCard;
     return true;
   };
 
-  /** Fills the prescription: the diagnosis, advice and follow-up it has, and its medicines not already listed. */
-  const applyRx = (rx: { diagnosis?: string | null; advice?: string | null; followUpDays?: number | null; medicines: PrescriptionItem[] }, label: string) => {
+  /**
+   * Fills the prescription.
+   * - merge (default): keep what is already written; add missing medicines.
+   * - replace: use this Rx as the base (diagnosis, advice, follow-up and medicines).
+   */
+  const applyRx = (
+    rx: { accentColor?: string; diagnosis?: string | null; advice?: string | null; followUpDays?: number | null; medicines: PrescriptionItem[] },
+    label: string,
+    mode: "merge" | "replace" = "merge",
+  ) => {
+    if (mode === "replace") {
+      onPending(null);
+      setReviewedClashes(null);
+      setComposerVersion(value => value + 1);
+      setAccentColor(rx.accentColor ?? DEFAULT_RX_COLOR);
+      setDiagnosis(rx.diagnosis?.trim() || "");
+      setAdvice(rx.advice?.trim() || "");
+      setFollowUpDays(rx.followUpDays && rx.followUpDays > 0 ? rx.followUpDays : undefined);
+      setMedicines(rx.medicines ?? []);
+      setEditingIndex(null);
+      setNotice(`${label} loaded. Change anything you need, then save.`);
+      return;
+    }
     if (rx.diagnosis) setDiagnosis(rx.diagnosis);
     if (rx.advice) setAdvice(rx.advice);
     if (rx.followUpDays) setFollowUpDays(rx.followUpDays);
@@ -175,6 +229,82 @@ function PrescriptionEditor({ card, onClose, focusMedicine }: { card: QueueCard;
     },
   });
 
+  const reviewPreset = (next: RxTemplate, lastVisit = false) => {
+    const previous = {
+      ...next, name: "Current draft", diagnosis: diagnosis.trim() || null, advice: advice.trim() || null,
+      followUpDays: followUpDays ?? null, medicines: withPending(),
+    };
+    if (lastVisit || previous.medicines.length || previous.advice || previous.followUpDays || previous.diagnosis) {
+      setReview({ next, previous, lastVisit });
+    } else {
+      applyPreset(next);
+    }
+  };
+
+  const applyPreset = (row: RxTemplate, lastVisit = false) => {
+    setReview(null);
+    applyRx(
+      {
+        accentColor: row.accentColor,
+        diagnosis: row.diagnosis,
+        advice: row.advice,
+        followUpDays: row.followUpDays,
+        medicines: row.medicines,
+      },
+      row.name,
+      "replace",
+    );
+    setPresetPickerOpen(false);
+    setPresetSearch("");
+    setPreviewPresetId(null);
+    if (!lastVisit) void markRxTemplateUsed(row.id)
+      .then(() => queryClient.invalidateQueries({ queryKey: ["rx-templates"] }))
+      .catch(() => toast.error("Prescription loaded. Could not update the usage count."));
+  };
+
+  const saveAsPreset = useMutation({
+    mutationFn: async (name: string) => {
+      const list = withPending();
+      return createRxTemplate({
+        accentColor,
+        name,
+        diagnosis: diagnosis.trim() || null,
+        advice: advice.trim() || null,
+        followUpDays: followUpDays && followUpDays > 0 ? followUpDays : null,
+        medicines: list,
+        ...(isOwner && sharePreset ? { shared: true } : owner),
+      });
+    },
+    onSuccess: async (made) => {
+      toast.success(`"${made.name}" saved. Next visit, tap it under Quick start.`);
+      setSavingPreset(false);
+      setPresetName("");
+      await queryClient.invalidateQueries({ queryKey: ["rx-templates"] });
+    },
+    onError: (err) => setError(err instanceof ApiError ? err.message : "Could not save the prescription"),
+  });
+
+  const canSavePreset =
+    diagnosis.trim().length >= 2 || advice.trim().length >= 2 || medicines.length > 0 || Boolean(pending);
+  const allPresets = presets.data?.templates ?? [];
+  const dxKey = diagnosis.trim().replace(/\s+/g, " ").toLowerCase();
+  const matchedPresets = dxKey
+    ? allPresets.filter(
+        (row) =>
+          row.diagnosis?.toLowerCase().includes(dxKey) ||
+          row.name.toLowerCase().includes(dxKey) ||
+          dxKey.split(" ").every((word) => word.length < 2 || `${row.name} ${row.diagnosis ?? ""}`.toLowerCase().includes(word)),
+      )
+    : [];
+  const presetWords = presetSearch.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  const filteredPresets = allPresets
+    .filter((row) => {
+      if (!presetWords.length) return true;
+      const text = `${row.name} ${row.diagnosis ?? ""} ${row.medicines.map((m) => m.medicineName).join(" ")}`.toLowerCase();
+      return presetWords.every((word) => text.includes(word));
+    });
+  const previewPreset = filteredPresets.find((row) => row.id === previewPresetId) ?? filteredPresets[0] ?? null;
+
   const removeMedicine = (index: number) => {
     setMedicines((prev) => prev.filter((_, i) => i !== index));
   };
@@ -200,6 +330,8 @@ function PrescriptionEditor({ card, onClose, focusMedicine }: { card: QueueCard;
         throw new ApiError("Add at least one medicine, a diagnosis or advice before saving.", 400);
       }
       return saveAppointmentPrescription(card.id, {
+        accentColor,
+        complaints: complaints.trim(),
         diagnosis: diagnosis.trim() || undefined,
         advice: advice.trim() || undefined,
         followUpDays: followUpDays && followUpDays > 0 ? followUpDays : undefined,
@@ -223,10 +355,11 @@ function PrescriptionEditor({ card, onClose, focusMedicine }: { card: QueueCard;
   const who = [card.gender ? card.gender[0]!.toUpperCase() + card.gender.slice(1) : null, card.age != null ? `${card.age} y` : null, `#${card.tokenNo}`]
     .filter(Boolean)
     .join(" · ");
-  const followUpOn = followUpDays && followUpDays > 0 ? new Intl.DateTimeFormat("en-IN", { weekday: "short", day: "numeric", month: "short" }).format(new Date(Date.now() + followUpDays * 86_400_000)) : null;
+  const visitDate = card.visitDate ? new Date(card.visitDate + "T12:00:00Z") : new Date();
+  const followUpOn = followUpDays && followUpDays > 0 ? new Intl.DateTimeFormat("en-IN", { weekday: "short", day: "numeric", month: "short" }).format(new Date(visitDate.getTime() + followUpDays * 86_400_000)) : null;
 
   const filled = medicines.filter((med) => med.medicineName.trim());
-  const today = new Intl.DateTimeFormat("en-IN", { day: "numeric", month: "short", year: "numeric" }).format(new Date());
+  const today = new Intl.DateTimeFormat("en-IN", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }).format(visitDate);
   const lastRx = help.data?.last;
   const listed = new Set(filled.map((med) => medKey(med.medicineName)));
   const habitMissing = habit ? habit.medicines.filter((med) => !listed.has(medKey(med.medicineName))) : [];
@@ -262,17 +395,18 @@ function PrescriptionEditor({ card, onClose, focusMedicine }: { card: QueueCard;
   const listGap = toSave();
 
   return (
+    <>
     <Modal
       open
       onClose={onClose}
       title={editingSaved ? "Change prescription" : "Write prescription"}
       description={`${card.patientName} · ${who}`}
-      size="xl"
+      size="2xl"
       footer={
         <div className="flex w-full flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
           <p className="flex items-center gap-1.5 text-[12.5px] text-muted-foreground">
             <Send className="size-3.5 shrink-0 text-primary" />
-            {editingSaved ? "The patient gets the changed prescription on WhatsApp." : "The patient gets it on WhatsApp as a PDF."}
+            {editingSaved ? "WhatsApp will include the updated PDF link." : "WhatsApp will include a link to the prescription PDF."}
           </p>
           <div className="flex flex-col-reverse gap-2 sm:flex-row">
             <Button type="button" variant="outline" className="rounded-xl" onClick={onClose} disabled={saveMutation.isPending}>
@@ -344,27 +478,138 @@ function PrescriptionEditor({ card, onClose, focusMedicine }: { card: QueueCard;
           </div>
         ) : null}
 
-        {/* Quick start: the last prescription fills everything in one tap */}
-        {lastRx ? (
-          <div className="flex flex-wrap items-center gap-1.5 rounded-xl bg-muted/50 px-3 py-2.5">
-            <span className="mr-1 text-[12.5px] font-semibold text-foreground">Quick start</span>
-            {(
-              <button
-                type="button"
-                onClick={() => applyRx(lastRx.rx, "Last prescription")}
-                title={[lastRx.rx.diagnosis, lastRx.rx.medicines.map((item) => item.medicineName).join(", ")].filter(Boolean).join(" · ")}
-                className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-card px-2.5 text-[12.5px] font-semibold text-foreground ring-1 ring-border hover:text-primary hover:ring-primary/40"
-              >
-                <History className="size-3.5 text-primary" />
-                Repeat last ({lastRx.visitDate.split("-").reverse().slice(0, 2).join("/")})
-              </button>
-            )}
+        {/* Quick start: last visit, diagnosis matches, and a preview picker for saved prescriptions */}
+        {session.data?.role === "doctor" || isOwner ? (
+          <div className="space-y-2 rounded-xl bg-muted/50 px-3 py-2.5 ring-1 ring-border/40">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="mr-1 text-[12.5px] font-semibold text-foreground">Quick start</span>
+              {lastRx ? (
+                <button
+                  type="button"
+                  onClick={() => reviewPreset({
+                    id: lastRx.appointmentId, name: "Last visit · " + lastRx.visitDate, doctorId: card.doctorId ?? null,
+                    accentColor: lastRx.rx.accentColor,
+                    diagnosis: lastRx.rx.diagnosis ?? null, medicines: lastRx.rx.medicines,
+                    advice: lastRx.rx.advice ?? null, followUpDays: lastRx.rx.followUpDays ?? null,
+                    useCount: 0, updatedAt: lastRx.visitDate,
+                  }, true)}
+                  title={[lastRx.rx.diagnosis, lastRx.rx.medicines.map((item) => item.medicineName).join(", ")].filter(Boolean).join(" · ")}
+                  className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-card px-2.5 text-[12.5px] font-semibold text-foreground ring-1 ring-border hover:text-primary hover:ring-primary/40"
+                >
+                  <History className="size-3.5 text-primary" />
+                  Last visit ({lastRx.visitDate.split("-").reverse().slice(0, 2).join("/")})
+                </button>
+              ) : null}
+              {allPresets.length ? (
+                <button
+                  type="button"
+                  aria-expanded={presetPickerOpen}
+                  onClick={() => {
+                    setPresetPickerOpen((open) => !open);
+                    if (!previewPresetId && filteredPresets[0]) setPreviewPresetId(filteredPresets[0].id);
+                  }}
+                  className={cn(
+                    "inline-flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-[12.5px] font-semibold ring-1",
+                    presetPickerOpen
+                      ? "bg-primary text-primary-foreground ring-primary"
+                      : "bg-card text-foreground ring-border hover:text-primary hover:ring-primary/40",
+                  )}
+                >
+                  <FileStack className="size-3.5 shrink-0" />
+                  Your prescriptions
+                  {allPresets.length ? <span className="tabular-nums opacity-80">({allPresets.length})</span> : null}
+                </button>
+              ) : null}
+              <Button type="button" variant="outline" className="h-8 gap-1 rounded-lg text-xs" onClick={() => setEditingPreset("new")}>
+                <Plus className="size-3.5" />New preset
+              </Button>
+              {!presetPickerOpen &&
+                matchedPresets.slice(0, 3).map((row) => (
+                  <button
+                    key={row.id}
+                    type="button"
+                    onClick={() => { setPresetSearch(""); setPreviewPresetId(row.id); setPresetPickerOpen(true); }}
+                    title={rxPresetSummary(row)}
+                    className="inline-flex h-8 max-w-[12rem] items-center gap-1.5 truncate rounded-lg bg-primary/10 px-2.5 text-[12.5px] font-semibold text-primary ring-1 ring-primary/30 hover:bg-primary/15"
+                  >
+                    <span className="truncate">{row.name}</span>
+                  </button>
+                ))}
+            </div>
+
+            {presetPickerOpen && allPresets.length ? (
+              <div className="grid gap-2 rounded-xl bg-card p-2.5 ring-1 ring-border/70 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
+                <div className="min-w-0 space-y-2">
+                  <input
+                    value={presetSearch}
+                    onChange={(e) => {
+                      setPresetSearch(e.target.value);
+                      setPreviewPresetId(null);
+                    }}
+                    placeholder="Search name, diagnosis or medicine"
+                    aria-label="Search saved prescriptions"
+                    className={cn(inputClass, "h-9 text-[13px]")}
+                  />
+                  <ul className="max-h-52 space-y-0.5 overflow-y-auto">
+                    {filteredPresets.length ? (
+                      filteredPresets.map((row) => {
+                        const selected = (previewPreset?.id ?? null) === row.id;
+                        return (
+                          <li key={row.id}>
+                            <button
+                              type="button"
+                              aria-pressed={selected}
+                              onClick={() => setPreviewPresetId(row.id)}
+                              className={cn(
+                                "flex w-full flex-col gap-0.5 rounded-lg px-2.5 py-2 text-left transition-colors",
+                                selected ? "bg-primary/10 ring-1 ring-primary/30" : "hover:bg-muted/70",
+                              )}
+                            >
+                              <span className="truncate text-[13px] font-semibold text-foreground">{row.name}</span>
+                              <span className="truncate text-[11.5px] text-muted-foreground">{row.doctorId === null ? "All doctors" : "Personal"} · {rxPresetSummary(row)}</span>
+                            </button>
+                          </li>
+                        );
+                      })
+                    ) : (
+                      <p className="px-2 py-4 text-center text-[12.5px] text-muted-foreground">Nothing matches.</p>
+                    )}
+                  </ul>
+                </div>
+                <div className="flex min-h-[10rem] flex-col rounded-xl bg-muted/40 p-3 ring-1 ring-border/50">
+                  {previewPreset ? (
+                    <>
+                      <p className="mb-2 truncate text-[13.5px] font-semibold text-foreground">{previewPreset.name}</p>
+                      <div key={previewPreset.id} className="max-h-72 flex-1 overflow-y-auto pr-1">
+                        <RxPresetPreview rx={previewPreset} />
+                      </div>
+                      <Button type="button" className="mt-3 h-9 w-full gap-1.5 rounded-lg font-semibold" onClick={() => reviewPreset(previewPreset)}>
+                        <Check className="size-4" />
+                        Use this prescription
+                      </Button>
+                      <Button type="button" variant="outline" className="mt-2 h-9 w-full rounded-lg" onClick={() => setEditingPreset(previewPreset)}>
+                        {previewPreset.doctorId !== null ? "Edit preset" : isOwner ? "Edit for all doctors" : "Edit a personal copy"}
+                      </Button>
+                      <p className="mt-1.5 text-center text-[11px] text-muted-foreground">Using a preset fills this visit only. Review before saving.</p>
+                    </>
+                  ) : (
+                    <p className="m-auto text-center text-[12.5px] text-muted-foreground">Pick a prescription to preview.</p>
+                  )}
+                </div>
+              </div>
+            ) : null}
           </div>
         ) : null}
 
         {/* Writing on the left; on a big screen the prescription as the patient gets it stays in view on the right */}
-        <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_21rem] lg:grid-rows-[auto_auto_auto_1fr]">
-          <Step n={1} title="Diagnosis" done={Boolean(diagnosis.trim())}>
+        <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:grid-rows-[auto_auto_auto_1fr]">
+          <Step n={1} title="Consultation" done={Boolean(diagnosis.trim())}>
+            <label className="mb-3 block text-[13px] font-semibold">
+              Chief complaints
+              <textarea rows={2} maxLength={1000} value={complaints} onChange={event => setComplaints(event.target.value)}
+                placeholder="Symptoms and duration for this visit" className={cn(inputClass, "mt-1.5 min-h-16 w-full py-2 text-sm font-normal")} />
+            </label>
+            <p className="mb-1.5 text-[13px] font-semibold">Diagnosis</p>
             <div className="relative">
               <input
                 type="text"
@@ -532,39 +777,6 @@ function PrescriptionEditor({ card, onClose, focusMedicine }: { card: QueueCard;
                 </ul>
               </div>
             ) : null}
-            <MedicineComposer
-              key={editingIndex ?? "new"}
-              frequent={quickDrugs}
-              saved={savedMedicines}
-              allergies={allergies}
-              editing={editingIndex !== null && medicines[editingIndex] ? itemToDraft(medicines[editingIndex]) : null}
-              onSave={saveLine}
-              onQuickAdd={addMedicine}
-              added={filled.map((med) => medKey(med.medicineName))}
-              onCancelEdit={() => setEditingIndex(null)}
-              onPending={onPending}
-              autoFocus={focusMedicine}
-            />
-          </Step>
-
-          {/* The prescription paper */}
-          <aside aria-label="Prescription preview" className="lg:sticky lg:top-0 lg:col-start-2 lg:row-span-4 lg:row-start-1 lg:self-start">
-            <div className="overflow-hidden rounded-2xl bg-card ring-1 ring-border/80 shadow-sm">
-              <div className="flex items-center justify-between gap-2 border-b border-border/60 bg-primary/[0.05] px-4 py-2.5">
-                <p className="text-[13px] font-semibold text-foreground">What the patient gets</p>
-                <p className="text-[11.5px] text-muted-foreground">{today}</p>
-              </div>
-              <div className="space-y-3 px-4 py-3.5">
-                <div>
-                  <p className="text-[11.5px] font-medium text-muted-foreground">Diagnosis</p>
-                  <p className={cn("text-[13.5px]", diagnosis.trim() ? "font-semibold text-foreground" : "text-muted-foreground/70")}>{diagnosis.trim() || "Not written"}</p>
-                </div>
-
-                <div>
-                  <p className="mb-1 flex items-baseline gap-1.5 text-[11.5px] font-medium text-muted-foreground">
-                    <span className="font-serif text-[17px] leading-none font-bold text-primary italic">℞</span>
-                    Medicines
-                  </p>
                   {filled.length ? (
                     <ol className="-mx-1.5 space-y-0.5">
                       {medicines.map((med, idx) =>
@@ -607,24 +819,37 @@ function PrescriptionEditor({ card, onClose, focusMedicine }: { card: QueueCard;
                         ) : null,
                       )}
                     </ol>
-                  ) : (
-                    <p className="rounded-lg border border-dashed border-border px-3 py-3 text-center text-[12.5px] text-muted-foreground">Medicines you add show here</p>
-                  )}
-                </div>
+                  ) : null}
+            <MedicineComposer
+              key={`${composerVersion}-${editingIndex ?? "new"}`}
+              frequent={quickDrugs}
+              saved={savedMedicines}
+              allergies={allergies}
+              editing={editingIndex !== null && medicines[editingIndex] ? itemToDraft(medicines[editingIndex]) : null}
+              onSave={saveLine}
+              onQuickAdd={addMedicine}
+              added={filled.map((med) => medKey(med.medicineName))}
+              onCancelEdit={() => setEditingIndex(null)}
+              onPending={onPending}
+              autoFocus={focusMedicine}
+            />
+          </Step>
 
-                {advice.trim() ? (
-                  <div>
-                    <p className="text-[11.5px] font-medium text-muted-foreground">Advice</p>
-                    <p className="text-[13px] whitespace-pre-line text-foreground">{advice.trim()}</p>
-                  </div>
-                ) : null}
-
-                <div className="flex items-center justify-between gap-2 border-t border-border/60 pt-2.5">
-                  <p className="text-[11.5px] font-medium text-muted-foreground">Next visit</p>
-                  <p className={cn("text-[13px] font-semibold", followUpOn ? "text-foreground" : "text-muted-foreground/70")}>{followUpOn ?? "Not set"}</p>
-                </div>
-              </div>
-
+          <aside aria-label="Prescription preview" className="min-w-0 max-lg:order-last lg:sticky lg:top-0 lg:col-start-2 lg:row-span-4 lg:row-start-1 lg:max-h-[calc(100dvh-15rem)] lg:self-start lg:overflow-y-auto">
+            <div className="rounded-2xl bg-muted/40 p-2 ring-1 ring-border/80 sm:p-4">
+              <p className="mb-3 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Patient prescription · Live preview</p>
+              <div className="mb-3"><RxColor value={accentColor} onChange={setAccentColor} /></div>
+              <PrescriptionSheet
+                rx={{ accentColor, name: "Prescription", diagnosis: diagnosis.trim(), advice: advice.trim(), followUpDays: followUpDays ?? null, medicines: withPending(), useCount: 0 }}
+                clinic={session.data?.clinic?.name}
+                contact={[session.data?.clinic?.address, session.data?.clinic?.phone].filter(Boolean).join(" · ")}
+                doctor={prescriber?.name || card.digitalRx?.doctorName || (session.data?.role === "doctor" ? session.data.name : undefined)}
+                credentials={[prescriber?.qualification, prescriber?.specialty, prescriber?.registrationNumber && "Reg. No. " + prescriber.registrationNumber].filter(Boolean).join(" · ")}
+                visit={{ name: card.patientName, caseId: card.caseId, address: card.patientAddress, phone: card.phoneMasked,
+                  birthDate: card.patientBirthDate, guardian: card.patientGuardian, token: card.tokenNo, gender: card.gender, age: card.age, date: today,
+                  complaints: complaints.trim(), vitals: card.vitals, followUpOn,
+                  number: card.visitDate ? "No. " + card.visitDate.replaceAll("-", "") + "-" + String(card.tokenNo).padStart(3, "0") : undefined }}
+              />
               {/* For the patient: their language on the PDF, and medicine-time reminders */}
               <div className="space-y-2.5 border-t border-border/60 bg-muted/30 px-4 py-3">
                 <div className="flex flex-wrap items-center gap-1.5">
@@ -693,12 +918,27 @@ function PrescriptionEditor({ card, onClose, focusMedicine }: { card: QueueCard;
                       : `Save ${[listGap.dxs.length ? `${listGap.dxs.length} ${listGap.dxs.length === 1 ? "diagnosis" : "diagnoses"}` : "", listGap.meds.length ? `${listGap.meds.length} ${listGap.meds.length === 1 ? "medicine" : "medicines"}` : ""].filter(Boolean).join(" and ")} to my list`}
                   </button>
                 ) : null}
+                {canSavePreset ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      saveAsPreset.reset();
+                      setSharePreset(false);
+                      setPresetName(diagnosis.trim().slice(0, 60) || "");
+                      setSavingPreset(true);
+                    }}
+                    className="inline-flex items-center gap-1.5 text-left text-[12px] font-semibold text-primary hover:underline"
+                  >
+                    <FileStack className="size-3.5 shrink-0" />
+                    Save as prescription
+                  </button>
+                ) : null}
               </div>
             </div>
 
             {clashCount > 0 ? (
               <label className="mt-3 flex items-start gap-2 rounded-xl bg-destructive/10 p-3 text-[12.5px] font-semibold text-destructive ring-1 ring-destructive/40">
-                <input type="checkbox" checked={clashOk} onChange={(e) => setClashOk(e.target.checked)} className="mt-0.5 size-4 accent-[var(--destructive)]" />
+                <input type="checkbox" checked={clashOk} onChange={(e) => setReviewedClashes(e.target.checked ? clashKey : null)} className="mt-0.5 size-4 accent-[var(--destructive)]" />
                 <span>
                   {clashCount === 1 ? "1 medicine matches" : `${clashCount} medicines match`} the patient&apos;s allergies. I have checked and want to prescribe anyway.
                 </span>
@@ -765,6 +1005,104 @@ function PrescriptionEditor({ card, onClose, focusMedicine }: { card: QueueCard;
         </div>
       </div>
     </Modal>
+
+    {review && (
+      <Modal open title="Review prescription" size="xl" onClose={() => setReview(null)}
+        description="Applying replaces the draft for this visit, including any fields left blank. You can edit it before saving."
+        footer={<div className="flex flex-wrap justify-end gap-2">
+          <Button type="button" variant="outline" onClick={() => setReview(null)}>Keep current draft</Button>
+          <Button type="button" onClick={() => applyPreset(review.next, review.lastVisit)}>Replace draft</Button>
+        </div>}>
+        <div className="grid gap-3 pb-4 sm:grid-cols-2">
+          {[review.previous, review.next].map((rx, index) => (
+            <section key={index} className={cn("min-w-0 rounded-xl border p-4", index ? "border-primary/40 bg-primary/5" : "border-border bg-muted/40")}>
+              <p className="mb-3 text-sm font-bold [overflow-wrap:anywhere]">{index ? "After applying · " : ""}{rx.name}</p>
+              <RxPresetPreview rx={rx} />
+            </section>
+          ))}
+        </div>
+      </Modal>
+    )}
+    {editingPreset && (
+      <PresetEditor
+        entry={editingPreset === "new" ? null : editingPreset}
+        defaultDoctorId={card.doctorId}
+        doctors={card.doctorId ? [{ id: card.doctorId, name: "the current doctor" }] : []}
+        isOwner={isOwner}
+        onClose={() => setEditingPreset(null)}
+        onSaved={(row) => {
+          setPresetSearch("");
+          setPresetPickerOpen(true);
+          setPreviewPresetId(row.id);
+        }}
+      />
+    )}
+    <Modal
+      open={savingPreset}
+      onClose={() => {
+        if (!saveAsPreset.isPending) {
+          setSavingPreset(false);
+          setPresetName("");
+        }
+      }}
+      title="Save as prescription"
+      description="Name this regular Rx. Next time, tap it under Quick start to fill the visit."
+      footer={
+        <div className="flex w-full flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+          <Button
+            type="button"
+            variant="outline"
+            className="rounded-lg"
+            disabled={saveAsPreset.isPending}
+            onClick={() => {
+              setSavingPreset(false);
+              setPresetName("");
+            }}
+          >
+            Cancel
+          </Button>
+          <Button
+            type="button"
+            className="gap-1.5 rounded-lg"
+            loading={saveAsPreset.isPending}
+            disabled={presetName.trim().length < 2}
+            onClick={() => saveAsPreset.mutate(presetName.trim())}
+          >
+            <Check className="size-4" />
+            Save prescription
+          </Button>
+        </div>
+      }
+    >
+      <div className="pb-4">
+        <label className="flex flex-col gap-1.5 text-[12.5px] font-semibold text-foreground">
+          Name
+          <input
+            autoFocus
+            value={presetName}
+            maxLength={60}
+            onChange={(e) => setPresetName(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && !saveAsPreset.isPending && presetName.trim().length >= 2) {
+                e.preventDefault();
+                saveAsPreset.mutate(presetName.trim());
+              }
+            }}
+            placeholder="e.g. Viral fever — adult"
+            className={cn(inputClass, "h-10 font-normal")}
+          />
+        </label>
+        {isOwner && (
+          <label className="mt-3 flex items-center gap-2 text-sm">
+            <input type="checkbox" checked={sharePreset} onChange={e => setSharePreset(e.target.checked)} />
+            Share with all doctors in this clinic
+          </label>
+        )}
+        <p className="mt-2 text-xs text-muted-foreground">Remove patient details before saving a reusable prescription.</p>
+        {saveAsPreset.isError && <p role="alert" className="mt-2 text-sm text-destructive">{saveAsPreset.error instanceof ApiError ? saveAsPreset.error.message : "Could not save prescription"}</p>}
+      </div>
+    </Modal>
+    </>
   );
 }
 

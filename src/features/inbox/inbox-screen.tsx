@@ -54,7 +54,7 @@ export function InboxScreen() {
     return (
       <Page className="h-full max-h-full min-h-0 overflow-hidden">
         <h1 className="sr-only">Clinic inbox</h1>
-        <div className="flex min-h-0 flex-1 flex-col items-center justify-center rounded-2xl border border-border/80 bg-card px-6 py-16 text-center shadow-card">
+        <div className="flex min-h-0 flex-1 flex-col items-center justify-center-safe overflow-y-auto [&>*]:shrink-0 rounded-2xl border border-border/80 bg-card px-4 py-6 text-center shadow-card">
           <span className="mb-3 grid size-12 place-items-center rounded-2xl bg-primary/10 text-primary">
             <Bell className="size-5" />
           </span>

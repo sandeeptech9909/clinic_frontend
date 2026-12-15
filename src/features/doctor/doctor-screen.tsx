@@ -5,6 +5,7 @@ import { Input, labelClass } from "@/components/ui/field";
 import { bookingSourceLabel } from "@/lib/booking-source";
 import dynamic from "next/dynamic";
 
+import { canUse } from "@/lib/permissions";
 import { sessionQuery } from "@/api/auth/auth.api";
 import { ApiError } from "@/api/client";
 import { useSelectedDoctor } from "@/api/desk/desk";
@@ -81,11 +82,11 @@ function WaitingRow({
 }: {
   card: QueueCard;
   isNext: boolean;
-  onRemind: (card: QueueCard) => void;
+  onRemind?: (card: QueueCard) => void;
   reminding: boolean;
 }) {
   const status = turnStatus(card);
-  const meta = [genderWord(card.gender), card.age != null ? `${card.age} y` : null].filter(Boolean).join(" · ");
+  const meta = [card.caseId, genderWord(card.gender), card.age != null ? `${card.age} y` : null].filter(Boolean).join(" · ");
   return (
     <li className={cn("flex items-center gap-2.5 rounded-xl px-2 py-2 transition-colors", isNext ? "bg-primary/[0.07] ring-1 ring-primary/20" : "hover:bg-muted/50")}>
       <span className={cn("grid size-9 shrink-0 place-items-center rounded-lg text-[12px] font-semibold tabular-nums", isNext ? "bg-primary text-primary-foreground" : "bg-muted text-foreground/75")}>
@@ -97,13 +98,13 @@ function WaitingRow({
           {card.priority === "emergency" ? <span className="shrink-0 rounded bg-destructive/12 px-1 text-[10px] font-bold text-destructive">SOS</span> : null}
           {card.priority === "high" ? <span className="shrink-0 rounded bg-warning/15 px-1 text-[10px] font-bold text-warning">High</span> : null}
         </p>
-        <p className="truncate text-[11.5px] text-muted-foreground">
+        <p className="text-[11.5px] leading-4 text-muted-foreground">
           {meta || sourceLabel(card.source, card.online)}
           {status ? <span className={cn("ml-1 font-medium", status.tone)}>· {status.text}</span> : card.status === "booked" ? <span className="ml-1">· not here yet</span> : null}
           {card.paymentStatus === "pending" ? <span className="ml-1 font-medium text-warning">· ₹ due</span> : null}
         </p>
       </div>
-      {canRemind(card) ? (
+      {onRemind && canRemind(card) ? (
         <Button
           type="button"
           size="sm"
@@ -148,7 +149,10 @@ export function DoctorScreen() {
   const timezone = clinic?.timezone || "Asia/Kolkata";
   const dateFormat = clinic?.dateFormat || "DD/MM/YYYY";
   const currencySymbol = "₹";
-  const allowDigitalRx = clinic?.allowDigitalRx !== false;
+  const clinical = session.data?.role === "owner" || session.data?.role === "doctor";
+  const canQueue = canUse(session.data, "queue");
+  const showMoney = canUse(session.data, "collections") || canUse(session.data, "billing");
+  const allowDigitalRx = clinical && clinic?.allowDigitalRx !== false;
   const locked = session.data?.role === "doctor" ? session.data.doctorId : null;
   // An owner who is also a doctor opens on their own queue first.
   const { doctorId, setDoctorId } = useSelectedDoctor(locked, session.data?.doctorId ?? doctors.data?.[0]?.id ?? "", timezone);
@@ -177,7 +181,8 @@ export function DoctorScreen() {
   const serving = queue.data?.nowServing ?? null;
   const servingId = serving?.id;
   const waitingList = queue.data?.waiting ?? [];
-  const nextPatient = waitingList[0] ?? null;
+  const nextPatient = waitingList.find(row => !row.isHold && row.slotState !== "early") ?? waitingList.find(row => !row.isHold) ?? null;
+  const emergencies = waitingList.filter(row => row.priority === "emergency" && !row.isHold && row.status === "arrived");
 
   // Time in the room counts from when the doctor called them in, not from when this page opened.
   const servingStartedAt = serving?.startedAt ?? null;
@@ -299,7 +304,7 @@ export function DoctorScreen() {
   const currentDoctor = doctors.data?.find((doctor) => doctor.id === doctorId);
   const doctorName = currentDoctor?.name ?? "Doctor";
   const totalWaiting = waitingList.length;
-  const doneToday = queue.data?.done.length ?? 0;
+  const doneToday = queue.data?.done.filter(card => card.status === "done").length ?? 0;
   const avgMinutes = currentDoctor?.avgConsultMinutes ?? 10;
   const onDuty = currentDoctor?.onDuty !== false;
   const delayMinutes = queue.data?.delayMinutes ?? 0;
@@ -310,7 +315,7 @@ export function DoctorScreen() {
     let pending = 0;
     for (const card of cards) {
       const fee = card.consultationFee ?? 0;
-      if (fee <= 0 || card.status === "cancelled") continue;
+      if (fee <= 0 || card.status === "cancelled" || card.status === "no_show") continue;
       if (card.paymentStatus === "paid") collected += fee;
       else if (card.paymentStatus === "pending" && (card.status === "done" || card.status === "in_consultation" || card.status === "arrived")) pending += fee;
     }
@@ -332,12 +337,12 @@ export function DoctorScreen() {
 
 
   return (
-    <Page className="xl:h-[calc(100dvh-4rem)] xl:overflow-hidden">
+    <Page className="xl:h-full xl:min-h-0 xl:overflow-hidden">
       {/* Whose desk, today's numbers, duty and profile. One row on a wide screen; on a phone the
           doctor and the actions share the top row and the numbers sit 2 × 2 under them. */}
       <Card className="flex shrink-0 flex-wrap items-center gap-2 p-2 sm:p-2">
         {locked ? null : (
-        <div className="order-1 min-w-0 flex-1 lg:w-72 lg:flex-none">
+        <div className="order-1 min-w-0 flex-1 max-[420px]:basis-full lg:w-72 lg:flex-none">
           {activeDoctors.length > 1 ? (
             // The picker is the identity here: one card with the doctor's name, not two.
             <DoctorSelect
@@ -379,14 +384,14 @@ export function DoctorScreen() {
         )}
 
         {/* Today in four numbers: one strip, hairlines between. */}
-        <div className="order-3 grid w-full min-w-0 grid-cols-4 gap-px overflow-hidden rounded-xl bg-border/60 ring-1 ring-border/60 lg:order-2 lg:w-auto lg:flex-1 [&>*]:bg-card">
+        <div className={cn("order-3 grid w-full min-w-0 gap-px overflow-hidden rounded-xl bg-border/60 ring-1 ring-border/60 lg:order-2 lg:w-auto lg:flex-1 [&>*]:bg-card", showMoney ? "grid-cols-2 min-[420px]:grid-cols-4" : "grid-cols-2")}>
           <Fig icon={Hourglass} tint="bg-chart-4/15 text-chart-4" label="Waiting" value={String(totalWaiting)} note={totalWaiting ? `~${estWait} min to clear` : "Lobby clear"} tone={totalWaiting ? "warn" : "good"} />
           <Fig icon={CheckCircle2} tint="bg-success/10 text-success" label="Seen today" value={String(doneToday)} note={delayMinutes ? `${delayMinutes} min behind` : "On time"} tone={delayMinutes ? "warn" : "good"} />
-          <Fig icon={Wallet} tint="bg-primary/10 text-primary" label="Collected" value={`₹${money.collected.toLocaleString("en-IN")}`} note="Paid today" tone="good" />
-          <Fig icon={Clock3} tint="bg-chart-3/12 text-chart-3" label="Fee due" value={`₹${money.pending.toLocaleString("en-IN")}`} note={money.pending ? "From patients here" : "Nothing due"} tone={money.pending ? "warn" : undefined} />
+          {showMoney && <Fig icon={Wallet} tint="bg-primary/10 text-primary" label="Collected" value={`₹${money.collected.toLocaleString("en-IN")}`} note="Paid today" tone="good" />}
+          {showMoney && <Fig icon={Clock3} tint="bg-chart-3/12 text-chart-3" label="Fee due" value={`₹${money.pending.toLocaleString("en-IN")}`} note={money.pending ? "From patients here" : "Nothing due"} tone={money.pending ? "warn" : undefined} />}
         </div>
 
-        <div className="order-2 flex shrink-0 items-center gap-1.5 lg:order-3">
+        <div className="order-2 flex shrink-0 items-center gap-1.5 max-[420px]:w-full max-[420px]:justify-end lg:order-3">
           <span className="hidden items-center gap-1 rounded-lg bg-muted/60 px-2 py-1 text-[11.5px] font-medium text-muted-foreground 2xl:inline-flex" title="Average time per patient">
             <Timer className="size-3.5" />
             {avgMinutes} min
@@ -397,8 +402,8 @@ export function DoctorScreen() {
           {canEditProfile && currentDoctor && !locked ? (
             <Link
               href={`/app/doctors/${currentDoctor.id}/edit`}
-              title={locked ? "Your profile" : "Doctor profile"}
-              aria-label={locked ? "Your profile" : "Doctor profile"}
+              title="Doctor profile"
+              aria-label="Doctor profile"
               className="inline-flex h-8 items-center gap-1.5 rounded-lg px-2 text-[12.5px] font-medium ring-1 ring-border hover:bg-muted sm:px-2.5"
             >
               <Pencil className="size-3.5" />
@@ -408,7 +413,14 @@ export function DoctorScreen() {
         </div>
       </Card>
 
-      {currentDoctor && !onDuty ? <OffDutyBanner doctorId={currentDoctor.id} self={session.data?.role !== "owner"} waiting={totalWaiting} /> : null}
+      {emergencies.length > 0 && (
+        <div role="alert" className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl border border-destructive/30 bg-destructive/10 px-4 py-2 text-sm text-destructive">
+          <strong>Emergency waiting · #{emergencies[0]!.tokenNo}</strong>
+          <span>{emergencies[0]!.patientName}</span>
+          {emergencies.length > 1 && <span>+{emergencies.length - 1} more</span>}
+        </div>
+      )}
+      {currentDoctor && !onDuty ? <OffDutyBanner doctorId={currentDoctor.id} self={!!locked} canManage={canEditProfile} waiting={totalWaiting} /> : null}
       {error ? <ErrorText>{error}</ErrorText> : null}
 
       <div className="grid min-h-0 flex-1 grid-cols-1 items-stretch gap-3 xl:grid-cols-[minmax(0,1fr)_21rem]">
@@ -435,8 +447,8 @@ export function DoctorScreen() {
                       <span className="shrink-0 rounded-md bg-warning/15 px-1.5 py-0.5 text-[11px] font-semibold text-warning">High priority</span>
                     ) : null}
                   </p>
-                  <p className="mt-0.5 truncate text-[12.5px] text-muted-foreground">
-                    {[genderWord(serving.gender), serving.age != null ? `${serving.age} y` : null, sourceLabel(serving.source, serving.online), waitedFor(serving)].filter(Boolean).join(" · ")}
+                  <p className="mt-0.5 text-[12.5px] text-muted-foreground">
+                    {[serving.caseId, genderWord(serving.gender), serving.age != null ? `${serving.age} y` : null, sourceLabel(serving.source, serving.online), waitedFor(serving)].filter(Boolean).join(" · ")}
                   </p>
                 </div>
                 <div className="ml-auto flex shrink-0 items-center gap-1.5">
@@ -447,7 +459,7 @@ export function DoctorScreen() {
                   <Timer className="size-3.5" />
                   {formattedTimer}
                 </span>
-                <ToolButton icon={History} label="Full history" onClick={() => setHistoryOpen(true)} />
+                {clinical && <ToolButton icon={History} label="Full history" onClick={() => setHistoryOpen(true)} />}
                 <ToolButton icon={Printer} label="Print" onClick={() => setPrintOpen(true)} />
                 </div>
               </div>
@@ -455,8 +467,8 @@ export function DoctorScreen() {
               {/* A column: the notes grow into the space left, so the panel has no empty gap at the bottom */}
               <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-4 py-3 [&>*]:shrink-0">
                 {/* Allergies and vitals side by side: both are quick checks before writing */}
-                <div className="grid items-stretch gap-3 md:grid-cols-2">
-                  <MedicalAlert key={serving.patientId} patientId={serving.patientId} compact />
+                <div className={cn("grid items-stretch gap-3", clinical && "md:grid-cols-2")}>
+                  {clinical && <MedicalAlert key={serving.patientId} patientId={serving.patientId} compact />}
                   <VitalsStrip vitals={serving.vitals} onOpen={() => setVitalsOpen(true)} />
                 </div>
                 {allowDigitalRx ? (
@@ -469,12 +481,12 @@ export function DoctorScreen() {
                     }}
                   />
                 ) : null}
-                <VisitNotes key={`notes-${serving.id}`} appointmentId={serving.id} patientId={serving.patientId} />
-                <PatientBrief key={`brief-${serving.id}`} patientId={serving.patientId} visitId={serving.id} />
-                {serving.paymentStatus === "pending" ? (
+                {clinical && <VisitNotes key={`notes-${serving.id}`} appointmentId={serving.id} patientId={serving.patientId} />}
+                {clinical && <PatientBrief key={`brief-${serving.id}`} patientId={serving.patientId} visitId={serving.id} />}
+                {canQueue && serving.paymentStatus === "pending" ? (
                   <PendingPayment key={serving.id} appointmentId={serving.id} fee={serving.consultationFee} advancePaidInr={serving.advancePaidInr} currencySymbol={currencySymbol} />
                 ) : null}
-                <VideoCallButton key={`video-${serving.id}`} appointmentId={serving.id} patientId={serving.patientId} patientName={serving.patientName} />
+                {clinical && <VideoCallButton key={`video-${serving.id}`} appointmentId={serving.id} patientId={serving.patientId} patientName={serving.patientName} />}
               </div>
             </>
           ) : (
@@ -492,15 +504,16 @@ export function DoctorScreen() {
                         {nextPatient.priority === "high" ? <span className="shrink-0 rounded-md bg-warning/15 px-1.5 py-0.5 text-[11px] font-semibold text-warning">High priority</span> : null}
                       </p>
                       <p className="text-[12.5px] text-muted-foreground">
-                        {[genderWord(nextPatient.gender), nextPatient.age != null ? `${nextPatient.age} y` : null, sourceLabel(nextPatient.source, nextPatient.online)].filter(Boolean).join(" · ")}
+                        {[nextPatient.caseId, genderWord(nextPatient.gender), nextPatient.age != null ? `${nextPatient.age} y` : null, sourceLabel(nextPatient.source, nextPatient.online)].filter(Boolean).join(" · ")}
                         {nextPatient.status === "arrived" ? <span className="font-medium text-success"> · at the clinic</span> : <span className="font-medium text-warning"> · not here yet</span>}
                         {nextPatient.slotState === "early" && nextPatient.timeSlot ? <span className="font-medium text-muted-foreground"> · due at {nextPatient.timeSlot.split("-")[0]!.trim()}</span> : null}
                         {nextPatient.slotState === "late" ? <span className="font-medium text-destructive"> · missed booked time</span> : null}
                       </p>
                     </div>
                   </div>
-                  <MedicalAlert key={`next-${nextPatient.patientId}`} patientId={nextPatient.patientId} compact />
-                  <PatientBrief key={`brief-next-${nextPatient.id}`} patientId={nextPatient.patientId} visitId={nextPatient.id} />
+                  {!clinical && <p className="rounded-xl bg-muted/50 p-3 text-sm text-muted-foreground">Call the patient when the doctor is ready. You can record vitals or print a slip during the visit.</p>}
+                  {clinical && <MedicalAlert key={`next-${nextPatient.patientId}`} patientId={nextPatient.patientId} compact />}
+                  {clinical && <PatientBrief key={`brief-next-${nextPatient.id}`} patientId={nextPatient.patientId} visitId={nextPatient.id} />}
                 </div>
               ) : (
                 <div className="flex h-full min-h-56 flex-col items-center justify-center text-center">
@@ -511,6 +524,10 @@ export function DoctorScreen() {
                   <p className="mt-1 max-w-sm text-[12.5px] text-muted-foreground">
                     {doneToday > 0 ? `${doneToday} seen today. ` : "Nobody is waiting. "}New walk-ins and bookings show in the waiting list.
                   </p>
+                  {canQueue && doctorId && <div className="mt-4 flex flex-wrap justify-center gap-2">
+                    <Link className="rounded-lg bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground" href={`/app/walk-in?doctorId=${encodeURIComponent(doctorId)}`}>Add walk-in</Link>
+                    <Link className="rounded-lg border border-border px-4 py-2.5 text-sm font-semibold" href="/app/appointments">Appointments</Link>
+                  </div>}
                 </div>
               )}
             </div>
@@ -526,7 +543,7 @@ export function DoctorScreen() {
                 </div>
               </div>
               <div className="flex gap-2">
-                <Button type="button" className="h-10 flex-1 gap-1.5 rounded-xl font-semibold" disabled={!doctorId || pause.isPending || totalWaiting === 0} onClick={() => pause.mutate({ paused: false, callNext: true })}>
+                <Button type="button" className="h-10 flex-1 gap-1.5 rounded-xl font-semibold" disabled={!doctorId || !onDuty || pause.isPending || totalWaiting === 0} onClick={() => pause.mutate({ paused: false, callNext: true })}>
                   <Play className="size-3.5 fill-current" />
                   {pause.isPending ? "Resuming…" : "Resume & call next"}
                 </Button>
@@ -537,7 +554,7 @@ export function DoctorScreen() {
             </div>
           ) : (
             <div className="sticky bottom-0 z-20 flex shrink-0 flex-col gap-2 rounded-b-xl border-t border-border/60 bg-card px-4 py-3 sm:flex-row sm:items-center xl:static">
-              {!onDuty && serving && nextPatient ? (
+              {!onDuty && clinical && serving && nextPatient ? (
                 <Button
                   type="button"
                   variant="outline"
@@ -552,10 +569,10 @@ export function DoctorScreen() {
               <Button
                 className="h-11 w-full shrink-0 gap-2 rounded-xl text-[14px] font-semibold sm:h-10 sm:w-auto sm:flex-1"
                 type="button"
-                disabled={!doctorId || next.isPending || goOnAndCall.isPending || finishOnly.isPending || (totalWaiting === 0 && !serving)}
-                onClick={() => proceed(!onDuty && !nextPatient ? "finish" : "next")}
+                disabled={(!onDuty && !clinical && !serving) || !doctorId || next.isPending || goOnAndCall.isPending || finishOnly.isPending || (totalWaiting === 0 && !serving)}
+                onClick={() => proceed(!onDuty && (!nextPatient || !clinical) ? "finish" : "next")}
               >
-                {!onDuty ? (
+                {!onDuty && !clinical ? (serving ? "Finish visit" : "Doctor off duty") : !onDuty ? (
                   goOnAndCall.isPending ? (
                     "Calling…"
                   ) : nextPatient ? (
@@ -613,7 +630,7 @@ export function DoctorScreen() {
           <div className="flex shrink-0 items-center justify-between gap-2 border-b border-border/60 px-4 py-3">
             <div>
               <h2 className="text-[14.5px] font-semibold tracking-[-0.01em]">Waiting</h2>
-              <p className="text-[12px] text-muted-foreground">{totalWaiting === 0 ? "No one outside" : `${totalWaiting} outside · ${avgMinutes} min slot`}</p>
+              <p className="text-[12px] text-muted-foreground">{totalWaiting === 0 ? "No one outside" : `${totalWaiting} waiting · ${avgMinutes} min average`}</p>
             </div>
             <span className="inline-flex items-center gap-1 rounded-full bg-success/10 px-2 py-0.5 text-[11px] font-medium text-success">
               <span className="size-1.5 animate-pulse rounded-full bg-success" />
@@ -652,7 +669,7 @@ export function DoctorScreen() {
             ) : (
               <ul className="space-y-1">
                 {waitingList.map((card, index) => (
-                  <WaitingRow key={card.id} card={card} isNext={index === 0} onRemind={(row) => remind.mutate(row)} reminding={remind.isPending && remind.variables?.id === card.id} />
+                  <WaitingRow key={card.id} card={card} isNext={index === 0} onRemind={canQueue ? (row) => remind.mutate(row) : undefined} reminding={remind.isPending && remind.variables?.id === card.id} />
                 ))}
               </ul>
             )}
@@ -775,7 +792,7 @@ export function DoctorScreen() {
         onClose={() => setHistoryOpen(false)}
       />
       <PrescriptionModal
-        card={allowDigitalRx && prescriptionOpen ? serving : null}
+        card={allowDigitalRx && prescriptionOpen && serving ? { ...serving, doctorId: serving.doctorId || doctorId } : null}
         focusMedicine={rxFocusMedicine}
         onClose={() => {
           setPrescriptionOpen(false);
@@ -985,7 +1002,7 @@ function RxBlock({ card, onEdit, onAddMedicine }: { card: QueueCard; onEdit: () 
  * Off duty closes new bookings on WhatsApp and the QR page; it does not stop the queue already here.
  * Says both plainly, with the way back on duty and the way to stop calling patients.
  */
-function OffDutyBanner({ doctorId, self, waiting }: { doctorId: string; self: boolean; waiting: number }) {
+function OffDutyBanner({ doctorId, self, waiting, canManage }: { canManage: boolean; doctorId: string; self: boolean; waiting: number }) {
   const queryClient = useQueryClient();
   const goOn = useMutation({
     mutationFn: () => setDoctorDuty(doctorId, true),
@@ -1001,9 +1018,9 @@ function OffDutyBanner({ doctorId, self, waiting }: { doctorId: string; self: bo
         <span className="font-semibold text-warning">{self ? "You are off duty." : "This doctor is off duty."}</span> New bookings on WhatsApp and the QR page are closed.
         {" "}Nobody new is called in{waiting > 0 ? `: the ${waiting} waiting keep their places` : ""}.
       </p>
-      <Button type="button" size="sm" className="h-8 rounded-lg" loading={goOn.isPending} onClick={() => goOn.mutate()}>
+      {canManage && <Button type="button" size="sm" className="h-8 rounded-lg" loading={goOn.isPending} onClick={() => goOn.mutate()}>
         Go on duty
-      </Button>
+      </Button>}
     </div>
   );
 }

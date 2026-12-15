@@ -169,7 +169,7 @@ export function DoctorsScreen() {
           <p className="text-[11px] text-muted-foreground">Taking bookings</p>
         </div>
         <div className="min-w-0 px-4 py-3">
-          <p className="text-[11.5px] text-muted-foreground">Slots a week</p>
+          <p className="text-[11.5px] text-muted-foreground">Tokens per week</p>
           <p className="text-[20px] leading-tight font-semibold tabular-nums">{totalSlots}</p>
           <p className="text-[11px] text-muted-foreground">Bookings all doctors can take</p>
         </div>
@@ -271,7 +271,7 @@ export function DoctorsScreen() {
       ) : (
         <div className="grid grid-cols-1 items-start gap-3 lg:grid-cols-[17rem_minmax(0,1fr)]">
           {/* Phone and tablet: doctors in one sideways row, so the chosen doctor is right below. */}
-          <div className="-mx-2 flex gap-2 overflow-x-auto px-2 pb-1 [scrollbar-width:none] lg:hidden" role="tablist" aria-label="Doctors">
+          <div className="flex min-w-0 gap-2 overflow-x-auto pb-1 [scrollbar-width:none] lg:hidden" role="tablist" aria-label="Doctors">
             {roster.map((doctor) => {
               const on = doctor.id === shownDoctorId;
               return (

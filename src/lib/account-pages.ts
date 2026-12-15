@@ -19,7 +19,6 @@ const CLINIC_ONLY = [
   "/app/billing",
   "/app/lost-revenue",
   "/app/recall",
-  "/app/pharmacy",
   "/app/packages",
   "/app/referrals",
 ];

@@ -1,5 +1,6 @@
 "use client";
 
+import { canUse } from "@/lib/permissions";
 import { sessionQuery } from "@/api/auth/auth.api";
 import { doctorsQuery } from "@/api/doctors/doctors.api";
 import { useDesk } from "@/api/desk/desk";
@@ -19,14 +20,16 @@ export function WalkInScreen() {
   const doctors = useQuery(doctorsQuery);
   const [receipt, setReceipt] = useState<{ card: QueueCard; doctorName: string } | null>(null);
 
-  const doctorId = search.get("doctorId") || desk.doctorId || undefined;
+  const own = session.data?.role === "doctor";
+  const ownId = session.data?.doctorId;
+  const doctorId = own ? ownId ?? undefined : search.get("doctorId") || desk.doctorId || undefined;
   const initialPhone = search.get("phone") || undefined;
   const preferPatientId = search.get("patientId");
   // Solo doctor: "See now" takes the patient straight into the room, then opens the consultation.
-  const seeNow = search.get("seeNow") === "1";
+  const seeNow = search.get("seeNow") === "1" && (own || session.data?.role === "owner") && canUse(session.data, "doctorDesk");
   const clinic = session.data?.clinic;
 
-  const roster = useMemo(() => doctors.data ?? [], [doctors.data]);
+  const roster = useMemo(() => (doctors.data ?? []).filter(d => !own || d.id === ownId), [doctors.data, own, ownId]);
 
   return (
     <Page className="flex h-full min-h-0 w-full max-w-none flex-1 flex-col gap-0 overflow-hidden p-2">

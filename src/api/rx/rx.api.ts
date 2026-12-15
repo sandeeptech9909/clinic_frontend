@@ -13,6 +13,7 @@ const itemSchema = z.object({
 });
 
 const templateSchema = z.object({
+  accentColor: z.string().optional(),
   id: z.string(),
   doctorId: z.string().nullable(),
   name: z.string(),
@@ -26,6 +27,7 @@ const templateSchema = z.object({
 export type RxTemplate = z.infer<typeof templateSchema>;
 
 export type RxTemplateInput = {
+  accentColor?: string;
   name: string;
   diagnosis?: string | null;
   advice?: string | null;
@@ -87,6 +89,7 @@ export const rxHelpQuery = (appointmentId: string) =>
               visitDate: z.string(),
               doctorName: z.string().nullable(),
               rx: z.object({
+                accentColor: z.string().optional(),
                 diagnosis: z.string().nullable().optional(),
                 advice: z.string().nullable().optional(),
                 followUpDays: z.number().nullable().optional(),

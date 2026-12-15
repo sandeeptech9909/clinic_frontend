@@ -1,6 +1,7 @@
 "use client";
 
 import { Input, actionClass } from "@/components/ui/field";
+import { canUse } from "@/lib/permissions";
 import { sessionQuery } from "@/api/auth/auth.api";
 import { invalidateDeskQueries } from "@/api/desk/invalidate";
 import { useRevealedPhone } from "@/api/patients/phone";
@@ -32,6 +33,7 @@ export function CardModal({
   onClose,
   onOpenHandoff,
   onOpenFinish,
+  onOpenDesk,
   onOpenVitals,
   onOpenPayment,
   onOpenPrescription,
@@ -42,6 +44,7 @@ export function CardModal({
   onClose: () => void;
   onOpenHandoff?: (card: QueueCard) => void;
   onOpenFinish?: (card: QueueCard) => void;
+  onOpenDesk?: (card: QueueCard) => void;
   onOpenVitals?: (card: QueueCard) => void;
   onOpenPayment?: (card: QueueCard) => void;
   onOpenPrescription?: (card: QueueCard) => void;
@@ -49,6 +52,7 @@ export function CardModal({
 }) {
   const queryClient = useQueryClient();
   const session = useQuery(sessionQuery);
+  const canViewPatients = canUse(session.data, "patients");
   const currencySymbol = "₹";
   const allowDigitalRx = session.data?.clinic?.allowDigitalRx !== false;
   const [visitDate, setVisitDate] = useState("");
@@ -285,6 +289,7 @@ export function CardModal({
             <div className="min-w-0 flex-1">
               <p className="text-[13px] text-muted-foreground">
                 {[
+                  card.caseId,
                   card.gender ? card.gender[0]!.toUpperCase() + card.gender.slice(1) : null,
                   card.age ? `${card.age} yrs` : null,
                   card.source === "whatsapp" ? "Booked on WhatsApp" : card.source === "walkin" ? "Walk-in" : "Booked online",
@@ -296,9 +301,9 @@ export function CardModal({
               <div className="mt-2 flex flex-wrap items-center gap-2">
                 <span className="inline-flex items-center gap-1.5 rounded-lg bg-muted/60 px-2.5 py-1 font-mono text-[12.5px] font-medium">
                   <Phone className="size-3.5 text-muted-foreground" />
-                  {revealed.phone || card.phoneMasked}
+                  {(canViewPatients && revealed.phone) || card.phoneMasked}
                 </span>
-                {revealed.phone ? (
+                {!canViewPatients ? null : revealed.phone ? (
                   <>
                     <a
                       href={`https://wa.me/${revealed.phone.replace(/\D/g, "")}?text=${encodeURIComponent(`Hello ${card.patientName}, this is regarding your visit (queue number ${card.tokenNo}): `)}`}
@@ -339,11 +344,15 @@ export function CardModal({
             </div>
           ) : null}
 
+          {isServing && onOpenDesk && <Button type="button" className="min-h-11 w-full" onClick={() => onOpenDesk(card)}>
+            <DoorOpen className="size-4" /> Open Doctor Desk
+          </Button>}
+
           {/* Everyday tools */}
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
             <Tool
               icon={AlertTriangle}
-              label={card.priority === "emergency" ? "Emergency" : card.priority === "high" ? "VIP" : "Priority: normal"}
+              label={card.priority === "emergency" ? "Emergency" : card.priority === "high" ? "High priority" : "Priority: normal"}
               hint="Tap to change"
               tone={card.priority === "emergency" ? "danger" : card.priority === "high" ? "vip" : undefined}
               disabled={priorityMutation.isPending}
@@ -357,7 +366,7 @@ export function CardModal({
               disabled={holdMutation.isPending}
               onClick={() => holdMutation.mutate(!card.isHold)}
             />
-            <Tool icon={Activity} label={card.vitals ? "Edit vitals" : "Add vitals"} hint="BP, pulse, weight" onClick={() => onOpenVitals?.(card)} />
+            {onOpenVitals && <Tool icon={Activity} label={card.vitals ? "Edit vitals" : "Add vitals"} hint="BP, pulse, weight" onClick={() => onOpenVitals(card)} />}
             <Tool
               icon={Wallet}
               label={card.paymentStatus === "paid" ? `${currencySymbol}${card.consultationFee || 0} paid` : card.paymentStatus === "free" ? "Free visit" : "Take fee"}

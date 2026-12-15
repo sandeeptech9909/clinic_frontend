@@ -21,6 +21,7 @@ import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import {
   CircleDollarSign,
   ClipboardCheck,
+  Copy,
   Download,
   History,
   Loader2,
@@ -220,6 +221,7 @@ export function HistoryScreen() {
         "Date",
         "Time",
         "Queue no.",
+        "Case ID",
         "Patient",
         "Age",
         "Gender",
@@ -236,6 +238,7 @@ export function HistoryScreen() {
           row.visitDate,
           timeLabel(row, timeZone),
           row.tokenNo,
+          row.caseId ?? "",
           row.patientName,
           row.patientAge,
           row.patientGender,
@@ -281,7 +284,7 @@ export function HistoryScreen() {
         search={{
           value: search,
           onChange: setSearch,
-          placeholder: "Patient name, mobile or queue no.",
+          placeholder: "Name, mobile, Case ID or queue no.",
         }}
         active={active}
         onClear={() => {
@@ -307,7 +310,9 @@ export function HistoryScreen() {
           </button>
         }
       >
-        <PeriodPicker
+        {/^(?:case[- :]+[a-f0-9]{8}|c[- :]*\d{1,15}$)/i.test(q) ? (
+          <span className="rounded-lg bg-primary/10 px-3 py-2 text-xs font-semibold text-primary">Case ID · All dates</span>
+        ) : <PeriodPicker
           value={preset}
           onChange={setPreset}
           from={range.from}
@@ -323,7 +328,7 @@ export function HistoryScreen() {
             { value: "custom", label: "Custom" },
           ]}
           custom={{ value: "custom", onApply: setCustom }}
-        />
+        />}
         {!isDoctor ? (
           <FilterChip
             label="Doctor"
@@ -376,7 +381,7 @@ export function HistoryScreen() {
       </FilterBar>
 
       {/* What the period holds, at a glance; a tap filters the table. */}
-      <div className="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-0.5 [scrollbar-width:none]">
+      <div className="flex min-w-0 gap-1.5 overflow-x-auto pb-0.5 [scrollbar-width:none]">
         {[
           { key: "", label: "All visits", count: allInRange },
           ...STATUS_ORDER.filter(
@@ -435,11 +440,11 @@ export function HistoryScreen() {
             <div className="overflow-x-auto">
               <table
                 className={cn(
-                  "w-full min-w-[56rem] text-left text-[13px] max-md:min-w-0",
+                  "w-full min-w-[56rem] text-left text-[13px] max-xl:block max-xl:min-w-0",
                   history.isFetching && "opacity-70",
                 )}
               >
-                <thead className="border-b border-border/70 bg-muted/30 text-[11.5px] font-semibold text-muted-foreground max-md:hidden">
+                <thead className="border-b border-border/70 bg-muted/30 text-[11.5px] font-semibold text-muted-foreground max-xl:hidden">
                   <tr>
                     <th className="w-12 px-4 py-2.5 font-semibold">No.</th>
                     <th className="px-3 py-2.5 font-semibold">
@@ -457,7 +462,7 @@ export function HistoryScreen() {
                     </th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-border/60 max-md:block max-md:divide-y-0 max-md:p-2">
+                <tbody className="divide-y divide-border/60 max-xl:block max-xl:divide-y-0">
                   {(data?.items ?? []).map((row, index) => {
                     const state = STATUS[row.status] ?? {
                       label: row.status,
@@ -467,37 +472,49 @@ export function HistoryScreen() {
                     return (
                       <tr
                         key={row.id}
-                        className="align-middle transition-colors hover:bg-muted/30 max-md:mb-2 max-md:grid max-md:grid-cols-[auto_1fr_auto] max-md:items-center max-md:gap-x-3 max-md:gap-y-1 max-md:rounded-xl max-md:border max-md:border-border/70 max-md:p-3"
+                        className="align-middle transition-colors hover:bg-muted/30 max-xl:mb-2 max-xl:last:mb-0 max-xl:grid max-xl:grid-cols-[auto_minmax(0,1fr)_auto] max-xl:items-center max-xl:gap-x-3 max-xl:gap-y-1 max-xl:rounded-lg max-xl:border max-xl:border-border/70 max-xl:p-3"
                       >
-                        <td className="px-4 py-3 text-muted-foreground tabular-nums max-md:hidden">
+                        <td className="px-4 py-3 text-muted-foreground tabular-nums max-xl:hidden">
                           {startIndex + index + 1}
                         </td>
-                        <td className="px-3 py-3 whitespace-nowrap max-md:col-span-3 max-md:p-0 max-md:text-[11.5px] max-md:text-muted-foreground">
-                          <span className="font-medium text-foreground max-md:font-normal max-md:text-muted-foreground">
+                        <td className="px-3 py-3 whitespace-nowrap max-xl:col-span-3 max-xl:p-0 max-xl:text-[11.5px] max-xl:text-muted-foreground">
+                          <span className="font-medium text-foreground max-xl:font-normal max-xl:text-muted-foreground">
                             {dateLabel(row.visitDate, today)}
                           </span>
-                          <span className="block text-[11.5px] text-muted-foreground max-md:inline max-md:before:content-['_·_']">
+                          <span className="block text-[11.5px] text-muted-foreground max-xl:inline max-xl:before:content-['_·_']">
                             {timeLabel(row, timeZone)}
                           </span>
                         </td>
-                        <td className="px-3 py-3 max-md:row-span-2 max-md:p-0">
+                        <td className="px-3 py-3 max-xl:row-span-2 max-xl:p-0">
                           <span className="inline-grid min-w-9 place-items-center rounded-lg bg-muted px-2 py-1 text-[12.5px] font-bold tabular-nums">
                             #{row.tokenNo}
                           </span>
                         </td>
-                        <td className="px-3 py-3 max-md:p-0">
+                        <td className="px-3 py-3 max-xl:p-0">
                           <Link
                             href={`/app/patients?patient=${row.patientId}`}
                             className="font-semibold text-foreground hover:text-primary"
                           >
                             {row.patientName}
                           </Link>
+                          {row.caseId && (
+                            <button type="button" title={row.caseId + " · Copy full Case ID"} aria-label={"Copy " + row.caseId}
+                              className="my-0.5 flex items-center gap-1 rounded text-[11.5px] font-medium tabular-nums text-primary hover:underline"
+                              onClick={async () => {
+                                try {
+                                  await navigator.clipboard.writeText(row.caseId!);
+                                  toast.success("Case ID copied");
+                                } catch { toast.error(row.caseId!); }
+                              }}>
+                              {row.caseId} <Copy className="size-3" />
+                            </button>
+                          )}
                           <span className="block text-[11.5px] text-muted-foreground">
                             {[who(row), row.patientPhoneMasked]
                               .filter(Boolean)
                               .join(" · ")}
                             {isDoctor ? null : (
-                              <span className="md:hidden">
+                              <span className="xl:hidden">
                                 {" "}
                                 · {row.doctorName}
                               </span>
@@ -505,11 +522,11 @@ export function HistoryScreen() {
                           </span>
                         </td>
                         {!isDoctor ? (
-                          <td className="px-3 py-3 whitespace-nowrap max-md:hidden">
+                          <td className="px-3 py-3 whitespace-nowrap max-xl:hidden">
                             {row.doctorName}
                           </td>
                         ) : null}
-                        <td className="px-3 py-3 whitespace-nowrap text-foreground/80 max-md:hidden">
+                        <td className="px-3 py-3 whitespace-nowrap text-foreground/80 max-xl:hidden">
                           {bookingSourceLabel(row.source, row.online)}
                           {row.priority === "emergency" ? (
                             <span className="ml-1.5 rounded-full bg-destructive/10 px-1.5 py-0.5 text-[10.5px] font-semibold text-destructive">
@@ -517,7 +534,7 @@ export function HistoryScreen() {
                             </span>
                           ) : null}
                         </td>
-                        <td className="px-3 py-3 max-md:p-0 max-md:text-right">
+                        <td className="px-3 py-3 max-xl:p-0 max-xl:text-right">
                           <span
                             className={cn(
                               "inline-flex rounded-full px-2 py-0.5 text-[11.5px] font-semibold",
@@ -526,11 +543,11 @@ export function HistoryScreen() {
                           >
                             {state.label}
                           </span>
-                          <span className="hidden text-[11px] text-muted-foreground max-md:block">
+                          <span className="hidden text-[11px] text-muted-foreground max-xl:block">
                             {bookingSourceLabel(row.source, row.online)}
                           </span>
                         </td>
-                        <td className="px-4 py-3 text-right whitespace-nowrap tabular-nums max-md:col-start-3 max-md:p-0">
+                        <td className="px-4 py-3 text-right whitespace-nowrap tabular-nums max-xl:col-start-3 max-xl:p-0">
                           {row.paymentStatus === "free" ? (
                             <span className="text-muted-foreground">Free</span>
                           ) : row.consultationFee != null ? (
@@ -551,7 +568,7 @@ export function HistoryScreen() {
                               </span>
                             </>
                           ) : (
-                            <span className="text-muted-foreground max-md:hidden">
+                            <span className="text-muted-foreground max-xl:hidden">
                               —
                             </span>
                           )}

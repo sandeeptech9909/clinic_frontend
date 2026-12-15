@@ -12,8 +12,8 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { statusMeta } from "./appointment-table-row";
 import { AlertCircle, CheckCircle2 } from "lucide-react";
 import { useMemo, useState } from "react";
-import { SlotPicker, longDay } from "./slot-picker";
-import { parseSlotRange, visitLogLine } from "../appointment-helpers";
+import { VisitDayPicker, longDay } from "./visit-day-picker";
+import { visitLogLine } from "../appointment-helpers";
 
 // ------------------------------------------------------------------------------------------------
 // MODAL 2: Reschedule / Next Appointment Modal
@@ -28,7 +28,7 @@ export function RescheduleAppointmentModal({
   appointment: AppointmentItem;
   doctors: Doctor[];
   onClose: () => void;
-  onSuccess: (newDate: string, mode: "reschedule" | "next") => void;
+  onSuccess: (newDate: string, mode: "reschedule" | "next", visitId: string) => void;
   /** Book a further visit and keep this one, even while it is still booked. */
   bookNext?: boolean;
 }) {
@@ -37,21 +37,17 @@ export function RescheduleAppointmentModal({
   const timezone = clinic?.timezone || "Asia/Kolkata";
   const today = getClinicToday(timezone);
   const isNextVisit = bookNext || appointment.status === "done";
-  const priorSlot = appointment.timeSlot ? parseSlotRange(appointment.timeSlot) : null;
   const [newDate, setNewDate] = useState(today);
   const doctor = useMemo(
     () => doctors.find((row) => row.id === appointment.doctorId),
     [doctors, appointment.doctorId],
   );
-  // A free time on the chosen day, from the picker (taken and past times never show).
-  const [slot, setSlot] = useState<string | null>(null);
+  const [available, setAvailable] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [showHistory, setShowHistory] = useState(false);
   const closedVisit =
     appointment.status === "cancelled" || appointment.status === "rescheduled";
   const history = useQuery(patientDetailQuery(appointment.patientId));
-  const finalTimeSlot = slot ?? "";
-  void priorSlot;
 
   const mutation = useMutation({
     mutationFn: async () => {
@@ -61,10 +57,10 @@ export function RescheduleAppointmentModal({
       }
       if (!newDate) throw new Error("Please select a valid date");
       if (newDate < today) throw new Error("Choose today or a future date");
-      if (!slot) throw new Error("Choose a free time on that day.");
+      if (!available) throw new Error("Choose another open day.");
 
       if (isNextVisit) {
-        // Completed visits stay on record — book a fresh next appointment with a chosen slot.
+        // Completed visits stay on record — book a fresh next appointment with a fresh token.
         const revealed = await revealPatient(appointment.patientId);
         const phone = revealed.phone.replace(/\D/g, "");
         if (phone.length < 10) {
@@ -76,7 +72,7 @@ export function RescheduleAppointmentModal({
         const lastName =
           appointment.patientLastName?.trim() ||
           (nameParts.length > 1 ? nameParts.slice(1).join(" ") : "");
-        await bookAppointment({
+        const booked = await bookAppointment({
           doctorId: appointment.doctorId,
           patientId: appointment.patientId,
           visitDate: newDate,
@@ -87,16 +83,15 @@ export function RescheduleAppointmentModal({
           age: appointment.patientAge ?? null,
           source: "web",
           consent: true,
-          timeSlot: finalTimeSlot,
         });
-        return { date: newDate, mode: "next" as const };
+        return { date: newDate, mode: "next" as const, id: booked.id };
       }
 
-      await rescheduleAppointment(appointment.id, newDate, finalTimeSlot);
-      return { date: newDate, mode: "reschedule" as const };
+      const moved = await rescheduleAppointment(appointment.id, newDate, null);
+      return { date: newDate, mode: "reschedule" as const, id: moved.id };
     },
     onSuccess: (result) => {
-      onSuccess(result.date, result.mode);
+      onSuccess(result.date, result.mode, result.id);
     },
     onError: (err: any) => {
       setError(
@@ -108,7 +103,7 @@ export function RescheduleAppointmentModal({
     },
   });
 
-  const canSubmit = !closedVisit && !mutation.isPending && Boolean(newDate && slot);
+  const canSubmit = !closedVisit && !mutation.isPending && Boolean(newDate && available);
 
   return (
     <Modal
@@ -117,7 +112,7 @@ export function RescheduleAppointmentModal({
       description={
         isNextVisit
           ? `${appointment.patientName} with ${appointment.doctorName}. This visit stays on record.`
-          : `${appointment.patientName} with ${appointment.doctorName}. They get the new day and time on WhatsApp.`
+          : `${appointment.patientName} with ${appointment.doctorName}. They get the new day on WhatsApp.`
       }
       onClose={onClose}
       size="lg"
@@ -217,17 +212,16 @@ export function RescheduleAppointmentModal({
         ) : null}
 
         {closedVisit ? null : (
-          <SlotPicker
+          <VisitDayPicker
             doctor={doctor}
             date={newDate}
             onDateChange={setNewDate}
-            value={slot}
-            onChange={setSlot}
-            excludeAppointmentId={isNextVisit ? undefined : appointment.id}
+            onAvailability={setAvailable}
+            excludeDate={isNextVisit ? undefined : appointment.visitDate}
           />
         )}
 
-        {slot && !closedVisit ? (
+        {available && !closedVisit ? (
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-2xl border border-primary/25 bg-primary/5 px-3.5 py-2.5 text-xs">
             <CheckCircle2 className="size-4 text-primary" />
             {isNextVisit ? null : (
@@ -240,7 +234,7 @@ export function RescheduleAppointmentModal({
               </>
             )}
             <b>
-              {longDay(newDate)} · {slot.replace(" - ", " – ")}
+              {longDay(newDate)} · Daily token
             </b>
             <span className="text-muted-foreground">· {appointment.doctorName}</span>
           </div>
@@ -257,7 +251,7 @@ export function RescheduleAppointmentModal({
             loadingText={isNextVisit ? "Booking…" : "Rescheduling…"}
             className="h-10 px-5 text-xs font-semibold bg-primary text-primary-foreground hover:bg-primary/90 shadow-sm"
           >
-            {isNextVisit ? "Book next appointment" : "Confirm new date & time"}
+            {isNextVisit ? "Book next appointment" : "Confirm new date"}
           </Button>
         </div>
       </form>

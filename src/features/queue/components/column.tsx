@@ -70,7 +70,7 @@ export function Column({
     <section
       data-lane={lane}
       className={cn(
-        "flex max-h-[60dvh] flex-col gap-2 rounded-2xl border bg-card p-3 select-none lg:h-full lg:min-h-0 lg:max-h-none lg:flex-1",
+        "flex max-h-[60dvh] min-w-0 flex-col gap-2 rounded-lg border bg-card p-2 sm:p-2.5 select-none lg:h-full lg:min-h-0 lg:max-h-none lg:flex-1",
         // On a phone the lanes stack, so an empty one stays short instead of pushing the others off screen.
         cards.length === 0 || collapsed ? "min-h-0" : "min-h-60",
         collapsed && "lg:h-auto lg:flex-none lg:self-start",
@@ -117,7 +117,7 @@ export function Column({
           {!drag && emptyHint ? <p className="mt-1 max-w-[16rem] text-[12px] text-muted-foreground/80">{emptyHint}</p> : null}
         </div>
       ) : (
-        <div className="flex flex-1 min-h-0 flex-col gap-2 overflow-y-auto pr-1">
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-2 overflow-y-auto sm:pr-1">
           {cards.map((card) => (
             <ModernQueueCard
               key={card.id}

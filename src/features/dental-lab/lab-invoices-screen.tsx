@@ -1,5 +1,7 @@
 "use client";
 
+import {sessionQuery} from "@/api/auth/auth.api";
+import {useClinicToday} from "@/lib/clinic-clock";
 import { ApiError } from "@/api/client";
 import {
   cancelLabInvoice,
@@ -69,11 +71,12 @@ export function LabInvoicesScreen() {
     onError,
   });
   const all = useMemo(() => invoices.data?.invoices ?? [], [invoices.data?.invoices]);
-  const month = new Date().toISOString().slice(0, 7);
+  const zone=useQuery(sessionQuery).data?.clinic?.timezone || "Asia/Kolkata";
+  const month=useClinicToday(zone).slice(0,7);
   const live = all.filter((row) => row.status !== "cancelled" && row.status !== "draft");
   const outstanding = live.reduce((sum, row) => sum + row.balance, 0);
   const overdueRows = live.filter((row) => isOverdue(row));
-  const collected = all.flatMap((row) => row.payments).filter((payment) => payment.date.startsWith(month)).reduce((sum, payment) => sum + payment.amount, 0);
+  const collected = (invoices.data?.deposits??[]).filter(e=>e.date.startsWith(month)).reduce((n,e)=>n+e.delta,0)+all.flatMap((row) => row.payments).filter((payment) => !payment.nonCash && payment.date.startsWith(month)).reduce((sum, payment) => sum + payment.amount, 0);
 
   const rows = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -197,7 +200,8 @@ export function LabInvoicesScreen() {
           </div>
         ) : (
           <div className="min-h-0 flex-1 overflow-auto rounded-lg border border-border [-webkit-overflow-scrolling:touch]">
-            <table className="w-full min-w-[520px] border-separate border-spacing-0 text-sm md:min-w-[780px]">
+            <div className="divide-y md:hidden">{rows.map(row=><button key={row.id} onClick={()=>router.push("/dental-lab/invoices/"+row.id)} className="grid w-full gap-1 p-3 text-left text-sm wrap-anywhere"><b>{row.invoiceNo} · {row.status==="sent"&&row.channel==="none"?"Issued · not sent":row.status.replaceAll("_"," ")}</b><span>{row.clientName}</span><span className="text-xs">{formatDay(row.invoiceDate)} · {inr(row.total)} total</span><strong className="text-primary">{inr(row.balance)} due</strong></button>)}</div>
+            <table className="hidden md:table w-full min-w-[520px] border-separate border-spacing-0 text-sm md:min-w-[780px]">
               <thead className="sticky top-0 z-10 bg-muted text-left text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">
                 <tr>
                   <th className="w-10 border-b border-border px-2 py-2 sm:w-12 sm:px-3">No.</th>
@@ -296,7 +300,7 @@ export function LabInvoicesScreen() {
         <CreateInvoiceModal
           onClose={() => setCreating(false)}
           onDone={(row) => {
-            setMessage(row.status === "draft" ? `${row.invoiceNo} saved as a draft.` : `${row.invoiceNo} made and sent.`);
+            setMessage(row.status === "draft" ? `${row.invoiceNo} saved as a draft.` : row.notified==="whatsapp" ? `${row.invoiceNo} issued · WhatsApp queued.` : row.notified==="email" ? `${row.invoiceNo} issued · email sent.` : `${row.invoiceNo} issued, not sent. Check clinic contact details.`);
             void refresh();
           }}
         />
@@ -340,7 +344,7 @@ function CreateInvoiceModal({ onClose, onDone }: { onClose: () => void; onDone: 
     return client?.rateOverrides[rateId] ?? rates.data?.rates.find((row) => row.id === rateId)?.rate ?? 0;
   };
   const subtotal =
-    billable.filter((row) => picked.includes(row.id)).reduce((sum, row) => sum + priceOf(row.rateId) * row.units, 0) +
+    billable.filter((row) => picked.includes(row.id)).reduce((sum, row) => sum + (row.remakeOf && !row.remakeOf.chargeable ? 0 : row.agreedRate ?? priceOf(row.rateId)) * row.units, 0) +
     extras.reduce((sum, row) => sum + (Number(row.units) || 0) * (Number(row.rate) || 0), 0);
   const taxable = Math.max(0, subtotal - (Number(discount) || 0));
   const tax = Math.round(taxable * gstRate) / 100;
@@ -376,7 +380,7 @@ function CreateInvoiceModal({ onClose, onDone }: { onClose: () => void; onDone: 
       open
       size="lg"
       title="New invoice"
-      description="Orders are priced from your price list, or the clinic's own rate when you set one."
+      description="Uses the rate saved with each item. Undelivered work has no delivery date."
       onClose={onClose}
       footer={
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -447,7 +451,7 @@ function CreateInvoiceModal({ onClose, onDone }: { onClose: () => void; onDone: 
                           <span className="min-w-0 flex-1">
                             Order {groupId} <span className="font-normal text-muted-foreground">· ref {rows[0]!.patientName} · {rows.length} items</span>
                           </span>
-                          <span className="tabular-nums">{inr(rows.reduce((sum, row) => sum + (row.rateId ? priceOf(row.rateId) * row.units : 0), 0))}</span>
+                          <span className="tabular-nums">{inr(rows.reduce((sum, row) => sum + (row.rateId ? (row.remakeOf && !row.remakeOf.chargeable ? 0 : row.agreedRate ?? priceOf(row.rateId)) * row.units : 0), 0))}</span>
                         </label>
                       ) : null}
                       {rows.map((row) => (
@@ -460,7 +464,7 @@ function CreateInvoiceModal({ onClose, onDone }: { onClose: () => void; onDone: 
                               {row.teeth.join(", ") || "-"} · {row.status === "delivered" ? `delivered ${formatDay(row.deliveredAt)}` : row.status.replace("_", " ")}
                             </span>
                           </span>
-                          <span className="tabular-nums">{row.rateId ? inr(priceOf(row.rateId) * row.units) : "₹0 · no rate, add a line"}</span>
+                          <span className="tabular-nums">{row.rateId ? inr((row.remakeOf && !row.remakeOf.chargeable ? 0 : row.agreedRate ?? priceOf(row.rateId)) * row.units) : "₹0 · no rate, add a line"}</span>
                         </label>
                       ))}
                     </li>

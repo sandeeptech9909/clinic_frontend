@@ -1,5 +1,6 @@
 "use client";
 
+import {sessionQuery} from "@/api/auth/auth.api";
 import { ApiError } from "@/api/client";
 import { caseSlipPdf, challanPdf, editLabCase, labCaseQuery, labRatesQuery, remakeLabCase, setCaseStatus, STATUS_LABEL, type CaseInput, type CaseStatus, type DentalCase, type RemakeInput, type RemakeType } from "@/api/dental-lab/dental-lab.api";
 import { Page, Panel } from "@/components/shell/page";
@@ -35,6 +36,7 @@ export function LabCaseScreen({ caseId }: { caseId: string }) {
   const router = useRouter();
   const queryClient = useQueryClient();
   const row = useQuery(labCaseQuery(caseId));
+  const reception=useQuery(sessionQuery).data?.dentalRole==="reception";
   const [note, setNote] = useState("");
   const [message, setMessage] = useState("");
   const [remaking, setRemaking] = useState(false);
@@ -85,7 +87,7 @@ export function LabCaseScreen({ caseId }: { caseId: string }) {
               <Button variant="outline" onClick={() => void slip(false)}>
                 <Printer className="size-4" /> Print slip
               </Button>
-              {REMAKE_FROM.includes(data.status) ? (
+              {!reception&&REMAKE_FROM.includes(data.status) ? (
                 <Button onClick={() => setRemaking(true)}>
                   <RotateCcw className="size-4" /> Remake / warranty / exchange
                 </Button>
@@ -111,11 +113,12 @@ export function LabCaseScreen({ caseId }: { caseId: string }) {
                   {data.items && data.items.length > 1 ? ` Accept or reject moves all ${data.items.length} items of order ${data.groupId} together.` : ""}
                 </p>
               ) : null}
+              <Link href={"/dental-lab/work?item="+data.id} className="mt-2 inline-block font-semibold text-primary">Production, pickup & QC →</Link>
               {data.nextSteps.length ? (
                 <div className="mt-3 flex flex-col gap-2">
                   <Input placeholder="Note for the clinic (optional), e.g. courier no." value={note} maxLength={300} onChange={(event) => setNote(event.target.value)} />
                   <div className="flex flex-wrap gap-2">
-                    {data.nextSteps.map((next) => (
+                    {data.nextSteps.filter(n=>!reception||!["dispatched","delivered","rework"].includes(n)).filter(next=>!data.work || !["trial","in_progress"].includes(next)&& (next!=="dispatched"||data.work.stage==="ready"&&!data.work.paused)).map((next) => (
                       <Button
                         key={next}
                         size="sm"
@@ -433,6 +436,7 @@ function EditCaseModal({ row, onClose, onSaved }: { row: DentalCase; onClose: ()
                 if (form.patientName.trim().length < 2) return setError("Enter the patient ref: the name the clinic uses for this order.");
                 if (!form.rateId && !form.workName?.trim()) return setError("Pick or type the work.");
                 setError("");
+                if((row.items?.length??0)>1 && form.patientName.trim()!==row.patientName && !window.confirm("Update this patient reference on all items in the order?"))return;
                 save.mutate();
               }}
             >

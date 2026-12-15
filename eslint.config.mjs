@@ -32,6 +32,8 @@ const eslintConfig = defineConfig([
   globalIgnores([
     // Default ignores of eslint-config-next:
     ".next/**",
+    // Isolated production build used alongside the running development server.
+    ".next-buildcheck/**",
     // Playwright: the desk build it runs, and its reports.
     ".next-e2e/**",
     "test-results/**",

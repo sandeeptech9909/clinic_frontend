@@ -236,7 +236,7 @@ export function ThermalReceiptModal({
             )}
             {card.priority === "high" && (
               <div className="my-2 py-1 border-2 border-black text-center font-black text-xs uppercase tracking-wider">
-                *** VIP / PRIORITY ***
+                *** HIGH PRIORITY ***
               </div>
             )}
 
@@ -250,7 +250,8 @@ export function ThermalReceiptModal({
                 {doctorName}
               </div>
               <div className="text-[10px] text-gray-600 font-sans">
-                {card.waitLabel ? `Wait: ~${card.waitLabel}` : "Please be seated in waiting area"}
+                {card.caseId && <div>Case ID · {card.caseId}</div>}
+                {card.priority === "emergency" ? "Emergency priority" : card.waitLabel ? `Wait: ~${card.waitLabel}` : "Please be seated in waiting area"}
               </div>
             </div>
 

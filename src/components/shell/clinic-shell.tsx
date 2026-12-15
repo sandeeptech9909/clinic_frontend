@@ -1,5 +1,7 @@
 "use client";
 
+import { compactPanels, fixedWorkspace, scrollingWorkspace, workspaceFrame } from "@/components/shell/workspace-layout";
+import { cn } from "@/lib/utils";
 import dynamic from "next/dynamic";
 
 import { GuidedTour } from "@/features/onboarding/guided-tour";
@@ -14,6 +16,7 @@ import { PlanExpiryPop } from "@/components/shell/plan-expiry-pop";
 import { WaitingAdminApproval } from "@/components/shell/waiting-admin-approval";
 import { DoctorWaitingBanner } from "@/features/doctor/waiting-alert";
 import { homeFor, mayOpenPage } from "@/lib/account-pages";
+import { canUse } from "@/lib/permissions";
 import { isOwnerRole } from "@/lib/roles";
 import { useQuery } from "@tanstack/react-query";
 import { AlertTriangle, ShieldAlert } from "lucide-react";
@@ -114,7 +117,7 @@ export function ClinicShell({ children }: { children: ReactNode }) {
       ) : null}
       <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
         <ClinicHeader onMenu={() => setOpen(true)} />
-        <DoctorWaitingBanner />
+        {role === "doctor" && canUse(session.data, "doctorDesk") && <DoctorWaitingBanner />}
 
         {clinic?.status && clinic.status !== "active" && (
           <div className="flex shrink-0 items-center justify-between gap-3 border-b border-destructive/30 bg-destructive/15 px-3 py-2 text-xs font-medium text-destructive sm:px-4">
@@ -212,11 +215,15 @@ export function ClinicShell({ children }: { children: ReactNode }) {
         <div
           data-app-scroll
           data-clinic-screen={pathname.split("/")[2] || "dashboard"}
-          className={
-            pathname.startsWith("/app/settings") || pathname.startsWith("/app/walk-in")
-              ? "flex min-h-0 flex-1 flex-col overflow-hidden print:h-auto print:overflow-visible"
-              : "flex min-h-0 flex-1 flex-col overflow-x-clip overflow-y-auto overscroll-contain md:[scrollbar-gutter:stable] print:h-auto print:overflow-visible"
-          }
+          className={cn(
+            workspaceFrame,
+            compactPanels,
+            "clinic-content",
+            ["/app/settings", "/app/walk-in", "/app/rx-library/editor", "/app/appointments",
+              "/app/patients", "/app/messages", "/app/inbox", "/app/support"].includes(pathname)
+              ? fixedWorkspace
+              : scrollingWorkspace,
+          )}
         >
           {children}
         </div>

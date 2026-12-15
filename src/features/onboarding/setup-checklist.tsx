@@ -183,7 +183,7 @@ export function SetupProgressButton() {
           <circle cx="12" cy="12" r="9" fill="none" strokeWidth="3" strokeLinecap="round" className={requiredLeft > 0 ? "stroke-warning" : "stroke-primary"} strokeDasharray={ring} strokeDashoffset={ring - (ring * percent) / 100} />
         </svg>
         <span className="hidden lg:inline">{requiredLeft > 0 ? "Finish setup" : "Setup"}</span>
-        <span className="text-[12px] text-muted-foreground tabular-nums">
+        <span className="hidden text-[12px] text-muted-foreground tabular-nums min-[420px]:inline">
           {doneCount}/{items.length}
         </span>
         {requiredLeft > 0 ? <span className="absolute -top-1 -right-1 size-2.5 rounded-full bg-warning ring-2 ring-card" /> : null}

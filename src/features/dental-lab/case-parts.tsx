@@ -18,7 +18,7 @@ import { Field, Input, Textarea } from "@/components/ui/field";
 import { Modal } from "@/components/ui/modal";
 import { cn } from "@/lib/utils";
 import { Paperclip } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { useRef,useState, type ReactNode } from "react";
 
 export const inr = (value: number) => `₹${value.toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
 
@@ -365,8 +365,9 @@ export function PaymentModal({
   title: string;
   balance: number;
   onClose: () => void;
-  onSave: (input: { amount: number; mode: "cash" | "upi" | "bank" | "cheque" | "other"; ref: string | null; date: string | null }) => Promise<unknown>;
+  onSave: (input: { key:string;amount: number; mode: "cash" | "upi" | "bank" | "cheque" | "other"; ref: string | null; date: string | null }) => Promise<unknown>;
 }) {
+  const receipt=useRef({value:"",key:""});
   const [amount, setAmount] = useState(String(balance));
   const [mode, setMode] = useState<"cash" | "upi" | "bank" | "cheque" | "other">("upi");
   const [ref, setRef] = useState("");
@@ -380,7 +381,9 @@ export function PaymentModal({
     setBusy(true);
     setError("");
     try {
-      await onSave({ amount: value, mode, ref: ref.trim() || null, date: date || null });
+      const fingerprint=JSON.stringify([value,mode,ref,date]);
+      if(receipt.current.value!==fingerprint)receipt.current={value:fingerprint,key:crypto.randomUUID()};
+      await onSave({key:receipt.current.key, amount: value, mode, ref: ref.trim() || null, date: date || null });
       onClose();
     } catch (reason) {
       setError(reason instanceof ApiError ? reason.message : "Could not save the payment.");

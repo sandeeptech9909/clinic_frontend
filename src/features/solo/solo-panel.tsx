@@ -9,17 +9,8 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { toast } from "@/components/ui/toaster";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { ArrowRight, DoorOpen, Printer, Stethoscope, UserPlus } from "lucide-react";
+import { ArrowRight, FileStack, DoorOpen, Printer, Stethoscope, UserPlus } from "lucide-react";
 import Link from "next/link";
-
-/** True when the owner is also the clinic's only doctor: one login runs the whole clinic. */
-export function isSoloOwner(
-  session: { role?: string; doctorId?: string | null } | undefined,
-  doctors: Array<{ isActive: boolean }> | undefined,
-): boolean {
-  if (session?.role !== "owner" || !session.doctorId) return false;
-  return (doctors ?? []).filter((doctor) => doctor.isActive).length === 1;
-}
 
 const escape = (text: string) => text.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
 
@@ -76,12 +67,12 @@ export function SoloPanel({ doctorId, clinicName, checkInLink }: { doctorId: str
     <Panel className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
       <div className="flex min-w-0 flex-col gap-3">
         <div>
-          <p className="text-sm font-semibold text-foreground">Your clinic, one login</p>
+          <p className="text-sm font-semibold text-foreground">Solo practice</p>
           <p className="text-xs text-muted-foreground">
-            Patients check in on WhatsApp. Whoever is already here is called first; anyone not here keeps their place.
+            Call the next patient or start a walk-in consultation.
           </p>
         </div>
-        <div className="flex flex-wrap gap-2">
+        <div className="grid grid-cols-2 gap-2 md:flex md:flex-wrap">
           <Button type="button" className="h-10 gap-1.5 font-semibold" onClick={() => next.mutate()} disabled={next.isPending}>
             <ArrowRight className="size-4" />
             {next.isPending ? "Calling…" : "Next patient"}
@@ -90,13 +81,17 @@ export function SoloPanel({ doctorId, clinicName, checkInLink }: { doctorId: str
             <DoorOpen className="size-4" />
             See now
           </Link>
-          <Link href={walkIn} className={cn(buttonVariants({ variant: "outline" }), "h-10 gap-1.5")}>
+          <Link href={walkIn} className={cn(buttonVariants({ variant: "outline" }), "hidden h-10 gap-1.5 md:inline-flex")}>
             <UserPlus className="size-4" />
-            Add walk-in to line
+            Walk-in
           </Link>
-          <Link href="/app/doctor" className={cn(buttonVariants({ variant: "ghost" }), "h-10 gap-1.5")}>
+          <Link href="/app/rx-library" className={cn(buttonVariants({ variant: "outline" }), "col-span-2 h-10 gap-1.5")}>
+            <FileStack className="size-4" />
+            My prescriptions
+          </Link>
+          <Link href="/app/doctor" className={cn(buttonVariants({ variant: "ghost" }), "hidden h-10 gap-1.5 md:inline-flex")}>
             <Stethoscope className="size-4" />
-            Open consultation
+            Doctor desk
           </Link>
         </div>
       </div>

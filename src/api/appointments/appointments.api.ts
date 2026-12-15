@@ -3,6 +3,7 @@ import { queryOptions } from "@tanstack/react-query";
 import { z } from "zod";
 
 export const appointmentItemSchema = z.object({
+  caseId: z.string().optional(),
   id: z.string(),
   tokenNo: z.number(),
   doctorId: z.string(),
@@ -134,6 +135,7 @@ export function cancelAppointment(appointmentId: string) {
 }
 
 export const visitHistoryItemSchema = z.object({
+  caseId: z.string().optional(),
   id: z.string(),
   tokenNo: z.number(),
   visitDate: z.string(),

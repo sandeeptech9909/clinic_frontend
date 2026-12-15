@@ -22,6 +22,7 @@ import {
   type PatientByPhone,
   type PatientVisit,
   setPatientRecall,
+  savePatientAddress,
 } from "@/api/patients/patients.api";
 import { queueQuery } from "@/api/queue/queue.api";
 import {
@@ -246,9 +247,9 @@ export function PatientsScreen() {
     <Page className="h-full max-h-full flex flex-col min-h-0 overflow-hidden">
       <h1 className="sr-only">Patient directory</h1>
 
-      <Panel className="flex min-h-0 flex-1 flex-col overflow-hidden p-0">
+      <Panel className="directory-panel flex min-h-0 flex-1 flex-col gap-2 overflow-hidden">
         <ListToolbar
-          className="shrink-0 border-b border-border/60 bg-card p-2 sm:p-2.5"
+          className="shrink-0 bg-card"
           search={query}
           onSearch={(value) => {
             setQuery(value);
@@ -399,9 +400,9 @@ export function PatientsScreen() {
             </div>
           </div>
         ) : (
-          <div className="min-h-0 flex-1 overflow-y-auto">
+          <div className="@container/directory min-h-0 flex-1 overflow-auto rounded-lg border border-border">
             {/* Phone: one card per patient. */}
-            <ul className="divide-y divide-border/50 sm:hidden">
+            <ul className="divide-y divide-border/60 @min-[46rem]/directory:hidden">
               {paginatedPatients.map((patient) => (
                 <PatientCardRow
                   key={patient.id}
@@ -415,8 +416,8 @@ export function PatientsScreen() {
                 />
               ))}
             </ul>
-            <table className="hidden w-full border-collapse text-left sm:table">
-              <thead className="sticky top-0 z-10 bg-card/95 backdrop-blur-xs">
+            <table className="hidden w-full border-collapse text-left @min-[46rem]/directory:table">
+              <thead className="sticky top-0 z-10 bg-muted text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">
                 <tr className="border-b border-border/60 text-[12px] text-muted-foreground">
                   <th className="py-2.5 pr-3 pl-4 font-medium">Patient</th>
                   <th className="hidden px-3 py-2.5 font-medium md:table-cell">Mobile</th>
@@ -594,6 +595,7 @@ function AddPatientModal({
   const [age, setAge] = useState("");
   const [birthDate, setBirthDate] = useState("");
   const [phone, setPhone] = useState("");
+  const [address, setAddress] = useState("");
   const [guardianName, setGuardianName] = useState("");
   const [selectedPatient, setSelectedPatient] = useState<PatientByPhone | null>(
     null,
@@ -684,6 +686,7 @@ function AddPatientModal({
         forceNewPatient: !selectedPatient && forceNewPatient ? true : undefined,
         guardianName:
           guardianName.trim() || selectedPatient?.guardianName || null,
+        address: address.trim() === (selectedPatient?.address ?? "") ? undefined : address.trim() || null,
         birthDate: birthDate && ageFromBirthDate(birthDate) ? birthDate : null,
       });
       const resolvedPatientId = patientResult.id;
@@ -704,6 +707,7 @@ function AddPatientModal({
       setAge("");
       setBirthDate("");
       setPhone("");
+      setAddress("");
       setGuardianName("");
       setSelectedPatient(null);
       setForceNewPatient(false);
@@ -725,6 +729,7 @@ function AddPatientModal({
       setForceNewPatient(false);
       setAge("");
       setBirthDate("");
+      setAddress("");
       setGuardianName("");
       setGender("male");
     }
@@ -744,6 +749,7 @@ function AddPatientModal({
       setForceNewPatient(false);
       setAge("");
       setBirthDate("");
+      setAddress("");
       setGuardianName("");
       setGender("male");
     }
@@ -761,6 +767,7 @@ function AddPatientModal({
         setGender("male");
         setAge("");
         setBirthDate("");
+        setAddress("");
         setGuardianName("");
       }
       setForceNewPatient(opts?.clearForm !== false);
@@ -775,6 +782,7 @@ function AddPatientModal({
     setGender(fields.gender);
     setAge(fields.age);
     setBirthDate(fields.birthDate);
+    setAddress(patient.address ?? "");
     setGuardianName(fields.guardianName);
   }
 
@@ -965,6 +973,12 @@ function AddPatientModal({
             onChange={(e) => setGuardianName(e.target.value)}
           />
         </div>
+
+        <label className="block text-xs font-semibold">
+          Patient address (optional)
+          <Input value={address} onChange={e => setAddress(e.target.value)} maxLength={240}
+            className="mt-1 h-10 text-sm font-normal" placeholder="House, street, area, city and PIN code" />
+        </label>
 
         {selectedPatient ? (
           <div className="flex items-start gap-2 rounded-xl border border-primary/25 bg-primary/10 p-3 text-xs text-primary">
@@ -1169,6 +1183,8 @@ function PatientHistoryModal({
               </Button>
             ) : null}
           </div>
+
+          <PatientAddress key={data.id} patientId={data.id} address={data.address ?? ""} />
 
           <div
             role="tablist"
@@ -1581,5 +1597,39 @@ function VisitHistoryCard({
         </div>
       </div>
     </article>
+  );
+}
+
+function PatientAddress({ patientId, address }: { patientId: string; address: string }) {
+  const [draft, setDraft] = useState<string | null>(null);
+  const cache = useQueryClient();
+  const save = useMutation({
+    mutationFn: (value: string) => savePatientAddress(patientId, value.trim() || null),
+    onSuccess: async () => {
+      await Promise.all(["patient-detail", "patients", "queue"].map(key => cache.invalidateQueries({ queryKey: [key] })));
+      setDraft(null);
+    },
+  });
+  return (
+    <section className="rounded-xl border border-border px-3 py-2.5 text-sm">
+      <div className="flex items-center justify-between gap-2">
+        <h4 className="text-xs font-semibold text-muted-foreground">Patient address</h4>
+        {draft === null && <button type="button" className="text-xs font-semibold text-primary" onClick={() => { save.reset(); setDraft(address); }}>
+          {address ? "Edit address" : "Add address"}
+        </button>}
+      </div>
+      {draft === null ? <p className="mt-1 [overflow-wrap:anywhere]">{address || "Not provided"}</p> : (
+        <div className="mt-2 space-y-2">
+          <Input aria-label="Patient address" value={draft} onChange={e => setDraft(e.target.value)}
+            maxLength={240} placeholder="House, street, area, city and PIN code" disabled={save.isPending} />
+          <p className="text-xs text-muted-foreground">This address appears on prescription PDFs. Clear it to remove it.</p>
+          {save.isError && <p role="alert" className="text-xs text-destructive">Could not save the address. Please try again.</p>}
+          <div className="flex justify-end gap-2">
+            <Button type="button" size="sm" variant="outline" disabled={save.isPending} onClick={() => setDraft(null)}>Cancel</Button>
+            <Button type="button" size="sm" disabled={save.isPending} onClick={() => save.mutate(draft)}>Save address</Button>
+          </div>
+        </div>
+      )}
+    </section>
   );
 }

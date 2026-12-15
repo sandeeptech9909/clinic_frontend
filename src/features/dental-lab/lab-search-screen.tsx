@@ -152,7 +152,7 @@ export function LabSearchScreen() {
               ))}
             </select>
             <select
-              className="h-9 min-w-0 flex-1 rounded-lg border border-border bg-card px-2.5 text-sm font-medium sm:block sm:h-9 sm:max-w-[160px] sm:flex-none"
+              className="hidden h-9 min-w-0 flex-1 rounded-lg border border-border bg-card px-2.5 text-sm font-medium sm:block sm:h-9 sm:max-w-[160px] sm:flex-none"
               value={warranty}
               onChange={(event) => setWarranty(event.target.value as Warranty)}
               aria-label="Warranty"
@@ -202,7 +202,7 @@ export function LabSearchScreen() {
             label="Show orders"
             value={view}
             onChange={setView}
-            className="w-full"
+            className="w-full max-lg:[&_button]:shrink-0 max-lg:[&_button]:min-w-max"
             options={[
               ...(placed.data ? [{ value: "new" as const, label: "To accept", count: placed.data }] : []),
               { value: "open", label: "On the bench", count: overview.data?.openCases },
@@ -224,7 +224,8 @@ export function LabSearchScreen() {
         ) : (
           <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg border border-border">
             <div className="min-h-0 flex-1 overflow-auto [-webkit-overflow-scrolling:touch]">
-              <table className="w-full min-w-[480px] border-separate border-spacing-0 text-sm md:min-w-[900px]">
+              <div className="divide-y xl:hidden">{rows.map(row=><button key={row.id} className="grid w-full gap-1 p-3 text-left text-sm wrap-anywhere" onClick={()=>router.push("/dental-lab/cases/"+row.id)}><b>{row.orderId} · {row.workName}</b><span>{row.clientName} · {row.patientName}</span><span className="text-xs text-muted-foreground">{row.status.replaceAll("_"," ")} · {row.urgent?"Urgent · ":""}{row.dueDate?formatDay(row.dueDate):"No due date"}</span></button>)}</div>
+                  <table className="hidden xl:table w-full min-w-[480px] border-separate border-spacing-0 text-sm xl:min-w-[900px]">
                 <thead className="sticky top-0 z-10 bg-muted text-left text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">
                   <tr>
                     <th className="w-10 border-b border-border px-2 py-2 sm:w-12 sm:px-3">No.</th>

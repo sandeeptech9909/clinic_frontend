@@ -417,7 +417,7 @@ export function AddDoctorScreen() {
           event.preventDefault();
           if (!saveDisabled) create.mutate();
         }}
-        className="grid grid-cols-1 gap-4 lg:grid-cols-3"
+        className="grid grid-cols-1 gap-2.5 lg:grid-cols-3"
       >
         <div className="space-y-4 lg:col-span-2">
           <Panel>

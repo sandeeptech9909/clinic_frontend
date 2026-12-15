@@ -12,10 +12,10 @@ import { SetupProgressButton } from "@/features/onboarding/setup-checklist";
 import { useClinicClockLabel } from "@/lib/clinic-clock";
 import { cn } from "@/lib/utils";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ChevronDown, ChevronRight, Clock3, LifeBuoy, LogOut, Menu, Settings, UserPlus, UserRound } from "lucide-react";
+import { ChevronDown, ChevronRight, Clock3, LogOut, Menu, UserPlus, UserRound } from "lucide-react";
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { Suspense, useEffect, useRef, useState } from "react";
 
 /** Page names for the header and the browser tab. `parent` shows as a breadcrumb. */
 const pages: Array<{ href: string; label: string; parent?: { href: string; label: string } }> = [
@@ -25,7 +25,6 @@ const pages: Array<{ href: string; label: string; parent?: { href: string; label
   { href: "/app/lab", label: "Samples" },
   { href: "/app/referrals", label: "Referrals" },
   { href: "/app/plans", label: "Treatment plans" },
-  { href: "/app/pharmacy", label: "Pharmacy" },
   { href: "/app/packages", label: "Packages" },
   { href: "/app/attendance", label: "Attendance" },
   { href: "/app/walk-in", label: "Walk-in" },
@@ -40,6 +39,7 @@ const pages: Array<{ href: string; label: string; parent?: { href: string; label
   { href: "/app/team", label: "Reception" },
   { href: "/app/activity", label: "Activity log" },
   { href: "/app/settings", label: "Settings" },
+  { href: "/app/activity", label: "Activity log" },
   { href: "/app/billing", label: "Billing" },
   { href: "/app/lost-revenue", label: "Lost revenue" },
   { href: "/app/recall", label: "Recall" },
@@ -58,6 +58,18 @@ const roleLabel: Record<string, string> = { owner: "Owner", receptionist: "Recep
  * The bar over every desk page: where you are (with a breadcrumb for pages that belong to
  * Settings), the clinic's clock, a quick walk-in, alerts, and the profile menu.
  */
+function PrescriptionHeading() {
+  const params = useSearchParams();
+  return (
+    <div className="min-w-0">
+      <h1 className="text-base font-semibold leading-tight tracking-tight sm:text-lg">
+        {params.has("id") ? "Edit prescription" : "Add prescription"}
+      </h1>
+      <p className="mt-0.5 text-[11.5px] leading-snug text-muted-foreground">Save a reusable prescription without patient details.</p>
+    </div>
+  );
+}
+
 export function ClinicHeader({ onMenu }: { onMenu: () => void }) {
   const session = useQuery(sessionQuery);
   const pathname = usePathname();
@@ -71,9 +83,10 @@ export function ClinicHeader({ onMenu }: { onMenu: () => void }) {
   const page = pages.find((item) => (item.href === "/app" ? pathname === "/app" : pathname === item.href || pathname.startsWith(`${item.href}/`)));
   // A doctor on their own profile sees "My profile", not the owner's "Doctors".
   const ownProfile = role === "doctor" && Boolean(session.data?.doctorId) && pathname.startsWith(`/app/doctors/${session.data?.doctorId}`);
-  const pageLabel = ownProfile ? "My profile" : isLab && page?.href === "/app/doctors" ? "Counters" : isLab && page?.href === "/app/team" ? "Team" : (page?.label ?? "Desk");
+  const rxEditor = pathname === "/app/rx-library/editor";
+  const pageLabel = rxEditor ? "Prescription editor" : ownProfile ? "My profile" : isLab && page?.href === "/app/doctors" ? "Counters" : isLab && page?.href === "/app/team" ? "Team" : (page?.label ?? "Desk");
   // Walk-in follows the owner's Queue switch for reception and doctors, like the sidebar does.
-  const canWalkIn = !isLab && Boolean(role) && role !== "collector" && role !== "superadmin" && canUse(session.data, "queue") && !pathname.startsWith("/app/walk-in");
+  const canWalkIn = pathname !== "/app" && !isLab && Boolean(role) && role !== "collector" && role !== "superadmin" && canUse(session.data, "queue") && !pathname.startsWith("/app/walk-in");
 
   useEffect(() => {
     if (!clinicName) return;
@@ -91,13 +104,20 @@ export function ClinicHeader({ onMenu }: { onMenu: () => void }) {
   }, [clinicName, pageLabel]);
 
   return (
-    <header className="sticky top-0 z-30 flex h-16 w-full shrink-0 items-center border-b border-border/70 bg-card/90 backdrop-blur-xl supports-[backdrop-filter]:bg-card/80 print:hidden">
+    <header className={cn(rxEditor ? "min-h-16 py-2" : "h-16", "sticky top-0 z-30 flex w-full shrink-0 items-center border-b border-border/70 bg-card/90 backdrop-blur-xl supports-[backdrop-filter]:bg-card/80 print:hidden")}>
       <div className="flex h-full w-full min-w-0 items-center justify-between gap-2 px-3 sm:gap-3 sm:px-5">
         <div className="flex min-w-0 flex-1 items-center gap-2.5">
           <button className="grid size-9 shrink-0 place-items-center rounded-xl border border-border text-foreground hover:bg-muted md:hidden" type="button" aria-label="Open navigation menu" onClick={onMenu}>
             <Menu className="size-4" />
           </button>
-          <div className="min-w-0">
+          {rxEditor ? (
+            <>
+              <Link href="/app/rx-library" aria-label="Back to prescriptions" className="hidden size-9 shrink-0 place-items-center rounded-lg border border-border hover:bg-muted md:grid">
+                <ChevronRight className="size-4 rotate-180" />
+              </Link>
+              <Suspense fallback={<span>Prescription editor</span>}><PrescriptionHeading /></Suspense>
+            </>
+          ) : <div className="min-w-0">
             {page?.parent ? (
               <nav aria-label="Breadcrumb" className="flex items-center gap-1 text-[11.5px] text-muted-foreground">
                 <Link href={page.parent.href} className="hover:text-foreground hover:underline">
@@ -115,10 +135,11 @@ export function ClinicHeader({ onMenu }: { onMenu: () => void }) {
                 {clinic?.city ? ` · ${clinic.city}` : ""}
               </p>
             )}
-          </div>
+          </div>}
         </div>
 
         <div className="flex shrink-0 items-center gap-1.5 sm:gap-2.5">
+          {!rxEditor && <>
           <BranchSwitcher />
           <SetupProgressButton />
           <div className="hidden items-center gap-2 rounded-xl border border-border/70 bg-background px-3 py-2 lg:flex" title={`Clinic time (${timezone})`}>
@@ -145,6 +166,7 @@ export function ClinicHeader({ onMenu }: { onMenu: () => void }) {
             </Link>
           ) : null}
           <InboxBell />
+          </>}
           <ProfileMenu />
         </div>
       </div>
@@ -158,6 +180,7 @@ function ProfileMenu() {
   const queryClient = useQueryClient();
   const router = useRouter();
   const [open, setOpen] = useState(false);
+  const [profileOpen, setProfileOpen] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const box = useRef<HTMLDivElement>(null);
   const staffName = session.data?.name ?? "Staff";
@@ -182,9 +205,8 @@ function ProfileMenu() {
 
   const items = [
     role === "doctor" && session.data?.doctorId ? { href: "/app/doctors/me", label: "My profile", icon: UserRound } : null,
-    role === "owner" ? { href: "/app/settings", label: "Settings", icon: Settings } : null,
-    role !== "doctor" && clinic?.allowPrioritySupport ? { href: "/app/support", label: "Support", icon: LifeBuoy } : null,
-  ].filter((item): item is { href: string; label: string; icon: typeof Settings } => Boolean(item));
+    role === "owner" ? { href: "/app/settings#account", label: "My profile", icon: UserRound } : null,
+  ].filter((item): item is { href: string; label: string; icon: typeof UserRound } => Boolean(item));
 
   return (
     <div ref={box} className="relative">
@@ -220,6 +242,10 @@ function ProfileMenu() {
             </p>
           </div>
           {items.length ? <div className="my-1 h-px bg-border/70" /> : null}
+          {role === "receptionist" && <button type="button" role="menuitem" onClick={() => { setOpen(false); setProfileOpen(true); }}
+            className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-[13px] font-medium hover:bg-muted">
+            <UserRound className="size-4 text-muted-foreground" /> My profile
+          </button>}
           {items.map((item) => (
             <Link key={item.href} role="menuitem" href={item.href} onClick={() => setOpen(false)} className="flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-[13px] font-medium text-foreground/80 hover:bg-muted hover:text-foreground">
               <item.icon className="size-4 text-muted-foreground" />
@@ -241,6 +267,13 @@ function ProfileMenu() {
           </button>
         </div>
       ) : null}
+      {profileOpen && role === "receptionist" && <Modal open title="My profile" onClose={() => setProfileOpen(false)}>
+        <dl className="grid gap-3 pb-4">
+          {[["Name", staffName], ["Email", session.data?.email], ["Role", "Reception"], ["Clinic", clinic?.name]].map(([label, value]) =>
+            <div key={label}><dt className="text-xs text-muted-foreground">{label}</dt><dd className="break-words font-medium">{value}</dd></div>)}
+        </dl>
+        <p className="pb-4 text-sm text-muted-foreground">Ask the clinic owner to update your staff details.</p>
+      </Modal>}
       <Modal open={confirming} title="Sign out of desk?" description={`Leave ${clinic?.name ?? "the clinic"}? The queue keeps running. You can sign back in anytime.`} onClose={() => setConfirming(false)}>
         <div className="mt-2 flex flex-col gap-2.5 sm:flex-row sm:justify-end">
           <Button variant="outline" type="button" onClick={() => setConfirming(false)}>

@@ -22,15 +22,7 @@ import { cn } from "@/lib/utils";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { AlertCircle, CheckCircle2, MessageCircle, Stethoscope } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { SlotPicker } from "./slot-picker";
-import {
-  parseSlotRange,
-  parseTimeMinutes,
-} from "../appointment-helpers";
-
-// ------------------------------------------------------------------------------------------------
-// MODAL 1: Book New Appointment Modal (Start Time to End Time + Automated Conflict Engine)
-// ------------------------------------------------------------------------------------------------
+import { VisitDayPicker } from "./visit-day-picker";
 export function BookAppointmentModal({
   open,
   initialDate,
@@ -44,7 +36,7 @@ export function BookAppointmentModal({
   initialDoctorId?: string;
   doctors: Doctor[];
   onClose: () => void;
-  onSuccess: (tokenNo: number, doctorName: string, date: string, doctorId: string) => void;
+  onSuccess: (tokenNo: number, doctorName: string, date: string, doctorId: string, visitId: string) => void;
 }) {
   const session = useQuery(sessionQuery);
   const clinic = session.data?.clinic;
@@ -72,9 +64,7 @@ export function BookAppointmentModal({
       ? initialDoctorId
       : doctorsAvailableOnDate(doctors, initialDate || today)[0]?.id || doctors.find((d) => d.isActive)?.id || "",
   );
-  // A free time on the chosen day, from the picker; taken and past times never show.
-  const [slot, setSlot] = useState<string | null>(null);
-  const [startTime, endTime] = slot ? (slot.split(" - ") as [string, string]) : ["", ""];
+  const [available, setAvailable] = useState(false);
   const [firstName, setFirstName] = useState("");
   const [lastName, setLastName] = useState("");
   const [gender, setGender] = useState<"male" | "female" | "other">("male");
@@ -109,7 +99,6 @@ export function BookAppointmentModal({
     } else {
       setSelectedDoctorId(bookable[0]?.id || doctors.find((d) => d.isActive)?.id || "");
     }
-    setSlot(null);
     setFirstName("");
     setLastName("");
     setGender("male");
@@ -137,45 +126,13 @@ export function BookAppointmentModal({
     () => availableDoctors.find((d) => d.id === selectedDoctorId) || availableDoctors[0],
     [availableDoctors, selectedDoctorId],
   );
-  // Fetch all existing booked appointments for this doctor on visitDate (Conflict Engine)
+  // Fetch all existing booked appointments for this doctor on visitDate (duplicate check)
   const dayAppointments = useQuery(
     appointmentsQuery({
       doctorId: selectedDoctorId,
       visitDate,
     }),
   );
-
-  // Calculate parsed time range
-  const startMin = useMemo(() => parseTimeMinutes(startTime) ?? 600, [startTime]);
-  const endMin = useMemo(() => parseTimeMinutes(endTime) ?? 615, [endTime]);
-
-  // Real-time Automated Conflict Detection (Guarantees zero double-booking)
-  const conflictInfo = useMemo(() => {
-    if (!startTime || !endTime || endMin <= startMin) return null;
-    const targetRange: [number, number] = [startMin, endMin];
-
-    for (const appt of dayAppointments.data ?? []) {
-      if (
-        appt.status === "cancelled" ||
-        appt.status === "rescheduled" ||
-        appt.status === "no_show" ||
-        !appt.timeSlot
-      ) {
-        continue;
-      }
-      const apptRange = parseSlotRange(appt.timeSlot);
-      if (apptRange) {
-        if (Math.max(targetRange[0], apptRange[0]) < Math.min(targetRange[1], apptRange[1])) {
-          return {
-            patientName: appt.patientName,
-            tokenNo: appt.tokenNo,
-            timeSlot: appt.timeSlot,
-          };
-        }
-      }
-    }
-    return null;
-  }, [startTime, endTime, startMin, endMin, dayAppointments.data]);
 
   // Same person already holding an open visit with this doctor on this date (matched by id when selected).
   const duplicateVisit = useMemo(() => {
@@ -196,38 +153,24 @@ export function BookAppointmentModal({
       if (clinicClosed) {
         throw new Error("Clinic is closed on this date. All doctors are unavailable.");
       }
-      if (!slot) throw new Error("Choose a free time on the chosen day.");
+      if (!available) throw new Error("Choose an open day.");
       const cleanPhone = phone.replace(/\D/g, "");
       if (cleanPhone.length < 10) {
         throw new Error("Please enter a valid 10-digit WhatsApp number");
       }
-      if (!selectedPatientId || !selectedPatient) {
-        throw new Error(
-          "Pick the patient from the list under the mobile number first.",
-        );
-      }
       if (!firstName.trim()) throw new Error("First name is required");
       if (!selectedDoctorId) throw new Error("Please select a doctor to assign the appointment");
       if (!visitDate) throw new Error("Please select a visit date");
-      if (endMin <= startMin) throw new Error("End time must be after start time");
       if (
         needsGuardianName({
           age,
           guardianName,
-          onFileGuardianName: selectedPatient.guardianName,
+          onFileGuardianName: selectedPatient?.guardianName,
         })
       ) {
         throw new Error(GUARDIAN_REQUIRED_MESSAGE);
       }
 
-      // Strict Conflict Check: Same date and time cannot overlap for multiple patients
-      if (conflictInfo) {
-        throw new Error(
-          `Conflict detected: Time ${startTime} to ${endTime} overlaps with an existing booking (${conflictInfo.timeSlot} · #${conflictInfo.tokenNo} ${conflictInfo.patientName}). Pick another time.`,
-        );
-      }
-
-      const finalTimeSlot = `${startTime} - ${endTime}`;
 
       if (!consent) {
         throw new Error("Confirm the patient agreed to store their visit details before booking.");
@@ -236,8 +179,8 @@ export function BookAppointmentModal({
       const res = await bookAppointment({
         doctorId: selectedDoctorId,
         patientId: selectedPatientId,
+        forceNewPatient: !selectedPatientId ? true : undefined,
         visitDate,
-        timeSlot: finalTimeSlot,
         firstName: firstName.trim(),
         lastName: lastName.trim(),
         gender,
@@ -252,10 +195,10 @@ export function BookAppointmentModal({
       return res;
     },
     onSuccess: (res) => {
-      onSuccess(res.tokenNo, res.doctorName, res.visitDate, selectedDoctorId);
+      onSuccess(res.tokenNo, res.doctorName, res.visitDate, selectedDoctorId, res.id);
     },
     onError: (err: any) => {
-      setError(err?.message || "Failed to book appointment. Check slot availability.");
+      setError(err?.message || "Failed to book appointment. Check daily availability.");
     },
   });
 
@@ -311,26 +254,41 @@ export function BookAppointmentModal({
     setGuardianName(fields.guardianName);
   }
 
+  // Existing patient picked, or a new person with a name filled in.
+  const patientReady = Boolean(selectedPatientId) || firstName.trim().length >= 2;
   const canSubmit =
     !mutation.isPending &&
-    !conflictInfo &&
+    !duplicateVisit &&
     consent &&
-    Boolean(slot) &&
+    available &&
     Boolean(selectedDoctorId) &&
-    Boolean(selectedPatientId) &&
+    patientReady &&
     availableDoctors.length > 0;
+
+  const submitBlockReason = (() => {
+    if (canSubmit || mutation.isPending) return null;
+    if (availableDoctors.length === 0) return "No doctor available to book";
+    if (!selectedDoctorId) return "Select a doctor";
+    if (!patientReady) return "Enter first name (or pick a patient)";
+    if (!consent) return "Tick the DPDP consent checkbox";
+    if (duplicateVisit) return "Use the existing visit";
+    if (!available) return "Choose an open day";
+    return null;
+  })();
 
   return (
     <Modal
       open={open}
       title="Book appointment"
-      description="Pick the patient, then a doctor and a free time. They get the booking on WhatsApp."
+      description="Type their WhatsApp number, fill the patient if new, then pick a doctor and visit day."
       onClose={onClose}
       size="lg"
       footer={
         <div className="flex flex-col-reverse gap-2 sm:flex-row sm:items-center sm:justify-between">
           <p className="text-center text-[11px] text-muted-foreground sm:text-left">
-            {slot ? `${formatDateLabel(visitDate, dateFormat)} · ${startTime} – ${endTime}` : "Choose a day and a free time"}
+            {submitBlockReason
+              ? submitBlockReason
+              : formatDateLabel(visitDate, dateFormat)}
           </p>
           <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
             <Button type="button" variant="ghost" onClick={onClose} className="h-10 text-xs font-semibold">
@@ -366,7 +324,7 @@ export function BookAppointmentModal({
         ) : null}
 
         <section className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <StepTitle n={1} title="Patient" hint="Type their mobile; pick the person on file. New patients are added from Patients or Walk-in first." />
+          <StepTitle n={1} title="Patient" hint="Type their mobile. Returning patients appear to pick; a new number — fill name below and book." />
 
           <label className={cn(labelClass, "sm:col-span-2")}>
             <span className="flex items-center gap-1.5">
@@ -401,17 +359,9 @@ export function BookAppointmentModal({
             onSelect={handleLookupSelect}
             disabled={mutation.isPending}
             autoSelectSingle
-            allowNewPerson={false}
+            allowNewPerson
+            emptyHint="No patient on this number yet — fill name below and continue. They are registered when you book."
           />
-
-          {!selectedPatientId && phone.replace(/\D/g, "").length >= 10 ? (
-            <div className="sm:col-span-2 flex items-start gap-2 rounded-xl border border-warning/30 bg-warning/10 px-3 py-2 text-xs text-warning">
-              <AlertCircle className="mt-0.5 size-4 shrink-0" />
-              <span>
-                No patient picked yet. Choose one from the list above; a new person is added from Patients or Walk-in first.
-              </span>
-            </div>
-          ) : null}
 
           <label className={labelClass}>
             First name *
@@ -537,7 +487,7 @@ export function BookAppointmentModal({
           </div>
         ) : null}
 
-        <StepTitle n={2} title="Doctor and time" />
+        <StepTitle n={2} title="Doctor and visit day" />
         <section className="-mt-2 grid grid-cols-1 gap-3 sm:grid-cols-2">
           <div>
             <label className="mb-1.5 flex items-center justify-between text-xs font-semibold text-foreground">
@@ -595,12 +545,11 @@ export function BookAppointmentModal({
 
         </section>
 
-        <SlotPicker
+        <VisitDayPicker
           doctor={currentDoctor}
           date={visitDate}
           onDateChange={setVisitDate}
-          value={slot}
-          onChange={setSlot}
+          onAvailability={setAvailable}
         />
 
       </form>

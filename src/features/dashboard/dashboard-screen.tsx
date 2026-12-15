@@ -7,7 +7,6 @@ import { useDesk } from "@/api/desk/desk";
 import { useClinicToday } from "@/lib/clinic-clock";
 import { doctorsQuery } from "@/api/doctors/doctors.api";
 import { ErrorText, Page } from "@/components/shell/page";
-import { isDeskRole } from "@/lib/roles";
 import { canUse } from "@/lib/permissions";
 import {
   useQuery,
@@ -30,14 +29,15 @@ import {
   CardTitle,
   DashboardStats,
   DoctorsProgressCard,
-  FrontDeskCard,
+  DashboardActions,
   moneyToday,
   Panel,
 } from "./clinic-overview";
 import { Button } from "@/components/ui/button";
 import { Modal } from "@/components/ui/modal";
 import { CalendarCheck } from "lucide-react";
-import { SoloPanel, isSoloOwner } from "@/features/solo/solo-panel";
+import { isSoloOwner } from "@/lib/roles";
+import { SoloPanel } from "@/features/solo/solo-panel";
 
 export function DashboardScreen() {
   // Session + roster suspend into the page Suspense boundary (Next App Router).
@@ -61,7 +61,11 @@ export function DashboardScreen() {
   // The owner who is also the only doctor: their own lane, with the solo controls on top.
   const soloOwner = isSoloOwner(session.data, doctors.data);
   const ownId = role === "doctor" || soloOwner ? session.data.doctorId : null;
-  const desk = isDeskRole(role, session.data?.soloDesk === true);
+  const canQueue = canUse(session.data, "queue");
+  const canDesk = session.data.clinic?.kind !== "lab" && canUse(session.data, "doctorDesk");
+  const soloControls = canQueue && canDesk && (soloOwner || (role === "doctor" && session.data.soloDesk === true && !!session.data.doctorId));
+  const canPatients = canUse(session.data, "patients");
+  const clinic = session.data.clinic;
   const roster = doctors.data.filter((doctor) => {
     if (ownId) return doctor.id === ownId;
     return doctor.isActive;
@@ -80,11 +84,8 @@ export function DashboardScreen() {
       serving: lane?.nowServing ?? null,
       // Today's checked only — cancelled / no-show are not "done".
       done: lane?.done.filter((card) => card.status === "done").length ?? 0,
-      patientsCheckedTotal: lane?.patientsCheckedTotal ?? 0,
       delay: lane?.delayMinutes ?? 0,
       paused: Boolean(lane?.paused),
-      next: lane?.waiting[0] ?? null,
-      line: lane?.waiting ?? [],
     };
   });
   const allPatients: PatientRowItem[] = useMemo(() => {
@@ -191,8 +192,7 @@ export function DashboardScreen() {
   function openQueue(doctorId?: string) {
     const id = doctorId || ownId || roster[0]?.id;
     if (id) setDesk({ doctorId: id, date: today });
-    // Doctors work the same board from Doctor Desk — avoid sending them to a second page.
-    router.push(session.data.role === "doctor" ? "/app/doctor" : "/app/queue");
+    router.push("/app/queue");
   }
 
   function openDoctor(doctorId?: string) {
@@ -208,7 +208,9 @@ export function DashboardScreen() {
       : "/app/walk-in";
   }
 
-  const closesDay = session.data.role === "owner" || (session.data.role !== "superadmin" && canCollect);
+  const closesDay = role === "owner" || (role !== "superadmin" && canCollect);
+  const showMoney = canCollect || canUse(session.data, "billing");
+  const showVisits = canQueue || canDesk;
 
   return (
     <Page>
@@ -216,11 +218,19 @@ export function DashboardScreen() {
 
       <CareAlerts />
 
-      {soloOwner && session.data.doctorId ? (
+      {soloControls && session.data.doctorId ? (
         <SoloPanel doctorId={session.data.doctorId} clinicName={session.data.clinic?.name ?? "Clinic"} checkInLink={session.data.clinic?.checkInLink} />
       ) : null}
 
-      {/* Four numbers; then the doctors and the bookings; then the money and the desk; then everyone. */}
+      <DashboardActions
+        session={session.data}
+        canQueue={canQueue}
+        canDesk={canDesk && !soloControls}
+        soloOwner={soloOwner}
+        canPatients={canPatients}
+        walkInHref={soloControls || clinic?.kind === "lab" ? null : walkInHref(rows[0]?.doctor.id)}
+        onOpenQueue={openQueue}
+      />
       <DashboardStats
         total={totalToday}
         waiting={waiting}
@@ -229,49 +239,44 @@ export function DashboardScreen() {
         done={doneToday}
         completionRate={completionRate}
         money={money}
-        showMoney={!isDoctorLogin || session.data?.soloDesk === true}
+        showMoney={showMoney && (!isDoctorLogin || session.data.soloDesk === true)}
         avgConsultMinutes={overview.data?.summary.avgConsultMinutes ?? 8}
         loading={loading}
       />
 
-      <div className="grid grid-cols-1 items-stretch gap-3 lg:grid-cols-3 [&>*]:min-w-0">
+      {showVisits && !ownId && <div className="grid grid-cols-1 items-stretch gap-2.5 lg:grid-cols-3 [&>*]:min-w-0">
         <div className="lg:col-span-2">
-          <DoctorsProgressCard rows={rows} onOpenQueue={openQueue} />
+          <DoctorsProgressCard rows={rows} onOpenQueue={canQueue ? openQueue : undefined} />
         </div>
         <BookingsTodayCard lanes={lanes} />
-      </div>
+      </div>}
 
-      <div className="grid grid-cols-1 items-start gap-3 lg:grid-cols-3 [&>*]:min-w-0">
-        <div className="lg:col-span-2">
-          <TodayCollection
-            lanes={lanes}
-            title={isDoctorLogin ? "Your collection today" : "Today's collection"}
-            canManageRefunds={session.data.role === "owner" || (!isDoctorLogin && canCollect)}
-          />
-        </div>
-        <div className="flex flex-col gap-3">
-          <FrontDeskCard desk={desk} walkInHref={walkInHref(rows[0]?.doctor.id)} onOpenQueue={openQueue} />
-          {closesDay ? <DayCloseCard date={today} /> : null}
-        </div>
-      </div>
+      {showVisits && <DashboardLiveTable
+        patients={allPatients}
+        doctors={roster}
+        statusFilter={liveStatusFilter}
+        onStatusFilterChange={setLiveStatusFilter}
+        openQueue={canQueue ? openQueue : undefined}
+        openDoctor={canDesk ? openDoctor : undefined}
+      />}
+
+      {showMoney && <div className={closesDay ? "grid items-start gap-2.5 lg:grid-cols-[2fr_1fr]" : ""}>
+        <TodayCollection
+          lanes={lanes}
+          title={isDoctorLogin ? "Your collection today" : "Today's collection"}
+          canManageRefunds={role === "owner" || (!isDoctorLogin && canCollect)}
+        />
+        {closesDay ? <DayCloseCard date={today} /> : null}
+      </div>}
 
       {/* Dues: the owner, and logins the owner gave Fees and day close. Each hides itself when empty. */}
       {closesDay ? (
-        <div className="grid grid-cols-1 items-start gap-3 lg:grid-cols-2 [&>*]:min-w-0">
+        <div className="grid grid-cols-1 items-start gap-2.5 lg:grid-cols-2 [&>*]:min-w-0">
           <DueAgingPanel />
           <PatientDuesPanel />
         </div>
       ) : null}
 
-      <DashboardLiveTable
-        patients={allPatients}
-        doctors={roster}
-        statusFilter={liveStatusFilter}
-        onStatusFilterChange={setLiveStatusFilter}
-        onOpenDesk={(doctorId, stage) =>
-          stage === "serving" ? openDoctor(doctorId) : openQueue(doctorId)
-        }
-      />
     </Page>
   );
 }
