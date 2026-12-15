@@ -39,7 +39,7 @@ export function ClinicShell({ children }: { children: ReactNode }) {
   const role = session.data?.role;
   const owner = isOwnerRole(role);
   const waitingApproval = clinic?.requiresAdminApproval === true;
-  const accountLabel = clinic?.kind === "lab" ? "lab" : "clinic";
+  const accountLabel = clinic?.kind === "lab" ? "Pathology Lab" : "clinic";
 
   if (prevPath !== pathname) {
     setPrevPath(pathname);

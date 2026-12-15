@@ -17,8 +17,8 @@ import { Button } from "@/components/ui/button";
 import { Field, Input, Textarea } from "@/components/ui/field";
 import { Modal } from "@/components/ui/modal";
 import { cn } from "@/lib/utils";
-import { Paperclip } from "lucide-react";
-import { useRef,useState, type ReactNode } from "react";
+import { Minus, Paperclip, Plus } from "lucide-react";
+import { useId, useRef, useState, type ReactNode } from "react";
 
 export const inr = (value: number) => `₹${value.toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
 
@@ -85,6 +85,69 @@ export const emptyCase = (): CaseInput => ({ patientName: "", teeth: [], rateId:
 /** Patient ref, work, teeth, shade, due date: the same form for a clinic's order and a lab's own entry. */
 type RateChoice = Omit<DentalRate, "active" | "rate"> & { rate?: number };
 
+const MAX_UNITS = 64;
+
+function automaticUnits(item: OrderItemInput, rate?: RateChoice) {
+  return rate?.unit === "tooth" ? Math.max(1, item.teeth.length) : 1;
+}
+
+// null follows the rate's unit. Zero is a cleared draft and must never reach billing.
+export function invalidUnits(order: CaseInput) {
+  return [order, ...(order.moreItems ?? [])].some(({ units }) =>
+    units != null && (!Number.isInteger(units) || units < 1 || units > MAX_UNITS)
+  );
+}
+
+function OrderUnits({ item, rate, number, change }: {
+  item: OrderItemInput;
+  rate?: RateChoice;
+  number: number;
+  change: (units: number | null) => void;
+}) {
+  const id = useId();
+  const automatic = automaticUnits(item, rate);
+  const units = item.units ?? automatic;
+  const invalid = units < 1 || units > MAX_UNITS;
+  const button = "grid size-11 shrink-0 place-items-center text-primary hover:bg-muted disabled:text-muted-foreground/40 focus-visible:ring-2 focus-visible:ring-primary";
+  return (
+    <div className="min-w-0">
+      <div className="mb-1.5 flex items-center justify-between gap-1 text-[13px] font-medium">
+        <label htmlFor={id}>Units</label>
+        {item.units != null ? (
+          <button type="button" className="text-xs text-primary hover:underline" onClick={() => change(null)}>
+            {rate?.unit === "tooth" ? "Use teeth" : "Reset"} ({automatic})
+          </button>
+        ) : null}
+      </div>
+      <div className={cn("flex h-11 items-center overflow-hidden rounded-xl border bg-card focus-within:ring-2 focus-within:ring-primary/30", invalid ? "border-destructive" : "border-input")}>
+        <button type="button" className={button} disabled={units <= 1} aria-label={`Decrease units for item ${number}`} onClick={() => change(Math.min(MAX_UNITS, units - 1))}>
+          <Minus className="size-4" />
+        </button>
+        <input
+          id={id}
+          aria-label={`Units for item ${number}`}
+          aria-invalid={invalid}
+          aria-describedby={id + "-hint"}
+          className="h-full min-w-0 flex-1 border-x border-border bg-transparent text-center text-base font-semibold tabular-nums outline-none"
+          inputMode="numeric"
+          value={units || ""}
+          onFocus={(e) => e.currentTarget.select()}
+          onChange={(e) => {
+            const raw = e.target.value;
+            change(/^\d{1,2}$/.test(raw) ? Number(raw) : 0);
+          }}
+        />
+        <button type="button" className={button} disabled={units >= MAX_UNITS} aria-label={`Increase units for item ${number}`} onClick={() => change(units + 1)}>
+          <Plus className="size-4" />
+        </button>
+      </div>
+      <p id={id + "-hint"} className={cn("mt-1 text-xs", invalid ? "text-destructive" : "text-muted-foreground")}>
+        {invalid ? "Enter a whole number from 1 to 64." : item.units == null && rate?.unit === "tooth" ? "Auto · follows selected teeth" : "1–64 units"}
+      </p>
+    </div>
+  );
+}
+
 /**
  * The order form, for a clinic's own order and the lab's entry alike: patient ref, doctor, date and notes
  * once, then the items. `allowMore` lets one order carry more items (zirconia crown + PFM bridge…),
@@ -93,7 +156,6 @@ type RateChoice = Omit<DentalRate, "active" | "rate"> & { rate?: number };
 export function CaseForm({ value, onChange, rates, head, allowMore = false }: { value: CaseInput; onChange: (next: CaseInput) => void; rates: RateChoice[]; head?: ReactNode; allowMore?: boolean }) {
   const set = (patch: Partial<CaseInput>) => onChange({ ...value, ...patch });
   const rate = rates.find((row) => row.id === value.rateId);
-  const units = value.units ?? (rate?.unit === "tooth" ? Math.max(1, value.teeth.length) : 1);
   return (
     <div className="flex flex-col gap-3">
       {head}
@@ -133,17 +195,15 @@ export function CaseForm({ value, onChange, rates, head, allowMore = false }: { 
       </div>
       {allowMore && value.moreItems?.length ? <p className="-mb-1 text-xs font-semibold tracking-wide text-muted-foreground uppercase">Item 1</p> : null}
       <ToothPicker value={value.teeth} onChange={(teeth) => set({ teeth })} />
-      <div className="grid gap-3 sm:grid-cols-4">
+      <div className="grid items-start gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <Field label="Shade">
           <Input value={value.shade ?? ""} maxLength={20} placeholder="A2" onChange={(event) => set({ shade: event.target.value })} />
         </Field>
-        <Field label="Units">
-          <Input inputMode="numeric" value={units} onChange={(event) => set({ units: Number(event.target.value.replace(/\D/g, "")) || null })} />
-        </Field>
+        <OrderUnits item={value} rate={rate} number={1} change={(units) => set({ units })} />
         <Field label="Needed by">
           <Input type="date" value={value.dueDate ?? ""} onChange={(event) => set({ dueDate: event.target.value || null })} />
         </Field>
-        <label className="flex items-center gap-2 self-end pb-3 text-sm font-medium">
+        <label className="flex items-center gap-2 sm:mt-8 text-sm font-medium">
           <input type="checkbox" checked={value.urgent ?? false} onChange={(event) => set({ urgent: event.target.checked })} />
           Urgent
         </label>
@@ -170,7 +230,6 @@ function MoreItems({ items, rates, shade, onChange }: { items: OrderItemInput[];
     <div className="flex flex-col gap-3">
       {items.map((item, index) => {
         const rate = rates.find((row) => row.id === item.rateId);
-        const units = item.units ?? (rate?.unit === "tooth" ? Math.max(1, item.teeth.length) : 1);
         return (
           <div key={index} className="flex flex-col gap-3 rounded-xl border border-border p-3">
             <div className="flex items-center justify-between gap-2">
@@ -206,13 +265,11 @@ function MoreItems({ items, rates, shade, onChange }: { items: OrderItemInput[];
               ) : null}
             </div>
             <ToothPicker value={item.teeth} onChange={(teeth) => setAt(index, { teeth })} />
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+            <div className="grid items-start gap-3 sm:grid-cols-2 xl:grid-cols-4">
               <Field label="Shade">
                 <Input value={item.shade ?? ""} maxLength={20} placeholder={shade || "A2"} onChange={(event) => setAt(index, { shade: event.target.value })} />
               </Field>
-              <Field label="Units">
-                <Input inputMode="numeric" value={units} onChange={(event) => setAt(index, { units: Number(event.target.value.replace(/\D/g, "")) || null })} />
-              </Field>
+              <OrderUnits item={item} rate={rate} number={index + 2} change={(units) => setAt(index, { units })} />
             </div>
           </div>
         );
@@ -233,10 +290,12 @@ function MoreItems({ items, rates, shade, onChange }: { items: OrderItemInput[];
 }
 
 /** Clean a form before sending: blanks become null, units from the teeth when not typed. */
-export function caseBody(value: CaseInput): CaseInput {
+export function caseBody(value: CaseInput, rates: RateChoice[]): CaseInput {
+  const count = (item: OrderItemInput) => item.units ?? automaticUnits(item, rates.find((r) => r.id === item.rateId));
   const blank = (text: string | null | undefined) => (text?.trim() ? text.trim() : null);
   return {
     ...value,
+    units: count(value),
     patientName: value.patientName.trim(),
     workName: blank(value.workName),
     doctorName: blank(value.doctorName),
@@ -245,7 +304,7 @@ export function caseBody(value: CaseInput): CaseInput {
     material: blank(value.material),
     // A blank shade on a later item means the same shade as item 1.
     moreItems: value.moreItems?.length
-      ? value.moreItems.map((item) => ({ ...item, workName: blank(item.workName), material: blank(item.material), shade: blank(item.shade) ?? blank(value.shade) }))
+      ? value.moreItems.map((item) => ({ ...item, units: count(item), workName: blank(item.workName), material: blank(item.material), shade: blank(item.shade) ?? blank(value.shade) }))
       : undefined,
   };
 }

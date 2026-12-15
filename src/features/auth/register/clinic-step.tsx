@@ -43,7 +43,7 @@ export function ClinicStep({
         {(
           [
             ["clinic", "A clinic", "Doctors see patients", Building2],
-            ["lab", "A lab", "Tests & home visits", FlaskConical],
+            ["lab", "Pathology Lab", "Tests & home visits", FlaskConical],
           ] as const
         ).map(([kind, title, hint, Icon]) => {
           const on = value.kind === kind;
@@ -73,9 +73,9 @@ export function ClinicStep({
 
       <OutlinedField
         id="reg-clinic"
-        label={value.kind === "lab" ? "Lab name" : "Clinic name"}
+        label={value.kind === "lab" ? "Pathology Lab name" : "Clinic name"}
         valid={value.clinicName.trim().length >= 2 && !nameIssue && slugCheck.state !== "checking"}
-        error={shown("clinicName") ?? (nameIssue ? (value.kind === "lab" ? nameIssue.replace(/clinic/g, "lab") : nameIssue) : undefined)}
+        error={shown("clinicName") ?? (nameIssue ? (value.kind === "lab" ? nameIssue.replace(/clinic/g, "Pathology Lab") : nameIssue) : undefined)}
         hint={
           value.slug.length >= 2 ? (
             <span className="flex flex-wrap items-center gap-1.5" aria-live="polite">

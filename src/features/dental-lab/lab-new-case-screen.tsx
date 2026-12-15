@@ -10,7 +10,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { CaseForm, caseBody, emptyCase } from "./case-parts";
+import { CaseForm, caseBody, invalidUnits, emptyCase } from "./case-parts";
 import { DetailHeader } from "./detail-header";
 
 /** Full page to enter a case that arrived by hand, courier or phone. */
@@ -23,7 +23,7 @@ export function LabNewCaseScreen() {
   const [form, setForm] = useState<CaseInput>(emptyCase);
   const [error, setError] = useState("");
   const add = useMutation({
-    mutationFn: () => addLabCase({ ...caseBody(form), clientId }),
+    mutationFn: () => addLabCase({ ...caseBody(form, rates.data?.rates ?? []), clientId }),
     onSuccess: async (row) => {
       await queryClient.invalidateQueries({ queryKey: ["dental-lab"] });
       router.push(`/dental-lab/cases/${row.id}`);
@@ -52,7 +52,7 @@ export function LabNewCaseScreen() {
             <Button variant="outline" onClick={() => router.push("/dental-lab/cases")}>
               Cancel
             </Button>
-            <Button onClick={submit} disabled={add.isPending || clients.isPending}>
+            <Button onClick={submit} disabled={add.isPending || clients.isPending || rates.isPending || invalidUnits(form)}>
               {add.isPending ? "Adding…" : "Add order"}
             </Button>
           </div>
@@ -103,7 +103,7 @@ export function LabNewCaseScreen() {
           <Button variant="outline" onClick={() => router.push("/dental-lab/cases")}>
             Cancel
           </Button>
-          <Button onClick={submit} disabled={add.isPending || clients.isPending}>
+          <Button onClick={submit} disabled={add.isPending || clients.isPending || rates.isPending || invalidUnits(form)}>
             {add.isPending ? "Adding…" : "Add order"}
           </Button>
         </div>

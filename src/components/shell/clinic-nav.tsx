@@ -101,7 +101,7 @@ const SECTIONS: Array<{
 }> = [
   { id: "today", label: "Today" },
   { id: "patients", label: "Patients" },
-  { id: "business", label: "Business", labLabel: "Lab" },
+  { id: "business", label: "Business", labLabel: "Pathology Lab" },
 ];
 
 /**

@@ -14,7 +14,7 @@ import { ClipboardList, Download, Pencil, Printer, RotateCcw, ShieldCheck } from
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { CaseDetail, CaseForm, caseBody, formatDay, inr, StatusPill, WARRANTY_TONE, warrantyState, warrantyWords } from "./case-parts";
+import { CaseDetail, CaseForm, caseBody, invalidUnits, formatDay, inr, StatusPill, WARRANTY_TONE, warrantyState, warrantyWords } from "./case-parts";
 import { cn } from "@/lib/utils";
 import { DetailHeader } from "./detail-header";
 import { DeliverModal, DispatchModal, type TripItem } from "./dispatch-parts";
@@ -402,15 +402,14 @@ function EditCaseModal({ row, onClose, onSaved }: { row: DentalCase; onClose: ()
     material: row.material ?? null,
     teeth: row.teeth,
     shade: row.shade ?? "",
-    // Units that only followed the teeth keep following them while the teeth are changed.
-    units: row.units === Math.max(1, row.teeth.length) ? null : row.units,
+    units: row.units,
     dueDate: row.dueDate ?? null,
     urgent: row.urgent,
     notes: row.notes ?? "",
   }));
   const [error, setError] = useState("");
   const save = useMutation({
-    mutationFn: () => editLabCase(row.id, caseBody(form)),
+    mutationFn: () => editLabCase(row.id, caseBody(form, rateList)),
     onSuccess: onSaved,
     onError: (reason) => setError(reason instanceof ApiError ? reason.message : "Could not save the order."),
   });
@@ -431,7 +430,7 @@ function EditCaseModal({ row, onClose, onSaved }: { row: DentalCase; onClose: ()
               Cancel
             </Button>
             <Button
-              disabled={save.isPending}
+              disabled={save.isPending || invalidUnits(form)}
               onClick={() => {
                 if (form.patientName.trim().length < 2) return setError("Enter the patient ref: the name the clinic uses for this order.");
                 if (!form.rateId && !form.workName?.trim()) return setError("Pick or type the work.");

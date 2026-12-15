@@ -438,8 +438,8 @@ const HEADINGS: Record<Stage, { title: string; detail: string }> = {
 
 /** A lab has collection counters instead of doctors, so it stops after its hours. */
 const LAB_STAGES = [
-  { ...STAGES[0], title: "Lab address", detail: "Where patients come" },
-  { ...STAGES[1], title: "Lab hours", detail: "When samples are taken" },
+  { ...STAGES[0], title: "Pathology Lab address", detail: "Where patients come" },
+  { ...STAGES[1], title: "Pathology Lab hours", detail: "When samples are taken" },
 ];
 
 const LAB_HEADINGS: Record<Stage, { title: string; detail: string }> = {

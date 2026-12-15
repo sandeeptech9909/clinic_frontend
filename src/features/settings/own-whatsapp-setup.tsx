@@ -54,7 +54,7 @@ export function OwnWhatsAppSetup({
   onShowPlans: () => void;
 }) {
   const session = useQuery(sessionQuery);
-  const place = session.data?.clinic?.kind === "lab" ? "lab" : "clinic";
+  const place = session.data?.clinic?.kind === "lab" ? "Pathology Lab" : "clinic";
   const [result, setResult] = useState<WhatsAppCheck | null>(null);
   const [wantsOwn, setWantsOwn] = useState(false);
   const check = useMutation({

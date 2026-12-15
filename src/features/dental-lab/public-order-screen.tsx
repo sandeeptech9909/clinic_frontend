@@ -8,7 +8,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { CheckCircle2, FlaskConical, Paperclip, ShieldCheck, X } from "lucide-react";
 import { useEffect, useState } from "react";
-import { CaseForm, caseBody, emptyCase } from "./case-parts";
+import { CaseForm, caseBody, invalidUnits, emptyCase } from "./case-parts";
 
 const MAX_FILES = 5;
 const MAX_BYTES = 8 * 1024 * 1024;
@@ -48,7 +48,7 @@ export function PublicOrderScreen({ orderKey }: { orderKey: string }) {
 
   const send = useMutation({
     mutationFn: async () => {
-      const placed = await placePublicOrder(orderKey, { ...caseBody(order), phone: phone.trim() || null, orderedBy: orderedBy.trim() || null });
+      const placed = await placePublicOrder(orderKey, { ...caseBody(order, data?.works ?? []), phone: phone.trim() || null, orderedBy: orderedBy.trim() || null });
       let filesFailed = 0;
       for (const file of files) {
         try {
@@ -127,7 +127,7 @@ export function PublicOrderScreen({ orderKey }: { orderKey: string }) {
   }
 
   const itemsFilled = (order.moreItems ?? []).every((item) => item.rateId || item.workName?.trim());
-  const canSend = order.patientName.trim().length >= 2 && (order.rateId || order.workName?.trim()) && itemsFilled && (!data.needsPhone || phone.replace(/\D/g, "").length >= 10);
+  const canSend = !invalidUnits(order) && order.patientName.trim().length >= 2 && (order.rateId || order.workName?.trim()) && itemsFilled && (!data.needsPhone || phone.replace(/\D/g, "").length >= 10);
 
   return shell(
     <>

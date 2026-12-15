@@ -76,7 +76,7 @@ export function CollectorScreen() {
       <header className="sticky top-0 z-20 border-b border-border bg-card/95 px-4 py-3 backdrop-blur">
         <div className="mx-auto flex max-w-xl items-center justify-between gap-3">
           <div className="min-w-0">
-            <p className="truncate text-sm font-bold">{session.data?.clinic?.name ?? "Lab"}</p>
+            <p className="truncate text-sm font-bold">{session.data?.clinic?.name ?? "Pathology Lab"}</p>
             <p className="truncate text-[11px] text-muted-foreground">My collections · {session.data?.name}</p>
           </div>
           {role === "collector" ? (

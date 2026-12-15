@@ -999,10 +999,10 @@ export function SettingsScreen() {
     items: Array<{ id: SettingsTab; label: string; icon: LucideIcon; href?: string }>;
   }> = [
     {
-      group: clinic?.kind === "lab" ? "Lab" : "Clinic",
+      group: clinic?.kind === "lab" ? "Pathology Lab" : "Clinic",
       items: [
         { id: "profile", label: "Profile", icon: Building },
-        { id: "hours", label: clinic?.kind === "lab" ? "Lab hours" : "Clinic hours", icon: Clock },
+        { id: "hours", label: clinic?.kind === "lab" ? "Pathology Lab hours" : "Clinic hours", icon: Clock },
         { id: "holidays", label: "Holidays", icon: CalendarDays },
         { id: "whatsapp", label: "WhatsApp", icon: Smartphone },
         { id: "payments", label: "Payments", icon: QrCode },
@@ -2232,7 +2232,7 @@ export function SettingsScreen() {
                 >
                 {clinic?.customSeats ? (
                   <p className="mb-2 rounded-xl border border-primary/25 bg-primary/5 px-3 py-2 text-xs font-medium text-foreground">
-                    Your {clinic.kind === "lab" ? "lab" : "clinic"} has its own seats, agreed with ClinicTurn. They stay when you change plan; ask us to change them.
+                    Your {clinic.kind === "lab" ? "Pathology Lab" : "clinic"} has its own seats, agreed with ClinicTurn. They stay when you change plan; ask us to change them.
                   </p>
                 ) : null}
                 <dl className="grid gap-2 text-xs sm:grid-cols-2">
