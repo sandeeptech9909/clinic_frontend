@@ -51,7 +51,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: sandeeptech9909/clinic_backend
-          ref: ${{ vars.CLINIC_BACKEND_REF || '04d132f0a2de6fef9127bb37f6ca90a392afc822' }}
+          ref: ${{ vars.CLINIC_BACKEND_REF || '252ace0a609bd247c902bc4734565d05df088b6b' }}
           ssh-key: ${{ secrets.CLINIC_BACKEND_DEPLOY_KEY }}
           token: ${{ secrets.CLINIC_BACKEND_READ_TOKEN || github.token }}
           persist-credentials: false
@@ -64,6 +64,8 @@ jobs:
       - run: npm ci
       - run: npm ci
         working-directory: clinic_backend
+        env:
+          REDISMS_DISABLE_POSTINSTALL: "1"
       - run: npx playwright install --with-deps chrome
       - name: Install Redis test binary
         run: command -v redis-server || (sudo apt-get update && sudo apt-get install -y redis-server)
