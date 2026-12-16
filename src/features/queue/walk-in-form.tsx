@@ -359,7 +359,6 @@ export function WalkInForm({
   const todayQueue = useQuery({
     ...queueQuery(selectedDoctorId, today),
     enabled: active && Boolean(selectedDoctorId && today),
-    refetchInterval: 15000,
   });
   const waitingPatients = useMemo(() => todayQueue.data?.waiting ?? [], [todayQueue.data?.waiting]);
   const nowServing = todayQueue.data?.nowServing ?? null;

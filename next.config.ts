@@ -34,6 +34,8 @@ const nextConfig: NextConfig = {
   /* config options here */
   cacheComponents: true,
   partialPrefetching: true,
+  // The sync call stays open for up to 50 s; the default 30 s would cut it where Next forwards /backend.
+  experimental: { proxyTimeout: 70_000 },
   reactCompiler: true,
 
 };

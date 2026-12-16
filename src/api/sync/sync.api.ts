@@ -13,17 +13,24 @@ const syncSchema = z.object({
   settings: z.number(),
   support: z.number(),
   epoch: z.number(),
+  /** Sent back with the next question, which the API then answers only when something changed. */
+  stamp: z.string().optional(),
 });
 export type SyncVersions = z.infer<typeof syncSchema>;
 
-/** How often the desk asks "did anything change?". The answer is a few numbers. */
-export const SYNC_INTERVAL_MS = 5_000;
+/** The API holds the question for up to 50 seconds, so it needs longer than other calls. */
+const HELD_TIMEOUT_MS = 65_000;
+/** After an answer the next question goes out at once. */
+const NEXT_MS = 1_000;
+/** When the API cannot be reached, or is an older one that answers at once. */
+const RETRY_MS = 5_000;
 
 export const syncQuery = queryOptions({
   queryKey: ["sync"],
-  queryFn: () => apiRequest({ url: "/sync" }, syncSchema),
+  queryFn: ({ client, signal }) =>
+    apiRequest({ url: "/sync", params: { since: client.getQueryData<SyncVersions>(["sync"])?.stamp }, timeout: HELD_TIMEOUT_MS, signal }, syncSchema),
   staleTime: 0,
-  refetchInterval: SYNC_INTERVAL_MS,
+  refetchInterval: (query) => (query.state.data?.stamp && !query.state.error ? NEXT_MS : RETRY_MS),
   refetchIntervalInBackground: false,
   refetchOnWindowFocus: "always",
   retry: false,

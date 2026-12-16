@@ -8,8 +8,8 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef } from "react";
 
 /**
- * Keeps the desk live without re-downloading lists: every few seconds it asks the API which parts
- * of the clinic changed (a handful of numbers), and refetches only the lists whose number moved,
+ * Keeps the desk live without re-downloading lists: one question stays open at the API, which answers
+ * when a part of the clinic changed (a handful of numbers). Only the lists whose number moved are refetched,
  * whoever changed them: another desk, the doctor, a patient on WhatsApp, or the scheduler.
  */
 export function useClinicSync() {

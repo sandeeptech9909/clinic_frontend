@@ -141,11 +141,12 @@ test("solo owner shortcut defaults to the linked doctor @mobile", async ({page})
   await page.route("**/backend/doctors", route => route.fulfill({ json: [solo] }));
   // The page arrives with the server's own doctors list: a changed sync number makes the desk ask again.
   let polls = 0;
-  await page.route("**/backend/sync", async route => {
-    const response = await route.fetch();
+  await page.route(/\/backend\/sync(\?|$)/, async route => {
+    // Asked without "since", the API answers at once instead of waiting for a change.
+    const response = await route.fetch({ url: route.request().url().split("?")[0] });
     const body = await response.json();
     polls += 1;
-    await route.fulfill({ response, json: { ...body, epoch: typeof body.epoch === "number" ? body.epoch + polls : `${body.epoch}-${polls}` } });
+    await route.fulfill({ response, json: { ...body, epoch: body.epoch + Math.min(polls, 4) } });
   });
   await page.goto("/app");
   await expect(page.getByRole("link", {name:"My prescriptions", exact:true})).toBeVisible();
@@ -157,6 +158,7 @@ test("solo owner shortcut defaults to the linked doctor @mobile", async ({page})
   await page.getByRole("link", {name:"See now", exact:true}).click();
   await expect(page.getByRole("heading", {name:"Start a consultation"})).toBeVisible();
   expect(new URL(page.url()).searchParams.get("doctorId")).toBe(solo.id);
+  polls = 0;
   await page.goto("/app");
   await page.getByRole("link", {name:"My prescriptions", exact:true}).click();
   await page.getByRole("button", {name:"Add prescription", exact:true}).click();

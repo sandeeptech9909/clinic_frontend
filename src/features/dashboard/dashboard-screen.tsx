@@ -248,7 +248,8 @@ export function DashboardScreen() {
         soloOwner={soloOwner}
         canPatients={canPatients}
         walkInHref={soloControls || clinic?.kind === "lab" ? null : walkInHref(rows[0]?.doctor.id)}
-        onOpenQueue={openQueue}
+        // Called with nothing: passed as it is, the button would hand over its click as the doctor.
+        onOpenQueue={() => openQueue()}
       />
       <DashboardStats
         total={totalToday}
