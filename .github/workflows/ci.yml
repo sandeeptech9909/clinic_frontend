@@ -28,9 +28,18 @@ jobs:
       - run: npm run lint
       - run: npm run build
 
+  # The browser tests, split over four machines: one after another they took ten minutes.
   e2e:
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        run:
+          - --project=pages
+          - --project=desktop --project=mobile --shard=1/3
+          - --project=desktop --project=mobile --shard=2/3
+          - --project=desktop --project=mobile --shard=3/3
     defaults:
       run:
         working-directory: clinic_frontend
@@ -69,4 +78,4 @@ jobs:
       - run: npx playwright install --with-deps chrome
       - name: Install Redis test binary
         run: command -v redis-server || (sudo apt-get update && sudo apt-get install -y redis-server)
-      - run: REDISMS_SYSTEM_BINARY="$(command -v redis-server)" npm run test:e2e
+      - run: REDISMS_SYSTEM_BINARY="$(command -v redis-server)" npm run test:e2e -- ${{ matrix.run }}

@@ -28,7 +28,9 @@ export default defineConfig({
     channel: "chrome",
   },
   projects: [
-    { name: "desktop", use: { ...devices["Desktop Chrome"], channel: "chrome" } },
+    { name: "desktop", use: { ...devices["Desktop Chrome"], channel: "chrome" }, testIgnore: /every-page/ },
+    // Opens every page for every login: long, so CI gives it a machine of its own.
+    { name: "pages", use: { ...devices["Desktop Chrome"], channel: "chrome" }, testMatch: /every-page/ },
     { name: "mobile", use: { ...devices["Pixel 7"], channel: "chrome" }, grep: /@mobile/ },
   ],
   webServer: [
