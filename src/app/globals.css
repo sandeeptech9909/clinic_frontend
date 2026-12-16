@@ -163,6 +163,23 @@ nextjs-portal { display: none !important; }
 }
 
 @layer base {
+  /* A hand cursor on everything that can be clicked (Tailwind leaves buttons with the plain arrow). */
+  :where(
+    a[href], button, summary, select,
+    label:has(input:is([type="checkbox"], [type="radio"], [type="file"])),
+    input:is([type="checkbox"], [type="radio"], [type="file"], [type="button"], [type="submit"], [type="range"], [type="color"]),
+    [role="button"], [role="tab"], [role="switch"], [role="radio"], [role="checkbox"], [role="option"], [role^="menuitem"]
+  ) {
+    cursor: pointer;
+  }
+  ::file-selector-button {
+    cursor: pointer;
+  }
+  :where(button, input, select):disabled,
+  :where(a, button, [role])[aria-disabled="true"] {
+    cursor: not-allowed;
+  }
+
   * {
     @apply border-border outline-ring/50;
   }
