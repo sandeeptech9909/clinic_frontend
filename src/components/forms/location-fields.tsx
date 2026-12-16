@@ -5,7 +5,8 @@ import { Select } from "@/components/ui/select";
 import { AddressSearch, type PickedPlace } from "@/components/forms/address-search";
 
 const GOOGLE_SEARCH_ON = Boolean(process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY?.trim());
-import { citiesForState, INDIAN_STATES, type ClinicLocationValue } from "@/lib/india";
+import { INDIAN_STATES, type ClinicLocationValue } from "@/lib/india";
+import { citiesForState, useCities } from "@/lib/india-cities";
 import { cn } from "@/lib/utils";
 import { apiRequest } from "@/api/client";
 import { z } from "zod";
@@ -39,7 +40,7 @@ export function LocationFields({
   /** Offer "Search your clinic on Google" above the fields (shown only when a Maps key is set). */
   search?: boolean;
 }) {
-  const cities = useMemo(() => citiesForState(value.state), [value.state]);
+  const { cities, ready: citiesReady } = useCities(value.state);
   const [cityOpen, setCityOpen] = useState(false);
   const [filled, setFilled] = useState<string[] | null>(null);
   const [cityQuery, setCityQuery] = useState("");
@@ -66,11 +67,16 @@ export function LocationFields({
 
   const known = Boolean(value.city.trim()) && cities.some((city) => city.toLowerCase() === value.city.trim().toLowerCase());
 
-  const set = (patch: Partial<ClinicLocationValue>) => onChange({ ...value, ...patch });
+  const valueRef = useRef(value);
+  const set = (patch: Partial<ClinicLocationValue>) => {
+    const next = { ...value, ...patch };
+    // Read again after a download (the town list, a PIN), before the next render may have run.
+    valueRef.current = next;
+    onChange(next);
+  };
 
   // A full PIN fills the state and city (India Post's directory, the PIN's region as a fallback).
   const [pinNote, setPinNote] = useState<{ tone: "ok" | "warn"; text: string } | null>(null);
-  const valueRef = useRef(value);
   useEffect(() => {
     valueRef.current = value;
   }, [value]);
@@ -83,13 +89,13 @@ export function LocationFields({
       return;
     }
     const found = await apiRequest({ url: `/pincode/${pincode}` }, pincodeSchema).catch(() => null);
+    const stateCities = found?.state ? await citiesForState(found.state) : [];
     const current = valueRef.current;
     if (!found || current.pincode !== pincode) return;
     if (!found.state) {
       setPinNote({ tone: "warn", text: "We do not know this PIN code. Check it once." });
       return;
     }
-    const stateCities = citiesForState(found.state);
     const matchCity = (name: string | null) => (name ? (stateCities.find((city) => city.toLowerCase() === name.toLowerCase()) ?? name) : null);
     const cityInState = current.city.trim() && current.state === found.state;
     const city = cityInState ? current.city : (matchCity(found.city) ?? (current.state === found.state ? current.city : ""));
@@ -100,17 +106,21 @@ export function LocationFields({
     });
   }
 
-  function onStateChange(nextState: string) {
-    const nextCities = citiesForState(nextState);
+  async function onStateChange(nextState: string) {
+    setCityOpen(false);
+    setCityQuery("");
+    set({ state: nextState, city: "" });
+    const typed = value.city;
+    const nextCities = await citiesForState(nextState);
     const keepCity =
-      value.city && nextCities.some((c) => c.toLowerCase() === value.city.trim().toLowerCase())
-        ? value.city
+      typed && nextCities.some((c) => c.toLowerCase() === typed.trim().toLowerCase())
+        ? typed
         : nextCities.length === 1
           ? (nextCities[0] ?? "")
           : "";
-    setCityOpen(false);
-    setCityQuery("");
-    set({ state: nextState, city: keepCity });
+    // Only while that state is still chosen and no city was picked meanwhile.
+    const current = valueRef.current;
+    if (keepCity && current.state === nextState && !current.city) onChange({ ...current, city: keepCity });
   }
 
   function pickCity(city: string) {
@@ -242,7 +252,7 @@ export function LocationFields({
           id={`${idPrefix}-state`}
           autoComplete="address-level1"
           value={value.state}
-          onChange={(event) => onStateChange(event.target.value)}
+          onChange={(event) => void onStateChange(event.target.value)}
         >
           <option value="">Choose a state</option>
           {INDIAN_STATES.map((state) => (
@@ -287,7 +297,9 @@ export function LocationFields({
             {value.city
               ? value.city
               : value.state
-                ? `Search ${cities.length.toLocaleString("en-IN")} towns`
+                ? citiesReady
+                  ? `Search ${cities.length.toLocaleString("en-IN")} towns`
+                  : "Search towns"
                 : "Choose the state first"}
           </span>
           <ChevronDown
@@ -369,7 +381,7 @@ export function LocationFields({
             )
           : null}
 
-        {value.state && value.city.trim() && !known ? (
+        {citiesReady && value.state && value.city.trim() && !known ? (
           <span className="mt-1 block text-[11px] font-normal text-muted-foreground">
             Not on our list — we will save it as typed.
           </span>

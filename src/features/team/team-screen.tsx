@@ -161,8 +161,8 @@ export function TeamScreen() {
     onSuccess: async (_result, person) => {
       setRemoving(null);
       toast.success(`${person.name} is removed. Their login stopped working.`);
+      void queryClient.invalidateQueries({ queryKey: ["staff-access"] });
       await queryClient.invalidateQueries({ queryKey: receptionistsQuery.queryKey });
-      await queryClient.invalidateQueries({ queryKey: ["staff-access"] });
     },
     onError: (reason) => toast.error(reason instanceof ApiError ? reason.message : "Could not remove the login"),
   });

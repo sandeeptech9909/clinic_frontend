@@ -662,7 +662,7 @@ export function clinicReferralsQuery(month: string) {
 
 export function saveAppointmentPrescription(
   appointmentId: string,
-  rx: { accentColor?: string; complaints?: string; diagnosis?: string; advice?: string; followUpDays?: number; medicines: PrescriptionItem[]; language?: "en" | "hi" | "gu"; doseReminders?: boolean },
+  rx: { accentColor?: string; complaints?: string; diagnosis?: string; advice?: string; followUpDays?: number; medicines: PrescriptionItem[]; language?: "en" | "hi" | "gu"; doseReminders?: boolean; registrationNumber?: string },
 ) {
   return apiRequest(
     { method: "POST", url: `/appointments/${appointmentId}/prescription`, data: rx },

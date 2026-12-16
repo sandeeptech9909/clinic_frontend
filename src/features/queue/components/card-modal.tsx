@@ -88,8 +88,8 @@ export function CardModal({
     mutationFn: () => updateAppointmentReferral(card?.id ?? "", referralName.trim(), referralPhone.trim() || null),
     onSuccess: async () => {
       setError("");
+      void queryClient.invalidateQueries({ queryKey: ["clinic-referrals"] });
       await invalidateDeskQueries(queryClient);
-      await queryClient.invalidateQueries({ queryKey: ["clinic-referrals"] });
     },
     onError: (reason) => setError(messageOf(reason)),
   });
@@ -148,7 +148,7 @@ export function CardModal({
     onSuccess: async () => {
       setVisitDate("");
       setError("");
-      await invalidateDeskQueries(queryClient);
+      void invalidateDeskQueries(queryClient);
       onClose();
     },
     onError: (reason) => setError(messageOf(reason)),

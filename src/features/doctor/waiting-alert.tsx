@@ -1,10 +1,11 @@
 "use client";
 
 import { sessionQuery } from "@/api/auth/auth.api";
-import { inboxQuery, markInboxReadAll } from "@/api/inbox/inbox.api";
+import { inboxQuery } from "@/api/inbox/inbox.api";
 import { queueQuery } from "@/api/queue/queue.api";
 import { useClinicToday } from "@/lib/clinic-clock";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMarkRead } from "@/features/inbox/use-mark-read";
+import { useQuery } from "@tanstack/react-query";
 import { BellRing } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
@@ -51,7 +52,6 @@ export function DoctorWaitingBanner() {
     ...queueQuery(doctorId, today),
     enabled: Boolean(doctorId),
   });
-  const queryClient = useQueryClient();
   const seenWaiting = useRef<Set<string> | null>(null);
   const [liveNotice, setLiveNotice] = useState<{ text: string; ids: string[] } | null>(null);
   const waitingIds = queue.data ? new Set(queue.data.waiting.map((card) => card.id)) : null;
@@ -85,12 +85,7 @@ export function DoctorWaitingBanner() {
   }, [queue.data]);
 
   // Dismiss clears the banner: every unread alert it would show next is marked read too.
-  const dismiss = useMutation({
-    mutationFn: () => markInboxReadAll(),
-    onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: inboxQuery.queryKey });
-    },
-  });
+  const { markAll: dismiss } = useMarkRead();
 
   if (!doctor || !message) return null;
 

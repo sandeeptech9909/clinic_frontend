@@ -1,5 +1,6 @@
 "use client";
 
+import { usePreload } from "@/lib/use-preload";
 import { ConsultSection, SectionAction } from "./consult-section";
 import { Input, labelClass } from "@/components/ui/field";
 import { bookingSourceLabel } from "@/lib/booking-source";
@@ -142,7 +143,16 @@ function ToolButton({ icon: Icon, label, onClick, done }: { icon: typeof Activit
   );
 }
 
+/** The pop-ups above, fetched while the page is idle so the first tap opens at once. */
+const loadPopups = () =>
+  Promise.all([
+    import("@/components/queue/prescription-modal"),
+    import("@/components/queue/vitals-modal"),
+    import("@/components/queue/thermal-receipt-modal"),
+  ]);
+
 export function DoctorScreen() {
+  usePreload(loadPopups);
   const session = useQuery(sessionQuery);
   const doctors = useQuery(doctorsQuery);
   const clinic = session.data?.clinic;
@@ -216,7 +226,8 @@ export function DoctorScreen() {
     onSuccess: async (result) => {
       setError("");
       toast.success(`On duty. ${calledText(result)}`);
-      await Promise.all([invalidateDoctorRosterQueries(queryClient), invalidateDeskQueries(queryClient)]);
+      void invalidateDoctorRosterQueries(queryClient);
+      await invalidateDeskQueries(queryClient);
     },
     onError: async (reason) => {
       setError(reason instanceof ApiError ? reason.message : "Could not call the next patient");
@@ -279,7 +290,7 @@ export function DoctorScreen() {
     mutationFn: () => sendDelay(doctorId, minutes),
     onSuccess: async () => {
       setError("");
-      await queryClient.invalidateQueries();
+      await invalidateDeskQueries(queryClient);
     },
     onError: (reason) => setError(reason instanceof ApiError ? reason.message : "Could not send the delay"),
   });
@@ -288,7 +299,7 @@ export function DoctorScreen() {
     mutationFn: () => sendDelay(doctorId, 0),
     onSuccess: async () => {
       setError("");
-      await queryClient.invalidateQueries();
+      await invalidateDeskQueries(queryClient);
     },
     onError: (reason) => setError(reason instanceof ApiError ? reason.message : "Could not clear the delay"),
   });

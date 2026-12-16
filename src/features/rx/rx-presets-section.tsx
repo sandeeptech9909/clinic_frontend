@@ -349,7 +349,7 @@ export function PresetEditor({
     },
     onSuccess: async (made) => {
       toast.success(updating ? `"${made.name}" updated.` : `"${made.name}" saved. Use it from Doctor Desk.`);
-      await queryClient.invalidateQueries({ queryKey: ["rx-templates"] });
+      void queryClient.invalidateQueries({ queryKey: ["rx-templates"] });
       onSaved?.(made);
       onClose();
     },

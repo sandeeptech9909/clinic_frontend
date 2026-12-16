@@ -4,20 +4,24 @@ import { ApiError } from "@/api/client";
 import { replyInChat, revealChatPhone } from "@/api/messages/messages.api";
 import { cn } from "@/lib/utils";
 import { useMutation } from "@tanstack/react-query";
-import { ArrowLeft, Copy, Eye, Info, Lock, Phone, SendHorizontal } from "lucide-react";
+import { Zap, Clock3, ArrowLeft, Copy, Eye, Info, Lock, Phone, SendHorizontal } from "lucide-react";
 import { Fragment, useEffect, useRef, useState } from "react";
 import { Avatar } from "./chat-list";
-import type { Chat } from "./chats";
+import { isInbound, type Chat } from "./chats";
 import { MessageBubble } from "./message-bubble";
 
 export function ChatThread({
   chat,
+  now,
+  unreadCount,
   onBack,
   dayLabel,
   timeLabel,
   onSent,
 }: {
   chat: Chat;
+  now: number;
+  unreadCount: number;
   onBack: () => void;
   dayLabel: (iso: string) => string;
   timeLabel: (iso: string) => string;
@@ -47,17 +51,27 @@ export function ChatThread({
   // Open at the newest message, and follow new ones as they arrive.
   useEffect(() => {
     const element = scroller.current;
-    if (element) element.scrollTop = element.scrollHeight;
+    if (!element) return;
+    element.scrollTop = element.scrollHeight;
+    let follow = true;
+    const onScroll = () => { follow = element.scrollHeight - element.clientHeight - element.scrollTop < 64; };
+    const observer = new ResizeObserver(() => { if (follow) element.scrollTop = element.scrollHeight; });
+    observer.observe(element);
+    element.addEventListener("scroll", onScroll);
+    return () => { observer.disconnect(); element.removeEventListener("scroll", onScroll); };
   }, [chat.key, chat.messages.length]);
 
+  const lastIn = [...chat.messages].reverse().find(isInbound);
+  const minutes = lastIn ? Math.max(0, Math.ceil((Date.parse(lastIn.createdAt) + 86400000 - now) / 60000)) : 0;
+  const firstUnread = unreadCount ? chat.messages.filter(isInbound).at(-unreadCount)?.id : null;
   const days = chat.messages.map((message) => dayLabel(message.createdAt));
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <header className="flex shrink-0 items-center gap-3 border-b border-border bg-card px-3 py-2.5">
+      <header className="flex shrink-0 items-center gap-2 bg-card px-3 pt-3 pb-1">
         <button
           type="button"
           onClick={onBack}
-          className="grid size-8 place-items-center rounded-full text-muted-foreground hover:bg-muted lg:hidden"
+          className="grid size-8 place-items-center rounded-full text-muted-foreground hover:bg-muted md:hidden"
           aria-label="Back to chats"
         >
           <ArrowLeft className="size-4" />
@@ -110,12 +124,18 @@ export function ChatThread({
           )
         ) : null}
       </header>
+      <div className="flex flex-wrap items-center gap-1.5 bg-card px-3 py-2 text-[11px] font-semibold">
+        <span className="inline-flex items-center gap-1 rounded-full bg-primary/10 px-2.5 py-1 text-primary"><Clock3 className="size-3"/>{chat.canReply ? `Reply window · ${Math.floor(minutes/60)}h ${minutes%60}m left` : "Reply window closed"}</span>
+        {chat.needsReply && <span className="rounded-full bg-violet-100 px-2 py-1 text-violet-800">Needs reply</span>}
+        {chat.urgent && <span className="rounded-full bg-destructive/10 px-2 py-1 text-destructive">Urgent</span>}
+      </div>
 
       <div
         ref={scroller}
-        className="chat-wallpaper min-h-0 flex-1 space-y-1.5 overflow-y-auto px-3 py-4 sm:px-6"
+        className="chat-wallpaper flex min-h-0 flex-1 flex-col overflow-y-auto px-3 py-4 sm:px-6"
         aria-live="polite"
       >
+        <div className="mt-auto shrink-0 space-y-2">
         {chat.messages.map((message, index) => {
           const day = days[index] ?? "";
           const showDay = index === 0 || day !== days[index - 1];
@@ -128,13 +148,24 @@ export function ChatThread({
                   </span>
                 </div>
               ) : null}
+              {message.id === firstUnread && <div className="flex items-center gap-2 py-2 text-[10px] font-bold uppercase tracking-wide text-primary">
+                <span className="h-px flex-1 bg-primary/20" />
+                <span className="rounded-full bg-card/90 px-3 py-1">{unreadCount} unread {unreadCount===1?"message":"messages"}</span>
+                <span className="h-px flex-1 bg-primary/20" />
+              </div>}
               <MessageBubble message={message} time={timeLabel(message.createdAt)} />
             </Fragment>
           );
         })}
+        </div>
       </div>
 
-      <footer className="shrink-0 border-t border-border bg-card px-3 py-2.5">
+      {chat.canReply && <div className="flex shrink-0 gap-1.5 overflow-x-auto border-t border-border bg-card px-3 pt-2">
+        {[["Acknowledge","Thanks for your message. Let me check that for you."],["Booking","Which day would you like to visit?"],["Visit details","Could you share your booking date and token number?"],["Call back","When would be a good time for us to call?"]].map(([title,body])=>(
+          <button type="button" key={title} disabled={send.isPending} className="inline-flex shrink-0 items-center gap-1 rounded-full border border-border bg-muted/50 px-3 py-2 text-xs font-medium hover:bg-primary/10" onClick={()=>setDraft(current=>[current.trim(),body].filter(Boolean).join(" ").slice(0,1000))}><Zap className="size-3 text-amber-600"/>{title}</button>
+        ))}
+      </div>}
+      <footer className="shrink-0 bg-card px-3 py-2.5">
         {chat.canReply ? (
           <form
             className="flex items-end gap-2"
@@ -143,9 +174,10 @@ export function ChatThread({
               if (draft.trim()) send.mutate();
             }}
           >
-            <label className="flex-1">
+            <label className="min-w-0 flex-1">
               <span className="sr-only">Reply to {chat.name}</span>
               <textarea
+                disabled={send.isPending}
                 value={draft}
                 onChange={(event) => setDraft(event.target.value)}
                 onKeyDown={(event) => {
@@ -156,8 +188,8 @@ export function ChatThread({
                 }}
                 rows={1}
                 maxLength={1000}
-                placeholder="Type a reply"
-                className="max-h-32 min-h-10 w-full resize-none rounded-3xl border border-border bg-muted/60 px-4 py-2.5 text-sm outline-none focus:border-primary/40 focus:bg-card"
+                placeholder={`Message ${chat.name.split(" ")[0]}…`}
+                className="field-sizing-content max-h-32 min-h-10 w-full resize-none rounded-3xl border border-border bg-muted/60 px-4 py-2.5 text-sm outline-none focus:border-primary/40 focus:bg-card"
               />
             </label>
             <button

@@ -1,5 +1,7 @@
 "use client";
 
+import { PatientFlow } from "./patient-flow";
+import { Activity, List, LayoutGrid } from "lucide-react";
 import { bookingSourceLabel } from "@/lib/booking-source";
 import { Select } from "@/components/ui/select";
 import { useMemo, useState } from "react";
@@ -36,6 +38,7 @@ export function DashboardLiveTable({
   statusFilter?: StatusFilter;
   onStatusFilterChange?: (next: StatusFilter) => void;
 }) {
+  const [board, setBoard] = useState(true);
   const [search, setSearch] = useState("");
   const [uncontrolledFilter, setUncontrolledFilter] = useState<StatusFilter>("all");
   const statusFilter = controlledFilter ?? uncontrolledFilter;
@@ -46,7 +49,7 @@ export function DashboardLiveTable({
     return patients.filter((p) => {
       if (selectedDoctorId !== "all" && p.doctor.id !== selectedDoctorId) return false;
       if (statusFilter === "serving" && p.stage !== "serving") return false;
-      if (statusFilter === "waiting" && p.stage !== "waiting") return false;
+      if (statusFilter === "waiting" && (p.stage !== "waiting" || p.status === "booked")) return false;
       if (statusFilter === "done" && p.stage !== "done") return false;
       if (statusFilter === "whatsapp" && p.source !== "whatsapp") return false;
       if (statusFilter === "walkin" && p.source !== "walkin") return false;
@@ -67,7 +70,7 @@ export function DashboardLiveTable({
     return {
       all: patients.length,
       serving: patients.filter((p) => p.stage === "serving").length,
-      waiting: patients.filter((p) => p.stage === "waiting").length,
+      waiting: patients.filter((p) => p.stage === "waiting" && p.status !== "booked").length,
       done: patients.filter((p) => p.stage === "done").length,
       whatsapp: patients.filter((p) => p.source === "whatsapp").length,
       walkin: patients.filter((p) => p.source === "walkin").length,
@@ -91,13 +94,16 @@ export function DashboardLiveTable({
     >
       <div className="flex flex-col gap-2 border-b border-border/70 p-2 sm:p-2.5">
         <div className="flex items-center justify-between gap-2">
-          <div>
-            <h3 className="text-[15px] font-bold tracking-tight text-foreground sm:text-base">Today&apos;s Patients</h3>
-            <p className="mt-0.5 text-xs text-muted-foreground">{doctors.length === 1 ? doctors[0]?.name : "Visits across all doctors"}</p>
+          <div className="flex items-center gap-2">
+            <Activity className="size-5 text-primary" />
+            <h3 className="font-semibold tracking-tight">Patient flow</h3>
+            <span className="sr-only">Today&apos;s Patients</span>
           </div>
-          <span className="rounded-full bg-primary/10 px-2.5 py-0.5 text-xs font-bold text-primary">
-            {patients.length} total
-          </span>
+          <div className="flex rounded-full bg-muted p-1">
+            {[true,false].map(mode => <button key={String(mode)} type="button" aria-label={mode ? "Board view" : "List view"} aria-pressed={board===mode} onClick={()=>setBoard(mode)} className="flex h-8 items-center gap-1.5 rounded-full px-3 text-xs font-semibold text-muted-foreground aria-pressed:bg-card aria-pressed:text-primary aria-pressed:shadow-sm">
+              {mode ? <LayoutGrid className="size-4"/> : <List className="size-4"/>}<span className="hidden sm:inline">{mode ? "Board" : "List"}</span>
+            </button>)}
+          </div>
         </div>
 
         <ListToolbar
@@ -151,7 +157,9 @@ export function DashboardLiveTable({
         />
       </div>
 
-      {filteredPatients.length === 0 ? (
+      {board && (filteredPatients.length > 0 || !patients.length) ? (
+        <PatientFlow patients={filteredPatients} openQueue={openQueue} openDoctor={openDoctor} />
+      ) : filteredPatients.length === 0 ? (
         <div className="px-4 py-12 text-center text-sm text-muted-foreground">
           {search ? "No matching patients found." : "No visits match this view."}
         </div>

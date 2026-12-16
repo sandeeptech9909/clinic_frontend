@@ -45,10 +45,10 @@ export function RegisterFrame({
           <div className="rounded-2xl bg-white/10 p-4 ring-1 ring-white/15 [@media(max-height:860px)]:py-3">
             <p className="flex items-center gap-2 text-[13px] font-semibold">
               <Gift className="size-4 text-emerald-200" />
-              2 months of Pro, free
+              First 2 months free
             </p>
             <p className="mt-1 text-[12px] leading-relaxed text-white/75 [@media(max-height:800px)]:hidden">
-              No card needed. WhatsApp booking, live queue and digital prescriptions from day one.
+              On Solo, Starter and Pro, no card needed. WhatsApp booking, live queue and digital prescriptions from day one.
             </p>
           </div>
           <ol className="mt-8 flex-1 [@media(max-height:860px)]:mt-5" aria-label="Signup steps">

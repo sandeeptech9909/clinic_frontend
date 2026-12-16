@@ -145,7 +145,7 @@ function AddStaffModal({ onClose }: { onClose: () => void }) {
         profile: { mobile: mobile.trim(), joinedOn: new Date().toISOString().slice(0, 10) },
       }),
     onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: receptionistsQuery.queryKey });
+      void queryClient.invalidateQueries({ queryKey: receptionistsQuery.queryKey });
       onClose();
     },
   });

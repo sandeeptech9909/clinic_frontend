@@ -1,5 +1,9 @@
 "use client";
 
+import Link from "next/link";
+import { messagesQuery } from "@/api/messages/messages.api";
+import { groupChats } from "../messages/chats";
+import { WhatsAppIcon } from "@/components/brand/whatsapp-icon";
 import { CareAlerts } from "@/features/care/care-alerts";
 import { sessionQuery } from "@/api/auth/auth.api";
 import { ApiError } from "@/api/client";
@@ -66,6 +70,9 @@ export function DashboardScreen() {
   const soloControls = canQueue && canDesk && (soloOwner || (role === "doctor" && session.data.soloDesk === true && !!session.data.doctorId));
   const canPatients = canUse(session.data, "patients");
   const clinic = session.data.clinic;
+  const showInbox = canUse(session.data, "messages") && clinic?.allowDedicatedWhatsApp === true;
+  const messages = useQuery({...messagesQuery, enabled: showInbox});
+  const needsReply = useMemo(() => groupChats(messages.data ?? []).filter(chat => chat.needsReply).length, [messages.data]);
   const roster = doctors.data.filter((doctor) => {
     if (ownId) return doctor.id === ownId;
     return doctor.isActive;
@@ -80,7 +87,8 @@ export function DashboardScreen() {
     const lane = lanes.find((l) => l.doctor.id === doctor.id);
     return {
       doctor,
-      waiting: lane?.waiting.length ?? 0,
+      waiting: lane?.waiting.filter(p => p.status !== "booked").length ?? 0,
+      expected: lane?.waiting.filter(p => p.status === "booked").length ?? 0,
       serving: lane?.nowServing ?? null,
       // Today's checked only — cancelled / no-show are not "done".
       done: lane?.done.filter((card) => card.status === "done").length ?? 0,
@@ -136,9 +144,10 @@ export function DashboardScreen() {
   }, [lanes]);
 
   const waiting =
-    overview.data?.summary.waiting ?? rows.reduce((s, r) => s + r.waiting, 0);
-  const whatsappWaiting = overview.data?.summary.whatsappWaiting ?? 0;
-  const walkinWaiting = overview.data?.summary.walkinWaiting ?? 0;
+    overview.data?.summary.waiting ?? rows.reduce((s, r) => s + r.waiting + r.expected, 0);
+  const inRoom = allPatients.filter(p => p.stage === "waiting" && p.status !== "booked");
+  const whatsappWaiting = inRoom.filter(p => p.source === "whatsapp").length;
+  const walkinWaiting = inRoom.filter(p => p.source === "walkin").length;
 
   const serving =
     overview.data?.serving.map((s) => ({
@@ -213,7 +222,17 @@ export function DashboardScreen() {
   const showVisits = canQueue || canDesk;
 
   return (
-    <Page>
+    <Page className="crm-desk">
+      <header className="flex flex-wrap items-center justify-between gap-2 px-1 pt-1">
+        <div className="min-w-0 wrap-anywhere">
+        <p className="text-xs font-medium text-muted-foreground">{new Intl.DateTimeFormat("en-IN",{weekday:"long",day:"numeric",month:"long",timeZone:"UTC"}).format(new Date(today))} · {clinic?.name}</p>
+        <h1 className="mt-1 text-2xl font-bold tracking-tight sm:text-3xl">Welcome, {session.data.name}</h1>
+        </div>
+        {showInbox && <Link href="/app/messages" className="inline-flex min-h-10 items-center gap-2 rounded-full bg-primary px-4 text-sm font-semibold text-primary-foreground">
+          <WhatsAppIcon className="size-4"/> WhatsApp
+          {messages.isSuccess && <span className="rounded-full bg-white/15 px-2 py-0.5 text-xs">{needsReply} to reply</span>}
+        </Link>}
+      </header>
       {failed ? <ErrorText>{messageOf(failed)}</ErrorText> : null}
 
       <CareAlerts />
@@ -233,7 +252,7 @@ export function DashboardScreen() {
       />
       <DashboardStats
         total={totalToday}
-        waiting={waiting}
+        waiting={inRoom.length}
         whatsappWaiting={whatsappWaiting}
         walkinWaiting={walkinWaiting}
         done={doneToday}
@@ -244,13 +263,6 @@ export function DashboardScreen() {
         loading={loading}
       />
 
-      {showVisits && !ownId && <div className="grid grid-cols-1 items-stretch gap-2.5 lg:grid-cols-3 [&>*]:min-w-0">
-        <div className="lg:col-span-2">
-          <DoctorsProgressCard rows={rows} onOpenQueue={canQueue ? openQueue : undefined} />
-        </div>
-        <BookingsTodayCard lanes={lanes} />
-      </div>}
-
       {showVisits && <DashboardLiveTable
         patients={allPatients}
         doctors={roster}
@@ -259,6 +271,13 @@ export function DashboardScreen() {
         openQueue={canQueue ? openQueue : undefined}
         openDoctor={canDesk ? openDoctor : undefined}
       />}
+
+      {showVisits && !ownId && <div className="grid grid-cols-1 items-stretch gap-2.5 lg:grid-cols-3 [&>*]:min-w-0">
+        <div className="lg:col-span-2">
+          <DoctorsProgressCard rows={rows} onOpenQueue={canQueue ? openQueue : undefined} />
+        </div>
+        <BookingsTodayCard lanes={lanes} />
+      </div>}
 
       {showMoney && <div className={closesDay ? "grid items-start gap-2.5 lg:grid-cols-[2fr_1fr]" : ""}>
         <TodayCollection

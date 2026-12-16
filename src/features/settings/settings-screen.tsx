@@ -2527,7 +2527,7 @@ function PlansCompare({
         {planCards(planMessages ?? { solo: 300, starter: 500, pro: 2000, enterprise: 5000 }, planKind, planSeats).map((card) => {
           const active = current === card.id;
           const price = formatPlanPrice(prices[card.id], currencySymbol);
-          const trialing = active && card.id === "pro" && subscriptionStatus === "trialing";
+          const trialing = active && subscriptionStatus === "trialing";
           return (
             <div
               key={card.id}
@@ -2603,7 +2603,7 @@ function PlansCompare({
                   {requested === card.id
                     ? "Requested — waiting for approval"
                     : trialing
-                      ? "Ask to keep Pro"
+                      ? `Ask to keep ${card.title}`
                       : `Ask admin for ${card.title}`}
                 </Button>
               ) : null}

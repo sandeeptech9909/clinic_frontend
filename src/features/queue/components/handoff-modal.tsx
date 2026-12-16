@@ -33,9 +33,9 @@ export function HandoffModal({
         targetDoctorId,
         notes: notes || undefined,
       }),
-    onSuccess: async () => {
+    onSuccess: () => {
       setError("");
-      await invalidateDeskQueries(queryClient);
+      void invalidateDeskQueries(queryClient);
       onClose();
     },
     onError: (reason) => setError(messageOf(reason)),

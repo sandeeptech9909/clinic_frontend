@@ -2,12 +2,13 @@
 
 import { sessionQuery } from "@/api/auth/auth.api";
 import { ApiError } from "@/api/client";
-import { inboxQuery, inboxWords, markInboxRead, markInboxReadAll, type InboxItem, type InboxType } from "@/api/inbox/inbox.api";
+import { inboxQuery, inboxWords, type InboxItem, type InboxType } from "@/api/inbox/inbox.api";
 import { Page } from "@/components/shell/page";
 import { Skeleton } from "@/components/ui/skeleton";
 import { formatClinicLiveDate, formatClinicLiveTime, getClinicToday } from "@/lib/dates";
 import { cn } from "@/lib/utils";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMarkRead } from "@/features/inbox/use-mark-read";
+import { useQuery } from "@tanstack/react-query";
 import { AlertTriangle, Bell, CalendarCheck, Check, CheckCheck, ChevronRight, Crown, Inbox, LifeBuoy, MessageCircleWarning, Plane, UserCheck } from "lucide-react";
 import { SearchInput } from "@/components/ui/search-input";
 import { Segmented } from "@/components/ui/panel-kit";
@@ -19,7 +20,6 @@ type Filter = "all" | "unread";
 
 export function InboxScreen() {
   const session = useQuery(sessionQuery);
-  const queryClient = useQueryClient();
   const router = useRouter();
   const clinic = session.data?.clinic;
   const allowed = clinic?.allowStaffInbox === true;
@@ -33,19 +33,7 @@ export function InboxScreen() {
   const [filter, setFilter] = useState<Filter>("all");
   const [channelKey, setChannelKey] = useState("all");
 
-  const markOne = useMutation({
-    mutationFn: (id: string) => markInboxRead(id),
-    onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: inboxQuery.queryKey });
-    },
-  });
-
-  const markAll = useMutation({
-    mutationFn: () => markInboxReadAll(),
-    onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: inboxQuery.queryKey });
-    },
-  });
+  const { markOne, markAll } = useMarkRead();
 
   const list = useMemo(() => inbox.data?.items ?? [], [inbox.data?.items]);
   const unreadCount = inbox.data?.unreadCount ?? list.filter((item) => !item.readAt).length;

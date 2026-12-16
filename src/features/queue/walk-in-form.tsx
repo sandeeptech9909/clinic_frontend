@@ -418,7 +418,7 @@ export function WalkInForm({
     mutationFn: (card: QueueCard) => updateAppointmentStatus(card.id, "arrived", "booked"),
     onSuccess: async (_, card) => {
       setDesk({ doctorId: card.doctorId || selectedDoctorId, date: today });
-      await invalidateDeskQueries(queryClient);
+      void invalidateDeskQueries(queryClient);
       onCancel?.();
       onCreated?.({ ...card, status: "arrived" }, currentDoctor?.name || "Doctor");
     },
@@ -565,8 +565,7 @@ export function WalkInForm({
       setError("");
       
       if (selectedDoctorId) setDesk({ doctorId: selectedDoctorId, date: today });
-      await invalidateDeskQueries(queryClient);
-      await queryClient.invalidateQueries({ queryKey: ["appointments"] });
+      void invalidateDeskQueries(queryClient);
 
       onCancel?.();
       if (onCreated) {

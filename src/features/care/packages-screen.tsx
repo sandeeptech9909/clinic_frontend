@@ -37,16 +37,16 @@ export function PackagesScreen() {
     mutationFn: () => opsApi.savePackage(editing!.id, editing!.draft),
     onSuccess: async () => {
       setEditing(null);
-      await refresh();
       toast.success("Package saved.");
+      await refresh();
     },
     onError: (error) => toast.error(errorText(error)),
   });
   const use = useMutation({
     mutationFn: (input: { id: string; name: string }) => opsApi.useVisit(input.id, input.name),
     onSuccess: async () => {
-      await refresh();
       toast.success("Visit ticked off.");
+      await refresh();
     },
     onError: (error) => toast.error(errorText(error)),
   });

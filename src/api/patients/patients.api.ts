@@ -124,6 +124,10 @@ export function patientsPageQuery(input: PatientsPageInput) {
   });
 }
 
+/** What the Patients page opens with, so its link can ask for it early. */
+export const PATIENTS_PAGE_SIZE = 10;
+export const patientsFirstPageQuery = patientsPageQuery({ q: "", gender: "all", sort: "name-asc", page: 1, pageSize: PATIENTS_PAGE_SIZE });
+
 /** Desk lookup: who is already registered on this mobile (siblings / family). */
 export function patientsByPhoneQuery(phone: string) {
   const digits = phone.replace(/\D/g, "");

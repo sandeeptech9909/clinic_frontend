@@ -44,9 +44,9 @@ export function FinishFollowUpModal({
         notes: withFollowUp && followUpNotes ? followUpNotes : undefined,
       });
     },
-    onSuccess: async (result) => {
+    onSuccess: (result) => {
       setError("");
-      await invalidateDeskQueries(queryClient);
+      void invalidateDeskQueries(queryClient);
       if (result.followUpDate && result.nextBooked && result.nextTokenNo != null) {
         setSuccessNote(`Visit completed. Next appointment booked for ${result.followUpDate} · Token #${result.nextTokenNo}.`);
         window.setTimeout(() => onClose(), 1200);

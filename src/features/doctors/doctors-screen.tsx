@@ -104,8 +104,6 @@ export function DoctorsScreen() {
       setDeleteError("");
       toast.success("Doctor removed from the roster.");
       await refresh();
-      await queryClient.invalidateQueries({ queryKey: ["dashboard-overview"] });
-      await queryClient.invalidateQueries({ queryKey: ["queue"] });
     },
     onError: (reason) =>
       setDeleteError(reason instanceof ApiError ? reason.message : "Could not delete the doctor"),
@@ -572,8 +570,8 @@ export function DoctorsScreen() {
                 clinicCloseTime={clinic?.clinicCloseTime || "21:00"}
                 clinicWeeklyHours={clinic?.clinicWeeklyHours}
                 onSaved={async () => {
-                  await refresh();
                   setHoursFor(null);
+                  void refresh();
                 }}
                 onCancel={() => setHoursFor(null)}
               />

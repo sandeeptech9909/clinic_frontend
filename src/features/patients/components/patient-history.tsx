@@ -216,7 +216,7 @@ function MedicalEditor({ patientId, medical, open, onClose }: { patientId: strin
   const save = useMutation({
     mutationFn: () => savePatientMedical(patientId, { allergies: noAllergies ? [] : allergies, conditions, bloodGroup: bloodGroup || null, note: note.trim() || null }),
     onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: patientHistoryKey(patientId) });
+      void queryClient.invalidateQueries({ queryKey: patientHistoryKey(patientId) });
       toast.success("Medical details saved");
       onClose();
     },

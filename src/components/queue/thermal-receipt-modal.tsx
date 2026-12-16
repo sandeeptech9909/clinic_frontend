@@ -4,8 +4,10 @@ import { LocalQr } from "@/components/local-qr";
 
 import { Modal } from "@/components/ui/modal";
 import { Button } from "@/components/ui/button";
+import { doctorsQuery } from "@/api/doctors/doctors.api";
 import type { QueueCard } from "@/api/queue/queue.api";
 import { useRevealedPhone } from "@/api/patients/phone";
+import { useQuery } from "@tanstack/react-query";
 import { MessageCircle, Printer } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { landingUrl } from "@/lib/apps";
@@ -36,6 +38,9 @@ export function ThermalReceiptModal({
   timezone = "Asia/Kolkata",
   onClose,
 }: ThermalReceiptModalProps) {
+  // A slip with the fee is a money receipt, which must show the doctor's registration number.
+  const doctors = useQuery({ ...doctorsQuery, enabled: Boolean(card) });
+  const registrationNumber = doctors.data?.find((row) => row.id === (doctorId ?? card?.doctorId))?.registrationNumber?.trim();
   const [paperWidth, setPaperWidth] = useState<"80mm" | "58mm">("80mm");
   const [sharing, setSharing] = useState(false);
   const frameRef = useRef<HTMLDivElement>(null);
@@ -249,6 +254,7 @@ export function ThermalReceiptModal({
               <div className="text-[11px] font-sans font-semibold mt-1">
                 {doctorName}
               </div>
+              {registrationNumber ? <div className="text-[10px] font-sans">Reg. No. {registrationNumber}</div> : null}
               <div className="text-[10px] text-gray-600 font-sans">
                 {card.caseId && <div>Case ID · {card.caseId}</div>}
                 {card.priority === "emergency" ? "Emergency priority" : card.waitLabel ? `Wait: ~${card.waitLabel}` : "Please be seated in waiting area"}

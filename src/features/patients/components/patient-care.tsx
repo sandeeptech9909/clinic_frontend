@@ -549,8 +549,8 @@ function PlansPanel({ patientId, care }: { patientId: string; care: PatientCare 
     onSuccess: async () => {
       setAdding(false);
       setForm({ title: "", sittings: "3", fee: "", advance: "", next: "" });
-      await refresh();
       toast.success("Treatment plan saved.");
+      await refresh();
     },
     onError: (error) => toast.error(errorText(error)),
   });
@@ -619,8 +619,8 @@ export function PlanCard({ plan, today, onChanged, showPatient = false }: { plan
       setOpen(false);
       setPaid("");
       setNext("");
-      await onChanged();
       toast.success(result.status === "done" ? "Last sitting done. Plan complete." : "Sitting recorded.");
+      await onChanged();
     },
     onError: (error) => toast.error(errorText(error)),
   });
@@ -719,16 +719,16 @@ function MembershipPanel({ patientId }: { patientId: string }) {
     mutationFn: () => opsApi.sell({ packageId, patientId, memberNames: [], paidMode: mode }),
     onSuccess: async () => {
       setPackageId("");
-      await refresh();
       toast.success("Membership started. Add family names on the Packages page.");
+      await refresh();
     },
     onError: (error) => toast.error(errorText(error)),
   });
   const use = useMutation({
     mutationFn: (input: { id: string; name: string }) => opsApi.useVisit(input.id, input.name),
     onSuccess: async () => {
-      await refresh();
       toast.success("Visit ticked off the card.");
+      await refresh();
     },
     onError: (error) => toast.error(errorText(error)),
   });

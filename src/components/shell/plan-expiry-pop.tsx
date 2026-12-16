@@ -69,7 +69,7 @@ export function PlanExpiryPop({ clinic, owner }: { clinic: ClinicNotice; owner: 
     <Modal
       open={open}
       title={`Trial ends in ${dayLabel}`}
-      description={`${clinic.name} needs a plan before the Pro trial ends. Renew, upgrade, and downgrade are accepted by ClinicTurn.`}
+      description={`${clinic.name} needs a plan before the free trial ends. Renew, upgrade, and downgrade are accepted by ClinicTurn.`}
       onClose={dismiss}
     >
       <div className="mt-2 flex flex-col gap-2">

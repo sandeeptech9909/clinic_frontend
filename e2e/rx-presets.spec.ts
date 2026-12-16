@@ -139,6 +139,14 @@ test("solo owner shortcut defaults to the linked doctor @mobile", async ({page})
   expect(solo).toBeTruthy();
   // Display only the linked doctor to simulate a single-doctor clinic.
   await page.route("**/backend/doctors", route => route.fulfill({ json: [solo] }));
+  // The page arrives with the server's own doctors list: a changed sync number makes the desk ask again.
+  let polls = 0;
+  await page.route("**/backend/sync", async route => {
+    const response = await route.fetch();
+    const body = await response.json();
+    polls += 1;
+    await route.fulfill({ response, json: { ...body, epoch: typeof body.epoch === "number" ? body.epoch + polls : `${body.epoch}-${polls}` } });
+  });
   await page.goto("/app");
   await expect(page.getByRole("link", {name:"My prescriptions", exact:true})).toBeVisible();
   await expect(page.getByRole("button", {name:"Next patient", exact:true})).toHaveCount(1);

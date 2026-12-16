@@ -1,5 +1,6 @@
 "use client";
 
+import { usePreload } from "@/lib/use-preload";
 import { Select } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
 import dynamic from "next/dynamic";
@@ -102,7 +103,20 @@ const HandoffModal = dynamic(
   { ssr: false },
 );
 
+/** The pop-ups above, fetched while the page is idle so the first tap opens at once. */
+const loadPopups = () =>
+  Promise.all([
+    import("./components/card-modal"),
+    import("@/components/queue/payment-modal"),
+    import("@/components/queue/prescription-modal"),
+    import("@/components/queue/vitals-modal"),
+    import("@/components/queue/thermal-receipt-modal"),
+    import("./components/finish-follow-up-modal"),
+    import("./components/handoff-modal"),
+  ]);
+
 export function QueueScreen() {
+  usePreload(loadPopups);
   const session = useQuery(sessionQuery);
   const doctors = useQuery(doctorsQuery);
   const queryClient = useQueryClient();

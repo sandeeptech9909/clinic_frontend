@@ -440,7 +440,7 @@ function DiagnosisAddModal({ isOwner, doctors, saved, onClose }: { isOwner: bool
     onSuccess: async ({ done, skipped }) => {
       if (done.length) toast.success(done.length === 1 ? `${done[0]} added.` : `${done.length} diagnoses added.`);
       if (skipped.length) toast.error(`Already in the list: ${skipped.join(", ")}`);
-      await queryClient.invalidateQueries({ queryKey: ["rx-library"] });
+      void queryClient.invalidateQueries({ queryKey: ["rx-library"] });
       onClose();
     },
     onError: async (err) => {
@@ -568,7 +568,7 @@ function MedicineEditor({ entry, isOwner, doctors, onClose }: { entry: RxLibrary
     mutationFn: (item: PrescriptionItem) => saveRxMedicine(entry?.id ?? null, { ...item, ...(isOwner ? (whose ? { doctorId: whose } : { shared: true }) : {}) }),
     onSuccess: async (made) => {
       setError("");
-      await queryClient.invalidateQueries({ queryKey: ["rx-library"] });
+      void queryClient.invalidateQueries({ queryKey: ["rx-library"] });
       if (entry) {
         toast.success(`${made.name} saved.`);
         onClose();

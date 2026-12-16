@@ -16,6 +16,7 @@ import {
   deletePatient,
   patientDetailQuery,
   fetchPatientsPage,
+  PATIENTS_PAGE_SIZE,
   patientsPageQuery,
   revealPatient,
   type Patient,
@@ -104,7 +105,7 @@ export function PatientsScreen() {
 
   // Pagination State
   const [currentPage, setCurrentPage] = useState(1);
-  const [pageSize, setPageSize] = useState(10);
+  const [pageSize, setPageSize] = useState(PATIENTS_PAGE_SIZE);
 
   // One page from the server: search, gender, sort, and paging all run in the database.
   const patients = useQuery({
@@ -153,9 +154,9 @@ export function PatientsScreen() {
   const remove = useMutation({
     mutationFn: (id: string) => deletePatient(id),
     onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: ["patients"] });
-      showToast("Patient deleted.");
       setDeleteId(null);
+      showToast("Patient deleted.");
+      await queryClient.invalidateQueries({ queryKey: ["patients"] });
     },
   });
 
@@ -1606,7 +1607,8 @@ function PatientAddress({ patientId, address }: { patientId: string; address: st
   const save = useMutation({
     mutationFn: (value: string) => savePatientAddress(patientId, value.trim() || null),
     onSuccess: async () => {
-      await Promise.all(["patient-detail", "patients", "queue"].map(key => cache.invalidateQueries({ queryKey: [key] })));
+      for (const key of ["patients", "queue"]) void cache.invalidateQueries({ queryKey: [key] });
+      await cache.invalidateQueries({ queryKey: ["patient-detail"] });
       setDraft(null);
     },
   });

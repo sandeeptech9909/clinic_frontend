@@ -173,7 +173,10 @@ export function WorkBoard() {
     tell("");
     try {
       await apiRequest({ url, method: "POST", data: body }, z.unknown());
-      await cache.invalidateQueries({ queryKey: ["dental-lab"] });
+      // The board itself first; the dashboard, cases and invoices refresh behind it.
+      const board = cache.invalidateQueries({ queryKey: ["dental-lab", "work"] });
+      void cache.invalidateQueries({ predicate: ({ queryKey }) => queryKey[0] === "dental-lab" && queryKey[1] !== "work" });
+      await board;
       tell("Saved");
       return true;
     } catch (e) {

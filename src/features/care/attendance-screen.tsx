@@ -242,20 +242,20 @@ export function AttendanceScreen() {
   const punch = useMutation({
     mutationFn: (action: "in" | "out") => opsApi.punch(action),
     onSuccess: async (day) => {
-      await refresh();
       // A doctor's Mark in / out also turns duty on / off: the sidebar and desk follow.
-      if (isDoctor) await invalidateDoctorRosterQueries(queryClient);
+      if (isDoctor) void invalidateDoctorRosterQueries(queryClient);
       const what = day.outAt ? `Marked out at ${clock(day.outAt)}` : `Marked in at ${clock(day.inAt)}`;
       toast.success(isDoctor ? `${what}. You are ${day.outAt ? "off" : "on"} duty.` : `${what}.`);
+      await refresh();
     },
     onError: (error) => toast.error(error instanceof ApiError ? error.message : "Could not save."),
   });
   const mark = useMutation({
     mutationFn: (input: { staffId: string; date: string; mark: AttendanceDay["mark"] }) => opsApi.markDay(input),
     onSuccess: async (_day, input) => {
-      await refresh();
       setPicked(null);
       toast.success(`${MARKS.find((item) => item.mark === input.mark)?.label} saved for ${dayLabel(input.date)}.`);
+      await refresh();
     },
     onError: (error) => toast.error(error instanceof ApiError ? error.message : "Could not save."),
   });

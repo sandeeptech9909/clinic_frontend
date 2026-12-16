@@ -29,6 +29,7 @@ import {
 } from "@/api/rx/rx.api";
 import { useState, type ReactNode } from "react";
 import { ApiError } from "@/api/client";
+import { Input } from "@/components/ui/field";
 import { toast } from "@/components/ui/toaster";
 import { invalidateDeskQueries } from "@/api/desk/invalidate";
 import { PresetEditor } from "@/features/rx/rx-presets-section";
@@ -93,6 +94,9 @@ function PrescriptionEditor({ card, onClose, focusMedicine }: { card: QueueCard;
   const doctors = useQuery(doctorsQuery);
   const prescriber = doctors.data?.find(row => row.id === (card.doctorId || session.data?.doctorId));
   const isOwner = session.data?.role === "owner";
+  // The medical council number belongs on every prescription, so it can be added here when missing (optional).
+  const [registration, setRegistration] = useState("");
+  const registrationMissing = Boolean(prescriber && !prescriber.registrationNumber?.trim());
   const library = useQuery({ ...rxLibraryQuery(isOwner ? (card?.doctorId ?? undefined) : undefined), enabled: Boolean(card) });
   const savedMedicines = (library.data?.medicines ?? []).flatMap((row) => (row.item ? [row.item] : []));
   const savedDiagnoses = (library.data?.diagnoses ?? []).map((row) => row.name);
@@ -279,7 +283,7 @@ function PrescriptionEditor({ card, onClose, focusMedicine }: { card: QueueCard;
       toast.success(`"${made.name}" saved. Next visit, tap it under Quick start.`);
       setSavingPreset(false);
       setPresetName("");
-      await queryClient.invalidateQueries({ queryKey: ["rx-templates"] });
+      void queryClient.invalidateQueries({ queryKey: ["rx-templates"] });
     },
     onError: (err) => setError(err instanceof ApiError ? err.message : "Could not save the prescription"),
   });
@@ -338,10 +342,12 @@ function PrescriptionEditor({ card, onClose, focusMedicine }: { card: QueueCard;
         medicines: finalMedicines,
         language: rxLanguage,
         doseReminders: doseAddOn && doseOn && dosePlan(finalMedicines).rows.length > 0,
+        ...(registrationMissing && registration.trim() ? { registrationNumber: registration.trim() } : {}),
       });
     },
-    onSuccess: async () => {
-      await invalidateDeskQueries(queryClient);
+    onSuccess: () => {
+      void invalidateDeskQueries(queryClient);
+      if (registrationMissing) void queryClient.invalidateQueries({ queryKey: doctorsQuery.queryKey });
       toast.success(editingSaved ? "Prescription updated." : "Prescription saved.");
       onClose();
     },
@@ -427,6 +433,20 @@ function PrescriptionEditor({ card, onClose, focusMedicine }: { card: QueueCard;
       }
     >
       <div className="space-y-4 pb-4">
+        {registrationMissing ? (
+          <label htmlFor="rx-registration" className="block rounded-xl border border-border bg-muted/40 p-3 text-[13px] font-medium">
+            {prescriber?.name}: registration number <span className="font-normal text-muted-foreground">(optional)</span>
+            <Input
+              id="rx-registration"
+              className="mt-2 h-10 bg-card uppercase sm:max-w-xs"
+              placeholder="e.g. G-45213"
+              maxLength={64}
+              value={registration}
+              onChange={(event) => setRegistration(event.target.value.toUpperCase())}
+            />
+            <span className="mt-1.5 block text-[12.5px] font-normal text-muted-foreground">Medical council rules ask for it on prescriptions and receipts. Enter it once; it is saved to the doctor&apos;s profile.</span>
+          </label>
+        ) : null}
         {/* Things to see before writing */}
         {allergies.length ? (
           <div className="flex items-start gap-2 rounded-xl bg-destructive/10 px-3.5 py-2.5 text-[13px] font-semibold text-destructive ring-1 ring-destructive/30">
@@ -844,7 +864,7 @@ function PrescriptionEditor({ card, onClose, focusMedicine }: { card: QueueCard;
                 clinic={session.data?.clinic?.name}
                 contact={[session.data?.clinic?.address, session.data?.clinic?.phone].filter(Boolean).join(" · ")}
                 doctor={prescriber?.name || card.digitalRx?.doctorName || (session.data?.role === "doctor" ? session.data.name : undefined)}
-                credentials={[prescriber?.qualification, prescriber?.specialty, prescriber?.registrationNumber && "Reg. No. " + prescriber.registrationNumber].filter(Boolean).join(" · ")}
+                credentials={[prescriber?.qualification, prescriber?.specialty, (prescriber?.registrationNumber || registration.trim()) && "Reg. No. " + (prescriber?.registrationNumber || registration.trim())].filter(Boolean).join(" · ")}
                 visit={{ name: card.patientName, caseId: card.caseId, address: card.patientAddress, phone: card.phoneMasked,
                   birthDate: card.patientBirthDate, guardian: card.patientGuardian, token: card.tokenNo, gender: card.gender, age: card.age, date: today,
                   complaints: complaints.trim(), vitals: card.vitals, followUpOn,

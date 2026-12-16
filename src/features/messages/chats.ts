@@ -136,3 +136,24 @@ export function initials(name: string) {
   if (words.length === 0) return "#";
   return ((words[0]?.[0] ?? "") + (words.length > 1 ? (words[words.length - 1]?.[0] ?? "") : "")).toUpperCase();
 }
+
+/** Median of completed patient-to-staff exchanges in the loaded history. Ignore bot replies. */
+export function medianReply(chats: Chat[]) {
+  const times: number[] = [];
+  for (const chat of chats) {
+    let start: number | undefined;
+    for (const message of chat.messages) {
+      const at = Date.parse(message.createdAt);
+      if (!Number.isFinite(at)) continue;
+      if (isInbound(message)) start ??= at;
+      if (start != null && message.author === "desk" && ["read","sent","delivered"].includes(message.status)) {
+        if (at >= start) times.push(at - start);
+        start = undefined;
+      }
+    }
+  }
+  if (!times.length) return "–";
+  times.sort((a,b) => a-b);
+  const middle = (times[Math.floor(times.length/2)]! + times[Math.floor((times.length-1)/2)]!) / 120000;
+  return middle < 1 ? "<1 min" : middle >= 60 ? Math.round(middle/60)+" hr" : Math.round(middle)+" min";
+}

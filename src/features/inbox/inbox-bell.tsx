@@ -1,9 +1,10 @@
 "use client";
 
 import { sessionQuery } from "@/api/auth/auth.api";
-import { inboxQuery, inboxWords, markInboxRead } from "@/api/inbox/inbox.api";
+import { inboxQuery, inboxWords } from "@/api/inbox/inbox.api";
 import { cn } from "@/lib/utils";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMarkRead } from "@/features/inbox/use-mark-read";
+import { useQuery } from "@tanstack/react-query";
 import { Bell } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -22,38 +23,12 @@ export function InboxBell() {
     // New alerts arrive through the sync check (useClinicSync), not a timer.
     staleTime: 5 * 60_000,
   });
-  const queryClient = useQueryClient();
   const router = useRouter();
   const root = useRef<HTMLDivElement>(null);
   const unread = inbox.data?.unreadCount ?? 0;
   const preview = (inbox.data?.items ?? []).slice(0, 5);
 
-  const markOne = useMutation({
-    mutationFn: (id: string) => markInboxRead(id),
-    onMutate: async (id) => {
-      await queryClient.cancelQueries({ queryKey: inboxQuery.queryKey });
-      const previous = queryClient.getQueryData(inboxQuery.queryKey);
-      queryClient.setQueryData(inboxQuery.queryKey, (current) => {
-        if (!current) return current;
-        const now = new Date().toISOString();
-        const wasUnread = current.items.some((item) => item.id === id && !item.readAt);
-        return {
-          ...current,
-          unreadCount: wasUnread ? Math.max(0, current.unreadCount - 1) : current.unreadCount,
-          items: current.items.map((item) =>
-            item.id === id ? { ...item, readAt: item.readAt ?? now } : item,
-          ),
-        };
-      });
-      return { previous };
-    },
-    onError: (_err, _id, context) => {
-      if (context?.previous) queryClient.setQueryData(inboxQuery.queryKey, context.previous);
-    },
-    onSettled: async () => {
-      await queryClient.invalidateQueries({ queryKey: inboxQuery.queryKey });
-    },
-  });
+  const { markOne } = useMarkRead();
 
   useEffect(() => {
     function onDoc(event: MouseEvent) {

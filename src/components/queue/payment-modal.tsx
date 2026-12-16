@@ -176,8 +176,8 @@ export function PaymentModal({
         paymentMode: paymentStatus === "paid" ? paymentMode : null,
       });
     },
-    onSuccess: async () => {
-      await invalidateDeskQueries(queryClient);
+    onSuccess: () => {
+      void invalidateDeskQueries(queryClient);
       if (card && (paymentStatus === "paid" || paymentStatus === "free")) {
         // Receipt PDF stays one tap away; auto-popup is blocked by many browsers and surprises the desk.
         toast.success(

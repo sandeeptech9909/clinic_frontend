@@ -356,7 +356,11 @@ export function ClinicNav({
   const doctors = useQuery(doctorsQuery);
   const pathname = usePathname();
   const queryClient = useQueryClient();
-  const { collapsed, toggle } = useShell();
+  const shell = useShell();
+  const [expandInbox, setExpandInbox] = useState(false);
+  const inInbox = pathname === "/app/messages";
+  const collapsed = inInbox ? !expandInbox : shell.collapsed;
+  const toggle = inInbox ? () => setExpandInbox(v => !v) : shell.toggle;
   const [dutyError, setDutyError] = useState("");
   const role = session.data?.role;
   const clinic = session.data?.clinic;
@@ -397,9 +401,9 @@ export function ClinicNav({
     },
     onSuccess: async () => {
       setDutyError("");
-      await invalidateDoctorRosterQueries(queryClient);
       // Going on duty marks today's attendance in.
-      await queryClient.invalidateQueries({ queryKey: ["attendance"] });
+      void queryClient.invalidateQueries({ queryKey: ["attendance"] });
+      await invalidateDoctorRosterQueries(queryClient);
     },
     onError: (reason) =>
       setDutyError(

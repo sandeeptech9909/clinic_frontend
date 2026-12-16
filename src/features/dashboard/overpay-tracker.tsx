@@ -28,11 +28,9 @@ export function OverpayTracker({ date }: { date: string }) {
       toast.success(vars.done ? "Overpay marked refunded outside." : "Overpay mark cleared.");
       setNoteFor(null);
       setNote("");
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: ["overpays", date] }),
-        queryClient.invalidateQueries({ queryKey: ["day-close", date] }),
-        queryClient.invalidateQueries({ queryKey: ["dashboard-overview"] }),
-      ]);
+      void queryClient.invalidateQueries({ queryKey: ["day-close", date] });
+      void queryClient.invalidateQueries({ queryKey: ["dashboard-overview"] });
+      await queryClient.invalidateQueries({ queryKey: ["overpays", date] });
     },
     onError: (err) => {
       if (err instanceof ApiError && err.status === 403) return;

@@ -514,8 +514,8 @@ export function EditDoctorScreen({ doctorId }: { doctorId: string }) {
   const remove = useMutation({
     mutationFn: () => deleteDoctor(doctorId),
     onSuccess: async () => {
-      await invalidateDoctorRosterQueries(queryClient);
       router.push("/app/doctors");
+      void invalidateDoctorRosterQueries(queryClient);
     },
     onError: (reason) =>
       setDeleteError(
@@ -886,7 +886,7 @@ export function EditDoctorScreen({ doctorId }: { doctorId: string }) {
               </Row>
               <Row
                 label="Registration and experience"
-                hint="Medical council number, printed on the prescription."
+                hint="Optional. Medical council number, printed on prescriptions and receipts."
               >
                 <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_10rem]">
                   <Input

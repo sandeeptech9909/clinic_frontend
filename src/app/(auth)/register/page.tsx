@@ -6,7 +6,7 @@ import { Suspense } from "react";
 export const metadata = {
   title: "Register your clinic",
   description:
-    "Start a 2-month ClinicTurn Pro trial with no card: clinic details, confirm your email with a code, choose a password, and your desk opens.",
+    "Start ClinicTurn free for 2 months with no card: clinic details, confirm your email with a code, choose a password, and your desk opens.",
 };
 
 export default function RegisterPage() {

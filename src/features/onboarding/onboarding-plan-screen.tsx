@@ -17,8 +17,8 @@ export const SIGNUP_STEPS = ["Clinic", "You", "Verify", "Password", "Plan", "Set
 const CONFIRM_WINDOW_MS = 2 * 60 * 1000;
 
 /**
- * The last signup step, after the account exists and outside the desk. Pro starts the free trial;
- * any plan can be paid now on Razorpay for 1 month or 1 year. Back from Razorpay (?paid=1), the page
+ * The last signup step, after the account exists and outside the desk. Solo, Starter and Pro start the free
+ * trial; any plan can be paid now on Razorpay for 1 month or 1 year. Back from Razorpay (?paid=1), the page
  * waits for the payment webhook to open the plan, then enters the desk.
  */
 export function OnboardingPlanScreen() {
@@ -132,8 +132,8 @@ export function OnboardingPlanScreen() {
       <header className="mt-8 text-center">
         <h1 className="font-display text-3xl font-semibold tracking-tight sm:text-4xl">Choose your plan</h1>
         <p className="mx-auto mt-2 max-w-xl text-sm text-muted-foreground">
-          {clinic?.name ? <b className="text-foreground">{clinic.name}</b> : "Your clinic"} is set up. Start free on Pro, or pay
-          for the plan that fits. You can switch any time from Settings.
+          {clinic?.name ? <b className="text-foreground">{clinic.name}</b> : "Your clinic"} is set up. Solo, Starter and Pro are free
+          for the first 2 months. Pick the one that fits. You can switch any time from Settings.
         </p>
         {returnedFromPayment && waitedOut ? (
           <p className="mx-auto mt-3 max-w-xl rounded-lg border border-warning/30 bg-warning/10 px-3 py-2 text-xs text-warning" role="alert">
@@ -176,10 +176,10 @@ export function OnboardingPlanScreen() {
             online={online}
             disabled={working}
             busy={busy?.plan === choice.plan ? busy.kind : null}
-            onTrial={() => {
+            onTrial={(plan) => {
               setError("");
-              setBusy({ plan: "pro", kind: "trial" });
-              choose.mutate("pro");
+              setBusy({ plan, kind: "trial" });
+              choose.mutate(plan);
             }}
             onPay={(plan) => {
               setError("");

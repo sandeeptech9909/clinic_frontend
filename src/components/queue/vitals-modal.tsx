@@ -53,8 +53,8 @@ function VitalsEditor({ card, onClose }: { card: QueueCard; onClose: () => void 
       };
       return updateAppointmentVitals(card.id, vitals);
     },
-    onSuccess: async () => {
-      await invalidateDeskQueries(queryClient);
+    onSuccess: () => {
+      void invalidateDeskQueries(queryClient);
       onClose();
     },
     onError: (err) => setError(err instanceof ApiError ? err.message : "Could not save the vitals. Try again."),

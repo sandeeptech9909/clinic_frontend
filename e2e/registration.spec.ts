@@ -43,7 +43,7 @@ test.describe("clinic registration", () => {
     const clinic = freshClinic();
     await page.goto("/register");
     // The plan is not asked or shown up front: it is the last step, after the account exists.
-    await expect(page.getByText(/2 months free|Pro plan/)).toHaveCount(0);
+    await expect(page.getByText(/Choose your plan|Pro plan/)).toHaveCount(0);
 
     await fillClinicStep(page, clinic);
     await fillOwnerStep(page, clinic.owner, clinic.email);
@@ -75,7 +75,9 @@ test.describe("clinic registration", () => {
     await expect(page.getByRole("link", { name: "Dashboard" })).toHaveCount(0);
     await page.getByRole("radio", { name: "Monthly" }).click();
     await expect(page.getByText("Billed monthly").first()).toBeVisible();
-    await page.getByRole("button", { name: "Start 2-month free trial" }).click();
+    // Solo, Starter and Pro all start with the free trial.
+    await expect(page.getByRole("button", { name: "Start 2-month free trial" })).toHaveCount(3);
+    await page.getByRole("article", { name: "Pro" }).getByRole("button", { name: "Start 2-month free trial" }).click();
 
     // Before the desk: the clinic's address and hours, then the first doctor and their hours.
     await expect(page).toHaveURL(/\/onboarding\/setup$/);

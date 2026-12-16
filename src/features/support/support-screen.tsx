@@ -68,7 +68,7 @@ export function SupportScreen() {
   const create = useMutation({
     mutationFn: () => createSupportTicket({ subject, body, category }),
     onSuccess: async (result) => {
-      await queryClient.invalidateQueries({ queryKey: supportTicketsQuery.queryKey });
+      void queryClient.invalidateQueries({ queryKey: supportTicketsQuery.queryKey });
       setCompose(false);
       setSubject("");
       setBody("");
@@ -82,7 +82,7 @@ export function SupportScreen() {
       return replySupportTicket(selected.id, reply);
     },
     onSuccess: async (result) => {
-      await queryClient.invalidateQueries({ queryKey: supportTicketsQuery.queryKey });
+      void queryClient.invalidateQueries({ queryKey: supportTicketsQuery.queryKey });
       setSelected(result.ticket);
       setReply("");
     },

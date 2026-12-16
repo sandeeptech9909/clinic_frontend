@@ -8,6 +8,7 @@ import { GuidedTour } from "@/features/onboarding/guided-tour";
 import { DutyPrompt } from "@/features/doctor/duty-prompt";
 import { useClinicSync } from "@/features/sync/use-clinic-sync";
 import { ProblemReporter } from "@/components/shell/problem-reporter";
+import { useWarmPages } from "@/components/shell/use-warm-pages";
 import { sessionQuery } from "@/api/auth/auth.api";
 import { ClinicMobileNav } from "./clinic-mobile-nav";
 import { ClinicHeader } from "@/components/shell/clinic-header";
@@ -36,6 +37,7 @@ export function ClinicShell({ children }: { children: ReactNode }) {
   const clinic = session.data?.clinic;
   // Lists refresh when their data changes, not on a timer.
   useClinicSync();
+  useWarmPages();
   const role = session.data?.role;
   const owner = isOwnerRole(role);
   const waitingApproval = clinic?.requiresAdminApproval === true;

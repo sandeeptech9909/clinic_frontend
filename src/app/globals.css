@@ -313,3 +313,48 @@ nextjs-portal { display: none !important; }
     min-height: 12rem;
   }
 }
+
+.clinic-content .clinic-page.crm-desk {
+  background: linear-gradient(135deg, color-mix(in oklab, var(--primary) 9%, var(--background)), transparent 60%) top / 100% 32rem no-repeat;
+  border-radius: 1rem;
+}
+.clinic-content .clinic-page.crm-desk .bg-card.rounded-2xl {
+  border-radius: 1.1rem;
+  box-shadow: 0 3px 12px rgb(10 63 54 / 4%);
+}
+
+.clinic-sidebar[data-clinic-nav] {
+  --sidebar: #103c34;
+  --sidebar-foreground: #f2fff8;
+  --sidebar-border: #ffffff1a;
+  --foreground: #f2fff8;
+  --muted-foreground: #b2d4c9;
+  --primary: #9af1c4;
+  --muted: #205247;
+  --card: #19493f;
+  --border: #ffffff24;
+  background: linear-gradient(175deg, #103c34, #0c302b);
+  color: #f2fff8;
+}
+.clinic-sidebar[data-clinic-nav] a[aria-current="page"] {
+  background: #c4f4db;
+  color: #0b4638;
+  --primary: #0b4638;
+}
+
+.clinic-content[data-clinic-screen="messages"] {
+  background: linear-gradient(135deg, color-mix(in oklab, var(--primary) 9%, var(--background)), var(--background) 70%);
+  padding: clamp(6px, 1.4vw, 22px);
+}
+.clinic-content[data-clinic-screen="messages"] .crm-desk { background: transparent; }
+.clinic-content[data-clinic-screen="messages"] .crm-desk :is(aside, section).bg-card {
+  border-radius: 20px;
+}
+.clinic-content[data-clinic-screen="messages"] .crm-desk input[type=search],
+.clinic-content[data-clinic-screen="messages"] .crm-desk textarea {
+  border-radius: 22px;
+}
+.clinic-content[data-clinic-screen="messages"] .chat-wallpaper {
+  background-color: color-mix(in oklab, var(--primary) 8%, var(--card));
+  background-size: 16px 16px;
+}

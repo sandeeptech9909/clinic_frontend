@@ -25,7 +25,7 @@ export function LabNewCaseScreen() {
   const add = useMutation({
     mutationFn: () => addLabCase({ ...caseBody(form, rates.data?.rates ?? []), clientId }),
     onSuccess: async (row) => {
-      await queryClient.invalidateQueries({ queryKey: ["dental-lab"] });
+      void queryClient.invalidateQueries({ queryKey: ["dental-lab"] });
       router.push(`/dental-lab/cases/${row.id}`);
     },
     onError: (reason) => setError(reason instanceof ApiError ? reason.message : "Could not add the order."),

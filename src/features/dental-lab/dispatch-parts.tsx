@@ -208,8 +208,8 @@ export function DeliverModal({ clientName, items, onClose, onDone }: { clientNam
   const [error, setError] = useState("");
   const deliver = useMutation({
     mutationFn: () => deliverItems({ caseIds: picked, receivedBy: receivedBy.trim() || null }),
-    onSuccess: async (result) => {
-      await queryClient.invalidateQueries({ queryKey: ["dental-lab"] });
+    onSuccess: (result) => {
+      void queryClient.invalidateQueries({ queryKey: ["dental-lab"] });
       onDone?.(`${result.count} delivered. ${told(result.notified)}`.trim());
       onClose();
     },

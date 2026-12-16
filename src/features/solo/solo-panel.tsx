@@ -57,7 +57,7 @@ export function SoloPanel({ doctorId, clinicName, checkInLink }: { doctorId: str
       if (result.called) toast.success(`#${result.called.tokenNo} ${result.called.patientName} is called in.`);
       else if (result.nextAt) toast.success(`Nobody is due yet. Next appointment at ${result.nextAt.split("-")[0]!.trim()}.`);
       else toast.success("Nobody is waiting.");
-      await invalidateDeskQueries(queryClient);
+      await invalidateDeskQueries(queryClient, "dashboard-overview");
     },
     onError: (reason) => toast.error(reason instanceof ApiError ? reason.message : "Could not call the next patient"),
   });

@@ -124,6 +124,12 @@ export function isDoctorInOpdNow(
   );
 }
 
+/** The server reads the list with the page; null when the answer is not a doctors list. */
+export function parseDoctors(body: unknown): Doctor[] | null {
+  const parsed = z.array(doctorSchema).safeParse(body);
+  return parsed.success ? parsed.data : null;
+}
+
 export const doctorsQuery = queryOptions({
   queryKey: ["doctors"],
   queryFn: () => apiRequest({ url: "/doctors" }, z.array(doctorSchema)),

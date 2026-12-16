@@ -32,6 +32,7 @@ import { useState, type ComponentType, type ReactNode } from "react";
 export type DoctorRow = {
   doctor: { id: string; name: string; specialty?: string | null; onDuty?: boolean };
   waiting: number;
+  expected: number;
   serving: QueueCard | null;
   done: number;
   delay: number;
@@ -66,7 +67,7 @@ export function CardTitle({ title, hint, action }: { title: ReactNode; hint?: Re
     <div className="flex min-h-8 items-start justify-between gap-3">
       <div className="min-w-0">
         <h2 className="truncate text-[14.5px] font-semibold tracking-[-0.01em] text-foreground">{title}</h2>
-        {hint ? <p className="mt-0.5 truncate text-[12px] text-muted-foreground">{hint}</p> : null}
+        {hint ? <p className="mt-0.5 text-xs font-medium text-muted-foreground sm:mr-10 sm:min-h-9">{hint}</p> : null}
       </div>
       {action ? <div className="shrink-0">{action}</div> : null}
     </div>
@@ -125,8 +126,8 @@ function Stat({
   const radius = 17;
   const length = 2 * Math.PI * radius;
   return (
-    <div className="flex min-w-0 flex-col gap-1.5 rounded-lg border border-border bg-card p-2.5 sm:min-h-28 sm:p-3">
-      <span className="relative grid size-10 shrink-0 place-items-center">
+    <div className="relative flex min-w-0 flex-col gap-2 rounded-2xl border border-border/70 bg-card p-3 shadow-xs sm:p-4">
+      <span className="relative grid size-10 shrink-0 place-items-center sm:absolute sm:right-3 sm:top-3">
         {percent != null ? (
           <svg width={size} height={size} className="absolute inset-0 -rotate-90" aria-hidden>
             <circle cx={size / 2} cy={size / 2} r={radius} fill="none" strokeWidth={3} className="stroke-muted" />
@@ -138,8 +139,8 @@ function Stat({
         </span>
       </span>
       <div className="min-w-0">
-        <p className="truncate text-[12px] text-muted-foreground">{label}</p>
-        <p className="wrap-anywhere text-[22px] leading-tight font-semibold tracking-[-0.02em] tabular-nums text-foreground">{value}</p>
+        <p className="text-xs font-medium text-muted-foreground sm:mr-10 sm:min-h-9">{label}</p>
+        <p className="wrap-anywhere text-[26px] leading-tight font-semibold tracking-[-0.02em] tabular-nums text-foreground">{value}</p>
         <p className={cn("text-[11.5px] leading-4", tone === "good" ? "text-success" : tone === "warn" ? "text-warning" : "text-muted-foreground")}>{note}</p>
       </div>
     </div>
@@ -258,7 +259,7 @@ export function DoctorsProgressCard({ rows, onOpenQueue }: { rows: DoctorRow[]; 
       <ul className="divide-y divide-border/50">
         {rows.length === 0 ? <li className="py-8 text-center text-[13px] text-muted-foreground">No doctor on duty.</li> : null}
         {rows.map((row) => {
-          const total = row.done + row.waiting + (row.serving ? 1 : 0);
+          const total = row.done + row.waiting + row.expected + (row.serving ? 1 : 0);
           const percent = total ? Math.round((row.done / total) * 100) : 0;
           const status = row.doctor.onDuty === false ? "Off duty" : row.paused ? "Paused" : row.serving ? `With #${row.serving.tokenNo}` : "Room free";
           return (
@@ -338,7 +339,7 @@ export function DashboardActions({ session, soloOwner, canQueue, canDesk, canPat
   const inBar = (action: typeof actions[number]) => mobile.has(action.href?.split("?")[0] ?? (action.onClick === onOpenQueue ? "/app/queue" : ""));
   const firstMobile = actions.findIndex(action => !inBar(action));
   return (
-    <section aria-label="Quick actions" className={cn("@container shrink-0 rounded-lg border border-border bg-card p-2 sm:p-2.5", firstMobile < 0 && "hidden md:block")}>
+    <section aria-label="Quick actions" className={cn("@container shrink-0", firstMobile < 0 && "hidden md:block")}>
       {showQr && canQueue && bookingUrl && <Modal open title="Booking QR" onClose={() => setShowQr(false)}>
         <div className="flex flex-col items-center gap-4 pb-5 text-center">
           <strong>{clinicName}</strong>
@@ -347,12 +348,12 @@ export function DashboardActions({ session, soloOwner, canQueue, canDesk, canPat
           <a href={bookingUrl} target="_blank" rel="noreferrer" className="text-primary underline">Open booking page</a>
         </div>
       </Modal>}
-      <h2 className="mb-2.5 text-sm font-semibold tracking-tight">{doctor ? session.soloDesk ? "Clinic shortcuts" : "My practice" : owner ? "Clinic shortcuts" : "Front desk"}</h2>
-      <div className={cn("flex flex-wrap gap-2", actions.length === 8 && "md:grid md:grid-cols-4 @min-[1100px]:grid-cols-8")}>
+      <h2 className="sr-only">{doctor ? session.soloDesk ? "Clinic shortcuts" : "My practice" : owner ? "Clinic shortcuts" : "Front desk"}</h2>
+      <div className={cn("flex flex-wrap gap-2", actions.length === 6 && "md:grid md:grid-cols-3 @min-[850px]:grid-cols-6", actions.length === 8 && "md:grid md:grid-cols-4 @min-[1100px]:grid-cols-8")}>
         {actions.map((action, index) => {
           const body = <><action.icon className="size-4 shrink-0" /><span>{action.label}</span></>;
           const className = cn(
-            "flex min-h-11 min-w-0 flex-[1_1_8rem] items-center justify-center gap-2 rounded-lg border border-border bg-background sm:min-h-9 px-2 text-[12.5px] font-semibold transition-colors hover:bg-muted",
+            "flex min-h-11 min-w-0 flex-[1_1_8rem] items-center justify-center gap-2 rounded-full border border-border bg-card sm:min-h-10 px-2 text-[12.5px] font-semibold transition-colors hover:bg-muted",
             inBar(action) && "hidden md:flex",
             index === 0 && "md:border-primary md:bg-primary md:text-primary-foreground md:hover:bg-primary/90",
             index === firstMobile && "max-md:border-primary max-md:bg-primary max-md:text-primary-foreground max-md:hover:bg-primary/90",

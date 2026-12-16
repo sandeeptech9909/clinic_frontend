@@ -1,5 +1,6 @@
 "use client";
 
+import { usePreload } from "@/lib/use-preload";
 import { Select } from "@/components/ui/select";
 import dynamic from "next/dynamic";
 
@@ -31,7 +32,17 @@ const RescheduleAppointmentModal = dynamic(() => import("./components/reschedule
 const AppointmentHistoryModal = dynamic(() => import("./components/appointment-history-modal").then((mod) => mod.AppointmentHistoryModal), { ssr: false });
 const CancelAppointmentModal = dynamic(() => import("./components/cancel-appointment-modal").then((mod) => mod.CancelAppointmentModal), { ssr: false });
 
+/** The pop-ups above, fetched while the page is idle so the first tap opens at once. */
+const loadPopups = () =>
+  Promise.all([
+    import("./components/book-appointment-modal"),
+    import("./components/reschedule-appointment-modal"),
+    import("./components/appointment-history-modal"),
+    import("./components/cancel-appointment-modal"),
+  ]);
+
 export function AppointmentsScreen() {
+  usePreload(loadPopups);
   const queryClient = useQueryClient();
   const { setDesk } = useDesk();
   const session = useQuery(sessionQuery);

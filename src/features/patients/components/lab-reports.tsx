@@ -40,7 +40,7 @@ function ReportCard({ report, patientId, aiReady, canDelete }: { report: LabRepo
     onSuccess: async () => {
       toast.success("Report read. Please check the values against the file.");
       await refresh();
-      await queryClient.invalidateQueries({ queryKey: ["patient-brief", patientId] });
+      void queryClient.invalidateQueries({ queryKey: ["patient-brief", patientId] });
     },
     onError: (error) => toast.error(error instanceof ApiError ? error.message : "Could not read the report"),
   });
@@ -144,7 +144,7 @@ export function LabReportsSection({ patientId, readOnly = false }: { patientId: 
     onSuccess: async (report) => {
       toast.success(report.status === "read" ? "Report added and read. Please check the values." : "Report added to the file.");
       await queryClient.invalidateQueries({ queryKey: labReportsKey(patientId) });
-      await queryClient.invalidateQueries({ queryKey: ["patient-brief", patientId] });
+      void queryClient.invalidateQueries({ queryKey: ["patient-brief", patientId] });
     },
     onError: (error) => toast.error(error instanceof ApiError ? error.message : "Could not add the report"),
   });

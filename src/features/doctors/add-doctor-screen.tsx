@@ -268,7 +268,7 @@ export function AddDoctorScreen() {
       return { created, scheduleWarning };
     },
     onSuccess: async (result) => {
-      await invalidateDoctorRosterQueries(queryClient);
+      void invalidateDoctorRosterQueries(queryClient);
       // The owner's own login now opens this doctor's screen.
       if (self) await queryClient.invalidateQueries({ queryKey: sessionQuery.queryKey });
       const created = result.created;
@@ -513,6 +513,7 @@ export function AddDoctorScreen() {
                   value={registrationNumber}
                   onChange={(event) => setRegistrationNumber(event.target.value)}
                 />
+                <span className="text-[12px] font-normal text-muted-foreground">Optional. Printed on prescriptions and receipts.</span>
               </label>
               <label className={labelClass}>
                 Experience (years)

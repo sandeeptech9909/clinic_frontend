@@ -35,11 +35,9 @@ export function RefundTracker({ date }: { date: string }) {
       );
       setNoteFor(null);
       setNote("");
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: ["refunds", date] }),
-        queryClient.invalidateQueries({ queryKey: ["day-close", date] }),
-        queryClient.invalidateQueries({ queryKey: ["dashboard-overview"] }),
-      ]);
+      void queryClient.invalidateQueries({ queryKey: ["day-close", date] });
+      void queryClient.invalidateQueries({ queryKey: ["dashboard-overview"] });
+      await queryClient.invalidateQueries({ queryKey: ["refunds", date] });
     },
     onError: (err) => toast.error(err instanceof ApiError ? err.message : "Could not update refund"),
   });

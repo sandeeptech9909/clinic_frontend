@@ -253,7 +253,7 @@ function TestForm({ kind, test, singles, onDone }: { kind: "test" | "package"; t
     mutationFn: () => (test ? updateLabTest(test.id, form) : addLabTest(form)),
     onSuccess: async () => {
       toast.success(isPackage ? (test ? "Package updated" : "Package added") : test ? "Test updated" : "Test added");
-      await queryClient.invalidateQueries({ queryKey: labTestsQuery.queryKey });
+      void queryClient.invalidateQueries({ queryKey: labTestsQuery.queryKey });
       onDone();
     },
     onError: (error) => toast.error(error),

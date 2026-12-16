@@ -240,7 +240,7 @@ export function LabInvoiceScreen({ invoiceId }: { invoiceId: string }) {
           onSave={async (input) => {
             await recordLabPayment(row.id, input);
             setMessage("Payment saved.");
-            await refresh();
+            void refresh();
           }}
         />
       ) : null}

@@ -3,13 +3,13 @@
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { Check, Sparkles } from "lucide-react";
-import { PLAN_CATALOG, rupees, type Billing, type Plan } from "./plan-catalog";
+import { PLAN_CATALOG, planHasTrial, rupees, type Billing, type Plan } from "./plan-catalog";
 
 type Choice = (typeof PLAN_CATALOG)[number];
 
 /**
- * One plan. Pro starts with the free trial (and can be paid now instead); Starter and Enterprise
- * are paid online, or requested from ClinicTurn where online payment is not set up.
+ * One plan. Solo, Starter and Pro start with the free trial (and can be paid now instead); Enterprise
+ * is paid online, or requested from ClinicTurn where online payment is not set up.
  */
 export function PlanCard({
   choice,
@@ -30,12 +30,13 @@ export function PlanCard({
   online: boolean;
   busy: "trial" | "pay" | "request" | null;
   disabled: boolean;
-  onTrial: () => void;
+  onTrial: (plan: Plan) => void;
   onPay: (plan: Plan) => void;
   onRequest: (plan: Plan) => void;
 }) {
   const Icon = choice.icon;
   const isPro = choice.plan === "pro";
+  const hasTrial = planHasTrial(choice.plan);
   const total = billing === 12 ? yearly : monthly;
   const perMonth = billing === 12 && yearly != null ? Math.round(yearly / 12) : monthly;
   const saving = billing === 12 && monthly != null && yearly != null ? monthly * 12 - yearly : 0;
@@ -86,7 +87,7 @@ export function PlanCard({
           ) : (
             "Billed monthly"
           )}
-          {isPro ? " · first 2 months free" : null}
+          {hasTrial ? <span className="font-semibold text-success"> · first 2 months free</span> : null}
         </p>
       </div>
 
@@ -100,9 +101,16 @@ export function PlanCard({
       </ul>
 
       <div className="mt-6 space-y-2">
-        {isPro ? (
+        {hasTrial ? (
           <>
-            <Button type="button" className="h-11 w-full font-semibold shadow-brand" disabled={disabled} loading={busy === "trial"} onClick={onTrial}>
+            <Button
+              type="button"
+              variant={isPro ? "default" : "outline"}
+              className={cn("h-11 w-full font-semibold", isPro && "shadow-brand")}
+              disabled={disabled}
+              loading={busy === "trial"}
+              onClick={() => onTrial(choice.plan)}
+            >
               Start 2-month free trial
             </Button>
             <p className="text-center text-[11px] text-muted-foreground">No card needed. Pay only if you continue.</p>
@@ -111,7 +119,7 @@ export function PlanCard({
                 type="button"
                 className="w-full text-center text-xs font-semibold text-primary underline-offset-2 hover:underline disabled:opacity-50"
                 disabled={disabled}
-                onClick={() => onPay("pro")}
+                onClick={() => onPay(choice.plan)}
               >
                 {busy === "pay" ? "Opening payment…" : `Skip the trial and pay ${total != null ? rupees(total) : "now"}`}
               </button>
@@ -130,7 +138,7 @@ export function PlanCard({
               Continue with {choice.title}
             </Button>
             <p className="text-center text-[11px] text-muted-foreground">
-              Online pay is not set up yet on this server. Prefer the Pro free trial to open the desk now.
+              Online pay is not set up yet on this server. ClinicTurn will call you to start this plan.
             </p>
           </>
         )}

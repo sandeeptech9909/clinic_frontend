@@ -208,8 +208,8 @@ export function FieldBoard({ date }: { date: string }) {
     mutationFn: (staffId: string) => labHandover(date, staffId),
     onSuccess: async (result) => {
       toast.success(result.samples || result.cash ? `Taken in: ${result.samples} samples${result.cash ? ` and ₹${result.cash.toLocaleString("en-IN")} cash` : ""}.` : "Nothing to take in.");
+      void queryClient.invalidateQueries({ queryKey: ["lab-visits"] });
       await queryClient.invalidateQueries({ queryKey: ["lab-field"] });
-      await queryClient.invalidateQueries({ queryKey: ["lab-visits"] });
     },
     onError: (error) => toast.error(error),
   });

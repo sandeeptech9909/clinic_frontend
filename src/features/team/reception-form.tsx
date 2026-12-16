@@ -182,8 +182,8 @@ export function ReceptionForm({
       return createReceptionist({ name: name.trim(), email: email.trim(), password, role, profile: body() });
     },
     onSuccess: async (result) => {
-      await queryClient.invalidateQueries({ queryKey: receptionistsQuery.queryKey });
-      await queryClient.invalidateQueries({ queryKey: ["staff-access"] });
+      void queryClient.invalidateQueries({ queryKey: receptionistsQuery.queryKey });
+      void queryClient.invalidateQueries({ queryKey: ["staff-access"] });
       if (!person) onCreated?.({ name: name.trim(), email: email.trim(), password });
       else if ("emailChanged" in result && result.emailChanged) onCreated?.({ name: name.trim(), email: email.trim(), password: "" });
       onClose();
@@ -203,7 +203,7 @@ export function ReceptionForm({
       try {
         const result = await uploadStaffPhoto(person.id, String(reader.result), file.type);
         setPhotoUrl(result.url);
-        await queryClient.invalidateQueries({ queryKey: receptionistsQuery.queryKey });
+        void queryClient.invalidateQueries({ queryKey: receptionistsQuery.queryKey });
       } catch (reason) {
         setError(reason instanceof ApiError ? reason.message : "Could not upload the photo");
       } finally {

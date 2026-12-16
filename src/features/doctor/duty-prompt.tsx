@@ -52,8 +52,8 @@ export function DutyPrompt() {
     mutationFn: () => setDoctorDuty(doctorId, true),
     onSuccess: async () => {
       markAsked(staffId, today);
-      await invalidateDoctorRosterQueries(queryClient);
       toast.success("You are on duty. Patients can book you now.");
+      void invalidateDoctorRosterQueries(queryClient);
     },
     onError: (reason) => toast.error(reason instanceof Error ? reason.message : "Could not go on duty. Try the switch in the sidebar."),
   });

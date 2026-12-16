@@ -2,8 +2,19 @@ import { expect, test } from "@playwright/test";
 import { freshPatient, signIn, text, whatsapp } from "./helpers";
 
 test.describe("WhatsApp booking", () => {
-  test("a patient books on WhatsApp, the bot answers, and the desk sees the visit and the replies", async ({ page, request }) => {
-    const patient = freshPatient("Wa");
+  test("a patient books on WhatsApp, the bot answers, and the desk sees the visit and the replies @mobile", async ({ page, request, isMobile }) => {
+    test.setTimeout(100000);
+    const capture = async (view: string) => {
+      for (const width of isMobile ? [320,390] : [768,1024,1440]) {
+        await page.setViewportSize({width,height:width===320?640:900});
+        if (view==="thread") await pBottom();
+        await page.waitForTimeout(200);
+        const main=page.locator("main").last();
+        expect.soft(await main.evaluate(el=>el.scrollWidth-el.clientWidth),view+" "+width).toBeLessThanOrEqual(2);
+        if(process.env.CRM_DIR) await page.screenshot({path:process.env.CRM_DIR+"/"+view+"-"+width+".png",animations:"disabled",scale:"css"});
+      }
+    };
+    const patient = { ...freshPatient("Wa"), full: isMobile ? "Maya Kapoor" : "Kavya Mehta" };
     const from = `91${patient.phone}`;
 
     // A new number chooses its language once, with buttons; then the booking starts.
@@ -30,15 +41,34 @@ test.describe("WhatsApp booking", () => {
     await expect(page.locator("article").filter({ hasText: patient.full })).toBeVisible();
 
     // The desk reads the whole chat like WhatsApp, and answers it within the 24-hour window.
+    await page.goto("/app");
+    await expect(page.getByRole("region",{name:"Expected"}).getByText(patient.full)).toBeVisible();
+    await page.getByRole("article").filter({hasText:patient.full}).getByRole("button",{name:"Check in"}).click();
+    await expect(page.getByRole("region",{name:"Waiting room"}).getByText(patient.full)).toBeVisible();
+    await page.locator("[data-app-scroll]").evaluate(el=>el.scrollTop=0);
+    await capture("dashboard");
+    await page.getByRole("button",{name:"List view"}).click();
+    await expect(page.locator("#todays-patients table")).toBeVisible();
+    await page.getByRole("button",{name:"Board view"}).click();
     await page.goto("/app/messages");
+    await expect(page.getByRole("button",{name:new RegExp(patient.full)})).toBeVisible();
+    await capture("inbox");
+    await page.getByRole("button",{name:/Can reply/}).click();
     await page.getByRole("button", { name: new RegExp(patient.full) }).click();
     await expect(page.getByText("kya doctor aaj aayenge?")).toBeVisible();
     await expect(page.getByText("[voice note]")).toBeVisible();
     await expect(page.getByText("Booking assistant").first()).toBeVisible();
     await expect(page.getByText("Booking confirmed").first()).toBeVisible();
+    await page.getByRole("button",{name:"Acknowledge",exact:true}).click();
+    await expect(page.getByLabel(`Reply to ${patient.full}`)).toHaveValue(/Thanks for your message/);
+    await pBottom();
+    await capture("thread");
+    async function pBottom() {
+      await page.locator(".chat-wallpaper").evaluate(el => el.scrollTop = el.scrollHeight);
+    }
     await page.getByLabel(`Reply to ${patient.full}`).fill("Yes, the doctor is in from 10 am.");
     await page.getByRole("button", { name: "Send reply" }).click();
-    await expect(page.getByText("Yes, the doctor is in from 10 am.")).toBeVisible();
+    await expect(page.locator(".chat-wallpaper").getByText("Yes, the doctor is in from 10 am.")).toBeVisible();
     await expect(page.getByText("Clinic desk").first()).toBeVisible();
   });
 });

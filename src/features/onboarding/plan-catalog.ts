@@ -3,6 +3,9 @@ import { Crown, Shield, User, Zap } from "lucide-react";
 export type Plan = "solo" | "starter" | "pro" | "enterprise";
 export type Billing = 1 | 12;
 
+/** Solo, Starter and Pro start with 2 free months; Enterprise is paid from day one. Same rule as planHasTrial in clinic_backend. */
+export const planHasTrial = (plan: Plan) => plan !== "enterprise";
+
 /**
  * What each plan unlocks. Kept in line with PLAN_LIMITS in clinic_backend/src/domain.ts. Seats are
  * shared by all of an owner's branches; more can be added as extra seats.

@@ -1,5 +1,6 @@
 "use client";
 
+import { useClinicNow } from "@/lib/clinic-clock";
 import { Input, labelClass } from "@/components/ui/field";
 import { sessionQuery } from "@/api/auth/auth.api";
 import { ApiError } from "@/api/client";
@@ -11,13 +12,13 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { formatClinicLiveDate, formatClinicLiveTime, getClinicToday } from "@/lib/dates";
 import { cn } from "@/lib/utils";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, CheckCheck, Crown, Send } from "lucide-react";
+import { Check, CheckCheck, Crown, Send, Clock3, Hourglass, MessagesSquare, MailOpen } from "lucide-react";
 import { ChatList, type ChatFilter } from "./chat-list";
 import { ChatThread } from "./chat-thread";
-import { groupChats } from "./chats";
+import { groupChats, medianReply, isInbound } from "./chats";
 import { WhatsAppIcon } from "@/components/brand/whatsapp-icon";
 import Link from "next/link";
-import { useMemo, useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 
 const emptySubscribe = () => () => {};
 
@@ -51,19 +52,40 @@ export function MessagesScreen() {
     onError: (reason) => setReply(reason instanceof ApiError ? reason.message : "Send failed"),
   });
 
-  const chats = useMemo(() => groupChats(messages.data ?? []), [messages.data]);
+  const now = useClinicNow();
+  const chats = useMemo(() => groupChats(messages.data ?? [], now.getTime()), [messages.data, now]);
+  const [opening, setOpening] = useState<{key:string; count:number} | null>(null);
+  const [seen, setSeen] = useState<Record<string, string>>({});
+  const unread = useMemo(() => {
+    const result = new Map<string, number>();
+    for (const chat of chats) {
+      let count = 0;
+      for (const m of chat.messages) {
+        if (m.id === seen[chat.key] || (m.author === "desk" && m.status !== "failed")) count = 0;
+        else if (isInbound(m)) count++;
+      }
+      result.set(chat.key,count);
+    }
+    return result;
+  }, [chats,seen]);
   const counts = useMemo(
     () => ({
       all: chats.length,
+      unread: chats.filter(c=>unread.get(c.key)).length,
+      open: chats.filter(chat => chat.canReply).length,
+      closed: chats.filter(chat => !chat.canReply).length,
       urgent: chats.filter((chat) => chat.urgent).length,
       needs: chats.filter((chat) => chat.needsReply).length,
       failed: chats.filter((chat) => chat.failed > 0).length,
     }),
-    [chats],
+    [chats,unread],
   );
   const shown = useMemo(() => {
     const q = search.trim().toLowerCase();
     return chats.filter((chat) => {
+      if (filter === "unread" && !unread.get(chat.key)) return false;
+      if (filter === "open" && !chat.canReply) return false;
+      if (filter === "closed" && chat.canReply) return false;
       if (filter === "urgent" && !chat.urgent) return false;
       if (filter === "needs" && !chat.needsReply) return false;
       if (filter === "failed" && chat.failed === 0) return false;
@@ -75,7 +97,13 @@ export function MessagesScreen() {
         chat.messages.some((message) => message.text.toLowerCase().includes(q))
       );
     });
-  }, [chats, filter, search]);
+  }, [chats, filter, search, unread]);
+  const firstKey = shown[0]?.key;
+  useEffect(() => {
+    if (!firstKey || selected !== null || !window.matchMedia("(min-width: 768px)").matches) return;
+    const timer = requestAnimationFrame(() => setSelected(current=>current ?? firstKey));
+    return () => cancelAnimationFrame(timer);
+  }, [firstKey,selected]);
   const active = chats.find((chat) => chat.key === selected) ?? null;
 
   const when = (iso: string) => {
@@ -124,12 +152,26 @@ export function MessagesScreen() {
   }
 
   return (
-    <Page className="h-full max-h-full min-h-0 overflow-hidden">
-      <h1 className="sr-only">WhatsApp messages</h1>
-      <div className="flex min-h-0 flex-1 overflow-hidden rounded-2xl border border-border/80 bg-card shadow-card">
+    <Page className="crm-desk h-full max-h-full min-h-0 overflow-hidden">
+      <header className={cn("mb-3 flex shrink-0 flex-wrap items-center justify-between gap-2 px-1 pt-1", active && "hidden md:flex")}>
+        <h1 className="text-[26px] font-bold tracking-tight">Inbox</h1>
+        <div className="grid w-full grid-cols-4 gap-1 sm:w-auto sm:gap-2">
+          {([["unread","Unread",MailOpen],["needs","Waiting on us",Hourglass],["median","Median reply",Clock3],["open","Open",MessagesSquare]] as const).map(([key,title,Icon]) => {
+            const content = <>
+              <strong className="block text-base leading-5 tabular-nums sm:text-lg">{messages.isPending || messages.isError ? "–" : key==="median" ? medianReply(chats) : counts[key]}</strong>
+              <span className="mt-1 flex items-center justify-center gap-1 text-[10px] font-medium leading-3 text-muted-foreground sm:text-xs"><Icon className={cn("hidden size-3 sm:block",key==="needs" ? "text-amber-600" : "text-primary")} />{title}</span>
+            </>;
+            const style="rounded-xl border border-border/60 bg-card px-1 py-2 text-center shadow-xs aria-pressed:border-primary/50 sm:min-w-24 sm:px-3 lg:min-w-28";
+            return key==="median" ? <div key={key} className={style} title="Median time to a staff reply in the loaded chats">{content}</div> :
+              <button type="button" key={key} title={key==="unread"?"Patient messages since opening the chat or a staff reply in this view":key==="open"?"Chats with an active reply window":title} aria-pressed={filter===key} onClick={()=>{setFilter(filter===key?"all":key);setSearch("")}} className={style}>{content}</button>;
+          })}
+        </div>
+      </header>
+      {messages.isError && <button className="rounded-xl bg-card p-2 text-sm text-destructive" onClick={()=>void messages.refetch()}>Could not refresh messages. Retry</button>}
+      <div className="flex min-h-0 flex-1 gap-3 overflow-hidden">
         <aside
           className={cn(
-            "min-h-0 w-full flex-col border-border lg:flex lg:w-[340px] lg:shrink-0 lg:border-r xl:w-[380px]",
+            "min-h-0 w-full flex-col overflow-hidden rounded-2xl border border-border/70 bg-card shadow-xs md:flex md:shrink-0 md:w-[265px] lg:w-[310px] xl:w-[340px]",
             active ? "hidden" : "flex",
           )}
         >
@@ -149,7 +191,13 @@ export function MessagesScreen() {
             <ChatList
               chats={shown}
               selected={selected}
-              onSelect={setSelected}
+              unread={unread}
+              onSelect={key=>{
+                const last=chats.find(c=>c.key===key)?.last;
+                setOpening({key,count:unread.get(key) ?? 0});
+                if(last) setSeen(old=>({...old,[key]:last.id}));
+                setSelected(key);
+              }}
               search={search}
               onSearch={setSearch}
               filter={filter}
@@ -166,9 +214,9 @@ export function MessagesScreen() {
             />
           )}
         </aside>
-        <section className={cn("min-h-0 min-w-0 flex-1 flex-col", active ? "flex" : "hidden lg:flex")}>
+        <section className={cn("min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-2xl border border-border/70 bg-card shadow-xs", active ? "flex" : "hidden md:flex")}>
           {active ? (
-            <ChatThread chat={active} onBack={() => setSelected(null)} dayLabel={dayLabel} timeLabel={timeLabel} onSent={refresh} />
+            <ChatThread unreadCount={opening?.key === active.key ? opening.count : (unread.get(active.key) ?? 0)} key={active.key} now={now.getTime()} chat={active} onBack={() => setSelected(null)} dayLabel={dayLabel} timeLabel={timeLabel} onSent={refresh} />
           ) : (
             <div className="chat-wallpaper flex flex-1 flex-col items-center justify-center gap-3 px-6 text-center">
               <span className="grid size-16 place-items-center rounded-full bg-card text-[#25D366] shadow-card">

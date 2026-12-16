@@ -13,10 +13,10 @@ export function MessageBubble({ message, time }: { message: ChatMessage; time: s
   const failed = message.status === "failed";
   return (
     <div className={cn("flex w-full", inbound ? "justify-start" : "justify-end")}>
-      <div className={cn("flex max-w-[88%] flex-col sm:max-w-[72%] lg:max-w-[520px]", inbound ? "items-start" : "items-end")}>
+      <div className={cn("flex max-w-[88%] flex-col sm:max-w-[72%] lg:max-w-[min(85%,520px)]", inbound ? "items-start" : "items-end")}>
         <div
           className={cn(
-            "relative rounded-2xl px-3 pt-2 pb-1.5 text-[13.5px] leading-relaxed shadow-[0_1px_0.5px_rgb(0_0_0/0.13)]",
+            "relative min-w-0 max-w-full wrap-anywhere rounded-2xl px-3 pt-2 pb-1.5 text-[13.5px] leading-relaxed shadow-[0_1px_0.5px_rgb(0_0_0/0.13)]",
             inbound
               ? "rounded-tl-sm bg-card text-foreground"
               : "rounded-tr-sm bg-[oklch(0.93_0.05_178)] text-[oklch(0.25_0.03_190)] dark:bg-[oklch(0.34_0.06_186)] dark:text-[oklch(0.96_0.01_180)]",
