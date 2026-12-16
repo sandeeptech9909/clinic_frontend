@@ -1,3 +1,7 @@
+"use client";
+
+// Client code on purpose: rendered as server components, the bigger skeletons are streamed in pieces, and a
+// piece that arrives after the real page has replaced the skeleton throws "reading 'parentNode'" in the browser.
 import { skeletonClass } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 import { Page } from "@/components/shell/page";

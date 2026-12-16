@@ -79,3 +79,6 @@ jobs:
       - name: Install Redis test binary
         run: command -v redis-server || (sudo apt-get update && sudo apt-get install -y redis-server)
       - run: REDISMS_SYSTEM_BINARY="$(command -v redis-server)" npm run test:e2e -- ${{ matrix.run }}
+        env:
+          # The page checks run on the built desk, the way it is deployed.
+          E2E_PRODUCTION: ${{ contains(matrix.run, 'pages') && '1' || '0' }}

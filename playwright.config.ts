@@ -11,6 +11,9 @@ const API_PORT = Number(process.env.E2E_API_PORT || 3110);
 const DESK_PORT = Number(process.env.E2E_DESK_PORT || 3102);
 const API_URL = `http://localhost:${API_PORT}`;
 const DESK_URL = `http://localhost:${DESK_PORT}`;
+const LISTEN = `-H 127.0.0.1 -p ${DESK_PORT}`;
+// E2E_PRODUCTION=1 tests the built desk, as clinics get it: some errors never show in `next dev`.
+const PRODUCTION = process.env.E2E_PRODUCTION === "1";
 
 export default defineConfig({
   testDir: "./e2e",
@@ -28,9 +31,9 @@ export default defineConfig({
     channel: "chrome",
   },
   projects: [
-    { name: "desktop", use: { ...devices["Desktop Chrome"], channel: "chrome" }, testIgnore: /every-page/ },
-    // Opens every page for every login: long, so CI gives it a machine of its own.
-    { name: "pages", use: { ...devices["Desktop Chrome"], channel: "chrome" }, testMatch: /every-page/ },
+    { name: "desktop", use: { ...devices["Desktop Chrome"], channel: "chrome" }, testIgnore: /every-page|loading-screens/ },
+    // Opens every page for every login: long, so CI gives it a machine of its own, on the production build.
+    { name: "pages", use: { ...devices["Desktop Chrome"], channel: "chrome" }, testMatch: /every-page|loading-screens/ },
     { name: "mobile", use: { ...devices["Pixel 7"], channel: "chrome" }, grep: /@mobile/ },
   ],
   webServer: [
@@ -43,11 +46,11 @@ export default defineConfig({
       timeout: 120_000,
     },
     {
-      command: `npx next dev -H 127.0.0.1 -p ${DESK_PORT}`,
+      command: PRODUCTION ? `npx next build && npx next start ${LISTEN}` : `npx next dev ${LISTEN}`,
       url: `${DESK_URL}/login`,
-      env: { NEXT_DIST_DIR: ".next-e2e", NEXT_PUBLIC_API_URL: API_URL },
+      env: { NEXT_DIST_DIR: PRODUCTION ? ".next-e2e-prod" : ".next-e2e", NEXT_PUBLIC_API_URL: API_URL },
       reuseExistingServer: false,
-      timeout: 180_000,
+      timeout: 300_000,
     },
   ],
 });
